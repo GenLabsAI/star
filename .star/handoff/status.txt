@@ -1,0 +1,5 @@
+ M NOTES.md
+ M README.md
+?? .agents/setup
+?? cloud-note.txt
+?? laptop-note.txt
