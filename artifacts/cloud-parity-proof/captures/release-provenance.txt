@@ -1,9 +1,0 @@
-released binary: star version v0.1.178
-binary sha256: d466e4e1ab7ec12e563f7561dd9c5b4dc423b5223f143da91d95032181e3d302
-
-remote tag v0.1.177 -> b66942e1f97f57c56f820295bc09a94b8cc06cef
-remote tag v0.1.178 -> cfa2b5f83f0ef9e361e695693475124af11e8092
-workspace HEAD      -> cfa2b5f83f0ef9e361e695693475124af11e8092
-
-local tag v0.1.177: b66942e1f97f57c56f820295bc09a94b8cc06cef
-(v0.1.178 was tagged on the remote; HEAD is that commit)
