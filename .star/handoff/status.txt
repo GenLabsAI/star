@@ -1,0 +1,7 @@
+ D CLA.md
+ M NOTES.md
+AD docs/design/slice4-laptop-note.md
+?? cloud-handoff/note.txt
+?? scripts/slice4-exec.sh
+?? slice4-laptop.txt
+?? slice4-secret.txt
