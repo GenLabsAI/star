@@ -1,0 +1,10 @@
+?? artifacts/handoff-proof/tui/main/frames/01-startup.txt
+?? artifacts/handoff-proof/tui/main/frames/02-palette-open.txt
+?? artifacts/handoff-proof/tui/main/frames/03-palette-handoff-cloud.txt
+?? artifacts/handoff-proof/tui/main/home/.config/crush/crush.json
+?? artifacts/handoff-proof/tui/main/home/.local/share/crush/projects.json
+?? artifacts/handoff-proof/tui/main/home/.local/share/crush/projects.json.lock
+?? artifacts/handoff-proof/tui/probe/capture.cast
+?? artifacts/handoff-proof/tui/probe/frames/01-startup.txt
+?? artifacts/handoff-proof/tui/probe/meta.json
+?? artifacts/handoff-proof/tui/probe/timeline.json

@@ -1,0 +1,10 @@
+file	644	7621	b68a1365a68a6c96fcc1a5baa90567aca4d3af1cff70a3a478c2a8adbd7a4c2c	-	artifacts/handoff-proof/tui/main/frames/01-startup.txt
+file	644	8099	a60ddbc0ff56768a1f82b2a61987c454be39cd1c6445c33b844eb62300d9402c	-	artifacts/handoff-proof/tui/main/frames/02-palette-open.txt
+file	644	8104	6af1b10060430597da1ba5a298ef0b2239b6e7ff8501724421f9b6a2db09c7d8	-	artifacts/handoff-proof/tui/main/frames/03-palette-handoff-cloud.txt
+file	600	583	0b8a3d43cac770e9365965f4fbd1e0f0f691ed1092c8e26013446f53fe9c951b	-	artifacts/handoff-proof/tui/main/home/.config/crush/crush.json
+file	600	220	1626d3fa30b1fcf4f2e94db8f321227c8bc063dbe554a15ba3c830768d04de86	-	artifacts/handoff-proof/tui/main/home/.local/share/crush/projects.json
+file	600	0	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	-	artifacts/handoff-proof/tui/main/home/.local/share/crush/projects.json.lock
+file	644	63191	5eab439dce35b06cabab5a3df4ba9dd1c1e013e0b33a91c0a78a0908195440f3	-	artifacts/handoff-proof/tui/probe/capture.cast
+file	644	7619	302d478afb429e0c9cdc212b1768be4952eb27cf1fdec6f71ec4c9686132309c	-	artifacts/handoff-proof/tui/probe/frames/01-startup.txt
+file	644	371	9e63b6e2ec8168c1b9204682a600d2981a0b839f7e4fd00f4d51568133ff99f3	-	artifacts/handoff-proof/tui/probe/meta.json
+file	644	63503	b988a499bb855646d3e766ace6f5a00e0d93d936bef9edd105b21f5b83f2d2ef	-	artifacts/handoff-proof/tui/probe/timeline.json
