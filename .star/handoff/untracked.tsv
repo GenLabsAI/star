@@ -1,0 +1,4 @@
+file	755	58	e97d6950635b604df44849e15afd1f7e553d179b4a5c26f5752345ef53a5daaf	-	.agents/setup
+file	644	33	812f09b65259ece145d1d504ddeb67149f541a703f64888629ff2c32ff4e1459	-	artifacts/handoff-proof/slice2/local-note.txt
+file	755	49	737634ab770e5c26f55f7bcee09da93a67d6efa3c7927f581f683bf974e48a70	-	scripts/slice2-exec.sh
+file	600	10	0bfd3778e680bac5cd9e9f8dcc269b0f7a03626894ce05a47bad8b0a281df4df	-	slice2-secret.txt

@@ -1,0 +1,7 @@
+ D CLA.md
+ M NOTES.md
+A  docs/design/slice2-laptop-note.md
+?? .agents/setup
+?? artifacts/handoff-proof/slice2/local-note.txt
+?? scripts/slice2-exec.sh
+?? slice2-secret.txt
