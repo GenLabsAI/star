@@ -1,4 +1,0 @@
-== laptop before the run ==
- M README.md
-?? .agents/setup
-?? laptop-note.txt
