@@ -1,0 +1,6 @@
+ D CLA.md
+ M NOTES.md
+A  docs/design/slice3-laptop-note.md
+?? scripts/slice3-exec.sh
+?? slice3-laptop.txt
+?? slice3-secret.txt
