@@ -1,2 +1,0 @@
-cloud session: fee76481-9c66-47a1-8261-3969a29bf474
-result: True HTTP 200
