@@ -1,9 +1,0 @@
-tag:            v0.1.185
-tag commit:     41406cc2179203519d2d51b1f311c0c0294852de
-contains:       41406cc21 (feat: let cloud turns attach any file, not just images)
-                c6b38534c (feat: upload message attachments to the orb)
-tarball:        star-linux-amd64.tar.gz
-tarball sha256: d02c571e4d9c347d2cc4994c9d335ce3f868799212ecf5ddf43b71d7f15c57b0
-star-core:      5f99bbb3b0e9330b090bcd44f2374f4bf78a98d9ae971cd72f0907d37e32612c
-harness commit: 4fa7e33d60a9a8315a32594d64e7f1e7c4e39cbc
-acp_launch.py:  d01ed6ae8a08a074f44a09c3a2be824abebda51e202ea652143a614590c01c60
