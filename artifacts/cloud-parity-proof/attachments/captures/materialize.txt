@@ -1,6 +1,0 @@
-acp attachments: wrote 1 file(s) to /tmp/attproof/orb-final
-report.pdf  211 bytes  sha256 5bfa164f76631c7894e08df34dc1624830195c83455ed931af371954b0227ccf
-
-rewritten prompt blocks:
-  text: 1062 chars, ends with: 'ader for a format, write a small one on the spot and use it.'
-  text: 405 chars, ends with: ' copy it in first: cp "/tmp/attproof/orb-final/report.pdf" .'
