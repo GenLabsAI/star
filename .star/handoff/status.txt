@@ -1,0 +1,3 @@
+ M NOTES.md
+?? .agents/setup
+?? laptop-note.txt
