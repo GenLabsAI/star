@@ -1,9 +1,0 @@
-{
-  "stopReason": "end_turn",
-  "usage": {
-    "inputTokens": 120000,
-    "outputTokens": 30000,
-    "cacheReadTokens": 400000,
-    "cacheCreateTokens": 50000
-  }
-}

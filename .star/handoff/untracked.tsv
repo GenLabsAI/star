@@ -1,0 +1,5 @@
+file	644	2615	9d868cf448fd10b0b1a9a70c536146316edb3d6f3bc18398c8f4e885f47af281	-	artifacts/jan1-proof/cap_tui.py
+file	644	38403	9b49ea32b6033ed6b8dcf065bafbab8f39a0f9728a10c8498c7998849087efb8	-	artifacts/jan1-proof/tui-local.png
+file	644	3876	c5c054fdbb624084c0916ef2f78d0cc2ced459d839d1b7d51a5f45526c3625af	-	artifacts/tui-share-comment-140.txt
+file	644	3876	0ed077549056872ebf73b4070eb16940519e0ec212526e429a27a3edab94f2fc	-	artifacts/tui-share-off-140.txt
+file	644	11267	2eaa7de8abecc43a8b6c0f3550fbb8ee7493c93bc107dceb96fc0d001b070876	-	patches/0027-star-local-run-readonly.patch

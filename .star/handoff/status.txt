@@ -1,0 +1,9 @@
+ M internal/cloud/client.go
+ M patches/0022-unify-thread-list-daemon.patch
+ M patches/0024-watchtower-screen.patch
+ M patches/README.md
+?? artifacts/jan1-proof/cap_tui.py
+?? artifacts/jan1-proof/tui-local.png
+?? artifacts/tui-share-comment-140.txt
+?? artifacts/tui-share-off-140.txt
+?? patches/0027-star-local-run-readonly.patch
