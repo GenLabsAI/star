@@ -32,6 +32,8 @@ import urllib.request
 
 import pyte
 
+from termrender import PyteFeed
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FOOTER = re.compile(r"\bin \d+m?\d+s\b")
 API = "https://api.genlabs.dev"
@@ -132,7 +134,8 @@ def main() -> int:
     fcntl.ioctl(pfd, termios.TIOCSWINSZ, struct.pack("HHHH", 45, 140, 0, 0))
 
     screen = pyte.Screen(140, 45)
-    stream = pyte.ByteStream(screen)
+    feed = PyteFeed(pyte.ByteStream(screen))
+    stream = feed
     raw: list[bytes] = []
 
     def drain(seconds: float) -> bool:
@@ -180,6 +183,7 @@ def main() -> int:
             drain(2)
             final = render()
             break
+    feed.flush()
     os.kill(pid, signal.SIGKILL)
     time.sleep(0.5)
 

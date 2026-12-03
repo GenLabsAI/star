@@ -147,8 +147,10 @@ def main():
 
     import pyte
 
+    from termrender import PyteFeed
+
     screen = pyte.Screen(140, 45)
-    stream = pyte.ByteStream(screen)
+    stream = PyteFeed(pyte.ByteStream(screen))
     raw: list[bytes] = []
 
     def render() -> str:
@@ -226,6 +228,7 @@ def main():
             frame("stalled", view)
             break
 
+    stream.flush()
     os.write(pfd, b"\t")
     drain(1.0)
     os.write(pfd, b"\t")
