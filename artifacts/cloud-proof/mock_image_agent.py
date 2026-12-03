@@ -8,7 +8,8 @@ would write for it.
 
 Run: python3 mock_image_agent.py [port]
 Env: MOCK_IMAGE (file whose bytes travel as the image block),
-     MOCK_IMAGE_URI (the path the prose refers to).
+     MOCK_IMAGE_URI (the path the prose refers to),
+     MOCK_LINK_STYLE ("image" for ![alt](path), "plain" for [alt](path)).
 """
 
 from __future__ import annotations
@@ -23,6 +24,9 @@ import aiohttp.web as web
 
 IMAGE = os.environ.get("MOCK_IMAGE", "")
 IMAGE_URI = os.environ.get("MOCK_IMAGE_URI", "/artifacts/image.png")
+# "plain" makes the agent link the path without image syntax, which is how
+# it usually names a picture on its own disk.
+LINK_STYLE = os.environ.get("MOCK_LINK_STYLE", "image")
 
 
 async def healthz(request: web.Request) -> web.Response:
@@ -83,8 +87,12 @@ async def relay(request: web.Request) -> web.WebSocketResponse:
             await ws.send_bytes(frame(update(session_id, {
                 "type": "image", "data": data, "mimeType": "image/png", "uri": IMAGE_URI,
             })))
+            if LINK_STYLE == "plain":
+                prose = f"Here's an image: [Here's an image]({IMAGE_URI})"
+            else:
+                prose = f"![My work]({IMAGE_URI})"
             await ws.send_bytes(frame(update(session_id, {
-                "type": "text", "text": f"![My work]({IMAGE_URI})",
+                "type": "text", "text": prose,
             })))
             await ws.send_bytes(frame({
                 "jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"},

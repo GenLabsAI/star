@@ -64,10 +64,22 @@ def main() -> int:
     for d in (config_dir, data_dir, work_dir):
         os.makedirs(d, exist_ok=True)
 
+    # A browser opener on PATH that only records that it was called: a link
+    # that opens by itself would leave a mark here.
+    bin_dir = os.path.join(out_dir, "bin")
+    os.makedirs(bin_dir, exist_ok=True)
+    opener_log = os.path.join(out_dir, "opened.txt")
+    for name in ("xdg-open", "open", "wslview", "sensible-browser", "gio"):
+        shim = os.path.join(bin_dir, name)
+        with open(shim, "w") as fh:
+            fh.write(f'#!/bin/sh\necho "{name} $@" >> "{opener_log}"\n')
+        os.chmod(shim, 0o755)
+
     mock_log = open(os.path.join(out_dir, "mock.log"), "w")
     mock = subprocess.Popen(
         [_system_python(), os.path.join(HERE, "mock_image_agent.py"), str(port)],
-        env={**os.environ, "MOCK_IMAGE": hero, "MOCK_IMAGE_URI": "/artifacts/image.png"},
+        env={**os.environ, "MOCK_IMAGE": hero, "MOCK_IMAGE_URI": "/artifacts/image.png",
+             "MOCK_LINK_STYLE": os.environ.get("MOCK_LINK_STYLE", "image")},
         stdout=mock_log, stderr=subprocess.STDOUT,
     )
     wait_port(port)
@@ -94,6 +106,7 @@ def main() -> int:
         "CRUSH_GLOBAL_DATA": data_dir,
         "DECA_AGENT_API_BASE_URL": f"http://127.0.0.1:{port}",
         "DECA_API_KEY": "mock-key",
+        "PATH": bin_dir + os.pathsep + os.environ.get("PATH", ""),
     }
 
     started = time.time()
@@ -167,18 +180,27 @@ def main() -> int:
                 texts.append(part["data"]["text"])
     assistant = "\n".join(texts)
 
-    link_re = re.compile(r"\[My work\]\((file://[^)]+)\)")
+    link_re = re.compile(r"\[([^\]]*)\]\((file://[^)]+)\)")
     match = link_re.search(assistant)
     local_path = ""
+    label = ""
     if match:
-        local_path = match.group(1).removeprefix("file://")
+        label = match.group(1)
+        local_path = match.group(2).removeprefix("file://")
 
     source_sha = hashlib.sha256(open(hero, "rb").read()).hexdigest()
     saved_sha = hashlib.sha256(open(local_path, "rb").read()).hexdigest() if local_path and os.path.exists(local_path) else ""
 
+    raw_all = b"".join(raw)
     # Glamour emits OSC 8 with a per-link id parameter: \x1b]8;id=N;file://...
-    hyperlink = re.search(rb"\x1b\]8;[^;]*;file://[^\x1b\x07]+", b"".join(raw)) is not None
-    link_line = next((line.strip() for line in final.splitlines() if "My work" in line), "")
+    hyperlink = re.search(rb"\x1b\]8;[^;]*;file://[^\x1b\x07]+", raw_all) is not None
+    link_line = next((line.strip() for line in final.splitlines() if label and label in line), "")
+    # Underlined link text: an SGR with 4 among its parameters, right before
+    # the label on screen.
+    label_at = raw_all.rfind(label.encode()) if label else -1
+    window = raw_all[max(0, label_at - 400):label_at + 400] if label_at >= 0 else b""
+    underlined = re.search(rb"\x1b\[(?:[0-9]+;)*4(?:;[0-9]+)*m", window) is not None
+    opened = os.path.exists(opener_log)
 
     checks = [
         ("image sent over ACP was saved under the session's data dir",
@@ -186,7 +208,11 @@ def main() -> int:
         ("saved bytes are identical to the picture the agent sent", source_sha == saved_sha != ""),
         ("agent's Markdown reference links the saved file", bool(match)),
         ("rendered screen shows the reference as a link", bool(link_line)),
+        ("link text is underlined", underlined),
         ("rendered screen carries an OSC 8 hyperlink to the file", hyperlink),
+        ("link points at the downloaded copy, not the agent's path",
+         bool(local_path) and "/artifacts/" not in local_path),
+        ("nothing opened automatically", not opened),
     ]
 
     lines = [
@@ -219,7 +245,8 @@ def main() -> int:
 
 
 def _system_python() -> str:
-    for candidate in ("/usr/bin/python3", "/usr/local/bin/python3", shutil.which("python3") or ""):
+    for candidate in (sys.executable, "/usr/bin/python3", "/usr/local/bin/python3",
+                      shutil.which("python3") or ""):
         if candidate and os.path.exists(candidate):
             probe = subprocess.run([candidate, "-c", "import aiohttp"], capture_output=True)
             if probe.returncode == 0:

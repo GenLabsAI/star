@@ -34,6 +34,13 @@ import (
 // markdownImageRe matches Markdown image references: ![alt](ref).
 var markdownImageRe = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]+)\)`)
 
+// markdownLinkRe matches Markdown links: [text](ref). Image references are
+// rewritten first, so what matches here is the plain form an agent writes
+// when it points at a picture on its own disk, e.g.
+//
+//	Here's an image: [screenshot](/images/screenshot.png)
+var markdownLinkRe = regexp.MustCompile(`\[([^\]]*)\]\(([^)\s]+)\)`)
+
 // cloudImage is one image the cloud agent sent, after it was saved locally.
 type cloudImage struct {
 	// Name is a display name, derived from the ACP URI when there is one.
@@ -137,12 +144,13 @@ func (s *imageStore) claim(images []cloudImage) {
 	}
 }
 
-// rewrite turns every Markdown image reference that belongs to a received
-// image into a clickable link to the local file. References with no image to
-// pair with are left untouched. It is idempotent: a replaced reference is a
-// plain link, which the image pattern no longer matches.
+// rewrite turns every Markdown reference that belongs to a received image
+// into a clickable link to the local file: the image syntax first, then a
+// plain link the agent wrote to the picture's path. References with no image
+// to pair with are left untouched. It is idempotent: a replaced reference is
+// a link to a file:// URL, which resolves to itself.
 func (s *imageStore) rewrite(text string) (string, bool) {
-	if text == "" || !strings.Contains(text, "![") {
+	if text == "" || (!strings.Contains(text, "![") && !strings.Contains(text, "](")) {
 		return text, false
 	}
 	s.mu.Lock()
@@ -163,7 +171,71 @@ func (s *imageStore) rewrite(text string) (string, bool) {
 		}
 		return "[" + label + "](" + img.URL + ")"
 	})
+	out = markdownLinkRe.ReplaceAllStringFunc(out, func(match string) string {
+		groups := markdownLinkRe.FindStringSubmatch(match)
+		label, ref := groups[1], groups[2]
+		img, ok := s.linkTargetLocked(ref)
+		if !ok || img.URL == ref {
+			return match
+		}
+		changed = true
+		return "[" + label + "](" + img.URL + ")"
+	})
 	return out, changed
+}
+
+// linkTargetLocked returns the stored image a plain Markdown link points at.
+// A link to a path the image arrived with resolves by URI or base name; a
+// link that merely looks like a picture takes the oldest image still waiting
+// to be shown, which is the order the frames arrived in. Any other link (a
+// web URL, a source file) is left alone.
+func (s *imageStore) linkTargetLocked(ref string) (cloudImage, bool) {
+	if ref == "" || isExternalRef(ref) {
+		return cloudImage{}, false
+	}
+	norm := normRef(ref)
+	if target, ok := s.byRef[norm]; ok {
+		for _, img := range s.images {
+			if img.URL == target {
+				s.bound[img.URL] = true
+				return img, true
+			}
+		}
+	}
+	if !isImagePath(norm) {
+		return cloudImage{}, false
+	}
+	for _, img := range s.images {
+		if s.bound[img.URL] {
+			continue
+		}
+		s.bound[img.URL] = true
+		s.bindLocked(ref, img.URL)
+		return img, true
+	}
+	return cloudImage{}, false
+}
+
+// isExternalRef reports whether a Markdown reference points off this machine.
+// file:// references are local, so they are not external.
+func isExternalRef(ref string) bool {
+	if strings.HasPrefix(ref, "file://") {
+		return false
+	}
+	if strings.Contains(ref, "://") {
+		return true
+	}
+	return strings.HasPrefix(ref, "mailto:") || strings.HasPrefix(ref, "#")
+}
+
+// isImagePath reports whether a path looks like a picture by extension.
+func isImagePath(ref string) bool {
+	switch strings.ToLower(path.Ext(ref)) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+		return true
+	default:
+		return false
+	}
 }
 
 // claimLocked returns the image a reference points at, binding it on first

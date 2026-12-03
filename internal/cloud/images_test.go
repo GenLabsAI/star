@@ -109,3 +109,42 @@ func TestImageStoreSanitizesSessionDir(t *testing.T) {
 	_, statErr := os.Stat(saved.Path)
 	require.NoError(t, statErr)
 }
+
+// The agent's usual habit: it links a picture by the path on the cloud
+// machine, with no image syntax. That link should point at the copy Star
+// downloaded, and a link to anything else must be left alone.
+func TestImageStoreLinksPlainMarkdownLink(t *testing.T) {
+	t.Setenv("CRUSH_GLOBAL_DATA", t.TempDir())
+	store := newImageStore("session-5")
+
+	saved, err := store.save(pngBlock(t, "/images/screenshot.png"))
+	require.NoError(t, err)
+
+	text := "Here's an image: [Here's an image](/images/screenshot.png)\n" +
+		"Source: [main.go](internal/main.go)\n" +
+		"Docs: [guide](https://example.com/guide)\n"
+	rewritten, changed := store.rewrite(text)
+	require.True(t, changed)
+	require.Contains(t, rewritten, "[Here's an image]("+saved.URL+")")
+	require.Contains(t, rewritten, "[main.go](internal/main.go)")
+	require.Contains(t, rewritten, "[guide](https://example.com/guide)")
+
+	again, changedAgain := store.rewrite(rewritten)
+	require.False(t, changedAgain)
+	require.Equal(t, rewritten, again)
+}
+
+// A link that looks like a picture but names no path the block carried still
+// pairs with the image in ACP order, so a bridge that omits the URI works.
+func TestImageStorePlainLinkPairsByArrivalOrder(t *testing.T) {
+	t.Setenv("CRUSH_GLOBAL_DATA", t.TempDir())
+	store := newImageStore("session-6")
+
+	first, err := store.save(pngBlock(t, ""))
+	require.NoError(t, err)
+
+	rewritten, changed := store.rewrite("Look: [shot](/tmp/agent-disk/shot.png)")
+	require.True(t, changed)
+	require.Contains(t, rewritten, "[shot]("+first.URL+")")
+	require.Equal(t, []cloudImage(nil), store.unclaimed())
+}
