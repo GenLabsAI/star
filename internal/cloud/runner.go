@@ -293,8 +293,9 @@ func (t *cloudTurn) finish(reason message.FinishReason, detail string) {
 // session/update into message-store writes until the prompt result
 // arrives, the runner exits, or ctx ends.
 func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL, prompt string) error {
-	conn, _, err := websocket.Dial(ctx, relayURL, nil)
+	conn, resp, err := websocket.Dial(ctx, relayURL, nil)
 	if err != nil {
+		closeDialResponse(resp)
 		return fmt.Errorf("Failed to connect to cloud relay: %w", err)
 	}
 	defer conn.Close(websocket.StatusNormalClosure, "done")

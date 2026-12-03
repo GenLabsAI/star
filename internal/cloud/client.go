@@ -223,8 +223,9 @@ func (c *Client) DeleteSession(ctx context.Context, cloudSessionID string) error
 }
 
 func (c *Client) WatchTerminal(ctx context.Context, relayURL string, out io.Writer) error {
-	conn, _, err := websocket.Dial(ctx, relayURL, nil)
+	conn, resp, err := websocket.Dial(ctx, relayURL, nil)
 	if err != nil {
+		closeDialResponse(resp)
 		return fmt.Errorf("Failed to connect to relay: %w", err)
 	}
 	defer conn.Close(websocket.StatusNormalClosure, "done")
@@ -546,4 +547,13 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "..."
+}
+
+// closeDialResponse releases the HTTP response a failed websocket dial
+// returned. A successful dial hands back a response the library has already
+// closed.
+func closeDialResponse(resp *http.Response) {
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
 }
