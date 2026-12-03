@@ -63,8 +63,10 @@ func (c *blockingCoordinator) QueuedPromptsList(string) []string                
 func (c *blockingCoordinator) ClearQueue(string)                                 {}
 func (c *blockingCoordinator) AddNote(string, string)                            {}
 func (c *blockingCoordinator) Summarize(context.Context, string) error           { return nil }
-func (c *blockingCoordinator) Model() agent.Model                                { return agent.Model{} }
-func (c *blockingCoordinator) SessionModel(string) agent.Model                   { return agent.Model{} }
+func (c *blockingCoordinator) Model() agent.Model { return agent.Model{} }
+
+func (c *blockingCoordinator) SessionModel(string) agent.Model { return agent.Model{} }
+
 func (c *blockingCoordinator) SetSessionModels(context.Context, string, map[config.SelectedModelType]config.SelectedModel) error {
 	return nil
 }

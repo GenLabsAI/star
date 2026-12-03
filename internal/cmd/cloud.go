@@ -115,10 +115,12 @@ var cloudAttachCmd = &cobra.Command{
 	},
 }
 
-var cloudACPModel = ""
-var cloudACPBaseURL = ""
-var cloudACPPrompt = ""
-var cloudACPRelayURL = ""
+var (
+	cloudACPModel    = ""
+	cloudACPBaseURL  = ""
+	cloudACPPrompt   = ""
+	cloudACPRelayURL = ""
+)
 
 var cloudACPCmd = &cobra.Command{
 	Use:   "acp",
@@ -166,8 +168,10 @@ var cloudACPCmd = &cobra.Command{
 	},
 }
 
-var cloudInferPrompt = ""
-var cloudInferModel = "deca-2.5-mini"
+var (
+	cloudInferPrompt = ""
+	cloudInferModel  = "deca-2.5-mini"
+)
 
 var cloudInferCmd = &cobra.Command{
 	Use:   "infer",

@@ -203,7 +203,9 @@ func (m *splashModel) Err() error {
 	return m.initializationErr
 }
 
-var _ tea.Model = (*splashModel)(nil)
-var _ = fmt.Sprintf
-var _ uv.Environ
-var _ = session.HashID
+var (
+	_ tea.Model = (*splashModel)(nil)
+	_           = fmt.Sprintf
+	_ uv.Environ
+	_ = session.HashID
+)

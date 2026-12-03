@@ -111,6 +111,7 @@ func (w *countingWorkspace) PermissionSetSkipRequests(skip bool) {
 func (w *countingWorkspace) PermissionSessionSkipRequests(sessionID string) bool {
 	return w.PermissionSessionMode(sessionID).SkipsPrompts()
 }
+
 func (w *countingWorkspace) PermissionSetSessionSkipRequests(sessionID string, skip bool) {
 	mode := permission.ModeNormal
 	if skip {
@@ -118,6 +119,7 @@ func (w *countingWorkspace) PermissionSetSessionSkipRequests(sessionID string, s
 	}
 	w.PermissionSetSessionMode(sessionID, mode)
 }
+
 func (w *countingWorkspace) PermissionSessionMode(sessionID string) permission.Mode {
 	if sessionID != "" {
 		if mode, ok := w.sessionModes[sessionID]; ok {
@@ -129,6 +131,7 @@ func (w *countingWorkspace) PermissionSessionMode(sessionID string) permission.M
 	}
 	return w.permMode
 }
+
 func (w *countingWorkspace) PermissionSetSessionMode(sessionID string, mode permission.Mode) {
 	if sessionID == "" {
 		w.PermissionSetMode(mode)

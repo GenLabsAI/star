@@ -1,9 +1,10 @@
 package model
 
 import (
+	"testing"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 // TestCancelAgentExitsYeehawMode pins the yeehaw exit story: with the
