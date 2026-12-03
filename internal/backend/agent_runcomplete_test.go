@@ -48,7 +48,7 @@ func (c *errorCoordinator) QueuedPromptsList(string) []string                 { 
 func (c *errorCoordinator) ClearQueue(string)                                 {}
 func (c *errorCoordinator) AddNote(string, string)                            {}
 func (c *errorCoordinator) Summarize(context.Context, string) error           { return nil }
-func (c *errorCoordinator) Model() agent.Model { return agent.Model{} }
+func (c *errorCoordinator) Model() agent.Model                                { return agent.Model{} }
 
 func (c *errorCoordinator) SessionModel(string) agent.Model { return agent.Model{} }
 
