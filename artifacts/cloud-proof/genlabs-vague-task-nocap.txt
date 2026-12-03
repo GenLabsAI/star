@@ -1,0 +1,70 @@
+Live cloud run: same vague multi-repo bug task, no step cap (deca-2.6-mini)
+
+Why this run: the previous run of the same prompt (genlabs-vague-task.txt)
+stopped after 24 model steps with 27 tool calls and never wrote an answer.
+The harness bridge capped a turn at ACP_MAX_STEPS=24.
+
+Harness change (GenLabsAI/opencode-action-harness, main, 8ae1418):
+  - acp_bridge.py: dropped MAX_STEPS; the turn loop is now `while True` and
+    ends only when the model replies without asking for another tool call.
+  - acp-session.yml: job timeout 120 -> 350 minutes, so a long uncapped run
+    is not cut off by the Actions clock either.
+  - sealed/payload.tar.seal resealed with the new bridge; the workflow run
+    below checked out 8ae1418 and unsealed that payload.
+
+Binary: released v0.1.158 (star-linux-amd64), TUI in /cloud mode
+Runner: https://github.com/GenLabsAI/opencode-action-harness/actions/runs/47221972803 (Deca ACP Session, 8ae1418)
+Auth: device key enrolled at run time as DECA_API_KEY; GitHub token sent as DECA_GIT_TOKEN
+Cloud session: 8a0fa8b7-5e16-4d1b-b7cf-e69f4f84a57f (created by the TUI via POST /deca/v1/cloud/acp/session)
+Prompt (verbatim):
+  Look at the genlabsreact repo, in the profilepage, changing password doesn't work.
+  In case you need it, look at genlabsapi repo also, it has backend.
+
+Wall clock:
+  t= 20.1s prompt submitted
+  t=344.4s turn footer seen, 324.3s after submit
+  turn wall 327.0s
+
+Result: the agent finished the task and answered instead of running out of
+steps. It cloned both repos, traced the failure, fixed it, and pushed to the
+backend repo's main:
+
+  GenLabsAI/GenlabsAPI  f6d87f58a  Fix /change_password: use correct column name and hashing helpers
+  (2026-12-03T22:58:17Z, pushed from inside the runner)
+
+What that commit does:
+  - SELECT/UPDATE now use the real lowercase `password` column (the old code
+    selected "password" but updated "Password", which is why every change
+    returned 500 "Failed to change password").
+  - The change-password endpoint keys on the user id instead of the email.
+  - Verification/hashing use the app's canonical bcrypt helpers
+    (check_password / hash_password) instead of the dead werkzeug pair.
+  - The same quoted "Password" bug in delete-account was fixed too.
+
+Final answer shown in the TUI (reflowed from the 140x45 pty capture; the
+sidebar overlaps some wide cells in the render):
+
+  Fixed and pushed to GenlabsAPI (main, f6d87f58a).
+
+  Root cause (backend, endpoints/app.py):
+   1. api_change_password selected "password" but updated "Password" - a
+      column that does not exist. The actual column is password (every other
+      code path - login, reset, delete account - uses lowercase password).
+      This raised a PostgreSQL error caught by the handler, so the endpoint
+      always returned 500 "Failed to change password", exactly what the
+      Profile Page toast showed.
+   2. The SELECT worked (Postgres lowercases unquoted identifiers, so
+      "password" and password are the same column), but the UPDATE broke.
+   3. The hashing helpers were wrong: the werkzeug-style pair imported from
+      utils is effectively dead, while stored hashes are bcrypt. Switched to
+      the canonical bcrypt helpers.
+
+  Changes made:
+   - endpoints/app.py: api_change_password now selects by user id, verifies
+     with check_password, hashes with hash_password, and updates password.
+   - api_delete_account: same "Password" -> password column fix.
+   - The React frontend needed no changes; its fetch to /change_password and
+     its error handling are correct, the failures were all server-side.
+
+Full pty capture: genlabs-vague-task-nocap-transcript.txt (screen frames +
+raw ANSI beside it is not committed; the transcript keeps the text frames).

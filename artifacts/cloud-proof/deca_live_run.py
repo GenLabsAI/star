@@ -26,7 +26,9 @@ import time
 import urllib.request
 
 BASE = os.environ.get("DECA_AGENT_API_BASE_URL", "https://api.genlabs.dev")
-SESSION_ID = os.environ["DECA_SESSION_ID"]
+# A Deca web session id is optional: a device-enrolled DECA_API_KEY
+# authenticates the same calls on its own.
+SESSION_ID = os.environ.get("DECA_SESSION_ID", "")
 GIT_TOKEN = os.environ.get("DECA_GIT_TOKEN", "")
 MODEL = os.environ.get("CLOUD_DEMO_MODEL", "deca-2.6-pro")
 
@@ -89,7 +91,8 @@ def main():
                 "type": "openai",
                 "base_url": BASE + "/deca/v1",
                 "api_key": key,
-                "models": [{"id": MODEL, "name": "Deca 2.6 Pro", "context_window": 200000}],
+                "models": [{"id": MODEL, "context_window": 200000,
+                           "name": "Deca 2.6 Mini" if "mini" in MODEL else "Deca 2.6 Pro"}],
             },
         },
         "models": {
@@ -111,8 +114,9 @@ def main():
         "CRUSH_GLOBAL_CONFIG": config_dir,
         "CRUSH_GLOBAL_DATA": data_dir,
         "DECA_AGENT_API_BASE_URL": BASE,
-        "DECA_SESSION_ID": SESSION_ID,
     }
+    if SESSION_ID:
+        env["DECA_SESSION_ID"] = SESSION_ID
     if GIT_TOKEN:
         env["DECA_GIT_TOKEN"] = GIT_TOKEN
 
@@ -214,8 +218,8 @@ def main():
             note(f"t={since()} first tool activity (+{time.time() - submitted:.1f}s after submit)")
             seen_tool = True
         # A finished turn stops repainting; give it a quiet window.
-        if seen_tool and time.time() - last_change > 20:
-            note(f"t={since()} screen quiet for 20s; capturing final")
+        if seen_tool and time.time() - last_change > 120:
+            note(f"t={since()} screen quiet for 120s; capturing final")
             break
         if not seen_tool and time.time() - last_change > 180:
             note(f"t={since()} no activity for 180s; giving up")
