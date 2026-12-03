@@ -283,8 +283,9 @@ type rpcMsg struct {
 // and writes the agent's message text to out. It returns when the
 // prompt result arrives or ctx ends.
 func (c *Client) RunACPSession(ctx context.Context, relayURL string, cfg ACPModelConfig, out io.Writer) error {
-	conn, _, err := websocket.Dial(ctx, relayURL, nil)
+	conn, resp, err := websocket.Dial(ctx, relayURL, nil)
 	if err != nil {
+		closeDialResponse(resp)
 		return fmt.Errorf("Failed to connect to relay: %w", err)
 	}
 	defer conn.Close(websocket.StatusNormalClosure, "done")
