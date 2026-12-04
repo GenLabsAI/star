@@ -31,6 +31,13 @@ BASE = os.environ.get("DECA_AGENT_API_BASE_URL", "https://api.genlabs.dev")
 SESSION_ID = os.environ.get("DECA_SESSION_ID", "")
 GIT_TOKEN = os.environ.get("DECA_GIT_TOKEN", "")
 MODEL = os.environ.get("CLOUD_DEMO_MODEL", "deca-2.6-pro")
+# Inference may live somewhere other than the session API (the reconnect
+# proof proxies only the session/relay calls, never the model gateway).
+MODEL_BASE = os.environ.get("CLOUD_MODEL_BASE_URL") or BASE + "/deca/v1"
+# Press esc twice at this many seconds after submit, to prove pause.
+PAUSE_AFTER_S = float(os.environ.get("CLOUD_PAUSE_AFTER_S", "0") or 0)
+# Snapshot the screen on this cadence so the meter/progress is observable.
+SAMPLE_EVERY_S = float(os.environ.get("CLOUD_SAMPLE_EVERY_S", "0") or 0)
 
 # CLOUD_DEMO_PROMPT_FILE lets a run use its own prompt (e.g. a deliberately
 # terse one) without editing this script.
@@ -89,7 +96,7 @@ def main():
             "deca": {
                 "name": "Deca",
                 "type": "openai",
-                "base_url": BASE + "/deca/v1",
+                "base_url": MODEL_BASE,
                 "api_key": key,
                 "models": [{"id": MODEL, "context_window": 200000,
                            "name": "Deca 2.6 Mini" if "mini" in MODEL else "Deca 2.6 Pro"}],
@@ -178,7 +185,13 @@ def main():
             time.sleep(per_char)
         drain(pause)
 
-    drain(12)
+    # Wait for the composer, not a fixed delay: a first-run launcher may
+    # spend time on its core check, and typing into the splash loses the
+    # prompt. 90s is generous for a cold start.
+    for _ in range(90):
+        drain(1)
+        if "Ready for instructions" in render():
+            break
     note(f"t={since()} first paint")
     frame("startup", render())
 
@@ -202,6 +215,8 @@ def main():
     seen_tool = False
     last_change = time.time()
     last_view = ""
+    paused = False
+    last_sample = 0.0
     while time.time() < deadline:
         if not drain(3):
             notes.append(f"t={since()} process exited")
@@ -210,6 +225,17 @@ def main():
         if view != last_view:
             last_change = time.time()
             last_view = view
+        elapsed = time.time() - submitted
+        if PAUSE_AFTER_S and not paused and elapsed >= PAUSE_AFTER_S:
+            paused = True
+            note(f"t={since()} pausing: esc, esc")
+            os.write(pfd, b"\x1b")
+            drain(0.3)
+            os.write(pfd, b"\x1b")
+            drain(0.5)
+        if SAMPLE_EVERY_S and time.time() - last_sample >= SAMPLE_EVERY_S:
+            last_sample = time.time()
+            frame(f"sample +{elapsed:.0f}s", view)
         # The turn footer ("◇ Deca 2.6 Pro via Deca in 2m16s") is the one
         # reliable end-of-turn marker in the rendered screen.
         if re.search(r"\bin \d+m?\d+s\b", view):

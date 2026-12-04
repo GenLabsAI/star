@@ -330,6 +330,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL, promp
 			continue
 		}
 		stream := newRelayStream(ctx, conn)
+		slog.Info("Cloud relay stream open", "resume", promptSent, "since", lastSeq, "attempt", failures)
 		resume := promptSent
 
 		// process advances the replay cursor. It returns false for a frame
@@ -507,6 +508,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL, promp
 			}
 			msg, rerr := stream.next(timeout)
 			if rerr != nil {
+				slog.Info("Cloud relay stream ended", "error", rerr, "seq", lastSeq, "live", live)
 				if !live && errors.Is(rerr, errRunnerNotReady) && resumeMisses < 5 {
 					resumeMisses++
 					if werr := stream.write(map[string]any{"type": "acp_resume", "since": lastSeq}); werr != nil {
