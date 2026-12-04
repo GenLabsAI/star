@@ -13,7 +13,7 @@ use star_launcher::coord::{self, Coord};
 use star_launcher::desktop;
 use star_launcher::handshake;
 use star_launcher::splash;
-use star_launcher::{platform, update};
+use star_launcher::{platform, term, update};
 
 /// Core exits closer together than this are treated as a bootloop rather than
 /// as a user-initiated update.
@@ -59,7 +59,7 @@ fn run_core(coord: &Coord) -> i32 {
             // (vim, a pager, a fancy prompt). With a region active, frames
             // written below its last row scroll the screen, and the diff then
             // paints against a moved grid, leaving ghost copies of the banner.
-            let _ = out.write_all(b"\x1b[?1049h\x1b[?25l\x1b[48;2;0;0;0m\x1b[r\x1b[H\x1b[2J");
+            let _ = out.write_all(term::ENTER);
             let _ = out.flush();
         }
 
@@ -109,12 +109,21 @@ fn run_core(coord: &Coord) -> i32 {
     let handshake = handshake::Handshake::new(pid);
     handshake.cleanup();
 
+    // Bubble Tea falls back to COLUMNS/LINES when it cannot query the
+    // terminal. Publish the size the launcher already measured so a console
+    // that does not answer the query (a redirected stdout, some Windows
+    // terminals) still lays the UI out for the real screen instead of
+    // falling back to 80 columns and drawing everything in the left strip.
+    let (columns, lines) = platform::console_size();
+
     let mut child = match Command::new(&core)
         .args(&args)
         .env("STAR_LAUNCHER_HANDSHAKE", "1")
         .env("STAR_LAUNCHER_PID", handshake.env_pid())
         .env("STAR_UPDATE_DIR", coord.root())
         .env("STAR_LAUNCHER_TIME", launched_nanos.to_string())
+        .env("COLUMNS", columns.to_string())
+        .env("LINES", lines.to_string())
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
@@ -156,10 +165,26 @@ fn run_core(coord: &Coord) -> i32 {
         let _ = animation.join();
     }
 
-    // Do not leave the alternate screen here. The core starts on the same
-    // buffer, clears it, and draws the UI. Exiting and re-entering ?1049 is
-    // what gives a terminal the opportunity to restore the old splash buffer
-    // underneath the new content.
+    // Leave the terminal in a state a program that just started expects, with
+    // every mode we or a previous program may have set switched off, and do not
+    // touch anything else.
+    //
+    // In particular this does not leave the alternate screen. The core takes it
+    // over as it is, clears it with its own renderer and paints its first frame
+    // from an empty model, so the splash is swapped for the UI within one
+    // frame. Leaving and re-entering would show the shell while the core
+    // starts, and a leave/enter pair is the pattern that lets a terminal restore
+    // a stale buffer over a live screen.
+    //
+    // The core writes the same sequence for itself before its first frame, so
+    // a launcher from an older release cannot colour or misplace a newer core's
+    // UI, and vice versa.
+    if tty {
+        if let Ok(mut out) = stdout.lock() {
+            let _ = out.write_all(term::HANDOFF);
+            let _ = out.flush();
+        }
+    }
     handshake.signal_release();
     // A core that exits before rendering its first frame needs no wait: the
     // child.wait below reports why it went away.

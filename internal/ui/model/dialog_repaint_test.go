@@ -68,3 +68,53 @@ func TestFrameComposeBufferIsBlanked(t *testing.T) {
 	require.Equal(t, want, u.View().Content,
 		"a frame must never inherit cells painted by an overlay")
 }
+
+// repaintTestMsg changes nothing by itself; it is the update that carries a
+// dialog transition.
+type repaintTestMsg struct{}
+
+// A modal is the largest change a single frame makes, and the cells it covers
+// and uncovers are exactly where a stale terminal buffer shows through, so the
+// heal must happen with the transition rather than on the next timer tick.
+func TestDialogChangesAskForFullRepaint(t *testing.T) {
+	t.Parallel()
+
+	u := newFrameTestUI(t)
+	u.width, u.height = 120, 40
+	u.updateLayoutAndSize()
+
+	u.dialog.OpenDialog(stubDialog{})
+	_, cmd := u.Update(repaintTestMsg{})
+	require.True(t, hasMessage(cmd, tea.ClearScreen()),
+		"opening a dialog must erase the cells it is about to cover")
+
+	u.dialog.CloseFrontDialog()
+	_, cmd = u.Update(repaintTestMsg{})
+	require.True(t, hasMessage(cmd, tea.ClearScreen()),
+		"closing a dialog must erase the cells it leaves behind")
+
+	_, cmd = u.Update(repaintTestMsg{})
+	require.False(t, hasMessage(cmd, tea.ClearScreen()),
+		"an update that leaves the dialog layer alone must not repaint")
+}
+
+// A palette that closes as another dialog opens in the same update leaves the
+// dialog layer non-empty, so only the identity of the front dialog can see
+// that the rows the first one occupied have to be redrawn.
+func TestDialogSwapAsksForFullRepaint(t *testing.T) {
+	t.Parallel()
+
+	u := newFrameTestUI(t)
+	u.width, u.height = 120, 40
+	u.updateLayoutAndSize()
+
+	u.dialog.OpenDialog(stubDialog{})
+	_, cmd := u.Update(repaintTestMsg{})
+	require.True(t, hasMessage(cmd, tea.ClearScreen()))
+
+	u.dialog.CloseFrontDialog()
+	u.dialog.OpenDialog(ghostTextDialog{text: "swap", at: image.Pt(1, 1)})
+	_, cmd = u.Update(repaintTestMsg{})
+	require.True(t, hasMessage(cmd, tea.ClearScreen()),
+		"replacing one dialog with another must erase the rows it vacated")
+}

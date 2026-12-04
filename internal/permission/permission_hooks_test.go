@@ -16,7 +16,7 @@ func TestPermissionService_PermissionRequestHook(t *testing.T) {
 
 	t.Run("hook allow auto-approves", func(t *testing.T) {
 		t.Parallel()
-		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": []config.HookConfig{{Command: `echo '{"decision":"allow"}'`}}}), "/tmp", "/tmp")
+		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{"decision":"allow"}'`}}}), "/tmp", "/tmp")
 		service := permission.NewPermissionService("/tmp", false, nil, hookRunner)
 
 		granted, err := service.Request(t.Context(), permission.CreatePermissionRequest{
@@ -32,7 +32,7 @@ func TestPermissionService_PermissionRequestHook(t *testing.T) {
 
 	t.Run("hook deny auto-denies", func(t *testing.T) {
 		t.Parallel()
-		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": []config.HookConfig{{Command: `echo '{"decision":"deny"}'`}}}), "/tmp", "/tmp")
+		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{"decision":"deny"}'`}}}), "/tmp", "/tmp")
 		service := permission.NewPermissionService("/tmp", false, nil, hookRunner)
 
 		granted, err := service.Request(t.Context(), permission.CreatePermissionRequest{
@@ -48,7 +48,7 @@ func TestPermissionService_PermissionRequestHook(t *testing.T) {
 
 	t.Run("hook none falls back to normal prompt", func(t *testing.T) {
 		t.Parallel()
-		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": []config.HookConfig{{Command: `echo '{}'`}}}), "/tmp", "/tmp")
+		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{}'`}}}), "/tmp", "/tmp")
 		service := permission.NewPermissionService("/tmp", false, nil, hookRunner)
 
 		// Because it falls back, we need a subscriber to resolve it

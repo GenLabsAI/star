@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +30,11 @@ type Client struct {
 	httpClient *http.Client
 	userToken  string
 	workerTok  string
+
+	// pricing caches per-model price lookups so a long cloud turn asks the
+	// gateway once, not once per step.
+	pricingMu sync.Mutex
+	pricing   map[string]Pricing
 }
 
 // NewClient builds a client. Either token may be empty if that auth
@@ -42,13 +46,6 @@ func NewClient(baseURL, userToken, workerToken string) *Client {
 		userToken:  userToken,
 		workerTok:  workerToken,
 	}
-}
-
-// sessionIDFromEnv reports the Deca web session id when Star holds one.
-// Wiring the real login that mints it is future work; for now it comes
-// from the environment like every other credential here.
-func sessionIDFromEnv() string {
-	return strings.TrimSpace(os.Getenv("DECA_SESSION_ID"))
 }
 
 // do issues a request. apiKeyOverride, when non-empty, is used as the
@@ -84,10 +81,10 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, api
 		req.Header.Set("Content-Type", "application/json")
 	}
 	// User auth is either a Bearer API key (DECA_API_KEY) or a Deca web
-	// session id (DECA_SESSION_ID) sent as the sessionid cookie — the
-	// same two paths prod's terminal routes accept.
+	// session id (from `star login`, or DECA_SESSION_ID) sent as the
+	// sessionid cookie — the same two paths prod's terminal routes accept.
 	if !worker {
-		if sid := sessionIDFromEnv(); sid != "" {
+		if sid := sessionID(); sid != "" {
 			req.AddCookie(&http.Cookie{Name: "sessionid", Value: sid})
 		}
 	}
@@ -102,9 +99,9 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, api
 		if apiKeyOverride != "" {
 			token = apiKeyOverride
 		}
-		hasCookie := sessionIDFromEnv() != ""
+		hasCookie := sessionID() != ""
 		if token == "" && !hasCookie {
-			return nil, 0, fmt.Errorf("API key is required but not set (DECA_API_KEY or DECA_SESSION_ID)")
+			return nil, 0, fmt.Errorf("API key is required but not set (DECA_API_KEY, or sign in with `star login`)")
 		}
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
@@ -122,12 +119,12 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, api
 	return respBody, resp.StatusCode, nil
 }
 
-// Ping checks reachability and auth against the jobs collection. The
-// exact user-side list endpoint lives in genlabsapi; this tries the
-// documented worker-adjacent paths and reports what the server says,
-// which is the whole point of the proof: Star -> API round trip.
+// Ping checks reachability and auth against the API and reports what the
+// server says. /deca/v1/profile is the user route that answers 401 without
+// a credential and returns the account with one, so `star cloud status`
+// proves a real Star -> API round trip instead of hitting a public path.
 func (c *Client) Ping(ctx context.Context) (string, error) {
-	for _, path := range []string{"/deca-agents/v1/jobs", "/deca/v1/models"} {
+	for _, path := range []string{"/deca/v1/profile", "/deca-agents/v1/jobs"} {
 		body, status, err := c.do(ctx, http.MethodGet, path, false, nil)
 		if err != nil {
 			return "", err
@@ -223,8 +220,9 @@ func (c *Client) DeleteSession(ctx context.Context, cloudSessionID string) error
 }
 
 func (c *Client) WatchTerminal(ctx context.Context, relayURL string, out io.Writer) error {
-	conn, _, err := websocket.Dial(ctx, relayURL, nil)
+	conn, resp, err := websocket.Dial(ctx, relayURL, nil)
 	if err != nil {
+		closeDialResponse(resp)
 		return fmt.Errorf("Failed to connect to relay: %w", err)
 	}
 	defer conn.Close(websocket.StatusNormalClosure, "done")
@@ -275,6 +273,15 @@ type rpcMsg struct {
 	Params  any    `json:"params,omitempty"`
 	Result  any    `json:"result,omitempty"`
 	Error   any    `json:"error,omitempty"`
+	// Seq orders the viewer stream so a reconnect can ask for exactly the
+	// frames it missed; Epoch changes when the runner process restarts and
+	// its sequence numbering begins again.
+	Seq   int64  `json:"seq,omitempty"`
+	Epoch string `json:"epoch,omitempty"`
+	// Type marks relay control frames (acp_ready, acp_resume, acp_gap).
+	Type   string `json:"type,omitempty"`
+	Oldest int64  `json:"oldest,omitempty"`
+	Latest int64  `json:"latest,omitempty"`
 }
 
 // RunACPSession performs the cloud ACP leg over a relay browser URL:
@@ -282,11 +289,13 @@ type rpcMsg struct {
 // and writes the agent's message text to out. It returns when the
 // prompt result arrives or ctx ends.
 func (c *Client) RunACPSession(ctx context.Context, relayURL string, cfg ACPModelConfig, out io.Writer) error {
-	conn, _, err := websocket.Dial(ctx, relayURL, nil)
+	conn, resp, err := websocket.Dial(ctx, relayURL, nil)
 	if err != nil {
+		closeDialResponse(resp)
 		return fmt.Errorf("Failed to connect to relay: %w", err)
 	}
 	defer conn.Close(websocket.StatusNormalClosure, "done")
+	conn.SetReadLimit(relayReadLimit)
 
 	// The relay kills a direction after ~1s with no frames (see the
 	// _pump idle handling server-side), so keep this direction alive
@@ -332,8 +341,10 @@ func (c *Client) RunACPSession(ctx context.Context, relayURL string, cfg ACPMode
 		return fmt.Errorf("Failed to send session config: %w", err)
 	}
 
-	if err := write(rpcMsg{JSONRPC: "2.0", ID: 1, Method: "initialize",
-		Params: map[string]any{"protocolVersion": 1}}); err != nil {
+	if err := write(rpcMsg{
+		JSONRPC: "2.0", ID: 1, Method: "initialize",
+		Params: map[string]any{"protocolVersion": 1},
+	}); err != nil {
 		return err
 	}
 
@@ -386,8 +397,10 @@ func (c *Client) RunACPSession(ctx context.Context, relayURL string, cfg ACPMode
 	if _, err := waitID(1); err != nil {
 		return fmt.Errorf("ACP initialize failed: %w", err)
 	}
-	if err := write(rpcMsg{JSONRPC: "2.0", ID: 2, Method: "session/new",
-		Params: map[string]any{"cwd": "/tmp", "mcpServers": []any{}}}); err != nil {
+	if err := write(rpcMsg{
+		JSONRPC: "2.0", ID: 2, Method: "session/new",
+		Params: map[string]any{"cwd": "/tmp", "mcpServers": []any{}},
+	}); err != nil {
 		return err
 	}
 	newResp, err := waitID(2)
@@ -400,11 +413,13 @@ func (c *Client) RunACPSession(ctx context.Context, relayURL string, cfg ACPMode
 			sessionID = s
 		}
 	}
-	if err := write(rpcMsg{JSONRPC: "2.0", ID: 3, Method: "session/prompt",
+	if err := write(rpcMsg{
+		JSONRPC: "2.0", ID: 3, Method: "session/prompt",
 		Params: map[string]any{
 			"sessionId": sessionID,
 			"prompt":    []any{map[string]any{"type": "text", "text": cfg.Prompt}},
-		}}); err != nil {
+		},
+	}); err != nil {
 		return err
 	}
 	for {
@@ -539,4 +554,13 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "..."
+}
+
+// closeDialResponse releases the HTTP response a failed websocket dial
+// returned. A successful dial hands back a response the library has already
+// closed.
+func closeDialResponse(resp *http.Response) {
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
 }

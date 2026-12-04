@@ -15,8 +15,9 @@ var cloudCmd = &cobra.Command{
 	Short: "Talk to the Deca Agent Jobs API (cloud proof)",
 	Long: `Probe the Agent Jobs API that backs cloud agents.
 
-Credentials come from the environment so secrets never land in files:
-  DECA_AGENT_API_BASE_URL  API base, e.g. https://<genlabsapi-host>
+The API base is https://api.genlabs.dev unless DECA_AGENT_API_BASE_URL
+overrides it (staging, a local fake). Credentials come from a saved
+star login, or from the environment so secrets never land in files:
   DECA_API_KEY             user key (Bearer) for user-side calls
   DECA_AGENT_WORKER_TOKEN  worker token (X-Worker-Token) for job calls
   DECA_AGENT_JOB_ID        default job id for job-scoped calls`,
@@ -26,10 +27,7 @@ var cloudPingCmd = &cobra.Command{
 	Use:   "status",
 	Short: "Check reachability and auth against the Agent Jobs API",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		base := os.Getenv("DECA_AGENT_API_BASE_URL")
-		if base == "" {
-			return fmt.Errorf("DECA_AGENT_API_BASE_URL is required")
-		}
+		base := cloud.APIBaseURL()
 		client := cloud.NewClient(base, os.Getenv("DECA_API_KEY"), os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 		ctx, cancel := context.WithTimeout(cmd.Context(), 30*time.Second)
 		defer cancel()
@@ -47,10 +45,7 @@ var cloudJobCmd = &cobra.Command{
 	Short: "Fetch one job status as the harness worker would",
 	Args:  cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		base := os.Getenv("DECA_AGENT_API_BASE_URL")
-		if base == "" {
-			return fmt.Errorf("DECA_AGENT_API_BASE_URL is required")
-		}
+		base := cloud.APIBaseURL()
 		jobID := ""
 		if len(args) > 0 {
 			jobID = args[0]
@@ -78,10 +73,7 @@ var cloudSessionCmd = &cobra.Command{
 	Use:   "session",
 	Short: "Create a cloud session (terminal PTY, or --acp for the ACP agent route)",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		base := os.Getenv("DECA_AGENT_API_BASE_URL")
-		if base == "" {
-			return fmt.Errorf("DECA_AGENT_API_BASE_URL is required")
-		}
+		base := cloud.APIBaseURL()
 		client := cloud.NewClient(base, os.Getenv("DECA_API_KEY"), os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 		ctx, cancel := context.WithTimeout(cmd.Context(), 60*time.Second)
 		defer cancel()
@@ -106,28 +98,24 @@ var cloudAttachCmd = &cobra.Command{
 	Short: "Watch a cloud terminal session stream (TV screen)",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		base := os.Getenv("DECA_AGENT_API_BASE_URL")
-		if base == "" {
-			return fmt.Errorf("DECA_AGENT_API_BASE_URL is required")
-		}
+		base := cloud.APIBaseURL()
 		client := cloud.NewClient(base, os.Getenv("DECA_API_KEY"), os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 		return client.WatchTerminal(cmd.Context(), args[0], os.Stdout)
 	},
 }
 
-var cloudACPModel = ""
-var cloudACPBaseURL = ""
-var cloudACPPrompt = ""
-var cloudACPRelayURL = ""
+var (
+	cloudACPModel    = ""
+	cloudACPBaseURL  = ""
+	cloudACPPrompt   = ""
+	cloudACPRelayURL = ""
+)
 
 var cloudACPCmd = &cobra.Command{
 	Use:   "acp",
 	Short: "Run a cloud ACP session: send model config, print the agent reply",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		base := os.Getenv("DECA_AGENT_API_BASE_URL")
-		if base == "" {
-			return fmt.Errorf("DECA_AGENT_API_BASE_URL is required")
-		}
+		base := cloud.APIBaseURL()
 		if cloudACPPrompt == "" {
 			return fmt.Errorf("Provide --prompt")
 		}
@@ -166,8 +154,10 @@ var cloudACPCmd = &cobra.Command{
 	},
 }
 
-var cloudInferPrompt = ""
-var cloudInferModel = "deca-2.5-mini"
+var (
+	cloudInferPrompt = ""
+	cloudInferModel  = "deca-2.5-mini"
+)
 
 var cloudInferCmd = &cobra.Command{
 	Use:   "infer",
@@ -179,10 +169,7 @@ then sends the prompt to POST /deca/v1/chat/completions on the configured
 API base and prints the assistant text that comes back. The key stays in
 memory and is never printed.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		base := os.Getenv("DECA_AGENT_API_BASE_URL")
-		if base == "" {
-			return fmt.Errorf("DECA_AGENT_API_BASE_URL is required")
-		}
+		base := cloud.APIBaseURL()
 		if cloudInferPrompt == "" {
 			return fmt.Errorf("Provide --prompt")
 		}

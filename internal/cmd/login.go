@@ -8,10 +8,12 @@ import (
 	"os/signal"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/login"
 	"github.com/charmbracelet/crush/internal/oauth/copilot"
 	"github.com/charmbracelet/crush/internal/workspace"
+	"github.com/pkg/browser"
 	"github.com/spf13/cobra"
 )
 
@@ -20,11 +22,17 @@ var loginCmd = &cobra.Command{
 	Use:     "login [platform]",
 	Short:   "Login Star to a platform",
 	Long: `Login Star to a specified platform.
-The platform should be provided as an argument.
-Available platforms are: hyper, copilot, openai (chatgpt), grok (xai).`,
+With no argument, Star signs in to GenLabs (the account cloud runs use).
+Available platforms are: deca (genlabs, the default), hyper, copilot, openai (chatgpt), grok (xai).`,
 	Example: `
-# Authenticate with Charm Hyper
+# Sign in to GenLabs so cloud runs can start VMs
 star login
+
+# Name the platform explicitly
+star login deca
+
+# Authenticate with Charm Hyper (upstream Crush)
+star login hyper
 
 # Authenticate with GitHub Copilot
 star login copilot
@@ -39,6 +47,8 @@ star login grok
 star login -f copilot
   `,
 	ValidArgs: []cobra.Completion{
+		"deca",
+		"genlabs",
 		"hyper",
 		"copilot",
 		"github",
@@ -50,17 +60,21 @@ star login -f copilot
 	},
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		provider := loginPlatform(args)
+		force, _ := cmd.Flags().GetBool("force")
+
+		// GenLabs sign-in only needs a browser and the loopback callback;
+		// it does not touch the workspace or the local server.
+		if isDecaPlatform(provider) {
+			return loginDeca(force)
+		}
+
 		ws, cleanup, err := setupWorkspaceWithProgressBar(cmd)
 		if err != nil {
 			return err
 		}
 		defer cleanup()
 
-		provider := "hyper"
-		if len(args) > 0 {
-			provider = args[0]
-		}
-		force, _ := cmd.Flags().GetBool("force")
 		switch provider {
 		case "hyper":
 			return loginHyper(ws, force)
@@ -78,6 +92,55 @@ star login -f copilot
 
 func init() {
 	loginCmd.Flags().BoolP("force", "f", false, "Force re-authentication even if already logged in")
+}
+
+// loginPlatform resolves the platform argument. Bare `star login` signs in to
+// GenLabs: Hyper is upstream Crush's account, not Star's.
+func loginPlatform(args []string) string {
+	if len(args) > 0 {
+		return args[0]
+	}
+	return "deca"
+}
+
+// alreadySignedInHint is what `star login` prints when a session is already
+// saved. Signing in again is how you switch accounts, so the hint names the
+// flag instead of leaving the command with nothing to do.
+const alreadySignedInHint = "You are already signed in to GenLabs.\nRun `star login --force` to sign in again or use a different account, or `star logout` to sign out."
+
+// loginDeca signs in to GenLabs through the browser and saves the session
+// id that cloud runs hand to genlabsapi when they ask for a VM.
+func loginDeca(force bool) error {
+	if !force && cloud.StoredSessionID() != "" {
+		fmt.Println(alreadySignedInHint)
+		return nil
+	}
+
+	flow, err := cloud.StartLogin()
+	if err != nil {
+		return err
+	}
+	defer flow.Close()
+
+	fmt.Println("Signing in to GenLabs...")
+	fmt.Printf("Open this URL if your browser does not open it:\n  %s\n", flow.URL())
+	if err := browser.OpenURL(flow.URL()); err != nil {
+		// The printed URL above is the fallback.
+		_ = err
+	}
+	fmt.Println("Waiting for the browser to finish sign-in...")
+
+	sessionID, err := flow.Wait(getLoginContext())
+	if err != nil {
+		return err
+	}
+	if err := cloud.SaveSessionID(sessionID); err != nil {
+		return err
+	}
+
+	fmt.Println()
+	fmt.Println("You're now signed in to GenLabs. Cloud runs will use this session.")
+	return nil
 }
 
 func loginHyper(ws workspace.Workspace, force bool) error {

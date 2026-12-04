@@ -284,6 +284,15 @@ type UI struct {
 	frameSkipPut     bool
 	frameGCArmed     bool
 
+	// lastShape records the dialog and session the previous frame rendered, so
+	// a dialog opening, closing or being replaced, or a session switch, can be
+	// healed on the spot (see repaint.go's shapeRepaint).
+	lastShape uiShape
+
+	// repaintEvery overrides the heal cadence; zero means the default. It is
+	// a field so a test can watch the heal timer fire without waiting.
+	repaintEvery time.Duration
+
 	// canvas is the screen buffer View composes into and prevCanvas holds the
 	// previous frame's cells. Both are reused across frames and swapped after
 	// each one: a full cell grid costs roughly 100 bytes per cell, so
@@ -297,9 +306,6 @@ type UI struct {
 	// re-renders rows whose cells changed (see framerows.go).
 	rows frameRowCache
 
-	// blitEditor paints the editor without clearing its area when the editor
-	// view is unchanged, keeping the rows above and below it clean.
-	blitEditor styledBlit
 	// planReadySessionID holds the session whose plan run emitted the
 	// plan-ready marker but has not been confirmed for execution yet. It
 	// lets the user reopen the handoff prompt after dismissing it.
@@ -588,18 +594,11 @@ type UI struct {
 		draft    string
 	}
 
-	pendingWakeup        *pubsub.WakeupEvent
-	wakeupEndTime        time.Time
-	editorStyledCache    *uv.StyledString
-	editorCacheKey       string
-	pillsStyledCache     *uv.StyledString
-	pillsCacheKey        string
-	blitSidebarLogo      *styledBlit
-	blitSidebarBody      *styledBlit
-	blitSidebarScrollbar styledBlit
-	blitPills            styledBlit
-	sidebarLines         []string
-	modeCache            ttlCacheMode
+	pendingWakeup *pubsub.WakeupEvent
+	wakeupEndTime time.Time
+	blitPills     styledBlit
+	sidebarLines  []string
+	modeCache     ttlCacheMode
 }
 
 // New creates a new instance of the [UI] model.
@@ -800,6 +799,13 @@ func (m *UI) Init() tea.Cmd {
 	if cmd := m.requestMCPRefresh(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
+	// Keep asking the terminal for its size. A dropped resize event would
+	// otherwise leave the UI laid out for the old width.
+	cmds = append(cmds, m.terminalSizeTicker())
+	// Keep erasing and redrawing the whole screen on a timer. A terminal that
+	// restored an older buffer keeps whatever the renderer believes it already
+	// wrote, so only a full repaint clears its ghosts.
+	cmds = append(cmds, m.repaintTicker())
 	return tea.Batch(cmds...)
 }
 
@@ -988,6 +994,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updateNotificationBackend()
 	case tea.FocusMsg:
 		m.notifyWindowFocused = true
+		// The terminal may have repainted its pane while it was away, which
+		// leaves the renderer's copy of the screen stale: take it back.
+		if cmd := m.repaintCmd(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case tea.BlurMsg:
 		m.notifyWindowFocused = false
 	case dialog.CollapseInlineMsg:
@@ -1289,15 +1300,15 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pubsub.Event[mcp.Event]:
 		switch msg.Payload.Type {
 		case mcp.EventStateChanged:
-			return m, tea.Batch(m.handleStateChanged()...)
+			return m.finishUpdate(m.handleStateChanged())
 		case mcp.EventPromptsListChanged:
-			return m, handleMCPPromptsEvent(m.com.Workspace, msg.Payload.Name)
+			return m.finishUpdate([]tea.Cmd{handleMCPPromptsEvent(m.com.Workspace, msg.Payload.Name)})
 		case mcp.EventToolsListChanged:
-			return m, handleMCPToolsEvent(m.com.Workspace, msg.Payload.Name)
+			return m.finishUpdate([]tea.Cmd{handleMCPToolsEvent(m.com.Workspace, msg.Payload.Name)})
 		case mcp.EventResourcesListChanged:
-			return m, handleMCPResourcesEvent(m.com.Workspace, msg.Payload.Name)
+			return m.finishUpdate([]tea.Cmd{handleMCPResourcesEvent(m.com.Workspace, msg.Payload.Name)})
 		case mcp.EventChannelMessage:
-			return m, m.handleChannelMessage(msg.Payload)
+			return m.finishUpdate([]tea.Cmd{m.handleChannelMessage(msg.Payload)})
 		}
 	case pubsub.Event[permission.PermissionRequest]:
 		if cmd := m.openPermissionsDialog(msg.Payload); cmd != nil {
@@ -1350,6 +1361,18 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.sendProgressBar = xstrings.ContainsAnyOf(termVersion, "ghostty", "iterm2", "rio")
 		}
 		return m, nil
+	case terminalSizePollMsg:
+		// The terminal reports a size no resize event delivered. Feed it
+		// through the normal resize path and keep the poll armed.
+		if cmd := m.terminalSizePollCmd(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		cmds = append(cmds, m.terminalSizeTicker())
+	case repaintTickMsg:
+		// Heal the screen: a terminal that restored an older buffer keeps its
+		// ghosts until every cell is written again, and the renderer never
+		// writes a cell it believes is already blank.
+		cmds = append(cmds, m.repaintTick())
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		// Suppress the chat's full-height scan during the resize so a drag
@@ -1403,14 +1426,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if cmd := m.handleDialogMsg(msg); cmd != nil {
 				cmds = append(cmds, cmd)
 			}
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		// Route clicks to inline editors that support mouse interaction.
 		if m.activeInline != nil {
 			if selectable, ok := m.activeInline.(dialog.MouseSelectableEditor); ok &&
 				selectable.HandleMouseDown(msg.X, msg.Y) {
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 			if clickable, ok := m.activeInline.(dialog.MouseClickableEditor); ok {
 				if done, handled := clickable.HandleMouseClick(msg.X, msg.Y); handled {
@@ -1425,7 +1448,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 							}
 						}
 					}
-					return m, tea.Batch(cmds...)
+					return m.finishUpdate(cmds)
 				}
 			}
 		}
@@ -1440,7 +1463,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeInline == nil && msg.Button == uv.MouseLeft && len(m.attachments.List()) > 0 && msg.Y == m.layout.editor.Min.Y {
 			relX := msg.X - m.layout.editor.Min.X
 			if m.changeAttachments(func() bool { return m.attachments.HandleClick(relX) }) {
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 
@@ -1449,7 +1472,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeInline == nil {
 			if handled, cmd := m.forwardMouseToTextarea(msg); handled {
 				cmds = append(cmds, cmd)
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 
@@ -1473,14 +1496,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Pass mouse events to dialogs first if any are open.
 		if m.dialog.HasDialogs() {
 			m.dialog.Update(msg)
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		// Track hover position for inline editors.
 		if m.activeInline != nil {
 			if selectable, ok := m.activeInline.(dialog.MouseSelectableEditor); ok &&
 				selectable.HandleMouseDrag(msg.X, msg.Y) {
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 			if m.hoverX != msg.X || m.hoverY != msg.Y {
 				m.hoverX = msg.X
@@ -1497,7 +1520,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if handled, cmd := m.forwardMouseToTextarea(msg); handled {
 				cmds = append(cmds, cmd)
 			}
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		switch m.state {
@@ -1532,7 +1555,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Pass mouse events to dialogs first if any are open.
 		if m.dialog.HasDialogs() {
 			m.dialog.Update(msg)
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		if m.activeInline != nil {
@@ -1541,7 +1564,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if cmd != nil {
 						cmds = append(cmds, cmd)
 					}
-					return m, tea.Batch(cmds...)
+					return m.finishUpdate(cmds)
 				}
 			}
 		}
@@ -1552,7 +1575,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if handled, cmd := m.forwardMouseToTextarea(msg); handled {
 				cmds = append(cmds, cmd)
 			}
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		switch m.state {
@@ -1577,14 +1600,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeInline != nil && image.Pt(msg.Mouse.X, msg.Mouse.Y).In(m.layout.editor) {
 			if we, ok := m.activeInline.(common.WheelScrollable); ok {
 				we.HandleWheel(msg.DeltaX, msg.DeltaY)
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 
 		// Pass mouse events to dialogs first if any are open.
 		if m.dialog.HasDialogs() {
 			m.dialog.Update(msg)
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		// Otherwise handle mouse wheel for chat. Use the coalesced delta
@@ -1672,7 +1695,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if cmd := p.HandlePaste(msg); cmd != nil {
 					cmds = append(cmds, cmd)
 				}
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 		if cmd := m.handlePasteMsg(msg); cmd != nil {
@@ -1875,7 +1898,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd := m.endFrameUpdate(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
-	return m, tea.Batch(cmds...)
+	return m.finishUpdate(cmds)
 }
 
 // handleAnimTick advances every visible spinner by one frame. A tick that
@@ -4046,7 +4069,7 @@ func (m *UI) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 				m.inlineCursor = m.activeInline.Draw(scr, layout.editor)
 			}
 		} else {
-			m.blitEditor.draw(scr, layout.editor, m.renderEditorView(scr.Bounds().Dx()))
+			uv.NewStyledString(m.renderEditorView(scr.Bounds().Dx())).Draw(scr, layout.editor)
 			m.inlineCursor = nil
 		}
 
@@ -4075,7 +4098,12 @@ func (m *UI) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 			if !m.isCompact {
 				editorWidth -= layout.sidebar.Dx()
 			}
-			m.blitEditor.draw(scr, layout.editor, m.renderEditorView(editorWidth))
+			// The editor decodes straight into the frame every draw, the same
+			// path upstream uses. The cached blit it replaced was proven
+			// output-equivalent and saved a decode, but it was a second,
+			// Star-only rendering path on the surface reported as garbled;
+			// shipping one path is worth more here than the decode.
+			uv.NewStyledString(m.renderEditorView(editorWidth)).Draw(scr, layout.editor)
 			m.inlineCursor = nil
 		}
 
@@ -4179,10 +4207,12 @@ func mouseMode(enabled, wantsMotion bool) tea.MouseMode {
 	}
 }
 
-// SetAltScreen controls whether Bubble Tea enters the alternate screen. A
-// launcher-driven core must disable this because the launcher already owns the
-// alternate screen; requesting it again makes some terminals restore the old
-// splash buffer on top of the first UI frame.
+// SetAltScreen controls whether the UI declares itself a fullscreen view.
+//
+// The UI always wants this: Bubble Tea only addresses cells absolutely when
+// the view is fullscreen. Inline views are positioned with relative cursor
+// moves, tabs and bare newlines, which terminals interpret differently
+// (notably Windows consoles) and which leaves the frame off its layout.
 func (m *UI) SetAltScreen(enabled bool) {
 	m.altScreenDisabled = !enabled
 }

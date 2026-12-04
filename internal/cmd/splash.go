@@ -22,8 +22,6 @@ type splashReadyMsg struct {
 	err     error
 }
 
-type launcherReleasedMsg struct{}
-
 // splashQuitKey quits from the splash screen. Ctrl+C is a request to leave
 // even before the UI exists; dropping it there made the splash eat a press
 // that the quit dialog never saw.
@@ -41,14 +39,7 @@ type splashModel struct {
 	initializationErr error
 	program           *tea.Program
 	handshake         *launcherHandshake
-	rendered          bool
 	pendingReady      *splashReadyMsg
-	launcherReleased  bool
-	// launcherOwnsAltScreen is true when the Rust launcher entered the
-	// alternate screen and will leave it after the core exits. The core must
-	// not request the same screen again: a second DECSET 1049 can restore the
-	// saved splash buffer on top of the UI.
-	launcherOwnsAltScreen bool
 }
 
 func newSplashModel(cmd *cobra.Command, sessionID string, continueLast bool) *splashModel {
@@ -56,10 +47,13 @@ func newSplashModel(cmd *cobra.Command, sessionID string, continueLast bool) *sp
 }
 
 func (m *splashModel) Init() tea.Cmd {
-	// The launcher has already released the terminal before the program is
-	// started (see rootCmd), so this only needs to report our first frame
-	// and let the launcher exit.
-	return func() tea.Msg { return launcherReleasedMsg{} }
+	// The program only starts once the launcher has released the terminal and
+	// the workspace is ready (see rootCmd), so there is nothing to wait for
+	// here. Tell the launcher the core is drawing so it can exit.
+	if m.handshake != nil {
+		m.handshake.notifyRendered()
+	}
+	return nil
 }
 
 func (m *splashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -71,7 +65,7 @@ func (m *splashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
-		if m.launcherReleased && m.pendingReady != nil && m.width > 0 && m.height > 0 {
+		if m.pendingReady != nil && m.width > 0 && m.height > 0 {
 			return m, m.transitionToUI(m.pendingReady)
 		}
 	case tea.KeyPressMsg:
@@ -83,23 +77,10 @@ func (m *splashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.initializationErr = msg.err
 			return m, tea.Quit
 		}
-		if m.launcherReleased && m.width > 0 && m.height > 0 {
+		if m.width > 0 && m.height > 0 {
 			return m, m.transitionToUI(&msg)
 		}
 		m.pendingReady = &msg
-	case launcherReleasedMsg:
-		m.launcherReleased = true
-		if m.handshake != nil {
-			m.handshake.notifyRendered()
-		}
-		// The launcher kept the alternate screen active through the handoff,
-		// so this is the same buffer it painted the splash on. Clear it now
-		// that this process is drawing, then let the UI take over.
-		clear := func() tea.Msg { return tea.ClearScreen() }
-		if m.pendingReady != nil && m.width > 0 && m.height > 0 {
-			return m, tea.Batch(clear, m.transitionToUI(m.pendingReady))
-		}
-		return m, clear
 	}
 	return m, nil
 }
@@ -117,10 +98,17 @@ func (m *splashModel) View() tea.View {
 	}
 
 	var v tea.View
-	// A directly launched core owns the terminal and needs the alternate
-	// screen. A launcher-driven core must leave it alone: the launcher already
-	// entered it and will restore it when the core exits.
-	v.AltScreen = !m.launcherOwnsAltScreen
+	// The core takes over the screen the launcher opened instead of adopting
+	// it: the core resets every mode the splash or a previous program left set,
+	// then its own renderer clears the buffer and composes the first frame from
+	// an empty model, so nothing the splash painted survives.
+	//
+	// Declaring it on the very first view is what puts the renderer in
+	// fullscreen mode before it paints a single cell. Inline mode positions
+	// frames with relative cursor moves, tabs and bare newlines, which assumes
+	// a cursor and a line-feed behaviour the core did not establish; fullscreen
+	// mode addresses every cell absolutely instead.
+	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.WindowTitle = "Star"
 	v.Content = ""
@@ -130,7 +118,10 @@ func (m *splashModel) View() tea.View {
 func (m *splashModel) transitionToUI(ready *splashReadyMsg) tea.Cmd {
 	m.pendingReady = nil
 	m.model = ready.model
-	m.model.SetAltScreen(!m.launcherOwnsAltScreen)
+	// The UI keeps the fullscreen view the splash declared, so the renderer
+	// never changes screen mode mid-stream and no frame is ever positioned
+	// relative to a cursor the core did not place.
+	m.model.SetAltScreen(true)
 	m.ws = ready.ws
 	m.cleanup = ready.cleanup
 	if m.program != nil {
@@ -185,6 +176,18 @@ func (m *splashModel) Subscribe(program *tea.Program) {
 	}
 }
 
+// abortLaunch gives the terminal back after a launch that never reached the
+// UI: an interrupt while the launcher owned it or while the workspace was
+// still initializing. Nobody else is going to restore it, so the core does,
+// rather than leaving the user on a frozen splash with no cursor. Callers use
+// it only before the program starts.
+func (m *splashModel) abortLaunch(restoreStderr func()) {
+	if m.handshake != nil && m.handshake.active {
+		restoreTerminal()
+	}
+	restoreStderr()
+}
+
 func (m *splashModel) Shutdown() {
 	if m.cleanup != nil {
 		m.cleanup()
@@ -195,7 +198,9 @@ func (m *splashModel) Err() error {
 	return m.initializationErr
 }
 
-var _ tea.Model = (*splashModel)(nil)
-var _ = fmt.Sprintf
-var _ uv.Environ
-var _ = session.HashID
+var (
+	_ tea.Model = (*splashModel)(nil)
+	_           = fmt.Sprintf
+	_ uv.Environ
+	_ = session.HashID
+)

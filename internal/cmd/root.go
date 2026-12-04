@@ -147,29 +147,31 @@ star --continue
 		// Create the splash model and initialize the workspace while the Rust
 		// launcher owns the terminal. Bubble Tea must not be started yet: its
 		// renderer emits cursor, mouse, and erase sequences as soon as it
-		// runs, which scrolls or blanks the launcher's splash.
+		// runs, which scrolls or blanks the launcher's splash. It is started
+		// below, once the launcher has released the terminal and the
+		// workspace is ready to be drawn.
 		splash := newSplashModel(cmd, sessionID, continueLast)
 		splash.handshake = newLauncherHandshake()
-		// The launcher keeps the alternate screen active through the handoff;
-		// the core only owns it when launched directly from a shell.
-		splash.launcherOwnsAltScreen = splash.handshake.active
+
+		// Nothing but the core's renderer may write to the terminal once
+		// drawing starts. Move stderr off it before any startup work runs:
+		// config is Bash, and the shell, git and LSP discovery it drives all
+		// inherit our stderr. A single line from any of them lands in the
+		// middle of the launcher's splash, moves its cursor and smears the
+		// banner. Go's own stderr keeps the terminal (see detachStderr), so a
+		// crash still reaches it.
+		restoreStderr, err := detachStderr()
+		if err != nil {
+			slog.Warn("Failed to detach stderr from the terminal", "error", err)
+		}
 
 		ready := make(chan splashReadyMsg, 1)
 		go func() { ready <- splash.initialize() }()
 
-		_ = splash.handshake.signalReady()
-		if err := splash.handshake.awaitRelease(cmd.Context()); err != nil {
-			// An interrupt during the splash ends the launch. The launcher
-			// installs no signal handler, so it is likely already gone and
-			// will never restore the screen it entered: do it here rather
-			// than leaving the user on a frozen splash, which used to cost
-			// an extra Ctrl+C that nothing was listening for.
-			if splash.launcherOwnsAltScreen {
-				restoreTerminal()
-			}
-			return err
-		}
-
+		// Build the program now, while the launcher is still animating, so
+		// that Run can start the instant the terminal is released. Nothing
+		// here touches the terminal; the first View and the renderer setup
+		// happen in Run, after the handoff.
 		inputFilter := ui.NewFilter()
 		var env uv.Environ = os.Environ()
 		// Don't leak the errors to the TUI
@@ -182,18 +184,25 @@ star --continue
 			tea.WithFilter(inputFilter.Filter),
 		)
 		splash.Subscribe(program)
-		go func() { program.Send(<-ready) }()
 
-		restoreStderr, err := detachStderr()
+		_ = splash.handshake.signalReady()
+		// launchUI owns the order: wait for the launcher to release the terminal,
+		// wait for the workspace so the splash stays on screen instead of a blank
+		// screen, reset the modes the launcher left set, and only then start the
+		// renderer. See its doc comment; do not start Run before it returns.
+		err = launchUI(cmd.Context(), splash, ready, restoreStderr, func(first splashReadyMsg) error {
+			go func() { program.Send(first) }()
+			_, runErr := program.Run()
+			restoreStderr()
+			if runErr != nil {
+				event.Error(runErr)
+				slog.Error("TUI run error", "error", runErr)
+				return errors.New("Star crashed. If metrics are enabled, we were notified about it. If you'd like to report it, please copy the stacktrace above and open an issue at https://github.com/charmbracelet/crush/issues/new?template=bug.yml") //nolint:staticcheck
+			}
+			return nil
+		})
 		if err != nil {
-			slog.Warn("Failed to detach stderr from the terminal", "error", err)
-		}
-		_, err = program.Run()
-		restoreStderr()
-		if err != nil {
-			event.Error(err)
-			slog.Error("TUI run error", "error", err)
-			return errors.New("Star crashed. If metrics are enabled, we were notified about it. If you'd like to report it, please copy the stacktrace above and open an issue at https://github.com/charmbracelet/crush/issues/new?template=bug.yml") //nolint:staticcheck
+			return err
 		}
 		defer splash.Shutdown()
 

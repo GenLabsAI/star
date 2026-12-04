@@ -242,7 +242,6 @@ func (m *UI) applyBusyState(msg busyStateMsg) []tea.Cmd {
 		// mode. The cache is written above and the placeholder is refreshed
 		// by the Update tail.
 		m.setEditorPrompt(msg.mode)
-
 	}
 	var cmds []tea.Cmd
 
