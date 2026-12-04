@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -167,8 +168,9 @@ func (s *relayStream) pauseRemote(sessionID string) {
 			continue
 		}
 		s.mu.Lock()
-		_ = s.conn.Write(ctx, websocket.MessageText, data)
+		werr := s.conn.Write(ctx, websocket.MessageText, data)
 		s.mu.Unlock()
+		slog.Info("Cloud pause frame sent", "error", werr)
 	}
 }
 
