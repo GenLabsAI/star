@@ -2,11 +2,11 @@ package model
 
 import (
 	"reflect"
-	"slices"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/session"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,32 +21,29 @@ func TestRepaintTickErasesTheWholeScreen(t *testing.T) {
 	u.width, u.height = 100, 30
 
 	_, cmd := u.Update(repaintTickMsg{})
-	require.True(t, hasClearScreen(quickMessages(cmd)),
+	require.True(t, hasMessage(cmd, tea.ClearScreen()),
 		"a repaint tick must ask Bubble Tea to erase the screen and draw every cell")
 }
 
 // The heal is a one-shot command, so a tick that forgets to re-arm it heals
 // the screen exactly once and never again.
 func TestRepaintTickRearmsTheTimer(t *testing.T) {
-	shortenRepaintInterval(t, 5*time.Millisecond)
-
 	u := newFrameTestUI(t)
 	u.width, u.height = 100, 30
+	u.repaintEvery = 5 * time.Millisecond
 
 	_, cmd := u.Update(repaintTickMsg{})
-	msgs := quickMessages(cmd)
-	require.Contains(t, messageTypes(msgs), reflect.TypeOf(repaintTickMsg{}),
+	require.True(t, hasMessage(cmd, repaintTickMsg{}),
 		"a repaint tick must schedule the next one")
 }
 
 // Init is what starts the chain that never runs again if it is not armed here.
 func TestInitArmsTheHealRepaint(t *testing.T) {
-	shortenRepaintInterval(t, 5*time.Millisecond)
-
 	u := newFrameTestUI(t)
 	u.width, u.height = 100, 30
+	u.repaintEvery = 5 * time.Millisecond
 
-	require.Contains(t, messageTypes(quickMessages(u.Init())), reflect.TypeOf(repaintTickMsg{}),
+	require.True(t, hasMessage(u.Init(), repaintTickMsg{}),
 		"Init must arm the heal repaint")
 }
 
@@ -59,7 +56,7 @@ func TestFocusRegainedErasesTheWholeScreen(t *testing.T) {
 	u.width, u.height = 100, 30
 
 	_, cmd := u.Update(tea.FocusMsg{})
-	require.True(t, hasClearScreen(quickMessages(cmd)),
+	require.True(t, hasMessage(cmd, tea.ClearScreen()),
 		"regaining focus must not keep painting over a stale screen copy")
 }
 
@@ -80,60 +77,65 @@ func TestRepaintSkipsInlineAndUnlaidOutScreens(t *testing.T) {
 		"a screen that has not been sized has not painted anything yet")
 }
 
-// shortenRepaintInterval makes the heal timer fire within a test and restores
-// it afterwards.
-func shortenRepaintInterval(t *testing.T, d time.Duration) {
-	t.Helper()
-	previous := repaintInterval
-	repaintInterval = d
-	t.Cleanup(func() { repaintInterval = previous })
+// A session switch replaces every row of the chat, and the rows the new
+// session leaves blank are where a stale buffer keeps the old one visible: the
+// heal belongs with the switch, not with the next tick.
+func TestSessionSwitchAsksForFullRepaint(t *testing.T) {
+	t.Parallel()
+
+	u := newFrameTestUI(t)
+	u.width, u.height = 100, 30
+
+	_, cmd := u.Update(repaintTickMsg{})
+	require.True(t, hasMessage(cmd, tea.ClearScreen()),
+		"the tick heals the screen")
+
+	u.session = &session.Session{ID: "switched"}
+	_, cmd = u.Update(repaintTestMsg{})
+	require.True(t, hasMessage(cmd, tea.ClearScreen()),
+		"switching sessions must erase the rows the new one leaves blank")
+
+	_, cmd = u.Update(repaintTestMsg{})
+	require.False(t, hasMessage(cmd, tea.ClearScreen()),
+		"an update that leaves the session alone must not repaint")
 }
 
-// hasClearScreen reports whether any of the messages ask Bubble Tea to erase
-// the screen.
-func hasClearScreen(msgs []tea.Msg) bool {
-	return slices.Contains(messageTypes(msgs), reflect.TypeOf(tea.ClearScreen()))
-}
-
-// messageTypes returns the dynamic type of every message.
-func messageTypes(msgs []tea.Msg) []reflect.Type {
-	types := make([]reflect.Type, 0, len(msgs))
-	for _, msg := range msgs {
-		types = append(types, reflect.TypeOf(msg))
-	}
-	return types
-}
-
-// quickMessages runs the commands a command carries, looking through the
-// batches Update wraps them in, and returns the messages that arrive right
-// away. Timers are skipped: they answer seconds later, and they are not what
-// these tests are about.
-func quickMessages(cmd tea.Cmd) []tea.Msg {
-	const answerWithin = 100 * time.Millisecond
-
-	var msgs []tea.Msg
-	queue := []tea.Cmd{cmd}
-	for depth := 0; depth < 4 && len(queue) > 0; depth++ {
-		var next []tea.Cmd
-		for _, c := range queue {
-			msg, answered := runCommand(c, answerWithin)
-			if !answered || msg == nil {
-				continue
-			}
-			if batch, ok := msg.(tea.BatchMsg); ok {
-				next = append(next, batch...)
-				continue
-			}
-			msgs = append(msgs, msg)
+// hasMessage reports whether running cmd produces a message of want's type.
+func hasMessage(cmd tea.Cmd, want any) bool {
+	wantType := reflect.TypeOf(want)
+	for _, msg := range messages(cmd, 3, 100*time.Millisecond) {
+		if reflect.TypeOf(msg) == wantType {
+			return true
 		}
-		queue = next
 	}
-	return msgs
+	return false
+}
+
+// messages runs the commands cmd carries, looking through the batches Update
+// wraps them in, and returns the messages that arrive within deadline. Timers
+// are skipped: they answer later, and they are not what these tests are about.
+func messages(cmd tea.Cmd, depth int, deadline time.Duration) []tea.Msg {
+	if depth <= 0 {
+		return nil
+	}
+	msg, answered := runCommand(cmd, deadline)
+	if !answered || msg == nil {
+		return nil
+	}
+	batch, ok := msg.(tea.BatchMsg)
+	if !ok {
+		return []tea.Msg{msg}
+	}
+	var out []tea.Msg
+	for _, c := range batch {
+		out = append(out, messages(c, depth-1, deadline)...)
+	}
+	return out
 }
 
 // runCommand runs cmd and reports the message it produced, giving up after
-// d. Panics from commands whose workspace is a stub are contained.
-func runCommand(cmd tea.Cmd, d time.Duration) (tea.Msg, bool) {
+// deadline. Panics from commands whose workspace is a stub are contained.
+func runCommand(cmd tea.Cmd, deadline time.Duration) (tea.Msg, bool) {
 	if cmd == nil {
 		return nil, false
 	}
@@ -145,7 +147,7 @@ func runCommand(cmd tea.Cmd, d time.Duration) (tea.Msg, bool) {
 	select {
 	case msg := <-done:
 		return msg, true
-	case <-time.After(d):
+	case <-time.After(deadline):
 		return nil, false
 	}
 }

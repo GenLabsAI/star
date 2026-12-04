@@ -85,15 +85,15 @@ func TestDialogChangesAskForFullRepaint(t *testing.T) {
 
 	u.dialog.OpenDialog(stubDialog{})
 	_, cmd := u.Update(repaintTestMsg{})
-	require.True(t, hasClearScreen(quickMessages(cmd)),
+	require.True(t, hasMessage(cmd, tea.ClearScreen()),
 		"opening a dialog must erase the cells it is about to cover")
 
 	u.dialog.CloseFrontDialog()
 	_, cmd = u.Update(repaintTestMsg{})
-	require.True(t, hasClearScreen(quickMessages(cmd)),
+	require.True(t, hasMessage(cmd, tea.ClearScreen()),
 		"closing a dialog must erase the cells it leaves behind")
 
 	_, cmd = u.Update(repaintTestMsg{})
-	require.False(t, hasClearScreen(quickMessages(cmd)),
+	require.False(t, hasMessage(cmd, tea.ClearScreen()),
 		"an update that leaves the dialog layer alone must not repaint")
 }

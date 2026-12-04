@@ -284,10 +284,15 @@ type UI struct {
 	frameSkipPut     bool
 	frameGCArmed     bool
 
-	// dialogsShown records whether the previous frame had a modal open, so a
-	// dialog opening or closing can be healed on the spot (see
-	// repaint.go's dialogChangeRepaint).
+	// dialogsShown and sessionShown record what the previous frame rendered,
+	// so a dialog changing or a session switch can be healed on the spot (see
+	// repaint.go's dialogChangeRepaint and sessionChangeRepaint).
 	dialogsShown bool
+	sessionShown string
+
+	// repaintEvery overrides the heal cadence; zero means the default. It is
+	// a field so a test can watch the heal timer fire without waiting.
+	repaintEvery time.Duration
 
 	// canvas is the screen buffer View composes into and prevCanvas holds the
 	// previous frame's cells. Both are reused across frames and swapped after
@@ -1296,15 +1301,15 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pubsub.Event[mcp.Event]:
 		switch msg.Payload.Type {
 		case mcp.EventStateChanged:
-			return m, tea.Batch(m.handleStateChanged()...)
+			return m.finishUpdate(m.handleStateChanged())
 		case mcp.EventPromptsListChanged:
-			return m, handleMCPPromptsEvent(m.com.Workspace, msg.Payload.Name)
+			return m.finishUpdate([]tea.Cmd{handleMCPPromptsEvent(m.com.Workspace, msg.Payload.Name)})
 		case mcp.EventToolsListChanged:
-			return m, handleMCPToolsEvent(m.com.Workspace, msg.Payload.Name)
+			return m.finishUpdate([]tea.Cmd{handleMCPToolsEvent(m.com.Workspace, msg.Payload.Name)})
 		case mcp.EventResourcesListChanged:
-			return m, handleMCPResourcesEvent(m.com.Workspace, msg.Payload.Name)
+			return m.finishUpdate([]tea.Cmd{handleMCPResourcesEvent(m.com.Workspace, msg.Payload.Name)})
 		case mcp.EventChannelMessage:
-			return m, m.handleChannelMessage(msg.Payload)
+			return m.finishUpdate([]tea.Cmd{m.handleChannelMessage(msg.Payload)})
 		}
 	case pubsub.Event[permission.PermissionRequest]:
 		if cmd := m.openPermissionsDialog(msg.Payload); cmd != nil {
@@ -1422,14 +1427,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if cmd := m.handleDialogMsg(msg); cmd != nil {
 				cmds = append(cmds, cmd)
 			}
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		// Route clicks to inline editors that support mouse interaction.
 		if m.activeInline != nil {
 			if selectable, ok := m.activeInline.(dialog.MouseSelectableEditor); ok &&
 				selectable.HandleMouseDown(msg.X, msg.Y) {
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 			if clickable, ok := m.activeInline.(dialog.MouseClickableEditor); ok {
 				if done, handled := clickable.HandleMouseClick(msg.X, msg.Y); handled {
@@ -1444,7 +1449,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 							}
 						}
 					}
-					return m, tea.Batch(cmds...)
+					return m.finishUpdate(cmds)
 				}
 			}
 		}
@@ -1459,7 +1464,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeInline == nil && msg.Button == uv.MouseLeft && len(m.attachments.List()) > 0 && msg.Y == m.layout.editor.Min.Y {
 			relX := msg.X - m.layout.editor.Min.X
 			if m.changeAttachments(func() bool { return m.attachments.HandleClick(relX) }) {
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 
@@ -1468,7 +1473,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeInline == nil {
 			if handled, cmd := m.forwardMouseToTextarea(msg); handled {
 				cmds = append(cmds, cmd)
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 
@@ -1492,14 +1497,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Pass mouse events to dialogs first if any are open.
 		if m.dialog.HasDialogs() {
 			m.dialog.Update(msg)
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		// Track hover position for inline editors.
 		if m.activeInline != nil {
 			if selectable, ok := m.activeInline.(dialog.MouseSelectableEditor); ok &&
 				selectable.HandleMouseDrag(msg.X, msg.Y) {
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 			if m.hoverX != msg.X || m.hoverY != msg.Y {
 				m.hoverX = msg.X
@@ -1516,7 +1521,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if handled, cmd := m.forwardMouseToTextarea(msg); handled {
 				cmds = append(cmds, cmd)
 			}
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		switch m.state {
@@ -1551,7 +1556,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Pass mouse events to dialogs first if any are open.
 		if m.dialog.HasDialogs() {
 			m.dialog.Update(msg)
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		if m.activeInline != nil {
@@ -1560,7 +1565,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if cmd != nil {
 						cmds = append(cmds, cmd)
 					}
-					return m, tea.Batch(cmds...)
+					return m.finishUpdate(cmds)
 				}
 			}
 		}
@@ -1571,7 +1576,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if handled, cmd := m.forwardMouseToTextarea(msg); handled {
 				cmds = append(cmds, cmd)
 			}
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		switch m.state {
@@ -1596,14 +1601,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeInline != nil && image.Pt(msg.Mouse.X, msg.Mouse.Y).In(m.layout.editor) {
 			if we, ok := m.activeInline.(common.WheelScrollable); ok {
 				we.HandleWheel(msg.DeltaX, msg.DeltaY)
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 
 		// Pass mouse events to dialogs first if any are open.
 		if m.dialog.HasDialogs() {
 			m.dialog.Update(msg)
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		// Otherwise handle mouse wheel for chat. Use the coalesced delta
@@ -1691,7 +1696,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if cmd := p.HandlePaste(msg); cmd != nil {
 					cmds = append(cmds, cmd)
 				}
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 		if cmd := m.handlePasteMsg(msg); cmd != nil {
@@ -1891,13 +1896,10 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 	}
-	if cmd := m.dialogChangeRepaint(); cmd != nil {
-		cmds = append(cmds, cmd)
-	}
 	if cmd := m.endFrameUpdate(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
-	return m, tea.Batch(cmds...)
+	return m.finishUpdate(cmds)
 }
 
 // handleAnimTick advances every visible spinner by one frame. A tick that

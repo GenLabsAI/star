@@ -37,7 +37,8 @@ func TestMouseClickExecutesDialogActionCommand(t *testing.T) {
 
 	_, cmd := m.Update(tea.MouseClickMsg(tea.Mouse{Button: tea.MouseLeft}))
 	require.NotNil(t, cmd)
-	require.IsType(t, dialogMouseActionMsg{}, cmd())
+	require.True(t, hasMessage(cmd, dialogMouseActionMsg{}),
+		"a click on a dialog action must run the action's command")
 }
 
 var _ dialog.Dialog = (*mouseActionDialog)(nil)
