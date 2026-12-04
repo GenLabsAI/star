@@ -31,6 +31,17 @@ func TestLoginPlatformDefaultsToGenLabs(t *testing.T) {
 	require.Equal(t, "hyper", loginPlatform([]string{"hyper"}))
 }
 
+// TestAlreadySignedInHintNamesTheWayOut pins the hint `star login` prints when
+// a session is already saved: the command must not dead-end, because signing
+// in again is how you switch accounts.
+func TestAlreadySignedInHintNamesTheWayOut(t *testing.T) {
+	t.Parallel()
+
+	require.Contains(t, alreadySignedInHint, "--force")
+	require.Contains(t, alreadySignedInHint, "different account")
+	require.Contains(t, alreadySignedInHint, "star logout")
+}
+
 func TestLoginCmd_ValidArgs(t *testing.T) {
 	t.Parallel()
 

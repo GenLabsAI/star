@@ -103,12 +103,16 @@ func loginPlatform(args []string) string {
 	return "deca"
 }
 
+// alreadySignedInHint is what `star login` prints when a session is already
+// saved. Signing in again is how you switch accounts, so the hint names the
+// flag instead of leaving the command with nothing to do.
+const alreadySignedInHint = "You are already signed in to GenLabs.\nRun `star login --force` to sign in again or use a different account, or `star logout` to sign out."
+
 // loginDeca signs in to GenLabs through the browser and saves the session
 // id that cloud runs hand to genlabsapi when they ask for a VM.
 func loginDeca(force bool) error {
 	if !force && cloud.StoredSessionID() != "" {
-		fmt.Println("You are already signed in to GenLabs.")
-		fmt.Println("Use --force to sign in again.")
+		fmt.Println(alreadySignedInHint)
 		return nil
 	}
 
