@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -92,6 +93,9 @@ func (m *UI) clearCloudTurn(sessionID string) {
 // submission; when false, the normal local path owns the content.
 func (m *UI) handleCloudSubmit(content string, attachments []message.Attachment) (bool, tea.Cmd) {
 	trimmed := strings.TrimSpace(content)
+	if trimmed == "/cloud push" || strings.HasPrefix(trimmed, "/cloud push ") {
+		return true, m.handleCloudPush(strings.TrimSpace(strings.TrimPrefix(trimmed, "/cloud push")))
+	}
 	if trimmed == "/cloud" || strings.HasPrefix(trimmed, "/cloud ") {
 		return true, m.toggleCloudMode(strings.TrimSpace(strings.TrimPrefix(trimmed, "/cloud")))
 	}
@@ -138,11 +142,79 @@ func (m *UI) toggleCloudMode(arg string) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// sendCloudMessage submits one prompt to the cloud runner. It mirrors
+// cloudTokenCheckMsg asks whether a cloud prompt needs a GitHub token
+// before it starts. The check runs off the UI goroutine because
+// discovery may shell out to credential helpers.
+type cloudTokenCheckMsg struct {
+	sessionID   string
+	content     string
+	attachments []message.Attachment
+	need        bool
+}
+
+// cloudPromptPending is a prompt waiting for the GitHub token dialog.
+type cloudPromptPending struct {
+	sessionID   string
+	content     string
+	attachments []message.Attachment
+}
+
+// cloudTokenChecker is the workspace capability behind the token prompt.
+type cloudTokenChecker interface {
+	CloudGitTokenRequired(ctx context.Context, sessionID, prompt string) bool
+}
+
+// cloudTokenStore accepts a token pasted for one session, in memory.
+type cloudTokenStore interface {
+	SetCloudGitToken(sessionID, token string)
+	SkipCloudGitToken(sessionID string)
+}
+
+// handleCloudPush asks the cloud agent to publish its work. Changes stay
+// on the orb; this is how the user accepts them.
+func (m *UI) handleCloudPush(branch string) tea.Cmd {
+	if !m.cloudModeFor(m.currentSessionID()) {
+		return util.ReportInfo("Turn cloud mode on with /cloud, then use /cloud push <branch> to publish the work.")
+	}
+	if branch == "" {
+		id := m.currentSessionID()
+		if len(id) > 8 {
+			id = id[:8]
+		}
+		branch = "star/cloud-" + id
+	}
+	prompt := fmt.Sprintf("Commit all the changes you made on this cloud machine with a clear message, then push them to branch %q, creating it if needed. If the branch already exists, update it. Do not print credentials. Report the branch name, commit SHA, and files changed.", branch)
+	return m.sendCloudMessage(prompt, nil)
+}
+
+// sendCloudMessage submits one prompt to the cloud runner. It first
+// checks whether the turn needs a GitHub token and, if so, asks for one
+// without starting the turn yet.
+func (m *UI) sendCloudMessage(content string, attachments []message.Attachment) tea.Cmd {
+	runner := m.cloudRunnerFor()
+	if runner == nil {
+		return util.ReportError(errors.New("Cloud mode needs a local workspace (unavailable in client/server mode)"))
+	}
+	checker, ok := runner.(cloudTokenChecker)
+	if !ok {
+		return m.startCloudSend(content, attachments)
+	}
+	sessionID := m.currentSessionID()
+	return func() tea.Msg {
+		return cloudTokenCheckMsg{
+			sessionID:   sessionID,
+			content:     content,
+			attachments: attachments,
+			need:        checker.CloudGitTokenRequired(context.Background(), sessionID, content),
+		}
+	}
+}
+
+// startCloudSend submits one prompt to the cloud runner. It mirrors
 // sendMessageInternal's pending-turn and optimistic-busy sequence so
 // the echo, spinner, esc, and RunComplete retirement behave
 // identically; only the execution backend differs.
-func (m *UI) sendCloudMessage(content string, attachments []message.Attachment) tea.Cmd {
+func (m *UI) startCloudSend(content string, attachments []message.Attachment) tea.Cmd {
 	runner := m.cloudRunnerFor()
 	if runner == nil {
 		return util.ReportError(errors.New("Cloud mode needs a local workspace (unavailable in client/server mode)"))

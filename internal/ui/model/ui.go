@@ -352,6 +352,9 @@ type UI struct {
 	// with a cloud turn in flight. Both are keyed by session id.
 	cloudSessions map[string]bool
 	cloudActive   map[string]bool
+	// cloudPrompt waits for the GitHub token dialog so the prompt can
+	// start once the user pastes a token or skips it.
+	cloudPrompt *cloudPromptPending
 
 	header *header
 
@@ -1038,6 +1041,18 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.dispatchBusyRefresh(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case cloudTokenCheckMsg:
+		if msg.need {
+			m.cloudPrompt = &cloudPromptPending{
+				sessionID:   msg.sessionID,
+				content:     msg.content,
+				attachments: msg.attachments,
+			}
+			m.dialog.CloseDialog(dialog.CloudGitTokenID)
+			m.dialog.OpenDialogWithGrace(dialog.NewCloudGitToken(m.com))
+			break
+		}
+		cmds = append(cmds, m.startCloudSend(msg.content, msg.attachments))
 	case agentRunSubmittedMsg:
 		// The fetch below shows the prompt if it was queued.
 		m.promptQueue.Settle(msg.pendingID)
@@ -2980,6 +2995,26 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
 	case dialog.ActionSSHCancel:
 		m.dialog.CloseDialog(dialog.SSHID)
 		m.com.Workspace.SSHCancel(msg.RequestID)
+	case dialog.ActionCloudGitTokenSubmit:
+		m.dialog.CloseDialog(dialog.CloudGitTokenID)
+		draft := m.cloudPrompt
+		m.cloudPrompt = nil
+		if draft != nil {
+			if store, ok := m.com.Workspace.(cloudTokenStore); ok {
+				store.SetCloudGitToken(draft.sessionID, msg.Token)
+			}
+			cmds = append(cmds, m.startCloudSend(draft.content, draft.attachments))
+		}
+	case dialog.ActionCloudGitTokenSkip:
+		m.dialog.CloseDialog(dialog.CloudGitTokenID)
+		draft := m.cloudPrompt
+		m.cloudPrompt = nil
+		if draft != nil {
+			if store, ok := m.com.Workspace.(cloudTokenStore); ok {
+				store.SkipCloudGitToken(draft.sessionID)
+			}
+			cmds = append(cmds, m.startCloudSend(draft.content, draft.attachments))
+		}
 
 	case dialog.ActionFilePickerSelected:
 		cmds = append(cmds, tea.Sequence(

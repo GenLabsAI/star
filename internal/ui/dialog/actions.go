@@ -142,6 +142,12 @@ type (
 	ActionSSHCancel struct {
 		RequestID string
 	}
+	// Messages for the cloud GitHub token prompt. The token is held in
+	// memory for the session and never written to disk.
+	ActionCloudGitTokenSubmit struct {
+		Token string
+	}
+	ActionCloudGitTokenSkip struct{}
 	// ActionRunCustomCommand is a message to run a custom command.
 	ActionRunCustomCommand struct {
 		Content   string
