@@ -28,7 +28,9 @@ proof. Everything else is ours to finish.
    `DECA_GIT_TOKEN` when set, otherwise the token local git already holds
    (`gh auth token`, `git credential fill` for Git Credential Manager /
    osxkeychain / libsecret, or the macOS keychain), so a cloud agent can
-   push and pull what this machine can. Without the credentials we can
+   push and pull what this machine can. When discovery finds nothing, the
+   TUI asks for a token in a masked dialog; it is held in memory for that
+   session only. Without the credentials we can
    only prove cloud work against the local mocks in
    `artifacts/cloud-proof/`.
 2. **Write access to `GenLabsAI/opencode-action-harness`.** The supplied
@@ -79,9 +81,13 @@ proof. Everything else is ours to finish.
    prepare databases, run repository setup scripts. — **WIP**. The
    `.agents/setup` lifecycle hook and its content hash (used for snapshot
    reuse) are forwarded per turn; detection, readiness and documented
-   commands are now reported locally by `star env` (see below). Missing:
-   importing a repo automatically and applying that plan inside the orb,
-   which is harness-side.
+   commands are now reported locally by `star env` (see below). Star now
+   also picks the repository a turn works on (the workspace origin, or a
+   GitHub repo the task names), sends a short repo brief with the prompt
+   so an empty orb clones the right code, and — when the project ships no
+   `.agents/setup` — generates a bootstrap that clones the repository and
+   runs the detected install commands. Missing: harness-side detection of
+   runtimes beyond what the generated script checks for.
 5. **Reusable environment snapshots** so new workspaces start warm without
    repeating expensive setup, while staying isolated per workspace. —
    **DONE**. Setup hash → snapshot cache in the harness.

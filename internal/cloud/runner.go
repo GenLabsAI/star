@@ -74,6 +74,13 @@ type RunOptions struct {
 	// holds (see FindGitHubToken). It travels Star -> relay -> runner over
 	// WSS and is never written to files or logs.
 	GitToken string
+	// Repo is the repository this turn works on: the workspace's origin,
+	// or a repository the task names explicitly. Its brief travels with
+	// the prompt so the cloud agent clones the right code.
+	Repo Repo
+	// MCPServers are the local session's MCP servers, forwarded in the
+	// ACP session/new request so the cloud agent has the same tools.
+	MCPServers []MCPServer
 	// SetupScript and ResumeScript are the project's orb lifecycle
 	// hooks (.agents/setup runs once on fresh orbs, .agents/resume
 	// runs on every wake-up). They travel in the session config frame
@@ -189,8 +196,9 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 	}
 	slog.Info("Cloud session created", "cloudSession", cloudSessionID)
 
+	blocks := PromptBlocks(WirePrompt(prompt, opts), attachments)
 	turn := newCloudTurn(msgs, starSessionID, opts)
-	turnErr := c.relayTurn(ctx, turn, relayURL, prompt)
+	turnErr := c.relayTurn(ctx, turn, relayURL, blocks)
 	if errors.Is(turnErr, errInitTimeout) && reused {
 		// The server believed a runner was live, but it never answered:
 		// its socket is a corpse. Cancel it so it cannot attract more
@@ -202,13 +210,18 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 			turnErr = err
 		} else {
 			slog.Info("Cloud session recreated", "cloudSession", cloudSessionID, "reused", reused)
-			turnErr = c.relayTurn(ctx, turn, relayURL, prompt)
+			turnErr = c.relayTurn(ctx, turn, relayURL, blocks)
 		}
 	}
 
 	// A picture the agent sent but never referenced still belongs in the
 	// transcript, so link it before the turn closes.
 	turn.showUnlinkedImages()
+	// Tell the user where the work lives and how to publish it. Changes
+	// stay on the orb by design: nothing is copied back to this machine.
+	if turnErr == nil && ctx.Err() == nil {
+		turn.noteRepoReady()
+	}
 
 	finalizeCtx := context.Background()
 	switch {
@@ -307,7 +320,7 @@ func (t *cloudTurn) finish(reason message.FinishReason, detail string) {
 // connection asks for everything after the last sequence it applied. That is
 // what makes a cloud turn watchable like a live broadcast: leave, come back,
 // and the transcript continues exactly where it stopped.
-func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL, prompt string) error {
+func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string, blocks []map[string]any) error {
 	var (
 		lastSeq           int64
 		epoch             string
@@ -328,9 +341,10 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL, promp
 				return ctx.Err()
 			}
 			failures++
-			if failures > 16 {
-				return fmt.Errorf("Lost the cloud stream after %d reconnect attempts: %w", failures, err)
-			}
+			// The user may be asleep while a turn runs: keep reconnecting
+			// for as long as the turn is alive instead of giving up after a
+			// fixed number of attempts.
+			slog.Warn("Cloud relay dial failed; retrying", "attempt", failures, "error", err)
 			if !sleepCtx(ctx, backoff) {
 				return ctx.Err()
 			}
@@ -415,11 +429,14 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL, promp
 			}
 
 			if err := stream.write(map[string]any{
-				"type":      "acp_init",
-				"model":     turn.opts.Model,
-				"base_url":  turn.opts.ModelBaseURL,
-				"api_key":   turn.opts.ModelAPIKey,
-				"git_token": turn.opts.GitToken,
+				"type":        "acp_init",
+				"model":       turn.opts.Model,
+				"base_url":    turn.opts.ModelBaseURL,
+				"api_key":     turn.opts.ModelAPIKey,
+				"git_token":   turn.opts.GitToken,
+				"repo_url":    turn.opts.Repo.URL,
+				"repo_branch": turn.opts.Repo.Branch,
+				"repo_commit": turn.opts.Repo.Commit,
 				// Same id as the chat_session_id above: the bridge persists and
 				// resumes its conversation under this key.
 				"resume_key":    turn.sessionID,
@@ -454,7 +471,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL, promp
 			}
 			if err := stream.write(rpcMsg{
 				JSONRPC: "2.0", ID: 2, Method: "session/new",
-				Params: map[string]any{"cwd": "/tmp", "mcpServers": []any{}},
+				Params: map[string]any{"cwd": "/tmp", "mcpServers": anyList(MCPServersPayload(turn.opts.MCPServers))},
 			}); err != nil {
 				stream.close()
 				if !sleepCtx(ctx, backoff) {
@@ -477,7 +494,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL, promp
 				JSONRPC: "2.0", ID: promptResultID, Method: "session/prompt",
 				Params: map[string]any{
 					"sessionId": cloudAgentSession,
-					"prompt":    []any{map[string]any{"type": "text", "text": prompt}},
+					"prompt":    anyList(blocks),
 				},
 			}); err != nil {
 				stream.close()
@@ -570,6 +587,28 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL, promp
 		}
 		backoff = nextBackoff(backoff)
 	}
+}
+
+// noteRepoReady tells the user the cloud work is waiting on the orb and
+// how to publish it. Nothing is copied back to this machine: the user
+// reviews the result, then asks for a branch or pull request.
+func (t *cloudTurn) noteRepoReady() {
+	if !t.opts.Repo.Known() {
+		return
+	}
+	hint := "\n\n_Cloud work is ready on the orb. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"
+	if err := t.appendText(hint); err != nil {
+		slog.Warn("Failed to note cloud work on the transcript", "error", err)
+	}
+}
+
+// anyList widens typed slices for JSON-RPC params, which carry []any.
+func anyList(items []map[string]any) []any {
+	out := make([]any, 0, len(items))
+	for _, item := range items {
+		out = append(out, item)
+	}
+	return out
 }
 
 // noteGap records a hole in the transcript rather than pretending the

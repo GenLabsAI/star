@@ -184,8 +184,10 @@ func (s *relayStream) close() {
 // nextBackoff grows the reconnect wait without ever stalling for long.
 func nextBackoff(d time.Duration) time.Duration {
 	d *= 2
-	if d > 8*time.Second {
-		return 8 * time.Second
+	// A sleeping user must not lose a turn to a short outage, so the cap
+	// is generous: retries continue until the turn is canceled.
+	if d > 30*time.Second {
+		return 30 * time.Second
 	}
 	return d
 }

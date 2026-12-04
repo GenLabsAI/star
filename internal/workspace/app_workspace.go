@@ -39,6 +39,12 @@ type AppWorkspace struct {
 	// cloudMu guards cloudRuns: at most one cloud turn per session.
 	cloudMu   sync.Mutex
 	cloudRuns map[string]context.CancelFunc
+	// cloudTokens holds GitHub tokens the user pasted for a cloud
+	// session, and cloudTokenSkip records sessions that chose to run
+	// without one. Tokens stay in memory for the life of the process and
+	// are never written to disk or logged.
+	cloudTokens    map[string]string
+	cloudTokenSkip map[string]bool
 }
 
 // NewAppWorkspace creates a new AppWorkspace wrapping the given app
