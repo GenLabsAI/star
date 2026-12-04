@@ -596,7 +596,7 @@ func (t *cloudTurn) noteRepoReady() {
 	if !t.opts.Repo.Known() {
 		return
 	}
-	hint := "\n\n_Cloud work is ready on the orb. Reply `/cloud push <branch>` to commit and push it, or ask for changes first._"
+	hint := "\n\n_Cloud work is ready on the orb. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"
 	if err := t.appendText(hint); err != nil {
 		slog.Warn("Failed to note cloud work on the transcript", "error", err)
 	}

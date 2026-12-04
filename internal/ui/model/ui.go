@@ -2609,6 +2609,8 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
 		m.dialog.CloseDialog(dialog.NotificationsID)
 	case dialog.ActionToggleCloudMode:
 		cmds = append(cmds, m.toggleCloudMode(""))
+	case dialog.ActionPushCloudWork:
+		cmds = append(cmds, m.handleCloudPush(""))
 	case dialog.ActionCancelWakeup:
 		m.closeWakeupToast()
 		m.com.Workspace.AgentWakeupCancel(msg.SessionID)

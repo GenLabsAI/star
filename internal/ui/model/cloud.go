@@ -171,7 +171,8 @@ type cloudTokenStore interface {
 }
 
 // handleCloudPush asks the cloud agent to publish its work. Changes stay
-// on the orb; this is how the user accepts them.
+// on the orb; this is how the user accepts them. An empty branch gets a
+// per-session default so the command works without typing an argument.
 func (m *UI) handleCloudPush(branch string) tea.Cmd {
 	if !m.cloudModeFor(m.currentSessionID()) {
 		return util.ReportInfo("Turn cloud mode on with /cloud, then use /cloud push <branch> to publish the work.")
