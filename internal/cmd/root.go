@@ -87,6 +87,7 @@ func init() {
 		schemaCmd,
 		loginCmd,
 		acpCmd,
+		paseoCmd,
 		cloudCmd,
 		statsCmd,
 		sessionCmd,

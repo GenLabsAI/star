@@ -26,6 +26,18 @@ If the launcher doesn't pick up the new version automatically, drop the matching
 
 Star reads `crushrc` (a bash-powered config using builtins like `provider`, `model`, `mcp`, `lsp`, `permissions`, `hook`, `options`) and `crush.json`. Config and context files (`AGENTS.md`, `CRUSH.md`, `CLAUDE.md`, `GEMINI.md` and `.local` variants) are discovered from the working directory.
 
+## Desktop and web UI
+
+The GUI is [Paseo](https://github.com/getpaseo/paseo), which drives Star the
+same way it drives any other agent: over the Agent Client Protocol. On first run
+the launcher installs Paseo's desktop app in the background and registers Star
+in it with `star paseo`, so both the desktop app and the web UI the daemon
+serves list Star. `star paseo --check` says whether it is wired.
+
+See [clients/paseo-star](clients/paseo-star/README.md) for the entry and what
+both clients read, and [demo/paseo-star](demo/paseo-star/README.md) for the web
+UI on its own.
+
 ## Releases
 
 Releases are triggered by pushes to `main` (and `workflow_dispatch`). Each release publishes `star` / `star.exe` (launcher) and `star-core` / `star-core.exe` (Go core) for Windows, Linux (amd64/arm64), and macOS (amd64/arm64), plus checksums.

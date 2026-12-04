@@ -332,6 +332,24 @@ cd launcher && cargo build --release
 # (bin/star-core.exe next to star.exe)
 ```
 
+## Desktop and Web UI (Paseo)
+
+The GUI is upstream [`getpaseo/paseo`](https://github.com/getpaseo/paseo), not
+code in this repo: no submodule, no patch overlay and no installer build here.
+Star is one ACP provider in Paseo's config, so the desktop app and the web UI
+the daemon serves both list it from that single entry.
+
+- `internal/cmd/paseo.go` — `star paseo` merges that entry into
+  `$PASEO_HOME/config.json`; `--check` and `--print` never write.
+- `launcher/src/desktop.rs` — installs Paseo's latest desktop app silently
+  per-user from Paseo's releases, runs `star-core paseo`, and owns the Windows
+  Start Menu shortcut. Everything logs to `~/bin/desktop.log`.
+- `clients/paseo-star/README.md` — the wiring, and what both clients read.
+- `demo/paseo-star/` — a Star-scoped daemon plus its web UI.
+
+Keep the config merge in Go, not in the launcher: the launcher only spawns
+`star-core paseo`, so the core owns the JSON surgery and its tests.
+
 ### Important Notes
 
 - The Go path for portable Go is: `C:/Users/leroy/tools/go/go/bin/go.exe`

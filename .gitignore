@@ -76,9 +76,8 @@ __pycache__/
 # Demo web UIs (JS deps installed via npm)
 demo/star-acp-web/node_modules/
 
-# Third-party upstream clone (rebuilt via README steps, not committed)
-demo/acp-ui/
-demo/acp-ui-star/node_modules/
+# Demo daemon home (Paseo's config and agent history)
+demo/paseo-star/.paseo/
 /docs-site
 
 # Local Go toolchain used for builds in this workspace

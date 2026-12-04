@@ -1,0 +1,262 @@
+package cmd
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+
+	"github.com/spf13/cobra"
+)
+
+// paseoProviderID is the provider key Star takes in Paseo's config.
+const paseoProviderID = "star"
+
+var (
+	paseoHomeDir string
+	paseoCheck   bool
+	paseoPrint   bool
+)
+
+var paseoCmd = &cobra.Command{
+	Use:   "paseo",
+	Short: "Register Star as an ACP provider in Paseo",
+	Long: `Register Star as an agent provider in Paseo.
+
+Paseo is the desktop app and the web UI it serves, and it drives every agent
+over the Agent Client Protocol. Star speaks ACP over stdio already, so it
+needs no adapter: both Paseo clients list Star once the provider is in the
+daemon's config, which this writes into $PASEO_HOME/config.json (default
+~/.paseo/config.json). Every other key there is left alone.
+
+The launcher runs this after installing the desktop app, so Star is there on
+first start. Run it again whenever Paseo's config loses the entry, or after
+reinstalling either side: it is idempotent.
+
+In Paseo, start a Star agent and pick the "Local" auth method when it is
+asked for.`,
+	Example: `
+# Wire Star into Paseo
+star paseo
+
+# Show the entry Star adds, without writing anything
+star paseo --print
+
+# Check whether Star is wired, for scripts
+star paseo --check
+`,
+	Args: cobra.NoArgs,
+	RunE: runPaseo,
+}
+
+func init() {
+	paseoCmd.Flags().StringVar(&paseoHomeDir, "home", "", "Paseo home directory (default $PASEO_HOME or ~/.paseo)")
+	paseoCmd.Flags().BoolVar(&paseoCheck, "check", false, "Exit non-zero unless Star is already wired")
+	paseoCmd.Flags().BoolVar(&paseoPrint, "print", false, "Print the entry Star adds without writing anything")
+	paseoCmd.MarkFlagsMutuallyExclusive("check", "print")
+}
+
+func runPaseo(cmd *cobra.Command, _ []string) error {
+	out := cmd.OutOrStdout()
+	if paseoPrint {
+		body, err := json.MarshalIndent(paseoEntry(), "", "  ")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(out, string(body))
+		return nil
+	}
+
+	home, err := paseoConfigHome()
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(home, "config.json")
+
+	if paseoCheck {
+		wired, err := paseoWired(path)
+		if err != nil {
+			return err
+		}
+		if !wired {
+			return fmt.Errorf("Star is not wired into %s: run `star paseo`", path)
+		}
+		fmt.Fprintf(out, "Star is wired into %s\n", path)
+		return nil
+	}
+
+	changed, err := writePaseoProvider(path)
+	if err != nil {
+		return err
+	}
+	if changed {
+		fmt.Fprintf(out, "Star is wired into %s\n", path)
+	} else {
+		fmt.Fprintf(out, "Star was already wired into %s\n", path)
+	}
+	return nil
+}
+
+// paseoProvider is the ACP provider Paseo spawns for Star. `star acp`
+// speaks the Agent Client Protocol over stdio, which is exactly what Paseo's
+// generic ACP provider expects.
+func paseoProvider() map[string]any {
+	return map[string]any{
+		"extends": "acp",
+		"label":   "Star",
+		"command": []any{"star", "acp"},
+	}
+}
+
+// paseoEntry is the config document Star adds, on its own.
+func paseoEntry() map[string]any {
+	return map[string]any{
+		"agents": map[string]any{
+			"providers": map[string]any{paseoProviderID: paseoProvider()},
+		},
+	}
+}
+
+// paseoConfigHome resolves the directory holding Paseo's config: --home, then
+// $PASEO_HOME, then ~/.paseo, the same order Paseo itself uses.
+func paseoConfigHome() (string, error) {
+	if paseoHomeDir != "" {
+		return paseoHomeDir, nil
+	}
+	if home := os.Getenv("PASEO_HOME"); home != "" {
+		return home, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("could not find the home directory: %v", err)
+	}
+	return filepath.Join(home, ".paseo"), nil
+}
+
+// readPaseoConfig loads Paseo's config as a generic document, so that keys
+// this command knows nothing about survive the round trip. It also reports
+// whether the file was already there, which decides whether the schema version
+// is stamped in.
+func readPaseoConfig(path string) (config map[string]any, existed bool, err error) {
+	body, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]any{}, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("could not read %s: %v", path, err)
+	}
+	config = map[string]any{}
+	if strings.TrimSpace(string(body)) == "" {
+		return config, true, nil
+	}
+	if err := json.Unmarshal(body, &config); err != nil {
+		return nil, false, fmt.Errorf("%s is not valid JSON, so it was left alone: %v", path, err)
+	}
+	return config, true, nil
+}
+
+// paseoProviders returns the `agents.providers` object, creating the two
+// levels when they are missing. A level holding something else belongs to a
+// configuration this command does not understand, so it is reported instead of
+// overwritten.
+func paseoProviders(config map[string]any) (map[string]any, error) {
+	agents, err := paseoObject(config, "agents")
+	if err != nil {
+		return nil, err
+	}
+	return paseoObject(agents, "providers")
+}
+
+func paseoObject(parent map[string]any, key string) (map[string]any, error) {
+	value, ok := parent[key]
+	if !ok || value == nil {
+		object := map[string]any{}
+		parent[key] = object
+		return object, nil
+	}
+	object, ok := value.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("%s is not an object, so Star was not wired in", key)
+	}
+	return object, nil
+}
+
+// paseoWired reports whether the config at path already carries the Star
+// provider, exactly as this command writes it.
+func paseoWired(path string) (bool, error) {
+	config, _, err := readPaseoConfig(path)
+	if err != nil {
+		return false, err
+	}
+	agents, ok := config["agents"].(map[string]any)
+	if !ok {
+		return false, nil
+	}
+	providers, ok := agents["providers"].(map[string]any)
+	if !ok {
+		return false, nil
+	}
+	return reflect.DeepEqual(providers[paseoProviderID], any(paseoProvider())), nil
+}
+
+// writePaseoProvider merges the Star provider into the config at path and
+// reports whether the file changed. The write is atomic (a temporary file in
+// the same directory, then a rename), so an interrupted run never leaves Paseo
+// with a half-written config.
+func writePaseoProvider(path string) (bool, error) {
+	config, existed, err := readPaseoConfig(path)
+	if err != nil {
+		return false, err
+	}
+	providers, err := paseoProviders(config)
+	if err != nil {
+		return false, err
+	}
+	if reflect.DeepEqual(providers[paseoProviderID], any(paseoProvider())) {
+		return false, nil
+	}
+	providers[paseoProviderID] = paseoProvider()
+	if !existed {
+		// Paseo stamps this into a config it creates itself.
+		config["version"] = 1
+	}
+	body, err := json.MarshalIndent(config, "", "  ")
+	if err != nil {
+		return false, fmt.Errorf("could not encode %s: %v", path, err)
+	}
+	body = append(body, '\n')
+
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return false, fmt.Errorf("could not create %s: %v", dir, err)
+	}
+	// Keep the mode of a config that is already there: it can hold the
+	// daemon's password hash.
+	mode := fs.FileMode(0o600)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	tmp, err := os.CreateTemp(dir, ".config-*.json")
+	if err != nil {
+		return false, fmt.Errorf("could not write %s: %v", path, err)
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(body); err != nil {
+		tmp.Close()
+		return false, fmt.Errorf("could not write %s: %v", path, err)
+	}
+	if err := tmp.Close(); err != nil {
+		return false, fmt.Errorf("could not write %s: %v", path, err)
+	}
+	if err := os.Chmod(tmp.Name(), mode); err != nil {
+		return false, fmt.Errorf("could not write %s: %v", path, err)
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return false, fmt.Errorf("could not write %s: %v", path, err)
+	}
+	return true, nil
+}
