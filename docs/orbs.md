@@ -24,8 +24,13 @@ proof. Everything else is ours to finish.
    for cloud inference `DECA_MODEL`, `DECA_MODEL_BASE_URL`,
    `DECA_MODEL_API_KEY`. The API base is `https://api.genlabs.dev` by
    default; `DECA_AGENT_API_BASE_URL` only overrides it for staging or a
-   local mock. Without the credentials we can only prove cloud work
-   against the local mocks in `artifacts/cloud-proof/`.
+   local mock. GitHub access travels too: cloud runs use
+   `DECA_GIT_TOKEN` when set, otherwise the token local git already holds
+   (`gh auth token`, `git credential fill` for Git Credential Manager /
+   osxkeychain / libsecret, or the macOS keychain), so a cloud agent can
+   push and pull what this machine can. Without the credentials we can
+   only prove cloud work against the local mocks in
+   `artifacts/cloud-proof/`.
 2. **Write access to `GenLabsAI/opencode-action-harness`.** The supplied
    token authenticates as `ccocks` and reports `permissions.push = true`,
    but every write is denied server-side (`403`); `GenLabsAI/GenlabsAPI`

@@ -68,9 +68,11 @@ type RunOptions struct {
 	Model        string
 	ModelBaseURL string
 	ModelAPIKey  string
-	// GitToken is an optional push credential for the cloud runner
-	// (DECA_GIT_TOKEN). It travels Star -> relay -> runner over WSS
-	// and is never written to files or logs.
+	// GitToken is the push credential for the cloud runner, so the cloud
+	// agent reaches the same repositories this machine does. It comes from
+	// DECA_GIT_TOKEN when set, otherwise from the token local git already
+	// holds (see FindGitHubToken). It travels Star -> relay -> runner over
+	// WSS and is never written to files or logs.
 	GitToken string
 	// SetupScript and ResumeScript are the project's orb lifecycle
 	// hooks (.agents/setup runs once on fresh orbs, .agents/resume
@@ -107,6 +109,15 @@ func RunOptionsFromEnv(displayModel, displayProvider string) (RunOptions, error)
 	}
 	if opts.UserToken == "" && sessionID() == "" {
 		return opts, fmt.Errorf("Cloud mode needs a GenLabs sign-in: run `star login`, or set DECA_API_KEY")
+	}
+	// Hand the cloud runner this machine's GitHub access, so a cloud agent
+	// can push and pull what local git already can. The token stays in
+	// memory and travels only in the session config frame.
+	if opts.GitToken == "" {
+		if token := FindGitHubToken(context.Background()); token.Available() {
+			opts.GitToken = token.Token
+			slog.Debug("Cloud run will use a GitHub token", "source", token.Source)
+		}
 	}
 	return opts, nil
 }

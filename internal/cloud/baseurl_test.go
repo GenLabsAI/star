@@ -28,6 +28,10 @@ func TestAPIBaseURLHonoursOverride(t *testing.T) {
 func TestRunOptionsFromEnvNeedsNoBaseURL(t *testing.T) {
 	t.Setenv("DECA_AGENT_API_BASE_URL", "")
 	t.Setenv("DECA_API_KEY", "")
+	// Keep the GitHub discovery step out of the test machine's helpers.
+	t.Setenv("PATH", t.TempDir())
+	resetGitTokenCache()
+	t.Cleanup(resetGitTokenCache)
 
 	opts, err := RunOptionsFromEnv("model", "provider")
 	require.ErrorContains(t, err, "star login")
