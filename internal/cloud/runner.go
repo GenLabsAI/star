@@ -19,7 +19,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/charmbracelet/crush/internal/agent/notify"
@@ -81,6 +80,12 @@ type RunOptions struct {
 	SetupScript  string
 	SetupHash    string
 	ResumeScript string
+	// Pricing is the selected model's price per million tokens, when the
+	// local config carries it. Empty means the gateway is asked instead.
+	Pricing Pricing
+	// ReportUsage records what the turn consumed so a cloud turn moves the
+	// session's token and cost meter exactly like a local one.
+	ReportUsage func(Usage, float64)
 }
 
 // RunOptionsFromEnv builds RunOptions from the environment. The model
@@ -288,222 +293,302 @@ func (t *cloudTurn) finish(reason message.FinishReason, detail string) {
 	t.textPart = -1
 }
 
-// relayTurn performs the ACP leg over the relay: config frame,
-// initialize, session/new, session/prompt, then translates every
-// session/update into message-store writes until the prompt result
-// arrives, the runner exits, or ctx ends.
+// relayTurn performs the ACP leg over the relay as a reattachable stream:
+// the bridge keeps the turn running and buffers every frame with a sequence
+// number, so when this connection drops the turn keeps going, and the next
+// connection asks for everything after the last sequence it applied. That is
+// what makes a cloud turn watchable like a live broadcast: leave, come back,
+// and the transcript continues exactly where it stopped.
 func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL, prompt string) error {
-	conn, resp, err := websocket.Dial(ctx, relayURL, nil)
-	if err != nil {
-		closeDialResponse(resp)
-		return fmt.Errorf("Failed to connect to cloud relay: %w", err)
-	}
-	defer conn.Close(websocket.StatusNormalClosure, "done")
-	conn.SetReadLimit(relayReadLimit)
+	var (
+		lastSeq           int64
+		epoch             string
+		promptSent        bool
+		backoff           = 500 * time.Millisecond
+		cloudAgentSession = "cloud-1"
+	)
+	failures := 0
 
-	var wmu sync.Mutex
-	done := make(chan struct{})
-	defer close(done)
-	go func() {
-		t := time.NewTicker(500 * time.Millisecond)
-		defer t.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-t.C:
-				wmu.Lock()
-				_ = conn.Write(ctx, websocket.MessageBinary, []byte{0x03})
-				wmu.Unlock()
-			}
+	for {
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
-	}()
-
-	write := func(v any) error {
-		data, err := json.Marshal(v)
+		conn, resp, err := websocket.Dial(ctx, relayURL, nil)
 		if err != nil {
-			return err
+			closeDialResponse(resp)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			failures++
+			if failures > 16 {
+				return fmt.Errorf("Lost the cloud stream after %d reconnect attempts: %w", failures, err)
+			}
+			if !sleepCtx(ctx, backoff) {
+				return ctx.Err()
+			}
+			backoff = nextBackoff(backoff)
+			continue
 		}
-		wmu.Lock()
-		defer wmu.Unlock()
-		return conn.Write(ctx, websocket.MessageText, data)
-	}
+		stream := newRelayStream(ctx, conn)
+		resume := promptSent
 
-	// One goroutine reads the socket; everything else selects on the
-	// resulting channels. That keeps a single reader (concurrent reads
-	// on a websocket are illegal) while still allowing timeouts.
-	frames := make(chan rpcMsg)
-	readErr := make(chan error, 1)
-	go func() {
-		for {
-			_, data, err := conn.Read(ctx)
-			if err != nil {
-				readErr <- err
-				return
+		// process advances the replay cursor. It returns false for a frame
+		// already applied (or a gap notice it has handled), so replayed
+		// history is never written into the transcript twice.
+		process := func(msg *rpcMsg) bool {
+			if msg.Type == "acp_gap" {
+				if missing := msg.Latest - lastSeq; missing > 0 {
+					turn.noteGap(missing)
+				}
+				return false
 			}
-			if len(data) == 0 {
-				continue
+			if msg.Seq == 0 {
+				return true
 			}
-			// PTY-style framing like the harness runner uses: 0x00 is
-			// data, 0x02 is the runner exiting.
-			if data[0] == 0x02 {
-				frames <- rpcMsg{JSONRPC: "2.0", Method: "exit"}
-				return
+			if epoch == "" {
+				epoch = msg.Epoch
 			}
-			if data[0] <= 0x03 {
-				data = data[1:]
+			if msg.Epoch != "" && msg.Epoch != epoch {
+				return false
 			}
-			if len(data) == 0 {
-				continue
+			if msg.Seq <= lastSeq {
+				return false
 			}
-			var msg rpcMsg
-			if err := json.Unmarshal(data, &msg); err != nil {
-				slog.Warn("Ignoring undecodable cloud frame", "error", err)
-				continue
+			if lastSeq != 0 && msg.Seq > lastSeq+1 {
+				turn.noteGap(msg.Seq - lastSeq - 1)
 			}
-			frames <- msg
+			lastSeq = msg.Seq
+			failures = 0
+			return true
 		}
-	}()
 
-	// next returns the next frame, or an error when the turn ends or the
-	// optional timeout elapses (timeout < 0 waits forever).
-	next := func(timeout time.Duration) (rpcMsg, error) {
-		var timeoutCh <-chan time.Time
-		if timeout >= 0 {
-			t := time.NewTimer(timeout)
-			defer t.Stop()
-			timeoutCh = t.C
-		}
-		select {
-		case msg := <-frames:
-			return msg, nil
-		case err := <-readErr:
-			return rpcMsg{}, err
-		case <-timeoutCh:
-			return rpcMsg{}, errRunnerNotReady
-		case <-ctx.Done():
-			return rpcMsg{}, ctx.Err()
-		}
-	}
-
-	// The relay drops frames sent before the cloud runner attaches, so
-	// wait for its readiness frame before configuring it. Older runners
-	// never send one; fall back to sending immediately after a short
-	// grace period.
-	if _, err := next(3 * time.Second); err != nil && !errors.Is(err, errRunnerNotReady) {
-		if !errors.Is(err, context.DeadlineExceeded) {
-			return err
-		}
-	}
-
-	if err := write(map[string]any{
-		"type":      "acp_init",
-		"model":     turn.opts.Model,
-		"base_url":  turn.opts.ModelBaseURL,
-		"api_key":   turn.opts.ModelAPIKey,
-		"git_token": turn.opts.GitToken,
-		// Same id as the chat_session_id above: the bridge persists and
-		// resumes its conversation under this key.
-		"resume_key":    turn.sessionID,
-		"setup_script":  turn.opts.SetupScript,
-		"setup_hash":    turn.opts.SetupHash,
-		"resume_script": turn.opts.ResumeScript,
-	}); err != nil {
-		return fmt.Errorf("Failed to send cloud session config: %w", err)
-	}
-	if err := write(rpcMsg{
-		JSONRPC: "2.0", ID: 1, Method: "initialize",
-		Params: map[string]any{"protocolVersion": 1},
-	}); err != nil {
-		return err
-	}
-
-	// waitID skips notifications, translating session/update frames
-	// into the message store as they stream past. A non-negative
-	// timeout bounds the wait: a runner that never answers is a
-	// corpse, and the caller replaces it instead of hanging forever.
-	waitID := func(id int, timeout time.Duration) (rpcMsg, error) {
-		var timeoutCh <-chan time.Time
-		if timeout >= 0 {
-			t := time.NewTimer(timeout)
-			defer t.Stop()
-			timeoutCh = t.C
-		}
-		for {
-			select {
-			case msg := <-frames:
-				if msg.Method != "" {
-					if msg.Method == "exit" {
-						return msg, fmt.Errorf("Cloud runner exited before responding")
-					}
-					if msg.Method == "session/update" {
-						if uerr := turn.apply(msg); uerr != nil {
-							slog.Error("Failed to apply cloud update", "error", uerr)
-						}
+		waitResponse := func(id int, timeout time.Duration) (rpcMsg, error) {
+			for {
+				msg, rerr := stream.next(timeout)
+				if rerr != nil {
+					return rpcMsg{}, rerr
+				}
+				if !process(&msg) {
+					if msg.Epoch != "" && msg.Epoch != epoch {
+						return rpcMsg{}, fmt.Errorf("Cloud runner restarted mid-turn; the turn was lost")
 					}
 					continue
 				}
-				if fmt.Sprint(msg.ID) == fmt.Sprint(id) {
+				switch {
+				case msg.Method == "exit":
+					return rpcMsg{}, fmt.Errorf("Cloud runner exited before responding")
+				case msg.Method == "session/update":
+					if uerr := turn.apply(msg); uerr != nil {
+						slog.Error("Failed to apply cloud update", "error", uerr)
+					}
+				case msg.Method == "" && fmt.Sprint(msg.ID) == fmt.Sprint(id):
 					return msg, nil
 				}
-			case err := <-readErr:
-				return rpcMsg{}, err
-			case <-timeoutCh:
-				return rpcMsg{}, errInitTimeout
-			case <-ctx.Done():
-				return rpcMsg{}, ctx.Err()
 			}
 		}
-	}
 
-	if _, err := waitID(1, initTimeout); err != nil {
-		return fmt.Errorf("Cloud ACP initialize failed: %w", err)
-	}
-	if err := write(rpcMsg{
-		JSONRPC: "2.0", ID: 2, Method: "session/new",
-		Params: map[string]any{"cwd": "/tmp", "mcpServers": []any{}},
-	}); err != nil {
-		return err
-	}
-	newResp, err := waitID(2, -1)
-	if err != nil {
-		return fmt.Errorf("Cloud ACP session/new failed: %w", err)
-	}
-	cloudAgentSession := "cloud-1"
-	if m, ok := newResp.Result.(map[string]any); ok {
-		if s, ok := m["sessionId"].(string); ok && s != "" {
-			cloudAgentSession = s
-		}
-	}
-	if err := write(rpcMsg{
-		JSONRPC: "2.0", ID: promptResultID, Method: "session/prompt",
-		Params: map[string]any{
-			"sessionId": cloudAgentSession,
-			"prompt":    []any{map[string]any{"type": "text", "text": prompt}},
-		},
-	}); err != nil {
-		return err
-	}
+		if !resume {
+			// The relay drops frames sent before the runner attaches, so
+			// wait for its readiness frame before configuring it. Older
+			// runners never send one; fall back after a short grace.
+			if msg, rerr := stream.next(3 * time.Second); rerr == nil {
+				process(&msg)
+			} else if !errors.Is(rerr, errRunnerNotReady) && !errors.Is(rerr, context.DeadlineExceeded) {
+				stream.close()
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
+			}
 
-	for {
-		msg, err := next(-1)
-		if err != nil {
-			// ctx cancellation surfaces here; the caller finalizes.
-			return err
-		}
-		switch {
-		case msg.Method == "exit":
-			return nil
-		case msg.Method == "session/update":
-			if uerr := turn.apply(msg); uerr != nil {
-				slog.Error("Failed to apply cloud update", "error", uerr)
+			if err := stream.write(map[string]any{
+				"type":      "acp_init",
+				"model":     turn.opts.Model,
+				"base_url":  turn.opts.ModelBaseURL,
+				"api_key":   turn.opts.ModelAPIKey,
+				"git_token": turn.opts.GitToken,
+				// Same id as the chat_session_id above: the bridge persists and
+				// resumes its conversation under this key.
+				"resume_key":    turn.sessionID,
+				"setup_script":  turn.opts.SetupScript,
+				"setup_hash":    turn.opts.SetupHash,
+				"resume_script": turn.opts.ResumeScript,
+			}); err != nil {
+				stream.close()
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
 			}
-		case msg.Method == "" && fmt.Sprint(msg.ID) == fmt.Sprint(promptResultID):
-			if msg.Error != nil {
-				return fmt.Errorf("Cloud prompt failed: %v", msg.Error)
+			if err := stream.write(rpcMsg{
+				JSONRPC: "2.0", ID: 1, Method: "initialize",
+				Params: map[string]any{"protocolVersion": 1},
+			}); err != nil {
+				stream.close()
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
 			}
+			if _, err := waitResponse(1, initTimeout); err != nil {
+				stream.close()
+				return fmt.Errorf("Cloud ACP initialize failed: %w", err)
+			}
+			if err := stream.write(rpcMsg{
+				JSONRPC: "2.0", ID: 2, Method: "session/new",
+				Params: map[string]any{"cwd": "/tmp", "mcpServers": []any{}},
+			}); err != nil {
+				stream.close()
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
+			}
+			newResp, err := waitResponse(2, -1)
+			if err != nil {
+				stream.close()
+				return fmt.Errorf("Cloud ACP session/new failed: %w", err)
+			}
+			if m, ok := newResp.Result.(map[string]any); ok {
+				if sid, ok := m["sessionId"].(string); ok && sid != "" {
+					cloudAgentSession = sid
+				}
+			}
+			if err := stream.write(rpcMsg{
+				JSONRPC: "2.0", ID: promptResultID, Method: "session/prompt",
+				Params: map[string]any{
+					"sessionId": cloudAgentSession,
+					"prompt":    []any{map[string]any{"type": "text", "text": prompt}},
+				},
+			}); err != nil {
+				stream.close()
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
+			}
+			promptSent = true
+		} else {
+			// Rejoin the broadcast: no new prompt, just everything after
+			// the last frame this viewer applied.
+			if err := stream.write(map[string]any{"type": "acp_resume", "since": lastSeq}); err != nil {
+				stream.close()
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
+			}
+		}
+
+		live := !resume
+		resumeMisses := 0
+		finished := false
+		for {
+			timeout := time.Duration(-1)
+			if !live {
+				// A resume frame can be lost while the relay re-pairs the
+				// new viewer; ask again rather than wait forever.
+				timeout = 3 * time.Second
+			}
+			msg, rerr := stream.next(timeout)
+			if rerr != nil {
+				if !live && errors.Is(rerr, errRunnerNotReady) && resumeMisses < 5 {
+					resumeMisses++
+					if werr := stream.write(map[string]any{"type": "acp_resume", "since": lastSeq}); werr != nil {
+						break
+					}
+					continue
+				}
+				break
+			}
+			live = true
+			if !process(&msg) {
+				if msg.Epoch != "" && msg.Epoch != epoch {
+					stream.close()
+					return fmt.Errorf("Cloud runner restarted mid-turn; the turn was lost")
+				}
+				continue
+			}
+			switch {
+			case msg.Method == "exit" || msg.Type == "exit":
+				finished = true
+			case msg.Method == "session/update":
+				if uerr := turn.apply(msg); uerr != nil {
+					slog.Error("Failed to apply cloud update", "error", uerr)
+				}
+			case msg.Method == "" && fmt.Sprint(msg.ID) == fmt.Sprint(promptResultID):
+				if msg.Error != nil {
+					stream.close()
+					return fmt.Errorf("Cloud prompt failed: %v", msg.Error)
+				}
+				turn.reportUsage(c, ctx, msg.Result)
+				finished = true
+			}
+			if finished {
+				break
+			}
+		}
+		if finished {
+			stream.close()
 			return nil
 		}
+		if ctx.Err() != nil {
+			// The user paused: stop the agent and let the machine idle
+			// down to a snapshot instead of leaving it running.
+			stream.pauseRemote(cloudAgentSession)
+			stream.close()
+			return ctx.Err()
+		}
+		stream.close()
+		if !sleepCtx(ctx, backoff) {
+			return ctx.Err()
+		}
+		backoff = nextBackoff(backoff)
+	}
+}
+
+// noteGap records a hole in the transcript rather than pretending the
+// reattached stream was seamless.
+func (t *cloudTurn) noteGap(missing int64) {
+	if missing <= 0 {
+		return
+	}
+	if err := t.appendText(fmt.Sprintf("\n\n_[cloud stream reconnected; %d earlier frame(s) were not retained]_\n\n", missing)); err != nil {
+		slog.Warn("Failed to note cloud stream gap", "error", err)
+	}
+}
+
+// reportUsage records the turn's token usage on the local session, priced
+// from the model config when it has a price and from the gateway when it
+// does not.
+func (t *cloudTurn) reportUsage(c *Client, ctx context.Context, result any) {
+	usage := usageFromResult(result)
+	if usage.Empty() {
+		return
+	}
+	pricing := t.opts.Pricing
+	if pricing.Empty() {
+		if p, ok := c.ModelPricing(ctx, t.opts.ModelBaseURL, t.opts.ModelAPIKey, t.opts.Model); ok {
+			pricing = p
+		}
+	}
+	if t.opts.ReportUsage != nil {
+		t.opts.ReportUsage(usage, pricing.Cost(usage))
 	}
 }
 

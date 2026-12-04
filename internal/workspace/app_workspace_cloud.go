@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"reflect"
 
@@ -39,6 +40,30 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 	// on a fresh orb, .agents/resume runs on every wake-up. They execute
 	// on the ephemeral runner, never locally.
 	opts.SetupScript, opts.SetupHash, opts.ResumeScript = cloud.AgentHookScripts(w.WorkingDir())
+	// Price the turn from the selected model when its config carries a
+	// price; otherwise the cloud client asks the gateway.
+	opts.Pricing = cloud.Pricing{
+		Input:       model.CatwalkCfg.Pricing.Input,
+		Output:      model.CatwalkCfg.Pricing.Output,
+		CacheRead:   model.CatwalkCfg.Pricing.CacheHit,
+		CacheCreate: model.CatwalkCfg.Pricing.CacheCreate,
+	}
+	// A cloud turn records the same usage a local turn does, so the
+	// sidebar's context meter and spend move instead of sitting at zero.
+	opts.ReportUsage = func(usage cloud.Usage, cost float64) {
+		ctx := context.Background()
+		sess, err := w.app.Sessions.Get(ctx, sessionID)
+		if err != nil {
+			slog.Warn("Failed to read session for cloud usage", "error", err)
+			return
+		}
+		sess.PromptTokens = usage.InputTokens
+		sess.CompletionTokens = usage.OutputTokens
+		sess.Cost += cost
+		if _, err := w.app.Sessions.Save(ctx, sess); err != nil {
+			slog.Warn("Failed to record cloud usage", "error", err)
+		}
+	}
 	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 
 	runCtx, cancel := context.WithCancel(context.Background())

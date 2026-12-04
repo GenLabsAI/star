@@ -31,6 +31,11 @@ type Client struct {
 	httpClient *http.Client
 	userToken  string
 	workerTok  string
+
+	// pricing caches per-model price lookups so a long cloud turn asks the
+	// gateway once, not once per step.
+	pricingMu sync.Mutex
+	pricing   map[string]Pricing
 }
 
 // NewClient builds a client. Either token may be empty if that auth
@@ -276,6 +281,15 @@ type rpcMsg struct {
 	Params  any    `json:"params,omitempty"`
 	Result  any    `json:"result,omitempty"`
 	Error   any    `json:"error,omitempty"`
+	// Seq orders the viewer stream so a reconnect can ask for exactly the
+	// frames it missed; Epoch changes when the runner process restarts and
+	// its sequence numbering begins again.
+	Seq   int64  `json:"seq,omitempty"`
+	Epoch string `json:"epoch,omitempty"`
+	// Type marks relay control frames (acp_ready, acp_resume, acp_gap).
+	Type   string `json:"type,omitempty"`
+	Oldest int64  `json:"oldest,omitempty"`
+	Latest int64  `json:"latest,omitempty"`
 }
 
 // RunACPSession performs the cloud ACP leg over a relay browser URL:
