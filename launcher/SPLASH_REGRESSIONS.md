@@ -201,10 +201,13 @@ blank.
 
 ### Cause
 
-The splash's last frame ends at the bottom-right cell, so the cursor is left
-there. Bubble Tea's renderer anchors its first frame to the cursor and only
-erases from that point down, so every row is painted from the splash's last
-cell instead of the top-left corner.
+The core's splash view declared an inline (non-fullscreen) frame whenever a
+launcher started it, so Bubble Tea's renderer positioned rows with relative
+cursor moves from wherever the splash happened to leave the cursor, and erased
+only from that point down. The core also wrote its own erase
+(`clearHandoffScreen`) on top of the renderer's model of the screen, so the two
+disagreed about which cells were blank. Neither side had a defined cursor or a
+defined screen.
 
 ### Fix
 
@@ -321,6 +324,16 @@ the contract between them stays small enough to check:
 4. **No shared cursor.** Every frame is addressed absolutely because the view
    is fullscreen from its first frame. Nothing depends on where a previous
    program left the cursor.
+5. **Keep the pixels until the core can paint.** The core does not start its
+   renderer when the launcher releases the terminal; it starts it when the
+   workspace is ready (`root.go` waits for `initialize`). Until then the
+   launcher's last frame stays on screen, so a slow config, database or
+   provider fetch shows the splash instead of a blank screen, and the splash is
+   replaced by the UI within one frame.
+6. **Modes, not state.** The handoff resets modes and leaves state it did not
+   create alone, including the kitty keyboard stack: the renderer pushes and
+   pops its own level, and popping one here would take away a level a program
+   the user suspended (an editor, a pager) had pushed.
 
 ### Version skew
 
@@ -341,6 +354,16 @@ one. The contract is designed for that:
 That is why the core resets the modes for itself even though the launcher
 already does it. Removing it would make correctness depend on the launcher's
 version again.
+
+### Known limits
+
+- `detachStderr` is a no-op on Windows: a child there shares the console, so a
+  startup child that writes to stderr can still land on the splash. Closing it
+  needs handle inheritance work and a Windows console to verify it on.
+- The Go splash model paints nothing itself; it is a placeholder for the
+  launcher's frame. The launcher's last frame is what stays on screen while the
+  workspace initializes, so it is frozen rather than animated during that
+  time.
 
 ### Regression checks
 

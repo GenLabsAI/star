@@ -22,8 +22,6 @@ type splashReadyMsg struct {
 	err     error
 }
 
-type launcherReleasedMsg struct{}
-
 // splashQuitKey quits from the splash screen. Ctrl+C is a request to leave
 // even before the UI exists; dropping it there made the splash eat a press
 // that the quit dialog never saw.
@@ -43,7 +41,6 @@ type splashModel struct {
 	handshake         *launcherHandshake
 	rendered          bool
 	pendingReady      *splashReadyMsg
-	launcherReleased  bool
 }
 
 func newSplashModel(cmd *cobra.Command, sessionID string, continueLast bool) *splashModel {
@@ -51,10 +48,13 @@ func newSplashModel(cmd *cobra.Command, sessionID string, continueLast bool) *sp
 }
 
 func (m *splashModel) Init() tea.Cmd {
-	// The launcher has already released the terminal before the program is
-	// started (see rootCmd), so this only needs to report our first frame
-	// and let the launcher exit.
-	return func() tea.Msg { return launcherReleasedMsg{} }
+	// The program only starts once the launcher has released the terminal and
+	// the workspace is ready (see rootCmd), so there is nothing to wait for
+	// here. Tell the launcher the core is drawing so it can exit.
+	if m.handshake != nil {
+		m.handshake.notifyRendered()
+	}
+	return nil
 }
 
 func (m *splashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -66,7 +66,7 @@ func (m *splashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
-		if m.launcherReleased && m.pendingReady != nil && m.width > 0 && m.height > 0 {
+		if m.pendingReady != nil && m.width > 0 && m.height > 0 {
 			return m, m.transitionToUI(m.pendingReady)
 		}
 	case tea.KeyPressMsg:
@@ -78,23 +78,10 @@ func (m *splashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.initializationErr = msg.err
 			return m, tea.Quit
 		}
-		if m.launcherReleased && m.width > 0 && m.height > 0 {
+		if m.width > 0 && m.height > 0 {
 			return m, m.transitionToUI(&msg)
 		}
 		m.pendingReady = &msg
-	case launcherReleasedMsg:
-		m.launcherReleased = true
-		if m.handshake != nil {
-			m.handshake.notifyRendered()
-		}
-		// The launcher kept the alternate screen active through the handoff,
-		// so this is the same buffer it painted the splash on. Clear it now
-		// that this process is drawing, then let the UI take over.
-		clear := func() tea.Msg { return tea.ClearScreen() }
-		if m.pendingReady != nil && m.width > 0 && m.height > 0 {
-			return m, tea.Batch(clear, m.transitionToUI(m.pendingReady))
-		}
-		return m, clear
 	}
 	return m, nil
 }

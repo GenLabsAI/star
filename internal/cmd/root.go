@@ -146,7 +146,9 @@ star --continue
 		// Create the splash model and initialize the workspace while the Rust
 		// launcher owns the terminal. Bubble Tea must not be started yet: its
 		// renderer emits cursor, mouse, and erase sequences as soon as it
-		// runs, which scrolls or blanks the launcher's splash.
+		// runs, which scrolls or blanks the launcher's splash. It is started
+		// below, once the launcher has released the terminal and the
+		// workspace is ready to be drawn.
 		splash := newSplashModel(cmd, sessionID, continueLast)
 		splash.handshake = newLauncherHandshake()
 
@@ -181,7 +183,6 @@ star --continue
 			tea.WithFilter(inputFilter.Filter),
 		)
 		splash.Subscribe(program)
-		go func() { program.Send(<-ready) }()
 
 		_ = splash.handshake.signalReady()
 		if err := splash.handshake.awaitRelease(cmd.Context()); err != nil {
@@ -197,16 +198,37 @@ star --continue
 			return err
 		}
 
-		// The launcher is done with the terminal. Reset every mode it or a
-		// program before it may have left set, so nothing this process draws
-		// depends on which launcher version handed over: not its pen, its
-		// scroll region, its mouse or focus reporting, its paste mode or its
-		// keyboard stack. The screen itself is not touched: the renderer takes
-		// the buffer it inherited, clears it, and composes every cell of its
-		// first frame from an empty model.
+		// The launcher is done writing, but its last splash frame is still on
+		// screen. Do not start the renderer until the workspace is ready to be
+		// drawn: starting now would clear that frame and leave the user on a
+		// blank screen for as long as opening the database, fetching the
+		// provider catalog and loading the config take. The splash stays where
+		// it is and is swapped for the UI within one frame.
+		var first splashReadyMsg
+		select {
+		case first = <-ready:
+		case <-cmd.Context().Done():
+			// An interrupt while the workspace initializes. Nobody else will
+			// give the terminal back, so do it here rather than leaving the
+			// user on the splash with no cursor.
+			if splash.handshake.active {
+				restoreTerminal()
+			}
+			restoreStderr()
+			return cmd.Context().Err()
+		}
+
+		// Reset every mode the launcher or a program before it may have left
+		// set, so nothing this process draws depends on which launcher version
+		// handed over: not its pen, its scroll region, its mouse or focus
+		// reporting, or its paste mode. The screen itself is not touched: the
+		// renderer takes the buffer it inherited, clears it, and composes
+		// every cell of its first frame from an empty model.
 		if splash.handshake.active {
 			resetTerminalModes()
 		}
+
+		go func() { program.Send(first) }()
 
 		_, err = program.Run()
 		restoreStderr()

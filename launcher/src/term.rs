@@ -6,11 +6,12 @@
 //! startup, and handing the terminal back when the splash is over.
 //!
 //! Both are part of the launcher/core contract documented in
-//! `SPLASH_REGRESSIONS.md`. The Go core writes the same restore sequence
-//! before it starts its renderer (see `restoreTerminal` in
+//! `SPLASH_REGRESSIONS.md`. The Go core writes the same sequences before it
+//! starts its renderer (see `handoffResetSeq` and `restoreTerminalSeq` in
 //! `internal/cmd/splash_handshake.go`), because either binary can be older
 //! than the other after an in-place update. Neither side may assume what the
-//! other left behind.
+//! other left behind. A test in the Go package parses `HANDOFF` out of this
+//! file and fails if the two sides drift apart.
 
 /// Take the alternate screen and put it in the state the splash assumes.
 ///
@@ -21,8 +22,7 @@ pub const ENTER: &[u8] =
     b"\x1b[?1049h\x1b[?25l\x1b[48;2;0;0;0m\x1b[r\x1b[H\x1b[2J";
 
 /// The mode state one program hands another over in: default SGR and scroll
-/// region, mouse tracking, focus reporting and bracketed paste off, and the
-/// kitty keyboard stack popped.
+/// region, mouse tracking, focus reporting and bracketed paste off.
 ///
 /// It deliberately does not touch the alternate screen, the cursor or a cell.
 /// The splash owns the alternate screen for the whole launch and the core takes
@@ -33,9 +33,13 @@ pub const ENTER: &[u8] =
 /// a launch - and leaving and re-entering twice is the pattern that lets a
 /// terminal restore a stale buffer. Nothing needs the screen to change hands
 /// visibly, so nothing changes it.
+///
+/// The kitty keyboard stack is left alone: the renderer pushes and pops its own
+/// level, and popping one here would take away a level a program the user
+/// suspended before the launch had pushed. That is state, not a mode.
 pub const HANDOFF: &[u8] = b"\x1b[0m\x1b[r\
 \x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\
-\x1b[?1004l\x1b[?2004l\x1b[<u";
+\x1b[?1004l\x1b[?2004l";
 
 #[cfg(test)]
 mod tests {
@@ -101,12 +105,20 @@ mod tests {
             b"\x1b[?1006l", // SGR mouse encoding off
             b"\x1b[?1004l", // focus reporting off
             b"\x1b[?2004l", // bracketed paste off
-            b"\x1b[<u",     // kitty keyboard stack popped
         ] {
             assert!(
                 contains(HANDOFF, expected),
                 "the handoff is missing {expected:?}"
             );
         }
+    }
+
+    // The kitty keyboard stack is state, not a mode: the renderer pushes and
+    // pops its own level, and popping one here would take away a level a
+    // program the user suspended (an editor, a pager) had pushed.
+    #[test]
+    fn handoff_leaves_the_kitty_keyboard_stack_alone() {
+        assert!(!contains(HANDOFF, b"\x1b[<u"));
+        assert!(!contains(HANDOFF, b"\x1b[>1u"));
     }
 }

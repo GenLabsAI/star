@@ -10,7 +10,7 @@ import (
 
 // handoffResetSeq is the mode state one program hands another over in: default
 // SGR and scroll region, mouse tracking, focus reporting and bracketed paste
-// off, and the kitty keyboard stack popped.
+// off.
 //
 // The Rust launcher writes the same sequence before it releases the core (see
 // `launcher/src/term.rs`). Both sides write it because either binary can be
@@ -25,9 +25,14 @@ import (
 // its own renderer. Leaving that screen here would show the shell while the
 // core starts, and a leave/enter pair is the pattern that lets a terminal
 // restore a stale buffer over a live screen.
+//
+// It also leaves the kitty keyboard stack alone. The renderer pushes and pops
+// its own level; popping one here would take away a level a program the user
+// suspended before the launch (an editor, a pager) had pushed. That is state,
+// not a mode, and it is not ours to pop.
 const handoffResetSeq = "\x1b[0m\x1b[r" +
 	"\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l" +
-	"\x1b[?1004l\x1b[?2004l\x1b[<u"
+	"\x1b[?1004l\x1b[?2004l"
 
 // resetTerminalModes writes handoffResetSeq. It runs before Bubble Tea takes
 // the terminal, and writes no cells of its own: the renderer clears what it

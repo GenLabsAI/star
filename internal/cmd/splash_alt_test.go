@@ -52,7 +52,6 @@ func TestSplashModelAlwaysDeclaresAltScreen(t *testing.T) {
 	require.True(t, m.View().AltScreen,
 		"a launcher-driven core must declare a fullscreen view too")
 
-	m.launcherReleased = true
 	require.True(t, m.View().AltScreen,
 		"waiting for the UI must not change the screen the splash declares")
 }
@@ -83,11 +82,16 @@ func TestHandoffResetLeavesTheScreenAlone(t *testing.T) {
 		"\x1b[?1000l", "\x1b[?1002l", "\x1b[?1003l", "\x1b[?1006l", // mouse off
 		"\x1b[?1004l", // focus reporting off
 		"\x1b[?2004l", // bracketed paste off
-		"\x1b[<u",     // kitty keyboard stack popped
 	} {
 		require.Contains(t, handoffResetSeq, reset,
 			"the handoff reset is missing %q", reset)
 	}
+
+	// The kitty keyboard stack is state, not a mode: the renderer pushes and
+	// pops its own level, and popping one here would take away a level a
+	// program the user suspended before the launch had pushed.
+	require.NotContains(t, handoffResetSeq, "\x1b[<u")
+	require.NotContains(t, handoffResetSeq, "\x1b[>1u")
 }
 
 // An interrupted launch is the one case where nobody else will restore the
