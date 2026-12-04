@@ -19,30 +19,23 @@ Cloud runs use that session as the `sessionid` cookie, so
 | `sessionid` cookie on user-side calls | `internal/cloud/client.go` |
 | `star login` (defaults to GenLabs), `star logout deca` | `internal/cmd/login.go`, `internal/cmd/logout.go` |
 
-The auth page defaults to `https://api.genlabs.dev/deca/v1/auth/cli` and
-follows `DECA_AGENT_API_BASE_URL`; `DECA_AUTH_URL` overrides it outright
-(used by the local proof below).
+The auth page defaults to `https://deca.genlabs.dev/deca/v1/auth/cli` and
+lives in the Deca website repo (`genlabsai/genlabs`, branch `deca`);
+`DECA_AUTH_URL` overrides it outright (used by the local proof below).
 
-## Server side (needs a genlabsapi push)
+## Server side (the Deca website)
 
-`genlabsapi-cli-auth.patch` adds `GET /deca/v1/auth/cli`, which Star opens
-with `?redirect_uri=http://127.0.0.1:<port>/callback&state=<nonce>`:
+The page lives in `genlabsai/genlabs` (branch `deca`) as `deca-auth.html`,
+served at `https://deca.genlabs.dev/deca/v1/auth/cli` by the `_redirects`
+rewrite. `star login` opens it with
+`?redirect_uri=http://127.0.0.1:<port>/callback&state=<nonce>`:
 
-1. a valid `sessionid` cookie is handed straight back to the loopback;
-2. otherwise the browser goes to `auth.genlabs.dev/login`, and the `code`
-   it returns is exchanged for a fresh `Sessions` row;
+1. a valid `sessionid` cookie (the one the Deca chat already uses) is handed
+   straight back to the loopback listener;
+2. otherwise the page opens the existing `genlabs.dev/?login=true` flow in a
+   popup, watches for the cookie, and finishes the handoff once it lands;
 3. only loopback `http` redirect URIs are accepted, so the page cannot be
    used as an open redirect that leaks a session id.
-
-Apply it from a genlabsapi checkout:
-
-```sh
-git apply genlabsapi-cli-auth.patch
-python -m pytest tests/test_cli_auth_routes.py -q   # 11 passed
-```
-
-Until that endpoint ships, the default auth page answers 404 and
-`star login` cannot finish.
 
 ## Proof captured for this change
 

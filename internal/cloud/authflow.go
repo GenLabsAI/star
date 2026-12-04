@@ -17,15 +17,16 @@ import (
 )
 
 const (
-	// defaultAPIBaseURL is the public genlabsapi host. The auth page lives
-	// on the same host as the API that will consume the session.
-	defaultAPIBaseURL = "https://api.genlabs.dev"
-	// authPath is the genlabsapi page that turns a browser cookie (or a
-	// fresh sign-in) into a session id for the CLI.
+	// defaultAuthURL is the Deca website page that trades the browser's
+	// GenLabs session for a session id the CLI can save. It lives on the
+	// site users are already signed in to, not on the API host.
+	defaultAuthURL = "https://deca.genlabs.dev/deca/v1/auth/cli"
+	// authPath is the path the auth page is served on, kept for callers that
+	// build their own URL from a website origin.
 	authPath = "/deca/v1/auth/cli"
 	// loginCallbackPath is the loopback path the auth page redirects to.
 	loginCallbackPath = "/callback"
-	// loginTimeout bounds how long `star login deca` waits for the browser.
+	// loginTimeout bounds how long `star login` waits for the browser.
 	loginTimeout = 10 * time.Minute
 )
 
@@ -106,7 +107,7 @@ func (f *LoginFlow) Wait(ctx context.Context) (string, error) {
 		return res.sessionID, nil
 	case <-ctx.Done():
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return "", errors.New("GenLabs sign-in timed out; run `star login deca` again")
+			return "", errors.New("GenLabs sign-in timed out; run `star login` again")
 		}
 		return "", ctx.Err()
 	}
@@ -152,17 +153,12 @@ func (f *LoginFlow) handleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// authURL builds the genlabsapi sign-in URL. DECA_AUTH_URL overrides the
-// page itself; otherwise it is derived from the API base so a staging
-// deployment signs in against its own auth page.
+// authURL builds the Deca website sign-in URL. DECA_AUTH_URL overrides the
+// page itself, so a staging site can serve its own copy.
 func authURL(redirectURI, state string) string {
 	base := strings.TrimRight(strings.TrimSpace(os.Getenv("DECA_AUTH_URL")), "/")
 	if base == "" {
-		api := strings.TrimRight(strings.TrimSpace(os.Getenv("DECA_AGENT_API_BASE_URL")), "/")
-		if api == "" {
-			api = defaultAPIBaseURL
-		}
-		base = api + authPath
+		base = defaultAuthURL
 	}
 	u, err := url.Parse(base)
 	if err != nil {

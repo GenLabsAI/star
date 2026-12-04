@@ -21,15 +21,14 @@ func startTestLogin(t *testing.T) *LoginFlow {
 	return flow
 }
 
-func TestStartLoginBuildsAuthURLForTheAPIBackend(t *testing.T) {
-	t.Setenv("DECA_AGENT_API_BASE_URL", "https://api.example.test")
+func TestStartLoginBuildsAuthURLForTheWebsite(t *testing.T) {
 	t.Setenv("DECA_AUTH_URL", "")
 
 	flow := startTestLogin(t)
 
 	parsed, err := url.Parse(flow.URL())
 	require.NoError(t, err)
-	require.Equal(t, "api.example.test", parsed.Host)
+	require.Equal(t, "deca.genlabs.dev", parsed.Host)
 	require.Equal(t, authPath, parsed.Path)
 	require.Equal(t, flow.RedirectURI(), parsed.Query().Get("redirect_uri"))
 	require.NotEmpty(t, parsed.Query().Get("state"))
@@ -49,7 +48,6 @@ func TestStartLoginHonorsAuthURLOverride(t *testing.T) {
 }
 
 func TestLoginFlowReturnsSessionFromCallback(t *testing.T) {
-	t.Setenv("DECA_AGENT_API_BASE_URL", "https://api.example.test")
 	flow := startTestLogin(t)
 
 	parsed, err := url.Parse(flow.URL())
@@ -68,7 +66,6 @@ func TestLoginFlowReturnsSessionFromCallback(t *testing.T) {
 }
 
 func TestLoginFlowRejectsWrongState(t *testing.T) {
-	t.Setenv("DECA_AGENT_API_BASE_URL", "https://api.example.test")
 	flow := startTestLogin(t)
 
 	resp, err := http.Get(flow.RedirectURI() + "?session_id=sess-abc-123&state=not-the-state") //nolint:noctx
@@ -80,7 +77,6 @@ func TestLoginFlowRejectsWrongState(t *testing.T) {
 }
 
 func TestLoginFlowReportsPageError(t *testing.T) {
-	t.Setenv("DECA_AGENT_API_BASE_URL", "https://api.example.test")
 	flow := startTestLogin(t)
 
 	parsed, err := url.Parse(flow.URL())
@@ -98,7 +94,6 @@ func TestLoginFlowReportsPageError(t *testing.T) {
 }
 
 func TestLoginFlowWaitStopsWhenContextEnds(t *testing.T) {
-	t.Setenv("DECA_AGENT_API_BASE_URL", "https://api.example.test")
 	flow := startTestLogin(t)
 
 	ctx, cancel := context.WithCancel(t.Context())

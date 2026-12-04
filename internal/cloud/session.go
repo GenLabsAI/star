@@ -13,7 +13,7 @@ import (
 )
 
 // sessionFileName is the credentials file Star writes after a successful
-// `star login deca`. It sits next to the global config so a machine that
+// `star login`. It sits next to the global config so a machine that
 // already has a Star config keeps every credential in one place.
 const sessionFileName = "deca-session.json"
 
@@ -32,7 +32,7 @@ func sessionStorePath() (string, error) {
 	return filepath.Join(filepath.Dir(cfg), sessionFileName), nil
 }
 
-// StoredSessionID returns the session id saved by `star login deca`, or
+// StoredSessionID returns the session id saved by `star login`, or
 // an empty string when Star has never signed in on this machine.
 func StoredSessionID() string {
 	path, err := sessionStorePath()

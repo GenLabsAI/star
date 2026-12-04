@@ -81,7 +81,7 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, api
 		req.Header.Set("Content-Type", "application/json")
 	}
 	// User auth is either a Bearer API key (DECA_API_KEY) or a Deca web
-	// session id (from `star login deca`, or DECA_SESSION_ID) sent as the
+	// session id (from `star login`, or DECA_SESSION_ID) sent as the
 	// sessionid cookie — the same two paths prod's terminal routes accept.
 	if !worker {
 		if sid := sessionID(); sid != "" {
@@ -101,7 +101,7 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, api
 		}
 		hasCookie := sessionID() != ""
 		if token == "" && !hasCookie {
-			return nil, 0, fmt.Errorf("API key is required but not set (DECA_API_KEY, or sign in with `star login deca`)")
+			return nil, 0, fmt.Errorf("API key is required but not set (DECA_API_KEY, or sign in with `star login`)")
 		}
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
