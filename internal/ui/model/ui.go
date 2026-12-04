@@ -793,6 +793,10 @@ func (m *UI) Init() tea.Cmd {
 	// Keep asking the terminal for its size. A dropped resize event would
 	// otherwise leave the UI laid out for the old width.
 	cmds = append(cmds, m.terminalSizeTicker())
+	// Keep erasing and redrawing the whole screen on a timer. A terminal that
+	// restored an older buffer keeps whatever the renderer believes it already
+	// wrote, so only a full repaint clears its ghosts.
+	cmds = append(cmds, m.repaintTicker())
 	return tea.Batch(cmds...)
 }
 
@@ -981,6 +985,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updateNotificationBackend()
 	case tea.FocusMsg:
 		m.notifyWindowFocused = true
+		// The terminal may have repainted its pane while it was away, which
+		// leaves the renderer's copy of the screen stale: take it back.
+		if cmd := m.repaintCmd(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case tea.BlurMsg:
 		m.notifyWindowFocused = false
 	case dialog.CollapseInlineMsg:
@@ -1350,6 +1359,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 		cmds = append(cmds, m.terminalSizeTicker())
+	case repaintTickMsg:
+		// Heal the screen: a terminal that restored an older buffer keeps its
+		// ghosts until every cell is written again, and the renderer never
+		// writes a cell it believes is already blank.
+		cmds = append(cmds, m.repaintTick())
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		// Suppress the chat's full-height scan during the resize so a drag
