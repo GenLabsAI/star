@@ -297,9 +297,6 @@ type UI struct {
 	// re-renders rows whose cells changed (see framerows.go).
 	rows frameRowCache
 
-	// blitEditor paints the editor without clearing its area when the editor
-	// view is unchanged, keeping the rows above and below it clean.
-	blitEditor styledBlit
 	// planReadySessionID holds the session whose plan run emitted the
 	// plan-ready marker but has not been confirmed for execution yet. It
 	// lets the user reopen the handoff prompt after dismissing it.
@@ -588,18 +585,11 @@ type UI struct {
 		draft    string
 	}
 
-	pendingWakeup        *pubsub.WakeupEvent
-	wakeupEndTime        time.Time
-	editorStyledCache    *uv.StyledString
-	editorCacheKey       string
-	pillsStyledCache     *uv.StyledString
-	pillsCacheKey        string
-	blitSidebarLogo      *styledBlit
-	blitSidebarBody      *styledBlit
-	blitSidebarScrollbar styledBlit
-	blitPills            styledBlit
-	sidebarLines         []string
-	modeCache            ttlCacheMode
+	pendingWakeup *pubsub.WakeupEvent
+	wakeupEndTime time.Time
+	blitPills     styledBlit
+	sidebarLines  []string
+	modeCache     ttlCacheMode
 }
 
 // New creates a new instance of the [UI] model.
@@ -4056,7 +4046,7 @@ func (m *UI) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 				m.inlineCursor = m.activeInline.Draw(scr, layout.editor)
 			}
 		} else {
-			m.blitEditor.draw(scr, layout.editor, m.renderEditorView(scr.Bounds().Dx()))
+			uv.NewStyledString(m.renderEditorView(scr.Bounds().Dx())).Draw(scr, layout.editor)
 			m.inlineCursor = nil
 		}
 
@@ -4085,7 +4075,12 @@ func (m *UI) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 			if !m.isCompact {
 				editorWidth -= layout.sidebar.Dx()
 			}
-			m.blitEditor.draw(scr, layout.editor, m.renderEditorView(editorWidth))
+			// The editor decodes straight into the frame every draw, the same
+			// path upstream uses. The cached blit it replaced was proven
+			// output-equivalent and saved a decode, but it was a second,
+			// Star-only rendering path on the surface reported as garbled;
+			// shipping one path is worth more here than the decode.
+			uv.NewStyledString(m.renderEditorView(editorWidth)).Draw(scr, layout.editor)
 			m.inlineCursor = nil
 		}
 

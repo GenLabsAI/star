@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/styles"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 )
 
@@ -157,7 +158,7 @@ func TestPermissions_DangerousButtonsLookDifferent(t *testing.T) {
 	ordinary.selectedOption = optionIndex(PermissionAllow)
 	dangerous.selectedOption = optionIndex(PermissionAllow)
 
-	require.NotEqual(t, ordinary.renderButtonGroup("  "), dangerous.renderButtonGroup("  "))
+	require.NotEqual(t, ordinary.buttonBlock(80, false).view, dangerous.buttonBlock(80, false).view)
 }
 
 // TestPermissions_EscapeDenies verifies that escape denies the request.
@@ -194,4 +195,123 @@ func TestPermissions_TallerViewportClampsOffset(t *testing.T) {
 
 	maxOffset := max(0, p.viewport.TotalLineCount()-p.viewport.Height())
 	require.LessOrEqual(t, p.viewport.YOffset(), maxOffset)
+}
+
+// cellText returns the plain text occupying width cells starting at column x
+// of a rendered row.
+func cellText(t *testing.T, row string, x, width int) string {
+	t.Helper()
+	plain := ansi.Strip(row)
+	var (
+		col int
+		out strings.Builder
+	)
+	for _, r := range plain {
+		w := ansi.StringWidth(string(r))
+		if col >= x && col+w <= x+width {
+			out.WriteRune(r)
+		}
+		col += w
+	}
+	return out.String()
+}
+
+// TestPermissions_ButtonsAreClickableWhereTheyAreDrawn pins the mouse path:
+// every button's hit rectangle must sit exactly on the cells the button is
+// painted on, a click there must answer the request, and a click anywhere
+// else must not.
+func TestPermissions_ButtonsAreClickableWhereTheyAreDrawn(t *testing.T) {
+	t.Parallel()
+
+	s := styles.CharmtonePantera()
+	com := &common.Common{Styles: &s}
+
+	for _, size := range []image.Point{{X: 140, Y: 45}, {X: 100, Y: 30}} {
+		area := image.Rect(0, 0, size.X, size.Y)
+		p := NewPermissions(com, permission.PermissionRequest{
+			ID: "perm-test", ToolCallID: "tool-call-test", ToolName: "bash",
+		})
+		screen := uv.NewScreenBuffer(size.X, size.Y)
+		p.Draw(screen, area)
+
+		require.Len(t, p.buttonHits, len(permissionOptions))
+		rows := strings.Split(screen.Render(), "\n")
+		for i, rect := range p.buttonHits {
+			require.Truef(t, rect.In(area), "button %d rect %v must be on screen", i, rect)
+			require.Contains(t, cellText(t, rows[rect.Min.Y], rect.Min.X, rect.Dx()), permissionOptions[i].text,
+				"button %d hit rect must cover its label at %dx%d", i, size.X, size.Y)
+		}
+
+		for i, rect := range p.buttonHits {
+			action := p.HandleMsg(tea.MouseClickMsg{
+				Button: tea.MouseLeft,
+				X:      rect.Min.X + rect.Dx()/2,
+				Y:      rect.Min.Y,
+			})
+			resp, ok := action.(ActionPermissionResponse)
+			require.Truef(t, ok, "clicking button %d must answer the request", i)
+			require.Equal(t, permissionOptions[i].action, resp.Action)
+		}
+
+		require.Nil(t, p.HandleMsg(tea.MouseClickMsg{Button: tea.MouseLeft, X: area.Min.X, Y: area.Min.Y}),
+			"a click outside the buttons must not answer the request")
+		require.Nil(t, p.HandleMsg(tea.MouseClickMsg{Button: tea.MouseRight, X: p.buttonHits[0].Min.X, Y: p.buttonHits[0].Min.Y}),
+			"a right click must not answer the request")
+	}
+}
+
+// TestPermissions_HoverTracksButtonUnderPointer verifies the buttons know
+// which one the pointer is over, so Draw can highlight it.
+func TestPermissions_HoverTracksButtonUnderPointer(t *testing.T) {
+	t.Parallel()
+
+	s := styles.CharmtonePantera()
+	com := &common.Common{Styles: &s}
+	p := NewPermissions(com, permission.PermissionRequest{
+		ID: "perm-test", ToolCallID: "tool-call-test", ToolName: "bash",
+	})
+	area := image.Rect(0, 0, 140, 45)
+	p.Draw(uv.NewScreenBuffer(140, 45), area)
+
+	for i, rect := range p.buttonHits {
+		p.HandleMsg(tea.MouseMotionMsg{X: rect.Min.X + 1, Y: rect.Min.Y})
+		require.Equal(t, i, p.hoveredOption())
+	}
+
+	p.HandleMsg(tea.MouseMotionMsg{X: area.Max.X - 1, Y: area.Min.Y})
+	require.Equal(t, -1, p.hoveredOption())
+	require.True(t, p.HandlesHover())
+
+	// Diff prompts skip hover: they are the expensive redraw, and a click
+	// still works there.
+	edit := NewPermissions(com, permission.PermissionRequest{
+		ID: "perm-edit", ToolCallID: "tool-call-edit", ToolName: "edit",
+	})
+	require.False(t, edit.HandlesHover())
+}
+
+// TestPermissions_StackedButtonsRemainClickable covers the narrow dialog
+// where the button row does not fit and the buttons stack, so the per-line
+// centering the hit rects mirror is exercised.
+func TestPermissions_StackedButtonsRemainClickable(t *testing.T) {
+	t.Parallel()
+
+	s := styles.CharmtonePantera()
+	com := &common.Common{Styles: &s}
+	p := NewPermissions(com, permission.PermissionRequest{
+		ID: "perm-test", ToolCallID: "tool-call-test", ToolName: "custom_tool",
+	})
+	area := image.Rect(0, 0, 44, 24)
+	screen := uv.NewScreenBuffer(area.Dx(), area.Dy())
+	p.Draw(screen, area)
+
+	require.Len(t, p.buttonHits, len(permissionOptions))
+	require.Greater(t, p.buttonHits[1].Min.Y, p.buttonHits[0].Min.Y,
+		"a 44-column dialog must stack the buttons")
+	require.Greater(t, p.buttonHits[2].Min.Y, p.buttonHits[1].Min.Y)
+
+	rows := strings.Split(screen.Render(), "\n")
+	for i, rect := range p.buttonHits {
+		require.Contains(t, cellText(t, rows[rect.Min.Y], rect.Min.X, rect.Dx()), permissionOptions[i].text)
+	}
 }
