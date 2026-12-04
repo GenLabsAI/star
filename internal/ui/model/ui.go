@@ -284,11 +284,10 @@ type UI struct {
 	frameSkipPut     bool
 	frameGCArmed     bool
 
-	// dialogsShown and sessionShown record what the previous frame rendered,
-	// so a dialog changing or a session switch can be healed on the spot (see
-	// repaint.go's dialogChangeRepaint and sessionChangeRepaint).
-	dialogsShown bool
-	sessionShown string
+	// lastShape records the dialog and session the previous frame rendered, so
+	// a dialog opening, closing or being replaced, or a session switch, can be
+	// healed on the spot (see repaint.go's shapeRepaint).
+	lastShape uiShape
 
 	// repaintEvery overrides the heal cadence; zero means the default. It is
 	// a field so a test can watch the heal timer fire without waiting.

@@ -67,50 +67,54 @@ func (m *UI) repaintTick() tea.Cmd {
 	return tea.Batch(m.repaintCmd(), m.repaintTicker())
 }
 
+// uiShape is what the dialog layer and the session in view looked like when
+// the last frame was composed. Any change to it replaces a large part of the
+// screen, and the rows the new screen leaves blank are exactly the rows a
+// stale terminal buffer keeps visible.
+//
+// The dialog is identified by the front dialog rather than by whether one is
+// open: a palette that closes as a fork dialog opens in the same update keeps
+// HasDialogs true, and only the identity can see the swap.
+type uiShape struct {
+	dialogID  string
+	sessionID string
+}
+
+// shape is the current uiShape.
+func (m *UI) shape() uiShape {
+	shape := uiShape{sessionID: m.currentSessionID()}
+	if m.dialog != nil {
+		if front := m.dialog.DialogLast(); front != nil {
+			shape.dialogID = front.ID()
+		}
+	}
+	return shape
+}
+
 // finishUpdate closes an update: it adds the full repaint a dialog or session
 // change asks for and batches the commands the update produced. Every return
 // path goes through it, so a handler that returns early cannot skip a heal.
 func (m *UI) finishUpdate(cmds []tea.Cmd) (tea.Model, tea.Cmd) {
-	if cmd := m.dialogChangeRepaint(); cmd != nil {
-		cmds = append(cmds, cmd)
-	}
-	if cmd := m.sessionChangeRepaint(); cmd != nil {
+	if cmd := m.shapeRepaint(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
 	return m, tea.Batch(cmds...)
 }
 
-// dialogChangeRepaint asks for a full repaint when a modal appeared or
-// disappeared during this update, and does nothing otherwise.
+// shapeRepaint asks for a full repaint when the dialog or the session changed
+// during this update, and does nothing otherwise.
 //
 // A modal is the largest change a single frame can make, and the cells it
 // uncovers are exactly the cells a stale terminal buffer shows through: the
-// chat underneath, which the previous frames left blank. Healing on the spot
-// puts the reported ghost of a palette's own rows behind the user instead of
-// waiting for the next tick.
-func (m *UI) dialogChangeRepaint() tea.Cmd {
-	if m.dialog == nil {
+// chat underneath, which the previous frames left blank. A session switch
+// replaces every row of the chat the same way. Healing on the spot puts the
+// reported ghost of a palette's own rows behind the user instead of waiting
+// for the next tick.
+func (m *UI) shapeRepaint() tea.Cmd {
+	shape := m.shape()
+	if shape == m.lastShape {
 		return nil
 	}
-	open := m.dialog.HasDialogs()
-	if open == m.dialogsShown {
-		return nil
-	}
-	m.dialogsShown = open
-	return m.repaintCmd()
-}
-
-// sessionChangeRepaint asks for a full repaint when the session in view
-// changed during this update, and does nothing otherwise.
-//
-// A session switch replaces every row of the chat. The rows the new session
-// leaves blank are where a stale terminal buffer keeps the old one visible, so
-// the heal belongs with the switch.
-func (m *UI) sessionChangeRepaint() tea.Cmd {
-	id := m.currentSessionID()
-	if id == m.sessionShown {
-		return nil
-	}
-	m.sessionShown = id
+	m.lastShape = shape
 	return m.repaintCmd()
 }

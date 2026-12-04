@@ -97,3 +97,24 @@ func TestDialogChangesAskForFullRepaint(t *testing.T) {
 	require.False(t, hasMessage(cmd, tea.ClearScreen()),
 		"an update that leaves the dialog layer alone must not repaint")
 }
+
+// A palette that closes as another dialog opens in the same update leaves the
+// dialog layer non-empty, so only the identity of the front dialog can see
+// that the rows the first one occupied have to be redrawn.
+func TestDialogSwapAsksForFullRepaint(t *testing.T) {
+	t.Parallel()
+
+	u := newFrameTestUI(t)
+	u.width, u.height = 120, 40
+	u.updateLayoutAndSize()
+
+	u.dialog.OpenDialog(stubDialog{})
+	_, cmd := u.Update(repaintTestMsg{})
+	require.True(t, hasMessage(cmd, tea.ClearScreen()))
+
+	u.dialog.CloseFrontDialog()
+	u.dialog.OpenDialog(ghostTextDialog{text: "swap", at: image.Pt(1, 1)})
+	_, cmd = u.Update(repaintTestMsg{})
+	require.True(t, hasMessage(cmd, tea.ClearScreen()),
+		"replacing one dialog with another must erase the rows it vacated")
+}
