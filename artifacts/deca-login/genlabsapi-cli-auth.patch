@@ -1,0 +1,330 @@
+diff --git a/endpoints/deca/v2_5_ultra_api/api.py b/endpoints/deca/v2_5_ultra_api/api.py
+index 440c049..94a8471 100644
+--- a/endpoints/deca/v2_5_ultra_api/api.py
++++ b/endpoints/deca/v2_5_ultra_api/api.py
+@@ -186,6 +186,7 @@ from .routes.worker_routes import worker_bp, set_get_db as set_worker_db
+ from .routes.errand_routes import errand_bp, set_get_db as set_errand_db
+ from .routes.stats_routes import stats_bp
+ from .routes.terminal_routes import terminal_bp
++from .routes.cli_auth_routes import cli_auth_bp
+ 
+ deca_2_5_ultra_api_bp.register_blueprint(auth_bp)
+ deca_2_5_ultra_api_bp.register_blueprint(history_bp)
+@@ -193,6 +194,7 @@ deca_2_5_ultra_api_bp.register_blueprint(worker_bp)
+ deca_2_5_ultra_api_bp.register_blueprint(errand_bp)
+ deca_2_5_ultra_api_bp.register_blueprint(stats_bp)
+ deca_2_5_ultra_api_bp.register_blueprint(terminal_bp)
++deca_2_5_ultra_api_bp.register_blueprint(cli_auth_bp)
+ 
+ @deca_2_5_ultra_api_bp.route("/deca/v1/opencode/enroll", methods=["POST"])
+ def opencode_enroll():
+diff --git a/endpoints/deca/v2_5_ultra_api/routes/cli_auth_routes.py b/endpoints/deca/v2_5_ultra_api/routes/cli_auth_routes.py
+new file mode 100644
+index 0000000..5eb93ba
+--- /dev/null
++++ b/endpoints/deca/v2_5_ultra_api/routes/cli_auth_routes.py
+@@ -0,0 +1,177 @@
++"""CLI sign-in bridge for Star.
++
++Star opens this page in the user's browser with a loopback ``redirect_uri``
++(``http://127.0.0.1:<port>/callback``) and a random ``state``. The page then:
++
++1. hands back the session id the browser already carries in its
++   ``sessionid`` cookie, when that session is still valid; or
++2. turns the ``code`` the web login returned into a fresh CLI session; or
++3. sends the browser to the web login page, coming back here afterwards.
++
++Only loopback redirects are honored, so the page can never be used as an
++open redirect that leaks a session id to a third-party host.
++"""
++
++from __future__ import annotations
++
++import logging
++import secrets
++from datetime import datetime, timedelta
++from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
++
++import psycopg2
++import requests
++from flask import Blueprint, jsonify, redirect, request
++
++from ..db_utils import params
++from .auth_routes import get_user_email_from_session_id
++
++logger = logging.getLogger(__name__)
++
++cli_auth_bp = Blueprint("cli_auth_bp", __name__)
++
++AUTH_LOGIN_URL = "https://auth.genlabs.dev/login"
++AUTH_EXCHANGE_URL = "https://auth.genlabs.dev/api/v1/exchange"
++
++# Only a listener on the user's own machine may receive a session id.
++LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
++
++# CLI sessions last as long as a browser session.
++SESSION_TTL_DAYS = 30
++
++
++def _loopback_redirect(raw: str) -> str | None:
++    """Return raw when it is a plain loopback http URL, else None."""
++    if not raw:
++        return None
++    try:
++        parsed = urlparse(raw)
++    except ValueError:
++        return None
++    if parsed.scheme != "http":
++        return None
++    if parsed.hostname not in LOOPBACK_HOSTS:
++        return None
++    if parsed.username or parsed.password:
++        return None
++    if parsed.fragment:
++        return None
++    return raw
++
++
++def _append_query(url: str, extra: dict[str, str]) -> str:
++    parsed = urlparse(url)
++    pairs = [(k, v) for k, v in extra.items() if v]
++    query = f"{parsed.query}&{urlencode(pairs)}" if parsed.query else urlencode(pairs)
++    return urlunparse(parsed._replace(query=query))
++
++
++def _no_store(resp):
++    resp.headers["Cache-Control"] = "no-store"
++    return resp
++
++
++def _session_for_email(email: str) -> str | None:
++    """Mint a Sessions row for an already-authenticated email."""
++    conn = None
++    try:
++        conn = psycopg2.connect(**params)
++        with conn:
++            with conn.cursor() as cur:
++                cur.execute(
++                    'SELECT id FROM "public"."Users" WHERE email = %s', (email,)
++                )
++                row = cur.fetchone()
++                if not row:
++                    return None
++                session_id = secrets.token_hex(32)
++                expires_at = datetime.utcnow() + timedelta(days=SESSION_TTL_DAYS)
++                cur.execute(
++                    'INSERT INTO "public"."Sessions" (session_id, user_id, expires_at)'
++                    " VALUES (%s, %s, %s)",
++                    (session_id, row[0], expires_at),
++                )
++                return session_id
++    except Exception as exc:  # pragma: no cover - database failure path
++        logger.error("Failed to create CLI session for %s: %s", email, exc)
++        return None
++    finally:
++        if conn:
++            conn.close()
++
++
++def _exchange_code(code: str) -> str | None:
++    """Turn a login code into the signed-in email, as the chat callback does."""
++    try:
++        resp = requests.post(AUTH_EXCHANGE_URL, json={"code": code}, timeout=15)
++    except Exception as exc:  # pragma: no cover - network failure path
++        logger.error("CLI sign-in exchange failed: %s", exc)
++        return None
++    if resp.status_code != 200:
++        logger.error("CLI sign-in exchange returned %s: %s", resp.status_code, resp.text)
++        return None
++    return (resp.json() or {}).get("email")
++
++
++@cli_auth_bp.route("/deca/v1/auth/cli", methods=["GET"])
++def cli_authorize():
++    redirect_uri = _loopback_redirect(request.args.get("redirect_uri", ""))
++    if not redirect_uri:
++        return (
++            jsonify({"error": "redirect_uri must be a loopback http URL"}),
++            400,
++        )
++    state = request.args.get("state", "")
++
++    session_id = None
++    code = request.args.get("code")
++    if code:
++        email = _exchange_code(code)
++        if not email:
++            return _no_store(
++                redirect(
++                    _append_query(
++                        redirect_uri,
++                        {
++                            "error": "exchange_failed",
++                            "error_description": "Could not complete GenLabs sign-in",
++                            "state": state,
++                        },
++                    )
++                )
++            )
++        session_id = _session_for_email(email)
++        if not session_id:
++            return _no_store(
++                redirect(
++                    _append_query(
++                        redirect_uri,
++                        {
++                            "error": "no_account",
++                            "error_description": "No GenLabs account matches this sign-in",
++                            "state": state,
++                        },
++                    )
++                )
++            )
++
++    if not session_id:
++        cookie = request.cookies.get("sessionid")
++        if cookie and get_user_email_from_session_id(cookie):
++            session_id = cookie
++
++    if session_id:
++        return _no_store(
++            redirect(
++                _append_query(
++                    redirect_uri, {"session_id": session_id, "state": state}
++                )
++            )
++        )
++
++    # Not signed in yet: send the browser to the web login with this page as
++    # its redirect target. `code` is dropped so a failed exchange cannot loop.
++    parsed = urlparse(request.url)
++    query = [(k, v) for k, v in parse_qsl(parsed.query) if k != "code"]
++    here = urlunparse(parsed._replace(query=urlencode(query)))
++    return _no_store(redirect(f"{AUTH_LOGIN_URL}?{urlencode({'redirect_uri': here})}"))
+diff --git a/tests/test_cli_auth_routes.py b/tests/test_cli_auth_routes.py
+new file mode 100644
+index 0000000..a3ba520
+--- /dev/null
++++ b/tests/test_cli_auth_routes.py
+@@ -0,0 +1,121 @@
++"""Tests for the Star CLI sign-in bridge."""
++
++import os
++import sys
++
++import pytest
++from flask import Flask
++
++sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
++
++from endpoints.deca.v2_5_ultra_api.routes import cli_auth_routes as mod  # noqa: E402
++
++LOOPBACK = "http://127.0.0.1:5555/callback"
++
++
++@pytest.fixture
++def client(monkeypatch):
++    monkeypatch.setattr(
++        mod,
++        "get_user_email_from_session_id",
++        lambda sid: "user@test.com" if sid == "valid-cookie" else None,
++    )
++    app = Flask(__name__)
++    app.register_blueprint(mod.cli_auth_bp)
++    return app.test_client()
++
++
++@pytest.mark.parametrize(
++    "redirect_uri",
++    [
++        "",
++        "https://evil.example/callback",
++        "http://evil.example/callback",
++        "https://127.0.0.1:5555/callback",
++        "http://user:pass@127.0.0.1:5555/callback",
++        "http://127.0.0.1:5555/callback#frag",
++    ],
++)
++def test_rejects_non_loopback_redirects(client, redirect_uri):
++    resp = client.get("/deca/v1/auth/cli", query_string={"redirect_uri": redirect_uri})
++    assert resp.status_code == 400
++    assert "loopback" in resp.get_json()["error"]
++
++
++def test_hands_back_the_existing_session_cookie(client):
++    client.set_cookie("sessionid", "valid-cookie", domain="localhost")
++    resp = client.get(
++        "/deca/v1/auth/cli",
++        query_string={"redirect_uri": LOOPBACK, "state": "nonce-1"},
++    )
++    assert resp.status_code == 302
++    assert resp.headers["Location"] == (
++        "http://127.0.0.1:5555/callback?session_id=valid-cookie&state=nonce-1"
++    )
++    assert resp.headers["Cache-Control"] == "no-store"
++
++
++def test_ignores_an_unknown_session_cookie_and_goes_to_login(client):
++    client.set_cookie("sessionid", "stale-cookie", domain="localhost")
++    resp = client.get(
++        "/deca/v1/auth/cli",
++        query_string={"redirect_uri": LOOPBACK, "state": "nonce-2"},
++    )
++    assert resp.status_code == 302
++    location = resp.headers["Location"]
++    assert location.startswith("https://auth.genlabs.dev/login?redirect_uri=")
++    assert "session_id=" not in location
++
++
++def test_no_session_redirects_to_login_and_returns_here(client):
++    resp = client.get(
++        "/deca/v1/auth/cli",
++        query_string={"redirect_uri": LOOPBACK, "state": "nonce-3"},
++    )
++    assert resp.status_code == 302
++    location = resp.headers["Location"]
++    assert location.startswith("https://auth.genlabs.dev/login?redirect_uri=")
++    from urllib.parse import parse_qs, urlparse
++
++    back = parse_qs(urlparse(location).query)["redirect_uri"][0]
++    parsed = urlparse(back)
++    assert parsed.path == "/deca/v1/auth/cli"
++    assert parse_qs(parsed.query)["redirect_uri"] == [LOOPBACK]
++    assert parse_qs(parsed.query)["state"] == ["nonce-3"]
++
++
++def test_login_code_becomes_a_cli_session(client, monkeypatch):
++    monkeypatch.setattr(mod, "_exchange_code", lambda code: "user@test.com")
++    monkeypatch.setattr(mod, "_session_for_email", lambda email: "minted-session")
++
++    resp = client.get(
++        "/deca/v1/auth/cli",
++        query_string={
++            "redirect_uri": LOOPBACK,
++            "state": "nonce-4",
++            "code": "login-code",
++        },
++    )
++    assert resp.status_code == 302
++    assert resp.headers["Location"] == (
++        "http://127.0.0.1:5555/callback?session_id=minted-session&state=nonce-4"
++    )
++
++
++def test_failed_code_exchange_returns_an_error_not_a_loop(client, monkeypatch):
++    monkeypatch.setattr(mod, "_exchange_code", lambda code: None)
++
++    resp = client.get(
++        "/deca/v1/auth/cli",
++        query_string={
++            "redirect_uri": LOOPBACK,
++            "state": "nonce-5",
++            "code": "bad-code",
++        },
++    )
++    assert resp.status_code == 302
++    location = resp.headers["Location"]
++    assert location.startswith("http://127.0.0.1:5555/callback?")
++    assert "error=exchange_failed" in location
++    assert "session_id=" not in location
++    assert "auth.genlabs.dev" not in location

@@ -8,10 +8,12 @@ import (
 	"os/signal"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/login"
 	"github.com/charmbracelet/crush/internal/oauth/copilot"
 	"github.com/charmbracelet/crush/internal/workspace"
+	"github.com/pkg/browser"
 	"github.com/spf13/cobra"
 )
 
@@ -21,8 +23,11 @@ var loginCmd = &cobra.Command{
 	Short:   "Login Star to a platform",
 	Long: `Login Star to a specified platform.
 The platform should be provided as an argument.
-Available platforms are: hyper, copilot, openai (chatgpt), grok (xai).`,
+Available platforms are: deca (genlabs), hyper, copilot, openai (chatgpt), grok (xai).`,
 	Example: `
+# Sign in to GenLabs so cloud runs can start VMs
+star login deca
+
 # Authenticate with Charm Hyper
 star login
 
@@ -39,6 +44,8 @@ star login grok
 star login -f copilot
   `,
 	ValidArgs: []cobra.Completion{
+		"deca",
+		"genlabs",
 		"hyper",
 		"copilot",
 		"github",
@@ -50,17 +57,24 @@ star login -f copilot
 	},
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		provider := "hyper"
+		if len(args) > 0 {
+			provider = args[0]
+		}
+		force, _ := cmd.Flags().GetBool("force")
+
+		// GenLabs sign-in only needs a browser and the loopback callback;
+		// it does not touch the workspace or the local server.
+		if provider == "deca" || provider == "genlabs" || provider == "genlabsapi" {
+			return loginDeca(force)
+		}
+
 		ws, cleanup, err := setupWorkspaceWithProgressBar(cmd)
 		if err != nil {
 			return err
 		}
 		defer cleanup()
 
-		provider := "hyper"
-		if len(args) > 0 {
-			provider = args[0]
-		}
-		force, _ := cmd.Flags().GetBool("force")
 		switch provider {
 		case "hyper":
 			return loginHyper(ws, force)
@@ -78,6 +92,42 @@ star login -f copilot
 
 func init() {
 	loginCmd.Flags().BoolP("force", "f", false, "Force re-authentication even if already logged in")
+}
+
+// loginDeca signs in to GenLabs through the browser and saves the session
+// id that cloud runs hand to genlabsapi when they ask for a VM.
+func loginDeca(force bool) error {
+	if !force && cloud.StoredSessionID() != "" {
+		fmt.Println("You are already signed in to GenLabs.")
+		fmt.Println("Use --force to sign in again.")
+		return nil
+	}
+
+	flow, err := cloud.StartLogin()
+	if err != nil {
+		return err
+	}
+	defer flow.Close()
+
+	fmt.Println("Signing in to GenLabs...")
+	fmt.Printf("Open this URL if your browser does not open it:\n  %s\n", flow.URL())
+	if err := browser.OpenURL(flow.URL()); err != nil {
+		// The printed URL above is the fallback.
+		_ = err
+	}
+	fmt.Println("Waiting for the browser to finish sign-in...")
+
+	sessionID, err := flow.Wait(getLoginContext())
+	if err != nil {
+		return err
+	}
+	if err := cloud.SaveSessionID(sessionID); err != nil {
+		return err
+	}
+
+	fmt.Println()
+	fmt.Println("You're now signed in to GenLabs. Cloud runs will use this session.")
+	return nil
 }
 
 func loginHyper(ws workspace.Workspace, force bool) error {

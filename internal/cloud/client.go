@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -47,13 +46,6 @@ func NewClient(baseURL, userToken, workerToken string) *Client {
 		userToken:  userToken,
 		workerTok:  workerToken,
 	}
-}
-
-// sessionIDFromEnv reports the Deca web session id when Star holds one.
-// Wiring the real login that mints it is future work; for now it comes
-// from the environment like every other credential here.
-func sessionIDFromEnv() string {
-	return strings.TrimSpace(os.Getenv("DECA_SESSION_ID"))
 }
 
 // do issues a request. apiKeyOverride, when non-empty, is used as the
@@ -89,10 +81,10 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, api
 		req.Header.Set("Content-Type", "application/json")
 	}
 	// User auth is either a Bearer API key (DECA_API_KEY) or a Deca web
-	// session id (DECA_SESSION_ID) sent as the sessionid cookie — the
-	// same two paths prod's terminal routes accept.
+	// session id (from `star login deca`, or DECA_SESSION_ID) sent as the
+	// sessionid cookie — the same two paths prod's terminal routes accept.
 	if !worker {
-		if sid := sessionIDFromEnv(); sid != "" {
+		if sid := sessionID(); sid != "" {
 			req.AddCookie(&http.Cookie{Name: "sessionid", Value: sid})
 		}
 	}
@@ -107,9 +99,9 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, api
 		if apiKeyOverride != "" {
 			token = apiKeyOverride
 		}
-		hasCookie := sessionIDFromEnv() != ""
+		hasCookie := sessionID() != ""
 		if token == "" && !hasCookie {
-			return nil, 0, fmt.Errorf("API key is required but not set (DECA_API_KEY or DECA_SESSION_ID)")
+			return nil, 0, fmt.Errorf("API key is required but not set (DECA_API_KEY, or sign in with `star login deca`)")
 		}
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)

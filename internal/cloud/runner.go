@@ -108,8 +108,8 @@ func RunOptionsFromEnv(displayModel, displayProvider string) (RunOptions, error)
 	if opts.BaseURL == "" {
 		return opts, fmt.Errorf("Cloud mode needs DECA_AGENT_API_BASE_URL (see `star cloud status`)")
 	}
-	if opts.UserToken == "" && strings.TrimSpace(os.Getenv("DECA_SESSION_ID")) == "" {
-		return opts, fmt.Errorf("Cloud mode needs DECA_API_KEY or DECA_SESSION_ID")
+	if opts.UserToken == "" && sessionID() == "" {
+		return opts, fmt.Errorf("Cloud mode needs a GenLabs sign-in: run `star login deca`, or set DECA_API_KEY")
 	}
 	return opts, nil
 }

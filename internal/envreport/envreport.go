@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/gitutil"
 	"github.com/charmbracelet/crush/internal/knowledge"
@@ -140,7 +141,7 @@ func PairingPresence() Pairing {
 func CloudPresence() Cloud {
 	return Cloud{
 		APIBaseURLSet:  os.Getenv("DECA_AGENT_API_BASE_URL") != "",
-		UserCredential: os.Getenv("DECA_API_KEY") != "" || os.Getenv("DECA_SESSION_ID") != "",
+		UserCredential: os.Getenv("DECA_API_KEY") != "" || os.Getenv("DECA_SESSION_ID") != "" || cloud.StoredSessionID() != "",
 		WorkerToken:    os.Getenv("DECA_AGENT_WORKER_TOKEN") != "",
 		ModelReady:     os.Getenv("DECA_MODEL") != "" && os.Getenv("DECA_MODEL_BASE_URL") != "" && os.Getenv("DECA_MODEL_API_KEY") != "",
 	}

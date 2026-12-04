@@ -17,7 +17,9 @@ proof. Everything else is ours to finish.
 
 1. **Cloud credentials for live proof.** The cloud paths (`star cloud
    session|attach|acp`, `/cloud` in the TUI, cloud wakeups) authenticate
-   from the environment only. Set, in Settings → Secrets:
+   with a GenLabs browser sign-in (`star login deca`, which saves the
+   session id for later runs) or from the environment. For unattended
+   machines, set, in Settings → Secrets:
    `DECA_AGENT_API_BASE_URL`, `DECA_API_KEY` (or `DECA_SESSION_ID`),
    `DECA_AGENT_WORKER_TOKEN`, and for cloud inference `DECA_MODEL`,
    `DECA_MODEL_BASE_URL`, `DECA_MODEL_API_KEY`. Without them we can only
