@@ -59,7 +59,12 @@ func restoreTerminal() {
 // painting the splash on it. It uses sentinel files in the OS temp directory
 // as a cross-platform IPC mechanism.
 type launcherHandshake struct {
-	active       bool
+	// active is true for the whole launch: a launcher started this core and
+	// will restore the terminal after it exits. It never changes.
+	active bool
+	// rendered is true once the core has told the launcher it is drawing, so
+	// the launcher can stop waiting and leave.
+	rendered     bool
 	readyPath    string
 	releasePath  string
 	renderedPath string
@@ -114,6 +119,21 @@ func waitForFile(ctx context.Context, path string) error {
 	}
 }
 
+// awaitWorkspace blocks until the workspace model exists or the launch is
+// cancelled. The renderer must not start before it returns: the launcher has
+// handed the terminal over, but its last splash frame is on screen, and a
+// renderer started now would clear it and leave a blank screen for as long as
+// initializing takes. It returns ctx.Err() when the context is cancelled
+// first, which is how a Ctrl+C during initialization ends the launch.
+func awaitWorkspace(ctx context.Context, ready <-chan splashReadyMsg) (splashReadyMsg, error) {
+	select {
+	case first := <-ready:
+		return first, nil
+	case <-ctx.Done():
+		return splashReadyMsg{}, ctx.Err()
+	}
+}
+
 // signalReady tells the launcher that the core is alive and initializing.
 // It must be called before awaitRelease, and before Bubble Tea is started, so
 // the launcher can keep owning the terminal until it hands it over.
@@ -140,13 +160,14 @@ func (h *launcherHandshake) awaitRelease(ctx context.Context) error {
 	return waitForFile(ctx, h.releasePath)
 }
 
-// notifyRendered tells the launcher that bubbletea has produced its first
-// real frame, so the launcher process can finally exit. Safe to call
-// multiple times; only the first call has any effect.
+// notifyRendered tells the launcher that the core is drawing, so the launcher
+// process can finally exit. Safe to call multiple times; only the first call
+// has any effect. It does not clear active: a launcher is still the reason the
+// core owns this terminal until the process exits.
 func (h *launcherHandshake) notifyRendered() {
-	if !h.active {
+	if !h.active || h.rendered {
 		return
 	}
+	h.rendered = true
 	_ = touchFile(h.renderedPath)
-	h.active = false
 }

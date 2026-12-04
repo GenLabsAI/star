@@ -39,7 +39,6 @@ type splashModel struct {
 	initializationErr error
 	program           *tea.Program
 	handshake         *launcherHandshake
-	rendered          bool
 	pendingReady      *splashReadyMsg
 }
 
@@ -175,6 +174,18 @@ func (m *splashModel) Subscribe(program *tea.Program) {
 	if m.ws != nil {
 		go m.ws.Subscribe(program)
 	}
+}
+
+// abortLaunch gives the terminal back after a launch that never reached the
+// UI: an interrupt while the launcher owned it or while the workspace was
+// still initializing. Nobody else is going to restore it, so the core does,
+// rather than leaving the user on a frozen splash with no cursor. Callers use
+// it only before the program starts.
+func (m *splashModel) abortLaunch(restoreStderr func()) {
+	if m.handshake != nil && m.handshake.active {
+		restoreTerminal()
+	}
+	restoreStderr()
 }
 
 func (m *splashModel) Shutdown() {

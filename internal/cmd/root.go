@@ -186,15 +186,8 @@ star --continue
 
 		_ = splash.handshake.signalReady()
 		if err := splash.handshake.awaitRelease(cmd.Context()); err != nil {
-			// An interrupt during the splash ends the launch. The launcher
-			// installs no signal handler, so it is likely already gone and
-			// will never restore the screen it entered: do it here rather
-			// than leaving the user on a frozen splash, which used to cost
-			// an extra Ctrl+C that nothing was listening for.
-			if splash.handshake.active {
-				restoreTerminal()
-			}
-			restoreStderr()
+			// An interrupt during the splash ends the launch.
+			splash.abortLaunch(restoreStderr)
 			return err
 		}
 
@@ -204,18 +197,11 @@ star --continue
 		// blank screen for as long as opening the database, fetching the
 		// provider catalog and loading the config take. The splash stays where
 		// it is and is swapped for the UI within one frame.
-		var first splashReadyMsg
-		select {
-		case first = <-ready:
-		case <-cmd.Context().Done():
-			// An interrupt while the workspace initializes. Nobody else will
-			// give the terminal back, so do it here rather than leaving the
-			// user on the splash with no cursor.
-			if splash.handshake.active {
-				restoreTerminal()
-			}
-			restoreStderr()
-			return cmd.Context().Err()
+		first, err := awaitWorkspace(cmd.Context(), ready)
+		if err != nil {
+			// An interrupt while the workspace initializes.
+			splash.abortLaunch(restoreStderr)
+			return err
 		}
 
 		// Reset every mode the launcher or a program before it may have left

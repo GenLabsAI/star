@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
@@ -46,14 +47,46 @@ func TestSplashModelAlwaysDeclaresAltScreen(t *testing.T) {
 	m := newSplashModel(nil, "", false)
 	require.True(t, m.View().AltScreen, "a directly launched core owns the alt screen")
 
-	// The launcher handed the screen over; the core still declares fullscreen
-	// for itself rather than depending on the launcher for it.
+	// A launcher-driven launch is no different: the core declares its own
+	// fullscreen view there too. Making this conditional on who started the
+	// core is the bug this file exists to keep out.
 	m.handshake = &launcherHandshake{active: true}
 	require.True(t, m.View().AltScreen,
 		"a launcher-driven core must declare a fullscreen view too")
+}
 
-	require.True(t, m.View().AltScreen,
-		"waiting for the UI must not change the screen the splash declares")
+// The renderer starts only when the workspace is ready, so the launcher's last
+// frame stays on screen instead of a blank one for as long as initializing
+// takes. Moving program.Run back above this gate would bring the blank screen
+// back without failing anything else, so the gate itself is what is tested.
+func TestAwaitWorkspace(t *testing.T) {
+	t.Parallel()
+
+	ready := make(chan splashReadyMsg, 1)
+	done := make(chan splashReadyMsg, 1)
+	go func() {
+		first, err := awaitWorkspace(t.Context(), ready)
+		require.NoError(t, err)
+		done <- first
+	}()
+
+	select {
+	case <-done:
+		t.Fatal("the renderer must not start before the workspace is ready")
+	case <-time.After(20 * time.Millisecond):
+	}
+
+	ready <- splashReadyMsg{}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("awaitWorkspace never returned once the workspace was ready")
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := awaitWorkspace(ctx, make(chan splashReadyMsg))
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 // The handoff resets every mode a previous program may have left set, and
