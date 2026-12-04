@@ -119,12 +119,12 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, api
 	return respBody, resp.StatusCode, nil
 }
 
-// Ping checks reachability and auth against the jobs collection. The
-// exact user-side list endpoint lives in genlabsapi; this tries the
-// documented worker-adjacent paths and reports what the server says,
-// which is the whole point of the proof: Star -> API round trip.
+// Ping checks reachability and auth against the API and reports what the
+// server says. /deca/v1/profile is the user route that answers 401 without
+// a credential and returns the account with one, so `star cloud status`
+// proves a real Star -> API round trip instead of hitting a public path.
 func (c *Client) Ping(ctx context.Context) (string, error) {
-	for _, path := range []string{"/deca-agents/v1/jobs", "/deca/v1/models"} {
+	for _, path := range []string{"/deca/v1/profile", "/deca-agents/v1/jobs"} {
 		body, status, err := c.do(ctx, http.MethodGet, path, false, nil)
 		if err != nil {
 			return "", err

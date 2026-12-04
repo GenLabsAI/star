@@ -7,8 +7,10 @@ star login           # opens the GenLabs sign-in page, saves the session
 star logout deca     # forgets it
 ```
 
-Cloud runs use that session as the `sessionid` cookie, so
-`DECA_AGENT_API_BASE_URL` is the only variable a signed-in machine needs.
+Cloud runs use that session as the `sessionid` cookie against
+`https://api.genlabs.dev`, which is the default base: a signed-in machine
+needs no environment at all. `DECA_AGENT_API_BASE_URL` only overrides the
+base for staging or a local mock (`internal/cloud/baseurl.go`).
 
 ## Star side (merged here)
 

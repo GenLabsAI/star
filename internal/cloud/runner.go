@@ -92,11 +92,11 @@ type RunOptions struct {
 // trio (DECA_MODEL, DECA_MODEL_BASE_URL, DECA_MODEL_API_KEY) is the
 // headless fallback: callers with a selected session model (the TUI)
 // fill any gaps from the selected provider's credentials first, so the
-// model picker decides what the cloud runner calls. Only the relay
-// base URL and user credential are required here.
+// model picker decides what the cloud runner calls. The API base
+// defaults to the prod host; only a user credential is required here.
 func RunOptionsFromEnv(displayModel, displayProvider string) (RunOptions, error) {
 	opts := RunOptions{
-		BaseURL:         strings.TrimSpace(os.Getenv("DECA_AGENT_API_BASE_URL")),
+		BaseURL:         APIBaseURL(),
 		UserToken:       os.Getenv("DECA_API_KEY"),
 		DisplayModel:    displayModel,
 		DisplayProvider: displayProvider,
@@ -104,9 +104,6 @@ func RunOptionsFromEnv(displayModel, displayProvider string) (RunOptions, error)
 		ModelBaseURL:    strings.TrimSpace(os.Getenv("DECA_MODEL_BASE_URL")),
 		ModelAPIKey:     os.Getenv("DECA_MODEL_API_KEY"),
 		GitToken:        os.Getenv("DECA_GIT_TOKEN"),
-	}
-	if opts.BaseURL == "" {
-		return opts, fmt.Errorf("Cloud mode needs DECA_AGENT_API_BASE_URL (see `star cloud status`)")
 	}
 	if opts.UserToken == "" && sessionID() == "" {
 		return opts, fmt.Errorf("Cloud mode needs a GenLabs sign-in: run `star login`, or set DECA_API_KEY")

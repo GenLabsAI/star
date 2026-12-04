@@ -20,10 +20,12 @@ proof. Everything else is ours to finish.
    with a GenLabs browser sign-in (`star login`, which saves the session
    id for later runs) or from the environment. For unattended
    machines, set, in Settings → Secrets:
-   `DECA_AGENT_API_BASE_URL`, `DECA_API_KEY` (or `DECA_SESSION_ID`),
-   `DECA_AGENT_WORKER_TOKEN`, and for cloud inference `DECA_MODEL`,
-   `DECA_MODEL_BASE_URL`, `DECA_MODEL_API_KEY`. Without them we can only
-   prove cloud work against the local mocks in `artifacts/cloud-proof/`.
+   `DECA_API_KEY` (or `DECA_SESSION_ID`), `DECA_AGENT_WORKER_TOKEN`, and
+   for cloud inference `DECA_MODEL`, `DECA_MODEL_BASE_URL`,
+   `DECA_MODEL_API_KEY`. The API base is `https://api.genlabs.dev` by
+   default; `DECA_AGENT_API_BASE_URL` only overrides it for staging or a
+   local mock. Without the credentials we can only prove cloud work
+   against the local mocks in `artifacts/cloud-proof/`.
 2. **Write access to `GenLabsAI/opencode-action-harness`.** The supplied
    token authenticates as `ccocks` and reports `permissions.push = true`,
    but every write is denied server-side (`403`); `GenLabsAI/GenlabsAPI`
