@@ -44,11 +44,6 @@ type splashModel struct {
 	rendered          bool
 	pendingReady      *splashReadyMsg
 	launcherReleased  bool
-	// launcherOwnsAltScreen is true when the Rust launcher entered the
-	// alternate screen and will leave it after the core exits. The core must
-	// not request the same screen again: a second DECSET 1049 can restore the
-	// saved splash buffer on top of the UI.
-	launcherOwnsAltScreen bool
 }
 
 func newSplashModel(cmd *cobra.Command, sessionID string, continueLast bool) *splashModel {
@@ -117,10 +112,17 @@ func (m *splashModel) View() tea.View {
 	}
 
 	var v tea.View
-	// A directly launched core owns the terminal and needs the alternate
-	// screen. A launcher-driven core must leave it alone: the launcher already
-	// entered it and will restore it when the core exits.
-	v.AltScreen = !m.launcherOwnsAltScreen
+	// The core takes over the screen the launcher opened instead of adopting
+	// it: the core resets every mode the splash or a previous program left set,
+	// then its own renderer clears the buffer and composes the first frame from
+	// an empty model, so nothing the splash painted survives.
+	//
+	// Declaring it on the very first view is what puts the renderer in
+	// fullscreen mode before it paints a single cell. Inline mode positions
+	// frames with relative cursor moves, tabs and bare newlines, which assumes
+	// a cursor and a line-feed behaviour the core did not establish; fullscreen
+	// mode addresses every cell absolutely instead.
+	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	v.WindowTitle = "Star"
 	v.Content = ""
@@ -130,14 +132,9 @@ func (m *splashModel) View() tea.View {
 func (m *splashModel) transitionToUI(ready *splashReadyMsg) tea.Cmd {
 	m.pendingReady = nil
 	m.model = ready.model
-	// Always render the UI fullscreen. The launcher already owns the
-	// alternate screen, so the core does not need to request it again; what
-	// matters here is that Bubble Tea's renderer knows it is painting a
-	// fullscreen buffer. In inline mode the renderer positions rows with
-	// relative moves, tabs and bare newlines, which terminals (Windows
-	// consoles in particular) interpret differently and which leaves the
-	// whole UI offset from its layout. Fullscreen mode addresses every cell
-	// absolutely instead.
+	// The UI keeps the fullscreen view the splash declared, so the renderer
+	// never changes screen mode mid-stream and no frame is ever positioned
+	// relative to a cursor the core did not place.
 	m.model.SetAltScreen(true)
 	m.ws = ready.ws
 	m.cleanup = ready.cleanup

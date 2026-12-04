@@ -32,15 +32,26 @@ restore, making the old splash reappear.
 2. Never write the bottom-right cell. That cell can scroll the terminal.
 3. Reset the scroll region before painting, and keep all splash painting
    inside the alternate screen.
-4. The launcher enters the alternate screen exactly once. A successful
-   handoff deliberately leaves that screen active for the Go core.
-5. The Go core's splash must not request the alternate screen when it detects
-   the launcher's handshake. `splash.launcherOwnsAltScreen` gates that request;
-   the core clears the handoff screen when it takes over. The UI that follows
-   always declares a fullscreen view (see section 7), so Bubble Tea re-asserts
-   `?1049h` once at the transition, on the screen the launcher already opened,
-   immediately before the first full frame.
-6. A splash fix only reaches users when both binaries are updated. The
+4. The launcher owns the alternate screen for the whole launch. It enters it
+   once, paints the splash on it, and hands it to the core **without leaving
+   it**: the core draws on the same screen and clears it with its own renderer.
+   Leaving and re-entering (`?1049l` then `?1049h`) is what shows the shell in
+   the middle of a launch and what lets a terminal restore a stale buffer over
+   a live screen. Never leave the screen in a handoff.
+5. The handoff resets every mode, and touches nothing else: default SGR and
+   scroll region, mouse tracking, focus reporting and bracketed paste off, and
+   the kitty keyboard stack popped. The launcher writes it (`term::HANDOFF`)
+   and the core writes it again (`handoffResetSeq`) before its renderer starts,
+   so neither binary depends on what the other one left behind. A pen left set
+   by the splash would colour the UI's first frame, because the renderer skips
+   a change to the pen state it assumes.
+6. The core never paints before its renderer starts, and its first frame is
+   full. Its splash view declares `AltScreen` on the very first frame, which
+   puts the renderer in fullscreen mode (absolute cell addressing) before it
+   writes a cell; entering fullscreen clears the inherited buffer and the
+   renderer composes the frame from an empty model. The core writes no cells of
+   its own, ever.
+7. A splash fix only reaches users when both binaries are updated. The
    launcher renders the splash; the Go core cannot make an old launcher paint
    differently.
 
@@ -197,16 +208,25 @@ cell instead of the top-left corner.
 
 ### Fix
 
-The terminal must be handed over at the home position with a blank screen:
+The renderer must start from a state it established itself, not from the
+cursor the splash left behind:
 
-- `launcher/src/main.rs` writes `\x1b[H` before it signals the release.
-- `internal/cmd/root.go` calls `clearHandoffScreen` (in
-  `splash_handshake.go`, which writes `\x1b[H\x1b[2J`) after a launcher-owned
-  release, before `tea.NewProgram`. The core does this itself so an older
-  launcher cannot leave the UI misaligned.
+- `launcher/src/main.rs` writes `term::HANDOFF` before it signals the release.
+  It resets every mode and deliberately does not move the cursor.
+- `internal/cmd/root.go` calls `resetTerminalModes` (in
+  `splash_handshake.go`, which writes the same sequence) after a
+  launcher-owned release, before `program.Run`. The core does this itself so an
+  older launcher cannot leave the UI misaligned or miscoloured.
+- The splash view declares `AltScreen` from its first frame, so the renderer
+  is in fullscreen mode and addresses rows absolutely before anything is
+  painted. It never anchors a frame to the cursor.
 
-Do not confuse this with leaving the alternate screen: the handoff still keeps
-that screen, and neither binary may request it again (invariant 4).
+`clearHandoffScreen` (`\x1b[H\x1b[2J`) is gone on purpose. It papered over a
+renderer that anchored its first frame to the cursor; the renderer no longer
+anchors anything. A direct write from the core is one more thing that can
+disagree with the renderer's model of the screen, and it is not needed: the
+first fullscreen frame clears the inherited buffer (invariant 6). Do not
+reintroduce it.
 
 ### Regression checks
 
@@ -241,11 +261,12 @@ neither the same way, so the frame is written off its layout.
 
 ### Fix
 
-The splash model still leaves the alternate screen alone, but the UI always
-declares `AltScreen` (fullscreen), so every cell is addressed absolutely, the
-same way a directly launched core renders. Bubble Tea re-asserts `?1049h` at
-the transition; this happens after the launcher stopped painting and clears
-the screen the UI is about to fill.
+Every view the core renders declares `AltScreen` (fullscreen) - the splash's
+first frame included - so every cell is addressed absolutely, the same way a
+directly launched core renders, and no frame is ever positioned relative to a
+cursor the core did not place. Because the core keeps the screen it inherited
+and is fullscreen before it paints (invariants 4 and 6), it never flips
+between inline and fullscreen mid-stream either.
 
 ### Regression checks
 
@@ -283,13 +304,70 @@ tar -tzf star-linux-amd64.tar.gz
 Compare the archive hash with the published `checksums.txt`. Run the released
 launcher, not only a locally built one, and capture the opening frames.
 
+## 8. The handoff contract
+
+Two binaries share one terminal. Everything above is easier to keep right if
+the contract between them stays small enough to check:
+
+1. **One writer at a time.** While the launcher animates the splash it is the
+   only process writing to the terminal. The core detaches stderr before any
+   startup work runs, so the shell it executes for config (`crushrc` is Bash)
+   and the children that inherit it cannot paint over the banner.
+2. **Modes, not cells.** The handoff resets the terminal's modes and writes no
+   cell (invariant 5). No program writes cells outside a renderer.
+3. **One screen, one owner at a time.** The launcher opens the alternate
+   screen and the core takes that same screen over; nobody leaves it during a
+   launch, so no frame is ever painted on a screen the other program restored.
+4. **No shared cursor.** Every frame is addressed absolutely because the view
+   is fullscreen from its first frame. Nothing depends on where a previous
+   program left the cursor.
+
+### Version skew
+
+The updater replaces `star-core` but not the running `star` launcher (section
+7), so a user can run a core from this release with a launcher from any earlier
+one. The contract is designed for that:
+
+- An old launcher that hands over on the alternate screen (every release
+  before `term::HANDOFF`) is harmless: the core resets the modes, clears the
+  buffer and paints fullscreen.
+- An old launcher that leaves the alternate screen and parks the cursor on the
+  main screen is harmless too: the core enters the screen itself, addresses
+  every cell absolutely and never reads the cursor.
+- A new launcher with an old core is harmless: the old core clears the screen
+  itself (`clearHandoffScreen`) and its UI declares fullscreen and repaints
+  everything.
+
+That is why the core resets the modes for itself even though the launcher
+already does it. Removing it would make correctness depend on the launcher's
+version again.
+
+### Regression checks
+
+```sh
+cd launcher && cargo test --release only_enter_takes_the_alternate_screen
+cd launcher && cargo test --release handoff_paints_nothing_and_moves_no_cursor
+CGO_ENABLED=0 go test ./internal/cmd \
+  -run 'TestSplash|TestLauncherHandshake|TestHandoff|TestInterruptRestore' -count=1
+```
+
+In a pty, run the launcher and a directly launched core at the same size and
+their settled screens must be identical. Repeat from a fake launcher that
+paints junk on the alternate screen, sets a scroll region and leaves the
+cursor in the bottom-right corner: the screen must still be identical. The
+stream must contain one `?1049h` from the launcher, one from the core, and no
+`?1049l` before the UI's first frame.
+
 ## When a splash report arrives
 
 - Ask which binary is installed, not just which core version is printed.
 - Reproduce from the released archive.
 - Capture the first 1-2 seconds, not only the settled screen.
 - Check: one wordmark per splash frame, no stale cells, one `?1049h` from the
-  launcher (plus the UI's single re-assertion at the handoff), and the bloom
+  launcher and one from the core with no `?1049l` in between, and the bloom
   centred at the midpoint.
+- Check the layout the core draws, not only the banner: header art on rows
+  1-4, status bar on the second-to-last row, dialogs centred. A wrong row is
+  a handoff bug, not a layout bug.
 - Run the focused test that matches the symptom before changing the renderer.
 - Never paper over a renderer bug by hiding the splash or weakening a test.

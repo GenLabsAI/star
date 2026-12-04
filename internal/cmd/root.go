@@ -149,35 +149,26 @@ star --continue
 		// runs, which scrolls or blanks the launcher's splash.
 		splash := newSplashModel(cmd, sessionID, continueLast)
 		splash.handshake = newLauncherHandshake()
-		// The launcher keeps the alternate screen active through the handoff;
-		// the core only owns it when launched directly from a shell.
-		splash.launcherOwnsAltScreen = splash.handshake.active
+
+		// Nothing but the core's renderer may write to the terminal once
+		// drawing starts. Move stderr off it before any startup work runs:
+		// config is Bash, and the shell, git and LSP discovery it drives all
+		// inherit our stderr. A single line from any of them lands in the
+		// middle of the launcher's splash, moves its cursor and smears the
+		// banner. Go's own stderr keeps the terminal (see detachStderr), so a
+		// crash still reaches it.
+		restoreStderr, err := detachStderr()
+		if err != nil {
+			slog.Warn("Failed to detach stderr from the terminal", "error", err)
+		}
 
 		ready := make(chan splashReadyMsg, 1)
 		go func() { ready <- splash.initialize() }()
 
-		_ = splash.handshake.signalReady()
-		if err := splash.handshake.awaitRelease(cmd.Context()); err != nil {
-			// An interrupt during the splash ends the launch. The launcher
-			// installs no signal handler, so it is likely already gone and
-			// will never restore the screen it entered: do it here rather
-			// than leaving the user on a frozen splash, which used to cost
-			// an extra Ctrl+C that nothing was listening for.
-			if splash.launcherOwnsAltScreen {
-				restoreTerminal()
-			}
-			return err
-		}
-
-		// The launcher painted the splash on this same alternate screen and
-		// left the cursor at the end of its last row. Start the UI from a
-		// blank screen with the cursor in the corner so Bubble Tea anchors
-		// its first frame where it expects to be, not at the splash's last
-		// cell, and so no splash pixel survives under a blank region.
-		if splash.launcherOwnsAltScreen {
-			clearHandoffScreen()
-		}
-
+		// Build the program now, while the launcher is still animating, so
+		// that Run can start the instant the terminal is released. Nothing
+		// here touches the terminal; the first View and the renderer setup
+		// happen in Run, after the handoff.
 		inputFilter := ui.NewFilter()
 		var env uv.Environ = os.Environ()
 		// Don't leak the errors to the TUI
@@ -192,10 +183,31 @@ star --continue
 		splash.Subscribe(program)
 		go func() { program.Send(<-ready) }()
 
-		restoreStderr, err := detachStderr()
-		if err != nil {
-			slog.Warn("Failed to detach stderr from the terminal", "error", err)
+		_ = splash.handshake.signalReady()
+		if err := splash.handshake.awaitRelease(cmd.Context()); err != nil {
+			// An interrupt during the splash ends the launch. The launcher
+			// installs no signal handler, so it is likely already gone and
+			// will never restore the screen it entered: do it here rather
+			// than leaving the user on a frozen splash, which used to cost
+			// an extra Ctrl+C that nothing was listening for.
+			if splash.handshake.active {
+				restoreTerminal()
+			}
+			restoreStderr()
+			return err
 		}
+
+		// The launcher is done with the terminal. Reset every mode it or a
+		// program before it may have left set, so nothing this process draws
+		// depends on which launcher version handed over: not its pen, its
+		// scroll region, its mouse or focus reporting, its paste mode or its
+		// keyboard stack. The screen itself is not touched: the renderer takes
+		// the buffer it inherited, clears it, and composes every cell of its
+		// first frame from an empty model.
+		if splash.handshake.active {
+			resetTerminalModes()
+		}
+
 		_, err = program.Run()
 		restoreStderr()
 		if err != nil {
