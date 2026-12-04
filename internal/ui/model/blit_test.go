@@ -23,7 +23,7 @@ func cellsOf(buf uv.ScreenBuffer) []string {
 			default:
 				sb.WriteString(c.Content)
 			}
-			sb.WriteString(fmt.Sprintf("<%d>", c.Width))
+			fmt.Fprintf(&sb, "<%d>", c.Width)
 		}
 		out = append(out, sb.String())
 	}
