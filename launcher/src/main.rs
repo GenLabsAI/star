@@ -20,6 +20,62 @@ use star_launcher::{platform, term, update};
 const RAPID_EXIT_WINDOW: Duration = Duration::from_secs(10);
 const MAX_RAPID_UPDATES: u32 = 3;
 
+/// Invocations that print and exit instead of running the TUI.
+///
+/// The splash owns the alternate screen and takes it before the core is even
+/// started, so a command whose entire output is a few lines prints them onto a
+/// screen the launcher hands back when the process exits: `star --version` put
+/// the version on screen for a moment and then took it away. These are the
+/// core's commands plus the flags that print and exit. A command missing from
+/// the list only keeps the splash it gets today, and a name that is listed but
+/// is not a command just skips the splash, which is harmless.
+///
+/// A parity test in `internal/cmd` fails when this list and the core's command
+/// tree drift apart.
+const ONE_SHOT_COMMANDS: &[&str] = &[
+    "acp",
+    "changes",
+    "cloud",
+    "commit",
+    "completion",
+    "dirs",
+    "env",
+    "help",
+    "knowledge",
+    "login",
+    "logout",
+    "logs",
+    "models",
+    "overview",
+    "pair",
+    "paseo",
+    "plugin",
+    "ports",
+    "pr",
+    "projects",
+    "run",
+    "schema",
+    "server",
+    "session",
+    "stats",
+    "update-providers",
+    "verify",
+    "version",
+    "wakeup",
+    "__pinentry-gpg",
+    "__ssh-askpass",
+];
+
+/// Flags that print and exit, on any command.
+const ONE_SHOT_FLAGS: &[&str] = &["--version", "-v", "--help", "-h"];
+
+/// Reports whether args ask the core for output instead of the TUI.
+fn is_one_shot(args: &[String]) -> bool {
+    args.iter().any(|arg| {
+        ONE_SHOT_FLAGS.contains(&arg.as_str()) || ONE_SHOT_COMMANDS.contains(&arg.as_str())
+    })
+}
+
 /// Leave the alternate screen without touching the main screen's contents.
 ///
 /// A successful handoff deliberately leaves the alternate screen active. The
@@ -53,7 +109,13 @@ fn run_core(coord: &Coord) -> i32 {
     // arrived after this launch from a leftover one from an earlier run.
     let launched_nanos = coord::now_nanos();
 
-    if tty {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // A command that prints and exits has no screen to keep: a splash would
+    // take the alternate screen and swallow the output when it is handed back.
+    // Only an interactive launch takes the screen.
+    let splash = tty && !is_one_shot(&args);
+
+    if splash {
         if let Ok(mut out) = stdout.lock() {
             // Reset any scroll region inherited from whatever ran before us
             // (vim, a pager, a fancy prompt). With a region active, frames
@@ -88,7 +150,6 @@ fn run_core(coord: &Coord) -> i32 {
     }
 
     let core = update::find_core();
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
 
     // Resume the exact session this instance was in before the launcher
     // restarted it. An explicit session wins over `--continue`, which would
@@ -131,7 +192,10 @@ fn run_core(coord: &Coord) -> i32 {
     {
         Ok(c) => c,
         Err(e) => {
-            restore_terminal(&stdout);
+            // Nothing was taken for a launch that never showed a splash.
+            if splash {
+                restore_terminal(&stdout);
+            }
             eprintln!("failed to launch star-core: {e}");
             std::process::exit(1);
         }
@@ -147,7 +211,7 @@ fn run_core(coord: &Coord) -> i32 {
             let _ = animation.join();
         }
         handshake.cleanup();
-        if tty {
+        if splash {
             leave_alt_screen(&stdout);
         }
         return code;
@@ -179,7 +243,7 @@ fn run_core(coord: &Coord) -> i32 {
     // The core writes the same sequence for itself before its first frame, so
     // a launcher from an older release cannot colour or misplace a newer core's
     // UI, and vice versa.
-    if tty {
+    if splash {
         if let Ok(mut out) = stdout.lock() {
             let _ = out.write_all(term::HANDOFF);
             let _ = out.flush();
@@ -199,7 +263,7 @@ fn run_core(coord: &Coord) -> i32 {
     // The launcher entered the alternate screen, so make sure it is the one
     // that hands the terminal back. This also covers a core killed before its
     // own renderer could run its shutdown path.
-    if tty {
+    if splash {
         leave_alt_screen(&stdout);
     }
 
