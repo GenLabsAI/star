@@ -46,15 +46,18 @@ Until that endpoint ships, the default auth page answers 404 and
 
 ## Proof captured for this change
 
+Run with the released `star-core` from `star-linux-amd64.tar.gz`
+(v0.1.163, commit `e5dac43fe`); the auth server is the patched genlabsapi
+blueprint served by Flask, with only its two database helpers stubbed.
+
 ```
-authorize_url=http://127.0.0.1:8899/deca/v1/auth/cli?redirect_uri=http%3A%2F%2F127.0.0.1%3A38961%2Fcallback&state=386647ea...
+star version v0.1.163
+authorize_url=http://127.0.0.1:8899/deca/v1/auth/cli?redirect_uri=http%3A%2F%2F127.0.0.1%3A33749%2Fcallback&state=46d3f98b...
 browser_flow_http=200
 login_exit=0
 You're now signed in to GenLabs. Cloud runs will use this session.
 saved: ~/.config/crush/deca-session.json {"session_id": "browser-cookie-session", ...}
 cloud status (no DECA_SESSION_ID set): GET /deca-agents/v1/jobs -> HTTP 200
 api saw: {"cookie": "sessionid=browser-cookie-session", "authorization": ""}
+logout deca --force -> Successfully logged out of GenLabs. (file gone)
 ```
-
-The auth server in that run is the patched genlabsapi blueprint served by
-Flask, with only its two database helpers stubbed.
