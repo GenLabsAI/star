@@ -24,19 +24,15 @@ func TestAuthenticate_RejectsUnknownMethod(t *testing.T) {
 	require.Contains(t, err.Error(), "unsupported auth method")
 }
 
-func TestNewSession_RequiresAuthentication(t *testing.T) {
-	agent, _ := setupAgentTestEnv(t)
-
-	_, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "Authentication required")
-}
-
-func TestAuthenticate_AllowsNewSession(t *testing.T) {
-	agent, _ := setupAgentTestEnv(t)
+func TestAuthenticate_AcceptsTheHistoricalLocalMethod(t *testing.T) {
+	agent := NewAgent(nil)
 
 	_, err := agent.Authenticate(t.Context(), acp.AuthenticateRequest{MethodId: authMethodLocal})
 	require.NoError(t, err)
+}
+
+func TestNewSession_NeedsNoAuthentication(t *testing.T) {
+	agent, _ := setupAgentTestEnv(t)
 
 	resp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
 	require.NoError(t, err)
@@ -49,30 +45,27 @@ func TestAuthenticate_AllowsNewSession(t *testing.T) {
 func TestNewSession_RequiresAbsoluteCwd(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	_, err := agent.Authenticate(t.Context(), acp.AuthenticateRequest{MethodId: authMethodLocal})
-	require.NoError(t, err)
-
-	_, err = agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "relative/path"})
+	_, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "relative/path"})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "cwd must be an absolute path")
 }
 
-func TestLoadSession_RequiresAuthentication(t *testing.T) {
+func TestLoadSession_NeedsNoAuthentication(t *testing.T) {
 	agent, application := setupAgentTestEnv(t)
 	sess, err := application.Sessions.Create(t.Context(), "session")
 	require.NoError(t, err)
 
-	_, err = agent.LoadSession(t.Context(), acp.LoadSessionRequest{SessionId: acp.SessionId(sess.ID), Cwd: "/tmp"})
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "Authentication required")
+	resp, err := agent.LoadSession(t.Context(), acp.LoadSessionRequest{
+		SessionId: acp.SessionId(sess.ID),
+		Cwd:       "/tmp",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, resp.Modes)
 }
 
 func TestLoadSession_RequiresAbsoluteCwd(t *testing.T) {
 	agent, application := setupAgentTestEnv(t)
 	sess, err := application.Sessions.Create(t.Context(), "session")
-	require.NoError(t, err)
-
-	_, err = agent.Authenticate(t.Context(), acp.AuthenticateRequest{MethodId: authMethodLocal})
 	require.NoError(t, err)
 
 	_, err = agent.LoadSession(t.Context(), acp.LoadSessionRequest{SessionId: acp.SessionId(sess.ID), Cwd: "relative"})
@@ -82,9 +75,6 @@ func TestLoadSession_RequiresAbsoluteCwd(t *testing.T) {
 
 func TestSetSessionMode_ValidatesAndSwitches(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
-
-	_, err := agent.Authenticate(t.Context(), acp.AuthenticateRequest{MethodId: authMethodLocal})
-	require.NoError(t, err)
 
 	sessResp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
 	require.NoError(t, err)
@@ -102,9 +92,6 @@ func TestSetSessionMode_ValidatesAndSwitches(t *testing.T) {
 func TestSetSessionMode_RejectsUnsupportedMode(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	_, err := agent.Authenticate(t.Context(), acp.AuthenticateRequest{MethodId: authMethodLocal})
-	require.NoError(t, err)
-
 	sessResp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
 	require.NoError(t, err)
 
@@ -116,7 +103,7 @@ func TestSetSessionMode_RejectsUnsupportedMode(t *testing.T) {
 	require.Contains(t, err.Error(), "unsupported mode")
 }
 
-func TestPrompt_RequiresAuthentication(t *testing.T) {
+func TestPrompt_NeedsNoAuthentication(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
 	_, err := agent.Prompt(t.Context(), acp.PromptRequest{
@@ -124,16 +111,13 @@ func TestPrompt_RequiresAuthentication(t *testing.T) {
 		Prompt:    []acp.ContentBlock{acp.TextBlock("hello")},
 	})
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "Authentication required")
+	require.Contains(t, err.Error(), "unknown session")
 }
 
 func TestPrompt_RequiresValidSession(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	_, err := agent.Authenticate(t.Context(), acp.AuthenticateRequest{MethodId: authMethodLocal})
-	require.NoError(t, err)
-
-	_, err = agent.Prompt(t.Context(), acp.PromptRequest{
+	_, err := agent.Prompt(t.Context(), acp.PromptRequest{
 		SessionId: "nonexistent",
 		Prompt:    []acp.ContentBlock{acp.TextBlock("hello")},
 	})
@@ -141,7 +125,7 @@ func TestPrompt_RequiresValidSession(t *testing.T) {
 	require.Contains(t, err.Error(), "unknown session")
 }
 
-func TestSetSessionModel_RequiresAuthentication(t *testing.T) {
+func TestSetSessionModel_NeedsNoAuthentication(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
 	_, err := agent.SetSessionModel(t.Context(), acp.SetSessionModelRequest{
@@ -149,16 +133,13 @@ func TestSetSessionModel_RequiresAuthentication(t *testing.T) {
 		ModelId:   "provider:model",
 	})
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "Authentication required")
+	require.Contains(t, err.Error(), "unknown session")
 }
 
 func TestSetSessionModel_RequiresValidSession(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	_, err := agent.Authenticate(t.Context(), acp.AuthenticateRequest{MethodId: authMethodLocal})
-	require.NoError(t, err)
-
-	_, err = agent.SetSessionModel(t.Context(), acp.SetSessionModelRequest{
+	_, err := agent.SetSessionModel(t.Context(), acp.SetSessionModelRequest{
 		SessionId: "nonexistent",
 		ModelId:   "provider:model",
 	})
@@ -166,12 +147,15 @@ func TestSetSessionModel_RequiresValidSession(t *testing.T) {
 	require.Contains(t, err.Error(), "unknown session")
 }
 
-func TestCancel_RequiresAuthentication(t *testing.T) {
+func TestCancel_NeedsNoAuthentication(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
+	// Without an LLM provider there is no coordinator to cancel on, but the
+	// call must never be refused for auth.
 	err := agent.Cancel(t.Context(), acp.CancelNotification{SessionId: "fake"})
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "Authentication required")
+	if err != nil {
+		require.NotContains(t, err.Error(), "Authentication required")
+	}
 }
 
 func TestInitialize_ReturnsAgentInfo(t *testing.T) {
@@ -186,23 +170,7 @@ func TestInitialize_ReturnsAgentInfo(t *testing.T) {
 	require.Equal(t, "star", resp.AgentInfo.Name)
 	require.NotEmpty(t, resp.AgentInfo.Version)
 	require.True(t, resp.AgentCapabilities.LoadSession)
-	require.NotEmpty(t, resp.AuthMethods)
-}
-
-func TestInitialize_ResetsAuthState(t *testing.T) {
-	agent, _ := setupAgentTestEnv(t)
-
-	_, err := agent.Authenticate(t.Context(), acp.AuthenticateRequest{MethodId: authMethodLocal})
-	require.NoError(t, err)
-
-	_, err = agent.Initialize(t.Context(), acp.InitializeRequest{
-		ProtocolVersion: acp.ProtocolVersionNumber,
-	})
-	require.NoError(t, err)
-
-	_, err = agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "Authentication required")
+	require.Empty(t, resp.AuthMethods, "Star advertises no auth step")
 }
 
 func TestAuthenticate_RejectsEmptyMethodId(t *testing.T) {
@@ -216,10 +184,7 @@ func TestAuthenticate_RejectsEmptyMethodId(t *testing.T) {
 func TestShutdown_StopsSinks(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	_, err := agent.Authenticate(t.Context(), acp.AuthenticateRequest{MethodId: authMethodLocal})
-	require.NoError(t, err)
-
-	_, err = agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
+	_, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
 	require.NoError(t, err)
 
 	require.Equal(t, 1, agent.sinks.Len())

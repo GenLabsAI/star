@@ -37,9 +37,9 @@ cd demo/paseo-star && ./run.sh
 your real `~/.paseo`. `PORT` (default 6767) and `PASEO_LISTEN` (default
 `127.0.0.1:<port>`) move it.
 
-Open the page, start a Star agent and pick the **Local** auth method when Paseo
-asks. Working directory is the daemon's, so run the daemon where you want Star
-to work.
+Open the page and start a Star agent: there is no auth step, since Star is a
+local process the daemon spawned. Working directory is the daemon's, so run the
+daemon where you want Star to work.
 
 Live agent turns need an LLM provider configured in Star, same as the TUI:
 without one, prompts come back with `agent is not configured: no LLM provider is
@@ -64,6 +64,6 @@ proxy settings that keep the WebSocket upgrade and `X-Forwarded-Proto` intact.
 - `paseo daemon run` served the web UI at `http://127.0.0.1:6767/` (200) with
   the Star provider configured exactly as above.
 - `paseo provider diagnostic star` reported `ACP spawn: ok (12ms)` and
-  `ACP initialize: ok (719ms)`, then `Authentication required` from
-  `session/new`, which is Star asking for the Local auth method.
+  `ACP initialize: ok (719ms)`; `session/new` then failed with
+  `Authentication required`, which is the auth step this change removes.
 - `paseo provider ls` listed `star` next to Paseo's own providers.

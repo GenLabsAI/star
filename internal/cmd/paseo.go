@@ -37,8 +37,8 @@ The launcher runs this after installing the desktop app, so Star is there on
 first start. Run it again whenever Paseo's config loses the entry, or after
 reinstalling either side: it is idempotent.
 
-In Paseo, start a Star agent and pick the "Local" auth method when it is
-asked for.`,
+Star asks for no authentication: Paseo spawns it as a local process, so a
+new session goes straight to a prompt.`,
 	Example: `
 # Wire Star into Paseo
 star paseo

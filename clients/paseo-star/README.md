@@ -77,11 +77,15 @@ The page is served from the same origin as the API and its WebSocket, so it
 connects back to that daemon by itself. See `demo/paseo-star/` for a
 Star-scoped setup.
 
-## Auth
+## No auth step
 
-Star's ACP server asks for auth before a session: pick the **Local** method
-when Paseo prompts for it. Star needs an LLM provider of its own (see the
-main README); without one, prompts come back with "agent is not configured".
+Star advertises no auth methods: Paseo spawned it as a local process, so a
+new session opens straight away. (The old "Local" method only toggled a
+flag: there was never a credential behind it, and it was dropped. Star
+Cloud login is separate, in the CLI, not part of ACP.)
+
+What Star does need is an LLM provider of its own (see the main README);
+without one, prompts come back with "agent is not configured".
 
 ## Releases
 
