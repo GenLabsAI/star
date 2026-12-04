@@ -3,7 +3,7 @@
 Star now signs in through the browser and saves the GenLabs session id:
 
 ```sh
-star login deca      # opens the sign-in page, saves the session
+star login           # opens the GenLabs sign-in page, saves the session
 star logout deca     # forgets it
 ```
 
@@ -17,7 +17,7 @@ Cloud runs use that session as the `sessionid` cookie, so
 | Loopback browser flow, `state` check, landing page | `internal/cloud/authflow.go` |
 | Saved session (`~/.config/crush/deca-session.json`, mode 0600) | `internal/cloud/session.go` |
 | `sessionid` cookie on user-side calls | `internal/cloud/client.go` |
-| `star login deca` / `star logout deca` | `internal/cmd/login.go`, `internal/cmd/logout.go` |
+| `star login` (defaults to GenLabs), `star logout deca` | `internal/cmd/login.go`, `internal/cmd/logout.go` |
 
 The auth page defaults to `https://api.genlabs.dev/deca/v1/auth/cli` and
 follows `DECA_AGENT_API_BASE_URL`; `DECA_AUTH_URL` overrides it outright
@@ -42,7 +42,7 @@ python -m pytest tests/test_cli_auth_routes.py -q   # 11 passed
 ```
 
 Until that endpoint ships, the default auth page answers 404 and
-`star login deca` cannot finish.
+`star login` cannot finish.
 
 ## Proof captured for this change
 

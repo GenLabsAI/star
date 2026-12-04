@@ -22,14 +22,17 @@ var loginCmd = &cobra.Command{
 	Use:     "login [platform]",
 	Short:   "Login Star to a platform",
 	Long: `Login Star to a specified platform.
-The platform should be provided as an argument.
-Available platforms are: deca (genlabs), hyper, copilot, openai (chatgpt), grok (xai).`,
+With no argument, Star signs in to GenLabs (the account cloud runs use).
+Available platforms are: deca (genlabs, the default), hyper, copilot, openai (chatgpt), grok (xai).`,
 	Example: `
 # Sign in to GenLabs so cloud runs can start VMs
+star login
+
+# Name the platform explicitly
 star login deca
 
-# Authenticate with Charm Hyper
-star login
+# Authenticate with Charm Hyper (upstream Crush)
+star login hyper
 
 # Authenticate with GitHub Copilot
 star login copilot
@@ -57,15 +60,12 @@ star login -f copilot
 	},
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		provider := "hyper"
-		if len(args) > 0 {
-			provider = args[0]
-		}
+		provider := loginPlatform(args)
 		force, _ := cmd.Flags().GetBool("force")
 
 		// GenLabs sign-in only needs a browser and the loopback callback;
 		// it does not touch the workspace or the local server.
-		if provider == "deca" || provider == "genlabs" || provider == "genlabsapi" {
+		if isDecaPlatform(provider) {
 			return loginDeca(force)
 		}
 
@@ -92,6 +92,15 @@ star login -f copilot
 
 func init() {
 	loginCmd.Flags().BoolP("force", "f", false, "Force re-authentication even if already logged in")
+}
+
+// loginPlatform resolves the platform argument. Bare `star login` signs in to
+// GenLabs: Hyper is upstream Crush's account, not Star's.
+func loginPlatform(args []string) string {
+	if len(args) > 0 {
+		return args[0]
+	}
+	return "deca"
 }
 
 // loginDeca signs in to GenLabs through the browser and saves the session

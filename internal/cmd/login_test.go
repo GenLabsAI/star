@@ -20,6 +20,17 @@ func TestLoginCmd_ForceFlag(t *testing.T) {
 	require.Equal(t, "f", flag.Shorthand)
 }
 
+// TestLoginPlatformDefaultsToGenLabs pins bare `star login` to GenLabs:
+// Hyper is upstream Crush's account, not Star's.
+func TestLoginPlatformDefaultsToGenLabs(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, "deca", loginPlatform(nil))
+	require.Equal(t, "deca", loginPlatform([]string{}))
+	require.Equal(t, "genlabs", loginPlatform([]string{"genlabs"}))
+	require.Equal(t, "hyper", loginPlatform([]string{"hyper"}))
+}
+
 func TestLoginCmd_ValidArgs(t *testing.T) {
 	t.Parallel()
 
@@ -27,6 +38,8 @@ func TestLoginCmd_ValidArgs(t *testing.T) {
 	for _, p := range loginCmd.ValidArgs {
 		validPlatforms[p] = true
 	}
+	require.True(t, validPlatforms["deca"])
+	require.True(t, validPlatforms["genlabs"])
 	require.True(t, validPlatforms["hyper"])
 	require.True(t, validPlatforms["copilot"])
 	require.True(t, validPlatforms["openai"])
