@@ -185,43 +185,23 @@ star --continue
 		splash.Subscribe(program)
 
 		_ = splash.handshake.signalReady()
-		if err := splash.handshake.awaitRelease(cmd.Context()); err != nil {
-			// An interrupt during the splash ends the launch.
-			splash.abortLaunch(restoreStderr)
-			return err
-		}
-
-		// The launcher is done writing, but its last splash frame is still on
-		// screen. Do not start the renderer until the workspace is ready to be
-		// drawn: starting now would clear that frame and leave the user on a
-		// blank screen for as long as opening the database, fetching the
-		// provider catalog and loading the config take. The splash stays where
-		// it is and is swapped for the UI within one frame.
-		first, err := awaitWorkspace(cmd.Context(), ready)
+		// launchUI owns the order: wait for the launcher to release the terminal,
+		// wait for the workspace so the splash stays on screen instead of a blank
+		// screen, reset the modes the launcher left set, and only then start the
+		// renderer. See its doc comment; do not start Run before it returns.
+		err = launchUI(cmd.Context(), splash, ready, restoreStderr, func(first splashReadyMsg) error {
+			go func() { program.Send(first) }()
+			_, runErr := program.Run()
+			restoreStderr()
+			if runErr != nil {
+				event.Error(runErr)
+				slog.Error("TUI run error", "error", runErr)
+				return errors.New("Star crashed. If metrics are enabled, we were notified about it. If you'd like to report it, please copy the stacktrace above and open an issue at https://github.com/charmbracelet/crush/issues/new?template=bug.yml") //nolint:staticcheck
+			}
+			return nil
+		})
 		if err != nil {
-			// An interrupt while the workspace initializes.
-			splash.abortLaunch(restoreStderr)
 			return err
-		}
-
-		// Reset every mode the launcher or a program before it may have left
-		// set, so nothing this process draws depends on which launcher version
-		// handed over: not its pen, its scroll region, its mouse or focus
-		// reporting, or its paste mode. The screen itself is not touched: the
-		// renderer takes the buffer it inherited, clears it, and composes
-		// every cell of its first frame from an empty model.
-		if splash.handshake.active {
-			resetTerminalModes()
-		}
-
-		go func() { program.Send(first) }()
-
-		_, err = program.Run()
-		restoreStderr()
-		if err != nil {
-			event.Error(err)
-			slog.Error("TUI run error", "error", err)
-			return errors.New("Star crashed. If metrics are enabled, we were notified about it. If you'd like to report it, please copy the stacktrace above and open an issue at https://github.com/charmbracelet/crush/issues/new?template=bug.yml") //nolint:staticcheck
 		}
 		defer splash.Shutdown()
 

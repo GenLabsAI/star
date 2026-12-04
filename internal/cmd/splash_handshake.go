@@ -119,21 +119,6 @@ func waitForFile(ctx context.Context, path string) error {
 	}
 }
 
-// awaitWorkspace blocks until the workspace model exists or the launch is
-// cancelled. The renderer must not start before it returns: the launcher has
-// handed the terminal over, but its last splash frame is on screen, and a
-// renderer started now would clear it and leave a blank screen for as long as
-// initializing takes. It returns ctx.Err() when the context is cancelled
-// first, which is how a Ctrl+C during initialization ends the launch.
-func awaitWorkspace(ctx context.Context, ready <-chan splashReadyMsg) (splashReadyMsg, error) {
-	select {
-	case first := <-ready:
-		return first, nil
-	case <-ctx.Done():
-		return splashReadyMsg{}, ctx.Err()
-	}
-}
-
 // signalReady tells the launcher that the core is alive and initializing.
 // It must be called before awaitRelease, and before Bubble Tea is started, so
 // the launcher can keep owning the terminal until it hands it over.
