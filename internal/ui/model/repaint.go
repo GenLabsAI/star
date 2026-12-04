@@ -26,7 +26,7 @@ import (
 // interval, and the erase reaches the terminal in the same update as that
 // frame, so it does not flicker. The splash keeps the same invariant for the
 // same reason: see launcher/SPLASH_REGRESSIONS.md §1.
-const repaintInterval = 2 * time.Second
+var repaintInterval = 2 * time.Second
 
 // repaintTickMsg asks for the next heal repaint.
 type repaintTickMsg struct{}
@@ -56,4 +56,21 @@ func (m *UI) repaintTicker() tea.Cmd {
 // repaintTick requests a full erase and redraw and keeps the heal timer armed.
 func (m *UI) repaintTick() tea.Cmd {
 	return tea.Batch(m.repaintCmd(), m.repaintTicker())
+}
+
+// dialogChangeRepaint asks for a full repaint when a modal appeared or
+// disappeared during this update, and does nothing otherwise.
+//
+// A modal is the largest change a single frame can make, and the cells it
+// uncovers are exactly the cells a stale terminal buffer shows through: the
+// chat underneath, which the previous frames left blank. Healing on the spot
+// puts the reported ghost of a palette's own rows behind the user instead of
+// waiting for the next tick.
+func (m *UI) dialogChangeRepaint() tea.Cmd {
+	open := m.dialog.HasDialogs()
+	if open == m.dialogsShown {
+		return nil
+	}
+	m.dialogsShown = open
+	return m.repaintCmd()
 }

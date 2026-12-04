@@ -284,6 +284,11 @@ type UI struct {
 	frameSkipPut     bool
 	frameGCArmed     bool
 
+	// dialogsShown records whether the previous frame had a modal open, so a
+	// dialog opening or closing can be healed on the spot (see
+	// repaint.go's dialogChangeRepaint).
+	dialogsShown bool
+
 	// canvas is the screen buffer View composes into and prevCanvas holds the
 	// previous frame's cells. Both are reused across frames and swapped after
 	// each one: a full cell grid costs roughly 100 bytes per cell, so
@@ -1885,6 +1890,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.chat.EnsureScrollbarHide(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	}
+	if cmd := m.dialogChangeRepaint(); cmd != nil {
+		cmds = append(cmds, cmd)
 	}
 	if cmd := m.endFrameUpdate(); cmd != nil {
 		cmds = append(cmds, cmd)

@@ -68,3 +68,32 @@ func TestFrameComposeBufferIsBlanked(t *testing.T) {
 	require.Equal(t, want, u.View().Content,
 		"a frame must never inherit cells painted by an overlay")
 }
+
+// repaintTestMsg changes nothing by itself; it is the update that carries a
+// dialog transition.
+type repaintTestMsg struct{}
+
+// A modal is the largest change a single frame makes, and the cells it covers
+// and uncovers are exactly where a stale terminal buffer shows through, so the
+// heal must happen with the transition rather than on the next timer tick.
+func TestDialogChangesAskForFullRepaint(t *testing.T) {
+	t.Parallel()
+
+	u := newFrameTestUI(t)
+	u.width, u.height = 120, 40
+	u.updateLayoutAndSize()
+
+	u.dialog.OpenDialog(stubDialog{})
+	_, cmd := u.Update(repaintTestMsg{})
+	require.True(t, hasClearScreen(quickMessages(cmd)),
+		"opening a dialog must erase the cells it is about to cover")
+
+	u.dialog.CloseFrontDialog()
+	_, cmd = u.Update(repaintTestMsg{})
+	require.True(t, hasClearScreen(quickMessages(cmd)),
+		"closing a dialog must erase the cells it leaves behind")
+
+	_, cmd = u.Update(repaintTestMsg{})
+	require.False(t, hasClearScreen(quickMessages(cmd)),
+		"an update that leaves the dialog layer alone must not repaint")
+}

@@ -2,6 +2,7 @@ package model
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -20,8 +21,33 @@ func TestRepaintTickErasesTheWholeScreen(t *testing.T) {
 	u.width, u.height = 100, 30
 
 	_, cmd := u.Update(repaintTickMsg{})
-	require.True(t, asksForFullRepaint(t, cmd),
+	require.True(t, hasClearScreen(quickMessages(cmd)),
 		"a repaint tick must ask Bubble Tea to erase the screen and draw every cell")
+}
+
+// The heal is a one-shot command, so a tick that forgets to re-arm it heals
+// the screen exactly once and never again.
+func TestRepaintTickRearmsTheTimer(t *testing.T) {
+	shortenRepaintInterval(t, 5*time.Millisecond)
+
+	u := newFrameTestUI(t)
+	u.width, u.height = 100, 30
+
+	_, cmd := u.Update(repaintTickMsg{})
+	msgs := quickMessages(cmd)
+	require.Contains(t, messageTypes(msgs), reflect.TypeOf(repaintTickMsg{}),
+		"a repaint tick must schedule the next one")
+}
+
+// Init is what starts the chain that never runs again if it is not armed here.
+func TestInitArmsTheHealRepaint(t *testing.T) {
+	shortenRepaintInterval(t, 5*time.Millisecond)
+
+	u := newFrameTestUI(t)
+	u.width, u.height = 100, 30
+
+	require.Contains(t, messageTypes(quickMessages(u.Init())), reflect.TypeOf(repaintTickMsg{}),
+		"Init must arm the heal repaint")
 }
 
 // Focus is when a terminal is most likely to have repainted behind the
@@ -33,7 +59,7 @@ func TestFocusRegainedErasesTheWholeScreen(t *testing.T) {
 	u.width, u.height = 100, 30
 
 	_, cmd := u.Update(tea.FocusMsg{})
-	require.True(t, asksForFullRepaint(t, cmd),
+	require.True(t, hasClearScreen(quickMessages(cmd)),
 		"regaining focus must not keep painting over a stale screen copy")
 }
 
@@ -54,19 +80,43 @@ func TestRepaintSkipsInlineAndUnlaidOutScreens(t *testing.T) {
 		"a screen that has not been sized has not painted anything yet")
 }
 
-// asksForFullRepaint reports whether cmd asks Bubble Tea to erase the screen,
-// looking through the batches Update wraps its commands in. Timers are
-// skipped: they answer seconds later, and they are not what the test is
-// about.
-func asksForFullRepaint(t *testing.T, cmd tea.Cmd) bool {
+// shortenRepaintInterval makes the heal timer fire within a test and restores
+// it afterwards.
+func shortenRepaintInterval(t *testing.T, d time.Duration) {
 	t.Helper()
-	want := reflect.TypeOf(tea.ClearScreen())
+	previous := repaintInterval
+	repaintInterval = d
+	t.Cleanup(func() { repaintInterval = previous })
+}
 
+// hasClearScreen reports whether any of the messages ask Bubble Tea to erase
+// the screen.
+func hasClearScreen(msgs []tea.Msg) bool {
+	return slices.Contains(messageTypes(msgs), reflect.TypeOf(tea.ClearScreen()))
+}
+
+// messageTypes returns the dynamic type of every message.
+func messageTypes(msgs []tea.Msg) []reflect.Type {
+	types := make([]reflect.Type, 0, len(msgs))
+	for _, msg := range msgs {
+		types = append(types, reflect.TypeOf(msg))
+	}
+	return types
+}
+
+// quickMessages runs the commands a command carries, looking through the
+// batches Update wraps them in, and returns the messages that arrive right
+// away. Timers are skipped: they answer seconds later, and they are not what
+// these tests are about.
+func quickMessages(cmd tea.Cmd) []tea.Msg {
+	const answerWithin = 100 * time.Millisecond
+
+	var msgs []tea.Msg
 	queue := []tea.Cmd{cmd}
 	for depth := 0; depth < 4 && len(queue) > 0; depth++ {
 		var next []tea.Cmd
 		for _, c := range queue {
-			msg, answered := commandMessage(c)
+			msg, answered := runCommand(c, answerWithin)
 			if !answered || msg == nil {
 				continue
 			}
@@ -74,18 +124,16 @@ func asksForFullRepaint(t *testing.T, cmd tea.Cmd) bool {
 				next = append(next, batch...)
 				continue
 			}
-			if reflect.TypeOf(msg) == want {
-				return true
-			}
+			msgs = append(msgs, msg)
 		}
 		queue = next
 	}
-	return false
+	return msgs
 }
 
-// commandMessage runs cmd and reports the message it produced, giving up on
-// the commands that are timers.
-func commandMessage(cmd tea.Cmd) (tea.Msg, bool) {
+// runCommand runs cmd and reports the message it produced, giving up after
+// d. Panics from commands whose workspace is a stub are contained.
+func runCommand(cmd tea.Cmd, d time.Duration) (tea.Msg, bool) {
 	if cmd == nil {
 		return nil, false
 	}
@@ -97,7 +145,7 @@ func commandMessage(cmd tea.Cmd) (tea.Msg, bool) {
 	select {
 	case msg := <-done:
 		return msg, true
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(d):
 		return nil, false
 	}
 }
