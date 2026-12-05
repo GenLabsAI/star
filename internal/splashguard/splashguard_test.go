@@ -95,6 +95,32 @@ func TestVerifyCatchesRegressions(t *testing.T) {
 			want: "is skipped",
 		},
 		{
+			name: "a guard test is emptied out",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash_alt_test.go"] = replace(
+					tr.files["internal/cmd/splash_alt_test.go"],
+					"require.NotNil(t, cmd, \"ctrl+c on the splash must quit\")\n\trequire.IsType(t, tea.QuitMsg{}, cmd())",
+					"_ = require.New(t)")
+			},
+			want: "has no assertions",
+		},
+		{
+			name: "a Rust guard test is ignored",
+			mutate: func(tr *tree) {
+				tr.files["launcher/src/term.rs"] = append(
+					append([]byte{}, tr.files["launcher/src/term.rs"]...), []byte("\n#[ignore]\n")...)
+			},
+			want: "ignored",
+		},
+		{
+			name: "the launch bypasses launchUI",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/root.go"] = replace(
+					tr.files["internal/cmd/root.go"], "err = launchUI(", "err = runDirect(")
+			},
+			want: "must go through launchUI",
+		},
+		{
 			name: "the core writes cells directly",
 			mutate: func(tr *tree) {
 				tr.files["internal/cmd/root.go"] = append(

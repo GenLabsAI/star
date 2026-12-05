@@ -16,8 +16,11 @@ The splash has regressed often enough that its files are pinned. CI and
 - the handoff sequences drift apart, or grow a screen, paint or cursor
   operation,
 - a view stops declaring a fullscreen frame,
-- the core writes a cell directly (`\x1b[2J`, `\x1b[H`) instead of leaving
-  every cell to its renderer,
+- the core writes a cell or moves the cursor directly (`\x1b[2J`, `\x1b[H`,
+  showing or hiding the cursor) instead of leaving every cell to its
+  renderer,
+- the launch stops going through `launchUI`, which owns the release, the
+  workspace wait, the mode reset and the renderer start, in that order,
 - the launcher enters the alternate screen anywhere but `term::ENTER`, or
   leaves it outside the terminal-restore helpers and the relaunch path in
   `main`,

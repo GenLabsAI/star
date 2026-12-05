@@ -21,6 +21,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path"
@@ -96,6 +99,7 @@ var guardTests = []guardTest{
 	}},
 	{"internal/cmd/splash_launch_test.go", []string{
 		"func TestLaunchUIWaitsForTheWorkspace(",
+		"func TestLaunchUIResetsTheModesBeforeTheRenderer(",
 		"func TestLaunchUIInterruptedBeforeTheWorkspace(",
 		"func TestLaunchUIInterruptedDuringTheSplashRestoresTheTerminal(",
 	}},
@@ -241,6 +245,7 @@ func verify(tr *tree) error {
 	findings = append(findings, checkSplashView(tr)...)
 	findings = append(findings, checkHandoff(tr)...)
 	findings = append(findings, checkLauncher(tr)...)
+	findings = append(findings, checkWiring(tr)...)
 	findings = append(findings, checkGuards(tr)...)
 	if len(findings) == 0 {
 		return nil
@@ -511,6 +516,30 @@ func checkLauncher(tr *tree) []string {
 	return findings
 }
 
+// checkWiring keeps the one launch path wired. launchUI is where the release,
+// workspace, mode reset and renderer order lives; a caller that starts the
+// renderer itself skips all of it, and no pinned test would notice because the
+// tests drive launchUI directly.
+func checkWiring(tr *tree) []string {
+	src, ok := tr.files["internal/cmd/root.go"]
+	if !ok {
+		return []string{"internal/cmd/root.go: missing"}
+	}
+	calls := 0
+	for _, line := range strings.Split(string(src), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "//") {
+			continue
+		}
+		if strings.Contains(line, "launchUI(") {
+			calls++
+		}
+	}
+	if calls != 1 {
+		return []string{fmt.Sprintf("internal/cmd/root.go: the launch must go through launchUI exactly once (found %d); it owns the release -> workspace -> mode reset -> renderer order", calls)}
+	}
+	return nil
+}
+
 func checkGuards(tr *tree) []string {
 	var findings []string
 	for _, guard := range guardTests {
@@ -520,6 +549,13 @@ func checkGuards(tr *tree) []string {
 			continue
 		}
 		text := string(src)
+
+		// An ignored Rust test is not a guard. Go guards are checked through
+		// their parsed bodies below, which also catches t.Skip.
+		if strings.HasSuffix(guard.file, ".rs") && strings.Contains(text, "#[ignore]") {
+			findings = append(findings, fmt.Sprintf("%s: a guard test is #[ignore]d; an ignored test is not a guard", guard.file))
+		}
+
 		lines := strings.Split(text, "\n")
 		for _, want := range guard.contains {
 			// The signature must start a line, so a comment that mentions
@@ -536,18 +572,24 @@ func checkGuards(tr *tree) []string {
 				continue
 			}
 
-			body, ok := guardBody(text, guard.file, want)
-			if !ok {
-				findings = append(findings, fmt.Sprintf("%s: the body of `%s` cannot be read; keep it a plain function so the contract can check it", guard.file, want))
-				continue
-			}
 			if strings.HasSuffix(guard.file, ".go") {
-				if strings.Contains(body, "t.Skip") {
+				skipped, asserted, ok := inspectGoGuard(src, want)
+				if !ok {
+					findings = append(findings, fmt.Sprintf("%s: the body of `%s` cannot be parsed; keep it a plain test function", guard.file, want))
+					continue
+				}
+				if skipped {
 					findings = append(findings, fmt.Sprintf("%s: `%s` is skipped; a skipped test is not a guard", guard.file, want))
 				}
-				if !strings.Contains(body, "require.") && !strings.Contains(body, "t.Fatal") && !strings.Contains(body, "t.Error") {
+				if !asserted {
 					findings = append(findings, fmt.Sprintf("%s: `%s` has no assertions; it no longer guards anything", guard.file, want))
 				}
+				continue
+			}
+
+			body, ok := rustGuardBody(text, want)
+			if !ok {
+				findings = append(findings, fmt.Sprintf("%s: the body of `%s` cannot be read; keep it a plain function", guard.file, want))
 				continue
 			}
 			if !strings.Contains(body, "assert!") && !strings.Contains(body, "assert_eq!") && !strings.Contains(body, "assert_ne!") {
@@ -558,22 +600,57 @@ func checkGuards(tr *tree) []string {
 	return findings
 }
 
-// guardBody returns a guard test's body, so an emptied-out test cannot pass
-// for the test it replaced.
-func guardBody(src, file, signature string) (string, bool) {
-	if strings.HasSuffix(file, ".go") {
-		start := strings.Index(src, "\n"+signature)
-		if start < 0 {
-			return "", false
-		}
-		rest := src[start+1:]
-		end := strings.Index(rest, "\n}\n")
-		if end < 0 {
-			return "", false
-		}
-		return rest[:end], true
+// inspectGoGuard parses a guard test and reports whether it is skipped and
+// whether it still asserts anything. Parsing the body keeps a raw string that
+// contains a brace from ending the test early, and it notices a body that only
+// mentions `require` without asserting.
+func inspectGoGuard(src []byte, signature string) (skipped, asserted, ok bool) {
+	name := strings.TrimSuffix(strings.TrimPrefix(signature, "func "), "(")
+	file, err := parser.ParseFile(token.NewFileSet(), "guard_test.go", src, 0)
+	if err != nil {
+		return false, false, false
 	}
+	for _, declaration := range file.Decls {
+		fn, isFunc := declaration.(*ast.FuncDecl)
+		if !isFunc || fn.Name.Name != name || fn.Body == nil {
+			continue
+		}
+		ast.Inspect(fn.Body, func(node ast.Node) bool {
+			call, isCall := node.(*ast.CallExpr)
+			if !isCall {
+				return true
+			}
+			selector, isSelector := call.Fun.(*ast.SelectorExpr)
+			if !isSelector {
+				return true
+			}
+			receiver, isIdent := selector.X.(*ast.Ident)
+			if !isIdent {
+				return true
+			}
+			switch receiver.Name {
+			case "t":
+				switch selector.Sel.Name {
+				case "Skip", "SkipNow", "Skipf":
+					skipped = true
+				case "Fatal", "Fatalf", "Error", "Errorf", "Fail", "FailNow":
+					asserted = true
+				}
+			case "require":
+				if selector.Sel.Name != "New" {
+					asserted = true
+				}
+			}
+			return true
+		})
+		return skipped, asserted, true
+	}
+	return false, false, false
+}
 
+// rustGuardBody returns a Rust guard test's body, so an emptied-out test
+// cannot pass for the test it replaced.
+func rustGuardBody(src, signature string) (string, bool) {
 	name := strings.TrimSuffix(strings.TrimPrefix(signature, "fn "), "(")
 	start, end, ok := rustFunctionBody([]byte(src), name)
 	if !ok {

@@ -48,6 +48,36 @@ func TestLaunchUIWaitsForTheWorkspace(t *testing.T) {
 	require.Equal(t, want, <-started, "the renderer must start with the model that was waited for")
 }
 
+// The mode reset is what keeps the splash's pen and scroll region out of the
+// UI's first frame. It has to happen after the launcher releases the terminal
+// and before the renderer starts. Dropping it left the UI coloured by the
+// splash, and no test noticed because every launch test ran without a launcher.
+func TestLaunchUIResetsTheModesBeforeTheRenderer(t *testing.T) {
+	splash := newSplashModel(nil, "", false)
+	release := filepath.Join(t.TempDir(), "release")
+	require.NoError(t, touchFile(release))
+	splash.handshake = &launcherHandshake{active: true, releasePath: release}
+
+	var out bytes.Buffer
+	restoreStdout := captureStdout(t, &out)
+
+	ready := make(chan splashReadyMsg, 1)
+	ready <- splashReadyMsg{}
+
+	var beforeRenderer string
+	err := launchUI(t.Context(), splash, ready, func() {}, func(splashReadyMsg) error {
+		data, readErr := os.ReadFile(os.Stdout.Name())
+		require.NoError(t, readErr)
+		beforeRenderer = string(data)
+		return nil
+	})
+	restoreStdout()
+
+	require.NoError(t, err)
+	require.Contains(t, beforeRenderer, handoffResetSeq,
+		"the renderer must start only after the terminal modes are reset")
+}
+
 // An interrupt while the workspace initializes ends the launch before the
 // renderer has touched the terminal.
 func TestLaunchUIInterruptedBeforeTheWorkspace(t *testing.T) {
