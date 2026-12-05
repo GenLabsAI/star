@@ -31,9 +31,11 @@ The launcher writes it on every launch, before it touches the network, so
 there is no setup command to run and no provider to add by hand. `command`
 names the launcher by its absolute path, so Paseo can spawn Star even when
 the environment it starts from does not carry the install directory on PATH
-(the Finder and the Start Menu do not read a shell profile). A core run with
-no launcher beside it (a checkout, `go run`) falls back to `star`, which then
-has to be on PATH.
+(the Finder and the Start Menu do not read a shell profile). The launcher
+also passes its own path along, so this works for a launcher installed
+anywhere, not just in `~/bin`; a core run with no launcher information (a
+checkout, `go run`) falls back to `star`, but it never replaces an entry
+that already names a real file.
 
 `star paseo` still writes the entry for a Paseo home the launcher does not
 manage, merging into whatever is already there: other providers, the daemon
@@ -60,7 +62,8 @@ End users never build this. They download the `star` launcher for their OS
 from a GitHub release and run it from wherever they put it. On first run the
 launcher:
 
-1. wires Star into Paseo's config (it runs before every network step),
+1. wires Star into Paseo's config (it runs before every network step,
+   and hands the core the launcher's absolute path),
 2. silently installs the latest Paseo desktop app per-user (no admin),
 3. adds a Start Menu entry on Windows (silent installs skip it).
 

@@ -9,8 +9,9 @@
 #   PORT=7000 ./run.sh            # another port
 #   PASEO_LISTEN=0.0.0.0:6767 ./run.sh   # reachable from other devices
 #
-# Requirements: `paseo` on PATH (`npm install -g @getpaseo/cli`) and `star`
-# on PATH (`STAR_BIN=/path/to/star` also works).
+# Requirements: `paseo` on PATH (`npm install -g @getpaseo/cli`) and a Star
+# binary (`star` on PATH, or `STAR_BIN=/path/to/star`; it does not have to
+# be on PATH).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -18,9 +19,9 @@ export PASEO_HOME="${PASEO_HOME:-$HERE/.paseo}"
 PORT="${PORT:-6767}"
 LISTEN="${PASEO_LISTEN:-127.0.0.1:$PORT}"
 
-STAR="${STAR_BIN:-star}"
-if ! command -v "$STAR" >/dev/null 2>&1; then
-  echo "error: $STAR is not on PATH; install the Star CLI or set STAR_BIN" >&2
+STAR="$(command -v "${STAR_BIN:-star}" 2>/dev/null || true)"
+if [[ -z "$STAR" ]]; then
+  echo "error: no Star binary: install the Star CLI or set STAR_BIN" >&2
   exit 1
 fi
 if ! command -v paseo >/dev/null 2>&1; then
@@ -29,6 +30,9 @@ if ! command -v paseo >/dev/null 2>&1; then
 fi
 
 # 1. Register Star as an ACP provider, the same entry the desktop app reads.
+# Paseo spawns this binary from its config, so name it by its absolute path:
+# the demo does not need Star on PATH.
+export STAR_LAUNCHER_PATH="$STAR"
 "$STAR" paseo
 
 # 2. Serve the web UI, and listen where the browser can reach the daemon.

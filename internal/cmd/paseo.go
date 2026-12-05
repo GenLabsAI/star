@@ -146,11 +146,22 @@ func paseoCommandFor(core string) []any {
 	return []any{"star", "acp"}
 }
 
-// paseoLauncherPath finds the `star` launcher that sits next to the core at
-// path. The managed layout puts the core at ~/bin/versions/<version>/star-core
-// and the launcher at ~/bin/star, so the launcher is a few directories up.
-// An empty result is normal for a core run outside that layout.
+// paseoLauncherPath finds the Star launcher for the core at path.
+//
+// The launcher stamps its own path into $STAR_LAUNCHER_PATH for every core
+// it starts, which covers a launcher installed anywhere: a release archive
+// extracted outside ~/bin still finds its own absolute path. Without that
+// variable the managed layout puts the core at
+// ~/bin/versions/<version>/star-core and the launcher at ~/bin/star, so the
+// launcher is a few directories up. An empty result is normal for a core run
+// outside both layouts.
 func paseoLauncherPath(core string) string {
+	if path := os.Getenv("STAR_LAUNCHER_PATH"); paseoIsFile(path) {
+		if absolute, err := filepath.Abs(path); err == nil {
+			return absolute
+		}
+		return path
+	}
 	if resolved, err := filepath.EvalSymlinks(core); err == nil {
 		core = resolved
 	}
@@ -161,12 +172,49 @@ func paseoLauncherPath(core string) string {
 	dir := filepath.Dir(core)
 	for range 3 {
 		candidate := filepath.Join(dir, name)
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+		if paseoIsFile(candidate) {
 			return candidate
 		}
 		dir = filepath.Dir(dir)
 	}
 	return ""
+}
+
+func paseoIsFile(path string) bool {
+	if path == "" {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
+// paseoBare reports whether the command Star would write is the bare name,
+// i.e. it could not name a launcher path.
+func paseoBare(provider map[string]any) bool {
+	command, ok := provider["command"].([]any)
+	if !ok || len(command) == 0 {
+		return false
+	}
+	name, ok := command[0].(string)
+	return ok && name == "star"
+}
+
+// paseoExistingLauncher returns the absolute command a Star entry in the
+// config already names, when that file is still there.
+func paseoExistingLauncher(entry any) string {
+	provider, ok := entry.(map[string]any)
+	if !ok {
+		return ""
+	}
+	command, ok := provider["command"].([]any)
+	if !ok || len(command) == 0 {
+		return ""
+	}
+	name, ok := command[0].(string)
+	if !ok || !filepath.IsAbs(name) || !paseoIsFile(name) {
+		return ""
+	}
+	return name
 }
 
 // paseoEntry is the config document Star adds, on its own.
@@ -243,21 +291,23 @@ func paseoObject(parent map[string]any, key string) (map[string]any, error) {
 }
 
 // paseoWired reports whether the config at path already carries the Star
-// provider, exactly as this command writes it.
+// provider, exactly as this command writes it, or one this command must
+// leave alone (see writePaseoProvider).
 func paseoWired(path string) (bool, error) {
 	config, _, err := readPaseoConfig(path)
 	if err != nil {
 		return false, err
 	}
-	agents, ok := config["agents"].(map[string]any)
-	if !ok {
-		return false, nil
+	providers, err := paseoProviders(config)
+	if err != nil {
+		return false, err
 	}
-	providers, ok := agents["providers"].(map[string]any)
-	if !ok {
-		return false, nil
+	existing := providers[paseoProviderID]
+	desired := paseoProvider()
+	if reflect.DeepEqual(existing, any(desired)) {
+		return true, nil
 	}
-	return reflect.DeepEqual(providers[paseoProviderID], any(paseoProvider())), nil
+	return paseoBare(desired) && paseoExistingLauncher(existing) != "", nil
 }
 
 // writePaseoProvider merges the Star provider into the config at path and
@@ -273,10 +323,20 @@ func writePaseoProvider(path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if reflect.DeepEqual(providers[paseoProviderID], any(paseoProvider())) {
+	existing := providers[paseoProviderID]
+	desired := paseoProvider()
+	if reflect.DeepEqual(existing, any(desired)) {
 		return false, nil
 	}
-	providers[paseoProviderID] = paseoProvider()
+	// A bare `star` name is all a core without launcher information can
+	// offer, and Paseo resolves it through its own PATH. Replacing an entry
+	// that already names a real file with that name would turn a working
+	// spawn into "Failed to spawn agent" just because Star ran from a
+	// checkout, so the existing entry stays.
+	if paseoBare(desired) && paseoExistingLauncher(existing) != "" {
+		return false, nil
+	}
+	providers[paseoProviderID] = desired
 	if !existed {
 		// Paseo stamps this into a config it creates itself.
 		config["version"] = 1

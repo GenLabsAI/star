@@ -773,8 +773,14 @@ fn ensure_star_provider(install_dir: &Path) -> Result<(), String> {
     if !core.is_file() {
         return Err("Star is not wired into Paseo: the core is missing".to_string());
     }
+    // The core cannot see this executable when it runs, and the launcher is
+    // not always next to the core (a release archive extracted outside
+    // ~/bin), so its own path is passed along: Paseo is given an absolute
+    // path no matter where the launcher runs from.
+    let launcher = std::env::current_exe().unwrap_or_default();
     let status = std::process::Command::new(&core)
         .arg("paseo")
+        .env("STAR_LAUNCHER_PATH", &launcher)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

@@ -38,7 +38,15 @@ const ONE_SHOT_FLAGS: &[&str] = &["--version", "-v", "--help", "-h"];
 
 /// Flags that take a value, so the word after them is not a command name.
 const VALUE_FLAGS: &[&str] = &[
-    "-c", "--cwd", "-D", "--data-dir", "-H", "--host", "-s", "--session", "--channels",
+    "-c",
+    "--cwd",
+    "-D",
+    "--data-dir",
+    "-H",
+    "--host",
+    "-s",
+    "--session",
+    "--channels",
 ];
 
 /// Reports whether args ask the core for output instead of the TUI.
@@ -167,6 +175,11 @@ fn run_core(coord: &Coord) -> i32 {
     }
 
     let core = update::find_core();
+    // Tell the core where this launcher is. The core cannot see it (the
+    // managed launcher is not always beside the core), and Paseo needs an
+    // absolute path to spawn Star from a GUI session whose PATH lacks the
+    // install directory.
+    let launcher = std::env::current_exe().unwrap_or_default();
 
     // Resume the exact session this instance was in before the launcher
     // restarted it. An explicit session wins over `--continue`, which would
@@ -198,6 +211,7 @@ fn run_core(coord: &Coord) -> i32 {
         .args(&args)
         .env("STAR_LAUNCHER_HANDSHAKE", "1")
         .env("STAR_LAUNCHER_PID", handshake.env_pid())
+        .env("STAR_LAUNCHER_PATH", &launcher)
         .env("STAR_UPDATE_DIR", coord.root())
         .env("STAR_LAUNCHER_TIME", launched_nanos.to_string())
         .env("COLUMNS", columns.to_string())

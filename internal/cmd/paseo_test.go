@@ -183,6 +183,44 @@ func TestPaseoCommandUsesTheLauncherNextToTheCore(t *testing.T) {
 	})
 }
 
+// The launcher passes its own path, so a launcher installed away from the
+// core still gives Paseo an absolute command. Setenv needs a sequential
+// test: the parallel tests above resume only after this one returns.
+func TestPaseoCommandPrefersTheLauncherPathTheLauncherPassed(t *testing.T) {
+	launcher := filepath.Join(t.TempDir(), "star")
+	require.NoError(t, os.WriteFile(launcher, []byte("launcher"), 0o755))
+	t.Setenv("STAR_LAUNCHER_PATH", launcher)
+
+	core := filepath.Join(t.TempDir(), "versions", "v0.1.179", coreName())
+	require.Equal(t, []any{launcher, "acp"}, paseoCommandFor(core))
+}
+
+func TestWritePaseoProviderKeepsAWorkingAbsoluteEntry(t *testing.T) {
+	t.Parallel()
+
+	require.True(t, paseoBare(paseoProvider()),
+		"this test needs the bare fallback: the test binary has no launcher beside it")
+
+	launcher := filepath.Join(t.TempDir(), "star")
+	require.NoError(t, os.WriteFile(launcher, []byte("launcher"), 0o755))
+	quoted, err := json.Marshal(launcher)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "config.json")
+	original := `{"agents":{"providers":{"star":{"extends":"acp","label":"Star","command":[` + string(quoted) + `,"acp"]}}}}`
+	require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+	changed, err := writePaseoProvider(path)
+	require.NoError(t, err)
+	require.False(t, changed, "a bare name never replaces a working path")
+	wired, err := paseoWired(path)
+	require.NoError(t, err)
+	require.True(t, wired, "the kept entry counts as wired")
+
+	body, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, original, string(body))
+}
+
 // coreName is the core file name this platform ships.
 func coreName() string {
 	if runtime.GOOS == "windows" {
