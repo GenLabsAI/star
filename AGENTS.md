@@ -160,6 +160,8 @@ internal/
     `go test ./internal/tui/components/core -update` (in this case,
     we're updating "core")
 - **Lint**: `task lint:fix`
+- **Splash guard**: `go run ./tools/splashguard` (required after any splash
+  or handoff change; see the launcher section below)
 - **Format**: `task fmt` (`gofumpt -w .`)
 - **Modernize**: `task modernize` (runs `modernize` which makes code
   simplifications)
@@ -310,6 +312,23 @@ Go binaries have a ~1-2s startup overhead (runtime init, config loading).
 The Rust launcher (`launcher/`) is <1ms to first paint. It switches to the
 alt screen and shows "⠈ Star" in gold, then exec's the Go core. The Go
 `splashModel` takes over the same alt screen buffer seamlessly.
+
+### Splash code is pinned
+
+`launcher/SPLASH_REGRESSIONS.md` is required reading before touching anything
+in this area. The files that implement the splash and the launcher/core
+handoff are pinned in `launcher/splash_contract.json`; CI and
+`go test ./internal/cmd` fail on any edit until you re-pin deliberately:
+
+```sh
+go run ./tools/splashguard -update -reason "what changed and why it is safe"
+```
+
+Never re-pin without a reason, never weaken or delete a test named in
+`internal/splashguard/splashguard.go`, and never "simplify" the splash, the
+handoff sequences or the first-fullscreen frame to make another change
+easier. A splash bug that comes back is a bug in a contract, not in the
+animation.
 
 ### Key Files
 

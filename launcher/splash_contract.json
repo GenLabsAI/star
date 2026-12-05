@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "note": "introduce the splash contract gate, pinning the files the splash and handoff have regressed through",
+  "files": {
+    "internal/cmd/splash.go": "1e3f58afdf9dcbeeac4c392d09124d04be99cb94e7b449bd5eddeb5fd8d4ca81",
+    "internal/cmd/splash_alt_test.go": "eab56af18915e24dd1551758b9a2d77127ea5ba9320e766067f6ddd996b868a6",
+    "internal/cmd/splash_contract_test.go": "833cb064b2279ec4f13440dca6d841222fca4eb62587aeda5da3a5d9a005b000",
+    "internal/cmd/splash_handshake.go": "b911fa89799fd4c7f9abe33c32b593c44529c1122e231ece56e66e65e59469f4",
+    "internal/cmd/splash_launch.go": "92028421f5b6c1de09107f59ca2bb3be0060ebc45990519efc6c519d7e1b3495",
+    "internal/cmd/splash_launch_test.go": "20ad255a364c99e7d8e6b90761262440659bfb3ba284e6882999a6f929d067c7",
+    "internal/cmd/splash_parity_test.go": "735f8fa314d808fbb767913850d6c052bd92af41b6b10bd6f9a062a15a64d1ff",
+    "internal/ui/model/resize_repaint_test.go": "e6a3e5bdb2c68cf81e5e2111830e91662de328e7157afc5c9bc85fca00ce96a7",
+    "launcher/src/handshake.rs": "c4e3460171fc1ca3eba4a15536583c4b82ded415fd7745756b8595fc47b20b17",
+    "launcher/src/main.rs": "89374805b9659439ba213abe8a4442d64f831eb7bb003351e2545de99fdcea8e",
+    "launcher/src/splash.rs": "ac2e13e8e8c3b30cf7c644c71737e55fa2e871a46f528728015e99cb2965ea07",
+    "launcher/src/term.rs": "2974bb7479bfb643e8c4661859be36f18b7e6470ec977d62eec13371c1213fe9"
+  }
+}

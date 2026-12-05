@@ -1,0 +1,169 @@
+package splashguard
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// The repository is the primary example of a tree that satisfies the
+// contract; every other test here starts from it and breaks one rule.
+func TestRepositorySatisfiesTheContract(t *testing.T) {
+	t.Parallel()
+
+	require.NoError(t, Verify(repoRoot(t)))
+}
+
+func TestVerifyCatchesRegressions(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		mutate func(*tree)
+		want   string
+	}{
+		{
+			name: "a pinned splash file changed",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash_handshake.go"] = append(
+					append([]byte{}, tr.files["internal/cmd/splash_handshake.go"]...), '\n')
+			},
+			want: "changed since the contract was pinned",
+		},
+		{
+			name: "the splash stops declaring a fullscreen frame",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash.go"] = replace(
+					tr.files["internal/cmd/splash.go"], "v.AltScreen = true", "v.AltScreen = false")
+			},
+			want: "must never declare an inline view",
+		},
+		{
+			name: "the handoff clears cells",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash_handshake.go"] = replace(
+					tr.files["internal/cmd/splash_handshake.go"],
+					`const handoffResetSeq = "`, `const handoffResetSeq = "\x1b[2J`)
+			},
+			want: "must paint no cells",
+		},
+		{
+			name: "the launcher writes its own alternate-screen entry",
+			mutate: func(tr *tree) {
+				tr.files["launcher/src/main.rs"] = replace(
+					tr.files["launcher/src/main.rs"],
+					"write_all(term::ENTER)", `write_all(b"\x1b[?1049h")`)
+			},
+			want: "not with its own escape",
+		},
+		{
+			name: "the two handoff sequences drift apart",
+			mutate: func(tr *tree) {
+				tr.files["launcher/src/term.rs"] = replace(
+					tr.files["launcher/src/term.rs"], `b"\x1b[0m\x1b[r\`, `b"\x1b[1m\x1b[r\`)
+			},
+			want: "differ",
+		},
+		{
+			name: "a guard test is deleted",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash_alt_test.go"] = replace(
+					tr.files["internal/cmd/splash_alt_test.go"],
+					"func TestHandoffResetLeavesTheScreenAlone(", "func TestSomethingElse(")
+			},
+			want: "the contract guard",
+		},
+		{
+			name: "a new splash file is not pinned",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash_extra.go"] = []byte("package cmd\n")
+			},
+			want: "splash file is not in the contract",
+		},
+		{
+			name: "a view is switched out of fullscreen",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/root.go"] = append(
+					append([]byte{}, tr.files["internal/cmd/root.go"]...),
+					[]byte("\nfunc setInline() {\n\tm.SetAltScreen(false)\n}\n")...)
+			},
+			want: "renders inline",
+		},
+		{
+			name: "a leave/enter pair returns to the launcher",
+			mutate: func(tr *tree) {
+				tr.files["launcher/src/main.rs"] = append(
+					append([]byte{}, tr.files["launcher/src/main.rs"]...),
+					[]byte("\nfn leak() { print!(\"\\x1b[?1049l\\x1b[?1049h\"); }\n")...)
+			},
+			want: "only the restore helpers may leave",
+		},
+		{
+			name: "the contract manifest is deleted",
+			mutate: func(tr *tree) {
+				delete(tr.files, ManifestRel)
+			},
+			want: "is missing",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			tr := repoTree(t)
+			test.mutate(tr)
+
+			err := verify(tr)
+			require.Error(t, err)
+			require.Contains(t, err.Error(), test.want)
+		})
+	}
+}
+
+// Re-pinning is the deliberate act the gate exists to force: it cannot happen
+// without a reason that says what changed and why it is safe.
+func TestUpdateRequiresAReason(t *testing.T) {
+	t.Parallel()
+
+	for _, reason := range []string{"", "   ", "fix splash", "splash is fine now"} {
+		_, err := Update(t.TempDir(), reason)
+		require.Error(t, err, "reason %q must be refused", reason)
+		require.Contains(t, err.Error(), "reason")
+	}
+}
+
+// The contract must not depend on the checkout's line endings: Windows
+// checkouts with core.autocrlf would otherwise re-pin the whole manifest.
+func TestContentHashIgnoresLineEndings(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, contentHash([]byte("one\ntwo\n")), contentHash([]byte("one\r\ntwo\r\n")))
+	require.NotEqual(t, contentHash([]byte("one\ntwo\n")), contentHash([]byte("one\nthree\n")))
+}
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	require.NoError(t, err)
+	return root
+}
+
+func repoTree(t *testing.T) *tree {
+	t.Helper()
+
+	tr, err := loadTree(repoRoot(t))
+	require.NoError(t, err)
+	return tr
+}
+
+func replace(src []byte, old, new string) []byte {
+	out := strings.Replace(string(src), old, new, 1)
+	if out == string(src) {
+		panic("fixture no longer contains " + old)
+	}
+	return []byte(out)
+}

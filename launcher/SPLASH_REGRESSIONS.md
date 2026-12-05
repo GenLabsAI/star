@@ -1,10 +1,39 @@
 # Splash Regression Notes
 
-Last updated: 2026-11-08
+Last updated: 2026-12-05
 
 This file is the short memory for splash bugs that keep returning. Read it
 before changing `launcher/src/splash.rs`, `launcher/src/main.rs`, or the
 launcher/core handoff.
+
+## 0. The contract gate (read this first)
+
+The splash has regressed often enough that its files are pinned. CI and
+`go test ./internal/cmd` run `internal/splashguard`, which fails when:
+
+- a pinned file changed since it was last acknowledged,
+- a splash file was added without a pin,
+- the handoff sequences drift apart, or grow a screen, paint or cursor
+  operation,
+- a view stops declaring a fullscreen frame,
+- the launcher enters the alternate screen anywhere but `term::ENTER`, or
+  leaves it outside the two terminal-restore helpers,
+- a guard test named in `internal/splashguard/splashguard.go` is removed,
+  renamed or emptied out.
+
+A failure is not an error to work around. Read the invariant it names, then
+re-pin deliberately:
+
+```sh
+go run ./tools/splashguard -update \
+  -reason "what changed and why it cannot bring a splash bug back"
+```
+
+`-update` refuses to write without a reason, and refuses to re-pin a tree
+that still breaks an invariant. The reason is recorded in
+`launcher/splash_contract.json` with the new hashes. If the change fixes a
+bug, add a section below as well: this file is the part of the contract a
+human reads.
 
 ## 1. Ghost STAR / stale splash cells
 
