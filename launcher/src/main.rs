@@ -20,6 +20,79 @@ use star_launcher::{platform, term, update};
 const RAPID_EXIT_WINDOW: Duration = Duration::from_secs(10);
 const MAX_RAPID_UPDATES: u32 = 3;
 
+/// Invocations that print and exit instead of running the TUI.
+///
+/// The splash owns the alternate screen and takes it before the core is even
+/// started, so a command whose entire output is a few lines prints them onto a
+/// screen the launcher hands back when the process exits: `star --version` put
+/// the version on screen for a moment and then took it away, and a mistyped
+/// command lost its error the same way.
+///
+/// The root command is the only one that runs the TUI, and it takes no
+/// positional arguments: every other invocation names a command (`star dirs`) or
+/// asks for output with a flag (`star --version`). A bare word therefore means
+/// "print and exit". Words that are the value of a flag are skipped, so
+/// `star -s <session>` keeps its splash; mistaking a value for a command only
+/// skips a splash, which is harmless, while the other way round loses output.
+const ONE_SHOT_FLAGS: &[&str] = &["--version", "-v", "--help", "-h"];
+
+/// Flags that take a value, so the word after them is not a command name.
+const VALUE_FLAGS: &[&str] = &[
+    "-c", "--cwd", "-D", "--data-dir", "-H", "--host", "-s", "--session", "--channels",
+];
+
+/// Reports whether args ask the core for output instead of the TUI.
+fn is_one_shot(args: &[String]) -> bool {
+    let mut value_follows = false;
+    for arg in args {
+        if value_follows {
+            value_follows = false;
+            continue;
+        }
+        if ONE_SHOT_FLAGS.contains(&arg.as_str()) {
+            return true;
+        }
+        if VALUE_FLAGS.contains(&arg.as_str()) {
+            value_follows = true;
+            continue;
+        }
+        if !arg.starts_with('-') {
+            // A command name: the core runs it and exits instead of the TUI.
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_one_shot;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|arg| arg.to_string()).collect()
+    }
+
+    #[test]
+    fn the_tui_invocation_keeps_its_splash() {
+        assert!(!is_one_shot(&args(&[])));
+        assert!(!is_one_shot(&args(&["--continue"])));
+        assert!(!is_one_shot(&args(&["-y"])));
+        assert!(!is_one_shot(&args(&["-s", "abc123"])));
+        assert!(!is_one_shot(&args(&["--session=abc123"])));
+        assert!(!is_one_shot(&args(&["-c", "/tmp/project", "--yolo"])));
+    }
+
+    #[test]
+    fn commands_and_their_typographical_relatives_do_not() {
+        assert!(is_one_shot(&args(&["--version"])));
+        assert!(is_one_shot(&args(&["-h"])));
+        assert!(is_one_shot(&args(&["dirs"])));
+        assert!(is_one_shot(&args(&["--cwd", "/tmp", "models"])));
+        // A mistyped command must print its error where the user can read it.
+        assert!(is_one_shot(&args(&["bogus"])));
+    }
+}
+
 /// Leave the alternate screen without touching the main screen's contents.
 ///
 /// A successful handoff deliberately leaves the alternate screen active. The
@@ -53,7 +126,13 @@ fn run_core(coord: &Coord) -> i32 {
     // arrived after this launch from a leftover one from an earlier run.
     let launched_nanos = coord::now_nanos();
 
-    if tty {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // A command that prints and exits has no screen to keep: a splash would
+    // take the alternate screen and swallow the output when it is handed back.
+    // Only an interactive launch takes the screen.
+    let splash = tty && !is_one_shot(&args);
+
+    if splash {
         if let Ok(mut out) = stdout.lock() {
             // Reset any scroll region inherited from whatever ran before us
             // (vim, a pager, a fancy prompt). With a region active, frames
@@ -88,7 +167,6 @@ fn run_core(coord: &Coord) -> i32 {
     }
 
     let core = update::find_core();
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
 
     // Resume the exact session this instance was in before the launcher
     // restarted it. An explicit session wins over `--continue`, which would
@@ -131,7 +209,10 @@ fn run_core(coord: &Coord) -> i32 {
     {
         Ok(c) => c,
         Err(e) => {
-            restore_terminal(&stdout);
+            // Nothing was taken for a launch that never showed a splash.
+            if splash {
+                restore_terminal(&stdout);
+            }
             eprintln!("failed to launch star-core: {e}");
             std::process::exit(1);
         }
@@ -147,7 +228,7 @@ fn run_core(coord: &Coord) -> i32 {
             let _ = animation.join();
         }
         handshake.cleanup();
-        if tty {
+        if splash {
             leave_alt_screen(&stdout);
         }
         return code;
@@ -179,7 +260,7 @@ fn run_core(coord: &Coord) -> i32 {
     // The core writes the same sequence for itself before its first frame, so
     // a launcher from an older release cannot colour or misplace a newer core's
     // UI, and vice versa.
-    if tty {
+    if splash {
         if let Ok(mut out) = stdout.lock() {
             let _ = out.write_all(term::HANDOFF);
             let _ = out.flush();
@@ -199,7 +280,7 @@ fn run_core(coord: &Coord) -> i32 {
     // The launcher entered the alternate screen, so make sure it is the one
     // that hands the terminal back. This also covers a core killed before its
     // own renderer could run its shutdown path.
-    if tty {
+    if splash {
         leave_alt_screen(&stdout);
     }
 
