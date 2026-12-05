@@ -113,6 +113,31 @@ func TestVerifyCatchesRegressions(t *testing.T) {
 			want: "ignored",
 		},
 		{
+			name: "the launcher takes the screen outside the splash branch",
+			mutate: func(tr *tree) {
+				tr.files["launcher/src/main.rs"] = []byte("fn leave_alt_screen() {}\nfn restore_terminal() {}\n\nfn main() {\n    out.write_all(term::ENTER);\n    out.write_all(term::HANDOFF);\n}\n")
+			},
+			want: "inside `if splash`",
+		},
+		{
+			name: "the renderer starts before launchUI",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/root.go"] = append(
+					append([]byte{}, tr.files["internal/cmd/root.go"]...),
+					[]byte("\nfunc early() { program.Run() }\n")...)
+			},
+			want: "inside launchUI's callback",
+		},
+		{
+			name: "a cell write is spelled as an octal escape",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/root.go"] = append(
+					append([]byte{}, tr.files["internal/cmd/root.go"]...),
+					[]byte("\nfunc clearAgain() { fmt.Print(\"\\033[H\\033[2J\") }\n")...)
+			},
+			want: "writes cells directly",
+		},
+		{
 			name: "the launch bypasses launchUI",
 			mutate: func(tr *tree) {
 				tr.files["internal/cmd/root.go"] = replace(
@@ -196,6 +221,38 @@ func TestContentHashIgnoresLineEndings(t *testing.T) {
 
 	require.Equal(t, contentHash([]byte("one\ntwo\n")), contentHash([]byte("one\r\ntwo\r\n")))
 	require.NotEqual(t, contentHash([]byte("one\ntwo\n")), contentHash([]byte("one\nthree\n")))
+}
+
+// The literal readers are what keep the two binaries' handoff sequences
+// comparable, so they are tested on their own as well as through Verify.
+func TestRustByteConstParsesEscapes(t *testing.T) {
+	t.Parallel()
+
+	src := []byte("pub const HANDOFF: &[u8] = b\"\\x1b[0m\\\n    \\x1b[r\";\n")
+	value, err := rustByteConst(src, "HANDOFF")
+	require.NoError(t, err)
+	require.Equal(t, "\x1b[0m\x1b[r", value)
+}
+
+func TestGoStringConstParsesEscapes(t *testing.T) {
+	t.Parallel()
+
+	src := []byte("const handoffResetSeq = \"\\x1b[0m\\x1b[r\" +\n\t\"\\x1b[?2004l\"\n")
+	value, err := goStringConst(src, "handoffResetSeq")
+	require.NoError(t, err)
+	require.Equal(t, "\x1b[0m\x1b[r\x1b[?2004l", value)
+}
+
+// Only an interpreted literal writes an escape; a raw string keeps the
+// backslash. The cell check must read the value, so it flags the first and
+// not the second.
+func TestGoStringLiteralsReadTheEscapeNotTheSpelling(t *testing.T) {
+	t.Parallel()
+
+	literals := goStringLiterals([]byte("package p\n\nvar a = \"\\033[2J\"\nvar b = `\\x1b[2J`\n"))
+	require.Len(t, literals, 2)
+	require.Equal(t, "\x1b[2J", literals[0].value)
+	require.Equal(t, `\x1b[2J`, literals[1].value)
 }
 
 // Re-pinning must not become a way to bless the regression the gate just

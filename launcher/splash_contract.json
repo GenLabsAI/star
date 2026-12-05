@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "bind the launch order at its entry point, test the mode reset, reject ignored Rust guards, and parse Go guard bodies instead of matching text",
+  "note": "close the last bypasses: keep the splash writes in their branch, read escape literals by value, bind the renderer to launchUI's callback, and fix the regression doc",
   "files": {
     "internal/cmd/splash.go": "1e3f58afdf9dcbeeac4c392d09124d04be99cb94e7b449bd5eddeb5fd8d4ca81",
     "internal/cmd/splash_alt_test.go": "eab56af18915e24dd1551758b9a2d77127ea5ba9320e766067f6ddd996b868a6",
@@ -9,8 +9,8 @@
     "internal/cmd/splash_launch.go": "92028421f5b6c1de09107f59ca2bb3be0060ebc45990519efc6c519d7e1b3495",
     "internal/cmd/splash_launch_test.go": "ede179cff5bac557f4ba2dac8c346ffdb6a7f756c6d540f6cba677d86b527234",
     "internal/cmd/splash_parity_test.go": "735f8fa314d808fbb767913850d6c052bd92af41b6b10bd6f9a062a15a64d1ff",
-    "internal/splashguard/splashguard.go": "f2b408b54629fadbe1149703fc21cdb954f507eaacd43dae8d6b9500bccfb20f",
-    "internal/splashguard/splashguard_test.go": "bf030aa685064357427997a9e48afb1eb09695c6212f477d4f8af85c72e90736",
+    "internal/splashguard/splashguard.go": "8b01b2df9e62d218fee9c0bcfcc146d21ae478314f24fc9d788eaeb22a75543d",
+    "internal/splashguard/splashguard_test.go": "5a090f103e6314b922d75cd9e3c5f716c08aab4b7ca1eed8c2bdfcce94a40935",
     "internal/ui/model/resize_repaint_test.go": "5392955144f56f842ac5313921a6bbe8615821289f10a44ea33d0b6b54350e0e",
     "launcher/src/handshake.rs": "c4e3460171fc1ca3eba4a15536583c4b82ded415fd7745756b8595fc47b20b17",
     "launcher/src/main.rs": "a6c5f10c1e79faaad032168f7d95615538f4a8c9dcce21d8ca23dbb699e0a100",

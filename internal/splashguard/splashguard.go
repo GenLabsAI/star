@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/parser"
+	"go/scanner"
 	"go/token"
 	"io/fs"
 	"os"
@@ -358,20 +359,28 @@ func checkCoreAltScreen(tr *tree) []string {
 		if strings.HasPrefix(file, "internal/splashguard/") {
 			continue
 		}
-		for i, line := range strings.Split(string(tr.files[file]), "\n") {
+		src := tr.files[file]
+		for i, line := range strings.Split(string(src), "\n") {
 			switch {
-			case strings.Contains(line, "?1049h"):
-				findings = append(findings, fmt.Sprintf("%s:%d: enters the alternate screen; only the launcher's term::ENTER does, and the core inherits the screen it opened", file, i+1))
-			case strings.Contains(line, "?1049l") && file != "internal/cmd/splash_handshake.go":
-				findings = append(findings, fmt.Sprintf("%s:%d: leaves the alternate screen; only restoreTerminalSeq may, for a launch that was interrupted", file, i+1))
-			case strings.Contains(line, `\x1b[2J`) || strings.Contains(line, `\x1b[H`) || strings.Contains(line, `\x1b[1;1H`):
-				findings = append(findings, fmt.Sprintf("%s:%d: writes cells directly; the core never writes a cell outside its renderer (see SPLASH_REGRESSIONS.md section 5)", file, i+1))
-			case strings.Contains(line, `\x1b[?25`) && file != "internal/cmd/splash_handshake.go":
-				findings = append(findings, fmt.Sprintf("%s:%d: changes cursor visibility; only the interrupt restore may", file, i+1))
 			case altScreenOff.MatchString(line):
 				findings = append(findings, fmt.Sprintf("%s:%d: a view that stops being fullscreen mid-launch renders inline, anchored to a cursor the core never placed", file, i+1))
 			case altScreenCall.MatchString(line) && file != "internal/cmd/splash.go":
 				findings = append(findings, fmt.Sprintf("%s:%d: only the splash's transition to the UI may change the fullscreen flag", file, i+1))
+			}
+		}
+
+		// Read the literals' values, not their spelling: `\x1b`, `\033` and
+		// `\u001b` all write the same escape.
+		for _, literal := range goStringLiterals(src) {
+			switch {
+			case strings.Contains(literal.value, "?1049h"):
+				findings = append(findings, fmt.Sprintf("%s:%d: enters the alternate screen; only the launcher's term::ENTER does, and the core inherits the screen it opened", file, literal.line))
+			case strings.Contains(literal.value, "?1049l") && file != "internal/cmd/splash_handshake.go":
+				findings = append(findings, fmt.Sprintf("%s:%d: leaves the alternate screen; only restoreTerminalSeq may, for a launch that was interrupted", file, literal.line))
+			case writesCells(literal.value):
+				findings = append(findings, fmt.Sprintf("%s:%d: writes cells directly; the core never writes a cell outside its renderer (see SPLASH_REGRESSIONS.md section 5)", file, literal.line))
+			case strings.Contains(literal.value, "\x1b[?25") && file != "internal/cmd/splash_handshake.go":
+				findings = append(findings, fmt.Sprintf("%s:%d: changes cursor visibility; only the interrupt restore may", file, literal.line))
 			}
 		}
 	}
@@ -384,6 +393,47 @@ func checkCoreAltScreen(tr *tree) []string {
 		}
 	}
 	return findings
+}
+
+func writesCells(value string) bool {
+	for _, sequence := range []string{"\x1b[2J", "\x1b[H", "\x1b[1;1H"} {
+		if strings.Contains(value, sequence) {
+			return true
+		}
+	}
+	return false
+}
+
+// goStringLiteral is one decoded string literal and the line it starts on.
+type goStringLiteral struct {
+	value string
+	line  int
+}
+
+// goStringLiterals decodes every string literal in a Go file, so the checks
+// see the escape a literal writes rather than the way it was typed.
+func goStringLiterals(src []byte) []goStringLiteral {
+	fset := token.NewFileSet()
+	file := fset.AddFile("", fset.Base(), len(src))
+	var lexer scanner.Scanner
+	lexer.Init(file, src, func(token.Position, string) {}, 0)
+
+	var literals []goStringLiteral
+	for {
+		pos, tok, tokText := lexer.Scan()
+		if tok == token.EOF {
+			break
+		}
+		if tok != token.STRING {
+			continue
+		}
+		value, err := strconv.Unquote(tokText)
+		if err != nil {
+			continue
+		}
+		literals = append(literals, goStringLiteral{value: value, line: file.Position(pos).Line})
+	}
+	return literals
 }
 
 // checkSplashView keeps the pre-handoff frame fullscreen. The frames users
@@ -484,8 +534,35 @@ func checkLauncher(tr *tree) []string {
 	if n := strings.Count(text, "?1049h"); n > 0 {
 		findings = append(findings, fmt.Sprintf("%s:%d: the launcher takes the alternate screen through term::ENTER, not with its own escape and not more than once", rel, lineOf(text, strings.Index(text, "?1049h"))))
 	}
-	if n := strings.Count(text, "write_all(term::ENTER)"); n != 1 {
-		findings = append(findings, fmt.Sprintf("%s: term::ENTER must be written exactly once (found %d)", rel, n))
+
+	// The screen belongs to the TUI. A one-shot command must not take it or
+	// hand it over, so both writes stay inside a splash branch.
+	var splashBlocks [][2]int
+	for from := 0; from < len(text); {
+		at := strings.Index(text[from:], "if splash {")
+		if at < 0 {
+			break
+		}
+		at += from
+		open := at + strings.IndexByte(text[at:], '{')
+		end, ok := rustBlockEnd(text, open)
+		if !ok {
+			break
+		}
+		splashBlocks = append(splashBlocks, [2]int{at, end})
+		from = end
+	}
+	if len(splashBlocks) == 0 {
+		findings = append(findings, fmt.Sprintf("%s: the launcher has no `if splash {` branch; a one-shot command must not take the screen", rel))
+	}
+	for _, use := range []string{"write_all(term::ENTER)", "write_all(term::HANDOFF)"} {
+		if n := strings.Count(text, use); n != 1 {
+			findings = append(findings, fmt.Sprintf("%s: %s must be written exactly once (found %d)", rel, use, n))
+			continue
+		}
+		if at := strings.Index(text, use); !inAnySpan(splashBlocks, at) {
+			findings = append(findings, fmt.Sprintf("%s:%d: %s must stay inside `if splash`; a one-shot command has no screen to take or hand over", rel, lineOf(text, at), use))
+		}
 	}
 
 	// The launcher leaves the screen only to restore the terminal after a
@@ -525,17 +602,63 @@ func checkWiring(tr *tree) []string {
 	if !ok {
 		return []string{"internal/cmd/root.go: missing"}
 	}
-	calls := 0
-	for _, line := range strings.Split(string(src), "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "//") {
-			continue
-		}
-		if strings.Contains(line, "launchUI(") {
-			calls++
-		}
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "root.go", src, 0)
+	if err != nil {
+		return []string{"internal/cmd/root.go: cannot be parsed, so the launch wiring cannot be checked"}
 	}
-	if calls != 1 {
-		return []string{fmt.Sprintf("internal/cmd/root.go: the launch must go through launchUI exactly once (found %d); it owns the release -> workspace -> mode reset -> renderer order", calls)}
+
+	var launches []*ast.CallExpr
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, isCall := node.(*ast.CallExpr)
+		if !isCall {
+			return true
+		}
+		switch fn := call.Fun.(type) {
+		case *ast.Ident:
+			if fn.Name == "launchUI" {
+				launches = append(launches, call)
+			}
+		case *ast.SelectorExpr:
+			if fn.Sel.Name == "launchUI" {
+				launches = append(launches, call)
+			}
+		}
+		return true
+	})
+	if len(launches) != 1 {
+		return []string{fmt.Sprintf("internal/cmd/root.go: the launch must go through launchUI exactly once (found %d); it owns the release -> workspace -> mode reset -> renderer order", len(launches))}
+	}
+
+	launch := launches[0]
+	if len(launch.Args) == 0 {
+		return []string{"internal/cmd/root.go: launchUI must take the renderer callback as its last argument"}
+	}
+	render, ok := launch.Args[len(launch.Args)-1].(*ast.FuncLit)
+	if !ok {
+		return []string{"internal/cmd/root.go: launchUI's last argument must be the function literal that starts the renderer"}
+	}
+
+	var early []int
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, isCall := node.(*ast.CallExpr)
+		if !isCall {
+			return true
+		}
+		selector, isSelector := call.Fun.(*ast.SelectorExpr)
+		if !isSelector || selector.Sel.Name != "Run" {
+			return true
+		}
+		if receiver, isIdent := selector.X.(*ast.Ident); !isIdent || receiver.Name != "program" {
+			return true
+		}
+		if call.Pos() < render.Pos() || call.End() > render.End() {
+			early = append(early, fset.Position(call.Pos()).Line)
+		}
+		return true
+	})
+	if len(early) > 0 {
+		return []string{fmt.Sprintf("internal/cmd/root.go:%d: the renderer must start inside launchUI's callback, after the release, the workspace and the mode reset", early[0])}
 	}
 	return nil
 }
@@ -636,7 +759,7 @@ func inspectGoGuard(src []byte, signature string) (skipped, asserted, ok bool) {
 				case "Fatal", "Fatalf", "Error", "Errorf", "Fail", "FailNow":
 					asserted = true
 				}
-			case "require":
+			case "require", "assert":
 				if selector.Sel.Name != "New" {
 					asserted = true
 				}
@@ -872,7 +995,15 @@ func rustFunctionBody(src []byte, name string) (int, int, bool) {
 	if open < 0 {
 		return 0, 0, false
 	}
-	open += start
+	end, ok := rustBlockEnd(text, start+open)
+	if !ok {
+		return 0, 0, false
+	}
+	return start, end, true
+}
+
+// rustBlockEnd returns the end of the block that opens at open.
+func rustBlockEnd(text string, open int) (int, bool) {
 	depth := 0
 	for i := open; i < len(text); i++ {
 		switch text[i] {
@@ -881,9 +1012,9 @@ func rustFunctionBody(src []byte, name string) (int, int, bool) {
 		case '}':
 			depth--
 			if depth == 0 {
-				return start, i + 1, true
+				return i + 1, true
 			}
 		}
 	}
-	return 0, 0, false
+	return 0, false
 }

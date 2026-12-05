@@ -24,8 +24,10 @@ The splash has regressed often enough that its files are pinned. CI and
 - the launcher enters the alternate screen anywhere but `term::ENTER`, or
   leaves it outside the terminal-restore helpers and the relaunch path in
   `main`,
+- the launcher takes the screen or hands it over outside an `if splash`
+  branch, so a one-shot command steals the screen again,
 - a guard test named in `internal/splashguard/splashguard.go` is removed,
-  renamed, skipped or emptied out.
+  renamed, skipped or left without assertions.
 
 A failure is not an error to work around. Read the invariant it names, then
 re-pin deliberately:
@@ -117,7 +119,7 @@ For the handoff, run the single Go test:
 
 ```sh
 CGO_ENABLED=0 go test ./internal/cmd \
-  -run '^TestSplashModelAltScreenWhenLauncherOwnsIt$' -count=1
+  -run '^TestSplashModelAlwaysDeclaresAltScreen$' -count=1
 ```
 
 Do not run `go test ./...`; run one package/test at a time.
