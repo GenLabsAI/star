@@ -25,55 +25,72 @@ const MAX_RAPID_UPDATES: u32 = 3;
 /// The splash owns the alternate screen and takes it before the core is even
 /// started, so a command whose entire output is a few lines prints them onto a
 /// screen the launcher hands back when the process exits: `star --version` put
-/// the version on screen for a moment and then took it away. These are the
-/// core's commands plus the flags that print and exit. A command missing from
-/// the list only keeps the splash it gets today, and a name that is listed but
-/// is not a command just skips the splash, which is harmless.
+/// the version on screen for a moment and then took it away, and a mistyped
+/// command lost its error the same way.
 ///
-/// A parity test in `internal/cmd` fails when this list and the core's command
-/// tree drift apart.
-const ONE_SHOT_COMMANDS: &[&str] = &[
-    "acp",
-    "changes",
-    "cloud",
-    "commit",
-    "completion",
-    "dirs",
-    "env",
-    "help",
-    "knowledge",
-    "login",
-    "logout",
-    "logs",
-    "models",
-    "overview",
-    "pair",
-    "paseo",
-    "plugin",
-    "ports",
-    "pr",
-    "projects",
-    "run",
-    "schema",
-    "server",
-    "session",
-    "stats",
-    "update-providers",
-    "verify",
-    "version",
-    "wakeup",
-    "__pinentry-gpg",
-    "__ssh-askpass",
-];
-
-/// Flags that print and exit, on any command.
+/// The root command is the only one that runs the TUI, and it takes no
+/// positional arguments: every other invocation names a command (`star dirs`) or
+/// asks for output with a flag (`star --version`). A bare word therefore means
+/// "print and exit". Words that are the value of a flag are skipped, so
+/// `star -s <session>` keeps its splash; mistaking a value for a command only
+/// skips a splash, which is harmless, while the other way round loses output.
 const ONE_SHOT_FLAGS: &[&str] = &["--version", "-v", "--help", "-h"];
+
+/// Flags that take a value, so the word after them is not a command name.
+const VALUE_FLAGS: &[&str] = &[
+    "-c", "--cwd", "-D", "--data-dir", "-H", "--host", "-s", "--session", "--channels",
+];
 
 /// Reports whether args ask the core for output instead of the TUI.
 fn is_one_shot(args: &[String]) -> bool {
-    args.iter().any(|arg| {
-        ONE_SHOT_FLAGS.contains(&arg.as_str()) || ONE_SHOT_COMMANDS.contains(&arg.as_str())
-    })
+    let mut value_follows = false;
+    for arg in args {
+        if value_follows {
+            value_follows = false;
+            continue;
+        }
+        if ONE_SHOT_FLAGS.contains(&arg.as_str()) {
+            return true;
+        }
+        if VALUE_FLAGS.contains(&arg.as_str()) {
+            value_follows = true;
+            continue;
+        }
+        if !arg.starts_with('-') {
+            // A command name: the core runs it and exits instead of the TUI.
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_one_shot;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|arg| arg.to_string()).collect()
+    }
+
+    #[test]
+    fn the_tui_invocation_keeps_its_splash() {
+        assert!(!is_one_shot(&args(&[])));
+        assert!(!is_one_shot(&args(&["--continue"])));
+        assert!(!is_one_shot(&args(&["-y"])));
+        assert!(!is_one_shot(&args(&["-s", "abc123"])));
+        assert!(!is_one_shot(&args(&["--session=abc123"])));
+        assert!(!is_one_shot(&args(&["-c", "/tmp/project", "--yolo"])));
+    }
+
+    #[test]
+    fn commands_and_their_typographical_relatives_do_not() {
+        assert!(is_one_shot(&args(&["--version"])));
+        assert!(is_one_shot(&args(&["-h"])));
+        assert!(is_one_shot(&args(&["dirs"])));
+        assert!(is_one_shot(&args(&["--cwd", "/tmp", "models"])));
+        // A mistyped command must print its error where the user can read it.
+        assert!(is_one_shot(&args(&["bogus"])));
+    }
 }
 
 /// Leave the alternate screen without touching the main screen's contents.

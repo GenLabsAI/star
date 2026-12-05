@@ -1389,16 +1389,16 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// writes a cell it believes is already blank.
 		cmds = append(cmds, m.repaintTick())
 	case tea.WindowSizeMsg:
-		// A size change is the one moment the screen is re-established behind
-		// the renderer's back: the terminal reflows its buffer, and a
-		// fullscreen switch can restore a saved one. The first size of a
-		// launch is also the last thing that happens before Bubble Tea enters
-		// the alternate screen, which it does after erasing, so whatever the
-		// terminal restores on the way in lands under cells the renderer
-		// believes are already blank and would never write again. Asking for
-		// a full repaint here runs after that switch and paints every cell
-		// from a screen that is genuinely empty.
-		resized := msg.Width != m.width || msg.Height != m.height
+		// The first size of a launch is the last thing that happens before
+		// Bubble Tea enters the alternate screen, and it enters it after
+		// erasing. A terminal that restores a saved buffer on the way in
+		// therefore puts the launcher's splash under cells the renderer
+		// believes are blank, and it never writes them again. Asking for a
+		// full repaint here runs after that switch and paints every cell from
+		// a screen that is genuinely empty. A later resize needs no extra
+		// repaint: Bubble Tea already erases and repaints from a blank model
+		// on every resize of its own.
+		firstSize := m.width <= 0 || m.height <= 0
 		m.width, m.height = msg.Width, msg.Height
 		// Suppress the chat's full-height scan during the resize so a drag
 		// only reflows visible items; it settles (and recomputes) shortly
@@ -1410,7 +1410,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.state == uiChat && m.chat.Follow() {
 			m.chat.ScrollToBottom()
 		}
-		if resized {
+		if firstSize {
 			cmds = append(cmds, m.repaintCmd())
 		}
 	case tea.KeyboardEnhancementsMsg:
