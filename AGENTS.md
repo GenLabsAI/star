@@ -340,9 +340,11 @@ Star is one ACP provider in Paseo's config, so the desktop app and the web UI
 the daemon serves both list it from that single entry.
 
 - `internal/cmd/paseo.go` — `star paseo` merges that entry into
-  `$PASEO_HOME/config.json`; `--check` and `--print` never write.
-- `launcher/src/desktop.rs` — installs Paseo's latest desktop app silently
-  per-user from Paseo's releases, runs `star-core paseo`, and owns the Windows
+  `$PASEO_HOME/config.json`, naming the launcher by its absolute path so no
+  PATH setup is needed; `--check` and `--print` never write.
+- `launcher/src/desktop.rs` — runs `star-core paseo` on every launch (before
+  any network lookup, so it is local and never skipped), installs Paseo's latest
+  desktop app silently per-user from Paseo's releases, and owns the Windows
   Start Menu shortcut. Everything logs to `~/bin/desktop.log`.
 - `clients/paseo-star/README.md` — the wiring, and what both clients read.
 - `demo/paseo-star/` — a Star-scoped daemon plus its web UI.

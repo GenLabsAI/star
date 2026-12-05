@@ -20,17 +20,26 @@ One entry in Paseo's config (`$PASEO_HOME/config.json`, default
       "star": {
         "extends": "acp",
         "label": "Star",
-        "command": ["star", "acp"]
+        "command": ["/home/you/bin/star", "acp"]
       }
     }
   }
 }
 ```
 
-`star paseo` writes it, merging into whatever is already there: other
-providers, the daemon settings and the `features.webUi` flag all survive.
-`star paseo --check` exits non-zero unless it is wired, and
-`star paseo --print` shows the entry without writing anything.
+The launcher writes it on every launch, before it touches the network, so
+there is no setup command to run and no provider to add by hand. `command`
+names the launcher by its absolute path, so Paseo can spawn Star even when
+the environment it starts from does not carry the install directory on PATH
+(the Finder and the Start Menu do not read a shell profile). A core run with
+no launcher beside it (a checkout, `go run`) falls back to `star`, which then
+has to be on PATH.
+
+`star paseo` still writes the entry for a Paseo home the launcher does not
+manage, merging into whatever is already there: other providers, the daemon
+settings and the `features.webUi` flag all survive. `star paseo --check`
+exits non-zero unless it is wired, and `star paseo --print` shows the entry
+without writing anything.
 
 ## Both clients, one entry
 
@@ -48,20 +57,24 @@ other.
 ## How users get it
 
 End users never build this. They download the `star` launcher for their OS
-from a GitHub release, put it on PATH, and run `star`. On first run the
+from a GitHub release and run it from wherever they put it. On first run the
 launcher:
 
-1. silently installs the latest Paseo desktop app per-user (no admin),
-2. runs `star paseo` to register Star as a provider,
+1. wires Star into Paseo's config (it runs before every network step),
+2. silently installs the latest Paseo desktop app per-user (no admin),
 3. adds a Start Menu entry on Windows (silent installs skip it).
+
+Every later `star` launch repeats the wiring, so a config Paseo rewrote, or
+an install that moved, is repaired without the user doing anything.
 
 Everything happens in the background on `~/bin/desktop.log`, so the terminal
 stays with the Star TUI.
 
 ## Requirements
 
-- The **Star CLI on PATH**. Paseo spawns `star acp` through your login shell,
-  so without it the agent reports "Failed to spawn agent".
+- A **Star install on disk**. The provider entry names the launcher by its
+  absolute path, so it does not have to be on PATH; Paseo spawns that path
+  directly. Install the launcher wherever you like and run it once.
 - Paseo's desktop app from its own [releases](https://github.com/getpaseo/paseo/releases),
   or the CLI: `npm install -g @getpaseo/cli && paseo`.
 
@@ -90,14 +103,16 @@ without one, prompts come back with "agent is not configured".
 ## Releases
 
 Nothing here is built by this repo's pipeline: installers come from Paseo's
-own releases, and the Star side is only the `star paseo` command.
+own releases, and the Star side is only the config entry the launcher writes
+and `star paseo` repairs.
 
 ## Troubleshooting
 
-- **No Star in Paseo's provider list.** Run `star paseo`, then restart the
-  app (or `paseo daemon reload`).
-- **"Failed to spawn agent".** `star` is not on the PATH Paseo's shell sees;
-  install the CLI and restart the app.
+- **No Star in Paseo's provider list.** Paseo was already open before Star
+  wired itself in: reopen the app (or `paseo reload`). To wire it without
+  reopening, run `star paseo`.
+- **"Failed to spawn agent".** The launcher moved after the entry was
+  written: run `star` once to rewrite its path, then reopen Paseo.
 - **`star paseo` says the config is not valid JSON.** Paseo's config is
   shared state, so the command refuses to rewrite a file it cannot read.
   Fix or move the file, then run it again.

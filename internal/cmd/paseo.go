@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -33,9 +34,12 @@ needs no adapter: both Paseo clients list Star once the provider is in the
 daemon's config, which this writes into $PASEO_HOME/config.json (default
 ~/.paseo/config.json). Every other key there is left alone.
 
-The launcher runs this after installing the desktop app, so Star is there on
-first start. Run it again whenever Paseo's config loses the entry, or after
-reinstalling either side: it is idempotent.
+You do not need to run this yourself: the launcher wires Star in on every
+launch, before it touches the network, so a fresh install lists Star the
+first time Paseo opens. The entry names the launcher by its absolute path,
+so Star never has to be on Paseo's PATH and another star binary on PATH
+cannot win. Run this again only to repair Paseo's config by hand or to wire a
+Paseo home the launcher does not manage: it is idempotent.
 
 Star asks for no authentication: Paseo spawns it as a local process, so a
 new session goes straight to a prompt.`,
@@ -108,8 +112,61 @@ func paseoProvider() map[string]any {
 	return map[string]any{
 		"extends": "acp",
 		"label":   "Star",
-		"command": []any{"star", "acp"},
+		"command": paseoCommand(),
 	}
+}
+
+// paseoCommand is how Paseo starts Star.
+//
+// The launcher's absolute path is used whenever it can be found next to this
+// core, so Paseo can start Star from a GUI session whose environment does
+// not carry the install directory on PATH (the Finder and the Start Menu do
+// not read a shell profile), and so another `star` on PATH cannot win. A
+// bare `star` is the fallback for a core started some other way (a
+// checkout, `go run`).
+//
+// The launcher is the right path rather than the core binary: it is stable
+// across core updates (each version lives in its own directory) and it
+// forwards `acp` to the current core.
+func paseoCommand() []any {
+	core, err := os.Executable()
+	if err != nil {
+		return []any{"star", "acp"}
+	}
+	return paseoCommandFor(core)
+}
+
+// paseoCommandFor is paseoCommand with the core path passed in, so the
+// launcher discovery is testable without depending on where the test binary
+// happens to live.
+func paseoCommandFor(core string) []any {
+	if launcher := paseoLauncherPath(core); launcher != "" {
+		return []any{launcher, "acp"}
+	}
+	return []any{"star", "acp"}
+}
+
+// paseoLauncherPath finds the `star` launcher that sits next to the core at
+// path. The managed layout puts the core at ~/bin/versions/<version>/star-core
+// and the launcher at ~/bin/star, so the launcher is a few directories up.
+// An empty result is normal for a core run outside that layout.
+func paseoLauncherPath(core string) string {
+	if resolved, err := filepath.EvalSymlinks(core); err == nil {
+		core = resolved
+	}
+	name := "star"
+	if runtime.GOOS == "windows" {
+		name = "star.exe"
+	}
+	dir := filepath.Dir(core)
+	for range 3 {
+		candidate := filepath.Join(dir, name)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate
+		}
+		dir = filepath.Dir(dir)
+	}
+	return ""
 }
 
 // paseoEntry is the config document Star adds, on its own.

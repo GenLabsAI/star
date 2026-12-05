@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -25,11 +26,7 @@ func TestWritePaseoProviderCreatesFreshConfig(t *testing.T) {
 	require.Equal(t, map[string]any{
 		"agents": map[string]any{
 			"providers": map[string]any{
-				"star": map[string]any{
-					"extends": "acp",
-					"label":   "Star",
-					"command": []any{"star", "acp"},
-				},
+				"star": paseoProvider(),
 			},
 		},
 		"version": float64(1),
@@ -74,11 +71,7 @@ func TestWritePaseoProviderKeepsEverythingElse(t *testing.T) {
 	require.Equal(t, "my-agent", agents["default"])
 	providers := agents["providers"].(map[string]any)
 	require.Equal(t, map[string]any{"extends": "acp", "label": "Mine", "command": []any{"mine", "--acp"}}, providers["my-agent"])
-	require.Equal(t, map[string]any{
-		"extends": "acp",
-		"label":   "Star",
-		"command": []any{"star", "acp"},
-	}, providers["star"])
+	require.Equal(t, paseoProvider(), providers["star"])
 
 	info, err := os.Stat(path)
 	require.NoError(t, err)
@@ -150,4 +143,50 @@ func TestPaseoEntryMatchesProvider(t *testing.T) {
 	agents := entry["agents"].(map[string]any)
 	providers := agents["providers"].(map[string]any)
 	require.Equal(t, paseoProvider(), providers[paseoProviderID])
+}
+
+func TestPaseoCommandUsesTheLauncherNextToTheCore(t *testing.T) {
+	t.Parallel()
+
+	name := "star"
+	if runtime.GOOS == "windows" {
+		name = "star.exe"
+	}
+
+	t.Run("managed layout", func(t *testing.T) {
+		t.Parallel()
+		bin := t.TempDir()
+		launcher := filepath.Join(bin, name)
+		require.NoError(t, os.WriteFile(launcher, []byte("launcher"), 0o755))
+		core := filepath.Join(bin, "versions", "v0.1.179", coreName())
+		require.NoError(t, os.MkdirAll(filepath.Dir(core), 0o755))
+
+		require.Equal(t, []any{launcher, "acp"}, paseoCommandFor(core),
+			"Paseo is given the launcher's absolute path, not a PATH lookup")
+	})
+
+	t.Run("legacy flat layout", func(t *testing.T) {
+		t.Parallel()
+		bin := t.TempDir()
+		launcher := filepath.Join(bin, name)
+		require.NoError(t, os.WriteFile(launcher, []byte("launcher"), 0o755))
+		core := filepath.Join(bin, coreName())
+
+		require.Equal(t, []any{launcher, "acp"}, paseoCommandFor(core))
+	})
+
+	t.Run("no launcher falls back to the name", func(t *testing.T) {
+		t.Parallel()
+		core := filepath.Join(t.TempDir(), "versions", "v0.1.179", coreName())
+		require.Equal(t, []any{"star", "acp"}, paseoCommandFor(core),
+			"a core run outside the install layout keeps the bare name")
+	})
+}
+
+// coreName is the core file name this platform ships.
+func coreName() string {
+	if runtime.GOOS == "windows" {
+		return "star-core.exe"
+	}
+	return "star-core"
 }

@@ -29,10 +29,12 @@ Star reads `crushrc` (a bash-powered config using builtins like `provider`, `mod
 ## Desktop and web UI
 
 The GUI is [Paseo](https://github.com/getpaseo/paseo), which drives Star the
-same way it drives any other agent: over the Agent Client Protocol. On first run
-the launcher installs Paseo's desktop app in the background and registers Star
-in it with `star paseo`, so both the desktop app and the web UI the daemon
-serves list Star. `star paseo --check` says whether it is wired.
+same way it drives any other agent: over the Agent Client Protocol. The launcher
+installs Paseo's desktop app in the background and wires Star into it on every
+launch, before it touches the network, so both the desktop app and the web UI
+the daemon serves list Star with no setup step and without Star having to be on
+Paseo's PATH. `star paseo` only repairs a config by hand; `star paseo --check`
+says whether it is wired.
 
 See [clients/paseo-star](clients/paseo-star/README.md) for the entry and what
 both clients read, and [demo/paseo-star](demo/paseo-star/README.md) for the web

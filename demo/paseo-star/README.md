@@ -16,8 +16,13 @@ browser (Paseo web UI) --ws /ws--> paseo daemon --stdio ACP--> `star acp`
 The provider is the same entry the desktop app reads:
 
 ```json
-{"agents": {"providers": {"star": {"extends": "acp", "label": "Star", "command": ["star", "acp"]}}}}
+{"agents": {"providers": {"star": {"extends": "acp", "label": "Star", "command": ["/path/to/star", "acp"]}}}}
 ```
+
+The command is absolute whenever the launcher is next to the core (the
+launcher writes it that way), so Paseo can spawn Star from an environment
+whose PATH does not carry the install directory. A checkout with no launcher
+beside it falls back to `star`, which then has to be on PATH.
 
 - `internal/acp/` — Star's ACP server (`star acp`).
 - `clients/paseo-star/` — the wiring and what it does.
@@ -59,11 +64,12 @@ For HTTPS, keep the daemon on loopback and put a reverse proxy or a tunnel in
 front of it (Nginx, Caddy, `cloudflared`); Paseo's self-hosting guide has the
 proxy settings that keep the WebSocket upgrade and `X-Forwarded-Proto` intact.
 
-## Verified working (2026-12-04, Paseo 0.19.1)
+## Verified working (2026-12-05, Paseo 0.19.1)
 
 - `paseo daemon run` served the web UI at `http://127.0.0.1:6767/` (200) with
-  the Star provider configured exactly as above.
-- `paseo provider diagnostic star` reported `ACP spawn: ok (12ms)` and
-  `ACP initialize: ok (719ms)`; `session/new` then failed with
-  `Authentication required`, which is the auth step this change removes.
+  the Star provider configured as above.
+- `paseo provider diagnostic star` reported `ACP spawn: ok (11ms)`,
+  `ACP initialize: ok (409ms)` and `ACP session/new: ok (9ms; modes=2)`, with
+  the command naming an absolute path that is not on PATH: no auth step, no
+  PATH setup.
 - `paseo provider ls` listed `star` next to Paseo's own providers.

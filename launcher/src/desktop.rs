@@ -71,6 +71,14 @@ fn log_line(install_dir: &Path, message: &str) {
 
 fn ensure_desktop() -> Result<(), String> {
     let install_dir = update::install_dir();
+    // Wiring Star in is local, cheap and independent of Paseo's releases, so
+    // it runs first: a release lookup that fails (offline, a rate limit) or
+    // an install that fails must never leave a working desktop app without
+    // Star. Its own failure is logged rather than returned, so it cannot hold
+    // up the install either.
+    if let Err(error) = ensure_star_provider(&install_dir) {
+        log_line(&install_dir, &format!("star desktop: {error}"));
+    }
     let (tag, asset_name, asset_url) = latest_desktop_asset()?;
     if marker_version(&install_dir).as_deref() != Some(tag.as_str())
         || !install_present(&install_dir)
@@ -86,10 +94,6 @@ fn ensure_desktop() -> Result<(), String> {
             &format!("Star Desktop (Paseo) {tag} is ready"),
         );
     }
-    // Wiring Star into Paseo costs a few milliseconds and must survive a
-    // config the user (or Paseo itself) rewrote, so it runs on every launch
-    // rather than behind the version marker.
-    ensure_star_provider(&install_dir)?;
     // The silent NSIS install does not reliably leave a Start Menu entry,
     // so the launcher owns the shortcut itself. Cheap once it exists: a
     // single file-exists check on the background thread.
@@ -761,7 +765,9 @@ fn install_appimage(install_dir: &Path, bytes: &[u8]) -> Result<(), String> {
 ///
 /// The core owns that merge (`star paseo`) rather than repeating the JSON
 /// surgery here: it is tested, it preserves every other key, and a change to
-/// Paseo's config format does not need a launcher release.
+/// Paseo's config format does not need a launcher release. The entry names
+/// the launcher by its absolute path, so Paseo can spawn Star from a GUI
+/// session whose PATH does not carry the install directory.
 fn ensure_star_provider(install_dir: &Path) -> Result<(), String> {
     let core = update::find_core_in(install_dir);
     if !core.is_file() {
