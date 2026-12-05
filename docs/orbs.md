@@ -33,13 +33,12 @@ proof. Everything else is ours to finish.
    session only. Without the credentials we can
    only prove cloud work against the local mocks in
    `artifacts/cloud-proof/`.
-2. **Write access to `GenLabsAI/opencode-action-harness`.** The supplied
-   token authenticates as `ccocks` and reports `permissions.push = true`,
-   but every write is denied server-side (`403`); `GenLabsAI/GenlabsAPI`
-   is not visible to it at all. Most remaining platform work (items 4, 7,
-   8, 9, 22) lands in the harness image, the workflow, or that API — for
-   item 7 specifically, the port→preview-URL mapping and crash
-   supervision.
+2. **Write access to `GenLabsAI/opencode-action-harness`. — RESOLVED.**
+   The token now reports `admin` on that repository, so workflow, launcher
+   and payload changes land directly; the old server-side `403`s are
+   gone. `GenLabsAI/GenlabsAPI` also clones with this token, so relay
+   changes can be prepared there. Harness-side work (items 4, 7, 9, 22) is
+   no longer blocked on access.
 3. **A decision on item 8 (live previews).** Previously deferred by you;
    it is in this list again, so we need to know whether it is back in
    scope and, if so, what the preview networking should look like
@@ -283,13 +282,31 @@ proof. Everything else is ours to finish.
     shown as a preview URL, so one view answers what is running where.
     Proof: `artifacts/orbs-proof/17-overview-activity.txt`. Missing:
     pause/resume/terminate wired to the cloud lifecycle (blocker 1).
+25. **Message attachments land on the orb**: a file the user attaches to
+    a cloud message — a PDF, a zip, a database, a spreadsheet, audio — is
+    written into `attachments/` on the orb, so the agent opens it with its
+    own tools, or writes a reader on the spot when nothing in the
+    environment parses that format. — **DONE** (code shipped; live proof
+    blocked by blocker 1). Attachments travel inside the same ACP
+    `session/prompt` frame as the message: native `image`/`audio` blocks,
+    an embedded `resource` block for everything else, each named in
+    `_meta.fileName`. The harness launcher
+    (`opencode-action-harness/acp_launch.py`) materializes every prompt's
+    attachment blocks into `attachments/` before the sealed bridge reads
+    them, and adds a text note with the absolute path plus the
+    write-a-reader instruction. It runs per prompt, so a follow-up
+    message's attachments behave exactly like the first message's. Images
+    stay native blocks too, so the model still sees them. The payload
+    budget is 2 MiB per file and 2.5 MiB per message, sized to the single
+    websocket frame the prompt travels in.
 
 ## What changed from the previous list
 
 The earlier 12-item list coalesced into this one: old 1 → 1, old 2 → 2,
 old 3 + 6 → 3, old 4 → 4, old 5 → 5 (continuous validation is now part of
 3/4), old 7 → 12, old 8 → 6, old 9 → 17, old 10 → 8, old 11 → 10, old 12
-→ 13. Items 7, 9, 11, 14, 15, 16, 18, 19, 20, 21, 22, 23 and 24 are new.
+→ 13. Items 7, 9, 11, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24 and 25 are
+new.
 
 ## Done in this pass (proof in `artifacts/orbs-proof/`)
 
