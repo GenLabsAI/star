@@ -73,6 +73,9 @@ var pinnedFiles = []filePin{
 	{"internal/cmd/splash_parity_test.go", "it keeps both binaries' handoff sequences identical"},
 	{"internal/cmd/splash_contract_test.go", "it is this gate inside the core's test run"},
 	{"internal/ui/model/resize_repaint_test.go", "it guards the full repaint that erases a restored alt screen"},
+	{"internal/splashguard/splashguard.go", "it is the contract gate itself"},
+	{"internal/splashguard/splashguard_test.go", "it proves each rule still fires"},
+	{"tools/splashguard/main.go", "it is the command that checks and re-pins the contract"},
 }
 
 // guardTest is a test that is part of the contract. Losing one of these is a
@@ -101,6 +104,7 @@ var guardTests = []guardTest{
 	}},
 	{"internal/ui/model/resize_repaint_test.go", []string{
 		"func TestFirstSizeErasesTheWholeScreen(",
+		"func TestEveryViewIsFullscreen(",
 	}},
 	{"launcher/src/term.rs", []string{
 		"fn only_enter_takes_the_alternate_screen(",
@@ -156,13 +160,30 @@ func Update(root, reason string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	changed, encoded, err := rePin(tr, reason)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(root, ManifestRel), encoded, 0o644); err != nil {
+		return nil, fmt.Errorf("write %s: %w", ManifestRel, err)
+	}
+	return changed, nil
+}
+
+// rePin computes the next manifest and verifies the tree against it. It
+// deliberately writes nothing: the caller must own the tree it was given, and
+// the manifest is only written after the new hashes describe a tree that still
+// satisfies every rule. Without that check, -update would bless the very
+// regression the gate exists to catch.
+func rePin(tr *tree, reason string) ([]string, []byte, error) {
 	previous, previousErr := decodeManifest(tr)
 
 	files := make(map[string]string, len(pinnedFiles))
 	for _, pin := range pinnedFiles {
 		data, ok := tr.files[pin.path]
 		if !ok {
-			return nil, fmt.Errorf("cannot re-pin: %s is pinned but missing from the tree", pin.path)
+			return nil, nil, fmt.Errorf("cannot re-pin: %s is pinned but missing from the tree", pin.path)
 		}
 		files[pin.path] = contentHash(data)
 	}
@@ -170,16 +191,12 @@ func Update(root, reason string) ([]string, error) {
 	next := manifest{Version: manifestVersion, Note: reason, Files: files}
 	encoded, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	encoded = append(encoded, '\n')
-
-	// The new hashes must describe a tree that still satisfies every rule.
-	// Without this, -update would bless the very regression it exists to
-	// catch.
 	tr.files[ManifestRel] = encoded
 	if err := verify(tr); err != nil {
-		return nil, fmt.Errorf("refusing to re-pin: the tree still breaks an invariant\n\n%w", err)
+		return nil, nil, fmt.Errorf("refusing to re-pin: the tree still breaks an invariant\n\n%w", err)
 	}
 
 	var changed []string
@@ -188,11 +205,7 @@ func Update(root, reason string) ([]string, error) {
 			changed = append(changed, pin.path)
 		}
 	}
-
-	if err := os.WriteFile(filepath.Join(root, ManifestRel), encoded, 0o644); err != nil {
-		return nil, fmt.Errorf("write %s: %w", ManifestRel, err)
-	}
-	return changed, nil
+	return changed, encoded, nil
 }
 
 // RustByteConst returns the value of a `pub const NAME: &[u8] = b"..."` in
@@ -346,6 +359,10 @@ func checkCoreAltScreen(tr *tree) []string {
 				findings = append(findings, fmt.Sprintf("%s:%d: enters the alternate screen; only the launcher's term::ENTER does, and the core inherits the screen it opened", file, i+1))
 			case strings.Contains(line, "?1049l") && file != "internal/cmd/splash_handshake.go":
 				findings = append(findings, fmt.Sprintf("%s:%d: leaves the alternate screen; only restoreTerminalSeq may, for a launch that was interrupted", file, i+1))
+			case strings.Contains(line, `\x1b[2J`) || strings.Contains(line, `\x1b[H`) || strings.Contains(line, `\x1b[1;1H`):
+				findings = append(findings, fmt.Sprintf("%s:%d: writes cells directly; the core never writes a cell outside its renderer (see SPLASH_REGRESSIONS.md section 5)", file, i+1))
+			case strings.Contains(line, `\x1b[?25`) && file != "internal/cmd/splash_handshake.go":
+				findings = append(findings, fmt.Sprintf("%s:%d: changes cursor visibility; only the interrupt restore may", file, i+1))
 			case altScreenOff.MatchString(line):
 				findings = append(findings, fmt.Sprintf("%s:%d: a view that stops being fullscreen mid-launch renders inline, anchored to a cursor the core never placed", file, i+1))
 			case altScreenCall.MatchString(line) && file != "internal/cmd/splash.go":
@@ -364,20 +381,18 @@ func checkCoreAltScreen(tr *tree) []string {
 	return findings
 }
 
+// checkSplashView keeps the pre-handoff frame fullscreen. The frames users
+// see after the handoff are the UI's, and their fullscreen flag is guarded by
+// TestEveryViewIsFullscreen in internal/ui/model.
 func checkSplashView(tr *tree) []string {
 	src, ok := tr.files["internal/cmd/splash.go"]
 	if !ok {
 		return []string{"internal/cmd/splash.go: missing"}
 	}
-	var findings []string
-	text := string(src)
-	if !strings.Contains(text, "v.AltScreen = true") {
-		findings = append(findings, "internal/cmd/splash.go: the splash's first view must set v.AltScreen = true so the renderer addresses cells absolutely before it paints")
+	if strings.Contains(string(src), "AltScreen = false") {
+		return []string{"internal/cmd/splash.go: the splash must never declare an inline view; inline frames are anchored to a cursor the core did not place"}
 	}
-	if strings.Contains(text, "AltScreen = false") {
-		findings = append(findings, "internal/cmd/splash.go: the splash must never declare an inline view; inline frames are anchored to a cursor the core did not place")
-	}
-	return findings
+	return nil
 }
 
 // checkHandoff keeps the two handoff sequences in step and makes sure the
@@ -504,18 +519,72 @@ func checkGuards(tr *tree) []string {
 			findings = append(findings, fmt.Sprintf("%s: guard file is missing", guard.file))
 			continue
 		}
+		text := string(src)
+		lines := strings.Split(text, "\n")
 		for _, want := range guard.contains {
-			if !bytes.Contains(src, []byte(want)) {
+			// The signature must start a line, so a comment that mentions
+			// it cannot stand in for the test itself.
+			found := false
+			for _, line := range lines {
+				if strings.HasPrefix(strings.TrimSpace(line), want) {
+					found = true
+					break
+				}
+			}
+			if !found {
 				findings = append(findings, fmt.Sprintf("%s: the contract guard `%s` is gone; do not delete, rename or skip it", guard.file, want))
+				continue
+			}
+
+			body, ok := guardBody(text, guard.file, want)
+			if !ok {
+				findings = append(findings, fmt.Sprintf("%s: the body of `%s` cannot be read; keep it a plain function so the contract can check it", guard.file, want))
+				continue
+			}
+			if strings.HasSuffix(guard.file, ".go") {
+				if strings.Contains(body, "t.Skip") {
+					findings = append(findings, fmt.Sprintf("%s: `%s` is skipped; a skipped test is not a guard", guard.file, want))
+				}
+				if !strings.Contains(body, "require.") && !strings.Contains(body, "t.Fatal") && !strings.Contains(body, "t.Error") {
+					findings = append(findings, fmt.Sprintf("%s: `%s` has no assertions; it no longer guards anything", guard.file, want))
+				}
+				continue
+			}
+			if !strings.Contains(body, "assert!") && !strings.Contains(body, "assert_eq!") && !strings.Contains(body, "assert_ne!") {
+				findings = append(findings, fmt.Sprintf("%s: `%s` has no assertions; it no longer guards anything", guard.file, want))
 			}
 		}
 	}
 	return findings
 }
 
+// guardBody returns a guard test's body, so an emptied-out test cannot pass
+// for the test it replaced.
+func guardBody(src, file, signature string) (string, bool) {
+	if strings.HasSuffix(file, ".go") {
+		start := strings.Index(src, "\n"+signature)
+		if start < 0 {
+			return "", false
+		}
+		rest := src[start+1:]
+		end := strings.Index(rest, "\n}\n")
+		if end < 0 {
+			return "", false
+		}
+		return rest[:end], true
+	}
+
+	name := strings.TrimSuffix(strings.TrimPrefix(signature, "fn "), "(")
+	start, end, ok := rustFunctionBody([]byte(src), name)
+	if !ok {
+		return "", false
+	}
+	return src[start:end], true
+}
+
 func loadTree(root string) (*tree, error) {
 	tr := &tree{files: make(map[string][]byte)}
-	for _, dir := range []string{"internal", filepath.Join("launcher", "src")} {
+	for _, dir := range []string{"internal", filepath.Join("launcher", "src"), "tools"} {
 		base := filepath.Join(root, dir)
 		err := filepath.WalkDir(base, func(file string, entry fs.DirEntry, err error) error {
 			if err != nil {

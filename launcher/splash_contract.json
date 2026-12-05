@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "re-pin after 5eeeb4fd3, which only threads STAR_LAUNCHER_PATH through run_core and leaves the splash gating, ENTER and HANDOFF untouched",
+  "note": "harden the gate: guard the UI's fullscreen view, forbid direct cell writes, detect skipped or gutted guard tests, and pin the checker itself",
   "files": {
     "internal/cmd/splash.go": "1e3f58afdf9dcbeeac4c392d09124d04be99cb94e7b449bd5eddeb5fd8d4ca81",
     "internal/cmd/splash_alt_test.go": "eab56af18915e24dd1551758b9a2d77127ea5ba9320e766067f6ddd996b868a6",
@@ -9,10 +9,13 @@
     "internal/cmd/splash_launch.go": "92028421f5b6c1de09107f59ca2bb3be0060ebc45990519efc6c519d7e1b3495",
     "internal/cmd/splash_launch_test.go": "20ad255a364c99e7d8e6b90761262440659bfb3ba284e6882999a6f929d067c7",
     "internal/cmd/splash_parity_test.go": "735f8fa314d808fbb767913850d6c052bd92af41b6b10bd6f9a062a15a64d1ff",
-    "internal/ui/model/resize_repaint_test.go": "e6a3e5bdb2c68cf81e5e2111830e91662de328e7157afc5c9bc85fca00ce96a7",
+    "internal/splashguard/splashguard.go": "309c0ea5490abd4bd018b378a3204414bdb0f290f3e22f117c4bd6335b002cbf",
+    "internal/splashguard/splashguard_test.go": "535269e382d38847fb19c68a5b323ea5fc95a3df40522087d2a83f2af6e23b8e",
+    "internal/ui/model/resize_repaint_test.go": "5392955144f56f842ac5313921a6bbe8615821289f10a44ea33d0b6b54350e0e",
     "launcher/src/handshake.rs": "c4e3460171fc1ca3eba4a15536583c4b82ded415fd7745756b8595fc47b20b17",
     "launcher/src/main.rs": "a6c5f10c1e79faaad032168f7d95615538f4a8c9dcce21d8ca23dbb699e0a100",
     "launcher/src/splash.rs": "ac2e13e8e8c3b30cf7c644c71737e55fa2e871a46f528728015e99cb2965ea07",
-    "launcher/src/term.rs": "2974bb7479bfb643e8c4661859be36f18b7e6470ec977d62eec13371c1213fe9"
+    "launcher/src/term.rs": "2974bb7479bfb643e8c4661859be36f18b7e6470ec977d62eec13371c1213fe9",
+    "tools/splashguard/main.go": "da6d706930933ac0f45087f992dcd9e80b8796d2c81232b189587cc631107e3e"
   }
 }

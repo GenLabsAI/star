@@ -16,10 +16,13 @@ The splash has regressed often enough that its files are pinned. CI and
 - the handoff sequences drift apart, or grow a screen, paint or cursor
   operation,
 - a view stops declaring a fullscreen frame,
+- the core writes a cell directly (`\x1b[2J`, `\x1b[H`) instead of leaving
+  every cell to its renderer,
 - the launcher enters the alternate screen anywhere but `term::ENTER`, or
-  leaves it outside the two terminal-restore helpers,
+  leaves it outside the terminal-restore helpers and the relaunch path in
+  `main`,
 - a guard test named in `internal/splashguard/splashguard.go` is removed,
-  renamed or emptied out.
+  renamed, skipped or emptied out.
 
 A failure is not an error to work around. Read the invariant it names, then
 re-pin deliberately:

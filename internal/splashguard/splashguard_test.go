@@ -76,6 +76,34 @@ func TestVerifyCatchesRegressions(t *testing.T) {
 			want: "the contract guard",
 		},
 		{
+			name: "a guard test survives only in a comment",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash_alt_test.go"] = replace(
+					tr.files["internal/cmd/splash_alt_test.go"],
+					"func TestHandoffResetLeavesTheScreenAlone(", "// func TestHandoffResetLeavesTheScreenAlone(")
+			},
+			want: "is gone",
+		},
+		{
+			name: "a guard test is skipped",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash_alt_test.go"] = replace(
+					tr.files["internal/cmd/splash_alt_test.go"],
+					"func TestHandoffResetLeavesTheScreenAlone(t *testing.T) {\n\tt.Parallel()",
+					"func TestHandoffResetLeavesTheScreenAlone(t *testing.T) {\n\tt.Skip(\"temporarily\")\n\tt.Parallel()")
+			},
+			want: "is skipped",
+		},
+		{
+			name: "the core writes cells directly",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/root.go"] = append(
+					append([]byte{}, tr.files["internal/cmd/root.go"]...),
+					[]byte("\nfunc clearHandoffScreen() { fmt.Print(\"\\x1b[H\\x1b[2J\") }\n")...)
+			},
+			want: "writes cells directly",
+		},
+		{
 			name: "a new splash file is not pinned",
 			mutate: func(tr *tree) {
 				tr.files["internal/cmd/splash_extra.go"] = []byte("package cmd\n")
@@ -142,6 +170,21 @@ func TestContentHashIgnoresLineEndings(t *testing.T) {
 
 	require.Equal(t, contentHash([]byte("one\ntwo\n")), contentHash([]byte("one\r\ntwo\r\n")))
 	require.NotEqual(t, contentHash([]byte("one\ntwo\n")), contentHash([]byte("one\nthree\n")))
+}
+
+// Re-pinning must not become a way to bless the regression the gate just
+// found: -update refuses while any invariant is broken.
+func TestRepinRefusesABrokenTree(t *testing.T) {
+	t.Parallel()
+
+	tr := repoTree(t)
+	tr.files["internal/cmd/splash.go"] = append(
+		append([]byte{}, tr.files["internal/cmd/splash.go"]...),
+		[]byte("\nfunc setInline() { m.SetAltScreen(false) }\n")...)
+
+	_, _, err := rePin(tr, "this reason is long enough to pass")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "refusing to re-pin")
 }
 
 func repoRoot(t *testing.T) string {
