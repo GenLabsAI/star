@@ -298,7 +298,10 @@ proof. Everything else is ours to finish.
     message's attachments behave exactly like the first message's. Images
     stay native blocks too, so the model still sees them. The payload
     budget is 2 MiB per file and 2.5 MiB per message, sized to the single
-    websocket frame the prompt travels in.
+    websocket frame the prompt travels in. Proof:
+    `artifacts/cloud-parity-proof/attachments/` — the released `v0.1.185`
+    TUI's `session/prompt` frame for a PDF, and the launcher turning it into
+    a byte-identical file plus its note.
 
 ## What changed from the previous list
 
