@@ -6389,9 +6389,12 @@ func (m *UI) openSessionsDialog() tea.Cmd {
 	return dialog.StartBusySpinner()
 }
 
-// openFilesDialog opens the file picker dialog.
+// openFilesDialog opens the file picker dialog. A cloud turn sends any file
+// to the orb, so cloud mode offers every type; a local turn only has the
+// model's image attachments, which need a vision model.
 func (m *UI) openFilesDialog() tea.Cmd {
-	if !m.currentModelSupportsImages() {
+	cloud := m.cloudModeFor(m.currentSessionID())
+	if !cloud && !m.currentModelSupportsImages() {
 		return util.ReportWarn("The current model does not support image attachments")
 	}
 	if m.dialog.ContainsDialog(dialog.FilePickerID) {
@@ -6400,7 +6403,7 @@ func (m *UI) openFilesDialog() tea.Cmd {
 		return nil
 	}
 
-	filePicker, cmd := dialog.NewFilePicker(m.com)
+	filePicker, cmd := dialog.NewFilePicker(m.com, cloud)
 	filePicker.SetImageCapabilities(&m.caps)
 	m.dialog.OpenDialog(filePicker)
 	event.FilePickerOpened()
