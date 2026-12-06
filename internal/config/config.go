@@ -1066,6 +1066,7 @@ func allToolNames() []string {
 		"agent_status",
 		"agent_stop",
 		"bash",
+		"browser",
 		"crush_info",
 		"crush_logs",
 		"enter_plan_mode",
