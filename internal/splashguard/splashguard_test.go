@@ -189,6 +189,15 @@ func TestVerifyCatchesRegressions(t *testing.T) {
 			want: "renderer output must come from rendererOutput",
 		},
 		{
+			name: "the screen filter is inverted",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash_screen.go"] = replace(
+					tr.files["internal/cmd/splash_screen.go"],
+					"if h == nil || !h.ownsScreen() {", "if h != nil && h.ownsScreen() {")
+			},
+			want: "rendererOutput must return os.Stdout unless the launcher owns the screen",
+		},
+		{
 			name: "the launcher stops claiming the alternate screen",
 			mutate: func(tr *tree) {
 				tr.files["launcher/src/main.rs"] = replace(

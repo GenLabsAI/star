@@ -23,6 +23,22 @@ func TestRendererOutputDropsTheHandoffAltScreenEntry(t *testing.T) {
 	require.Equal(t, "\x1b[2Jhello\x1b[?1049lworld", out.String())
 }
 
+// Asking twice before anything was left is still the same redundant entry:
+// the renderer believes it is not on the screen, so every entry in that state
+// is a request for a screen the launcher already opened.
+func TestRendererOutputDropsEveryEntryBeforeALeave(t *testing.T) {
+	t.Parallel()
+
+	var out bytes.Buffer
+	w := &launcherScreenWriter{out: &out}
+
+	for _, part := range []string{"\x1b[?1049h", "\x1b[?1049h", "frame"} {
+		_, err := w.Write([]byte(part))
+		require.NoError(t, err)
+	}
+	require.Equal(t, "frame", out.String())
+}
+
 // Suspending (ctrl+z) closes the renderer, which leaves the screen so the
 // shell is visible, and resuming enters it again. Both must reach the
 // terminal; only the entry before anything was left is redundant.
@@ -80,6 +96,7 @@ func TestRendererOutputUsesTheFilterOnlyForALauncherOwnedScreen(t *testing.T) {
 	require.IsType(t, os.Stdout, rendererOutput(nil))
 	require.IsType(t, os.Stdout, rendererOutput(&launcherHandshake{}))
 	require.IsType(t, os.Stdout, rendererOutput(&launcherHandshake{active: true}))
+	require.IsType(t, os.Stdout, rendererOutput(&launcherHandshake{altScreen: true}))
 	require.IsType(t, &launcherScreenWriter{}, rendererOutput(&launcherHandshake{active: true, altScreen: true}))
 }
 

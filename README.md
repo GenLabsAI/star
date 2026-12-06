@@ -15,12 +15,9 @@ The launcher prints a gold breathing-star splash on the alt screen, hands the te
 
 ## Updating
 
-Star updates itself. When a new release is available:
+Star's launcher installs each `star-core` it downloads into a versioned directory under `bin/` and runs the newest one; running sessions keep the binary they started from.
 
-- **On Windows:** run `star.exe`. The launcher downloads the latest `star.exe` and `star-core.exe` from GitHub Releases, verifies them against `checksums.txt`, swaps them in, and launches the new version.
-- **On macOS/Linux:** same thing — run `./star`; the launcher updates itself and the core.
-
-If the launcher doesn't pick up the new version automatically, drop the matching `star` / `star.exe` and `star-core` / `star-core.exe` from the latest release assets into the same folder as your current binaries.
+The launcher does not replace itself. When a release includes launcher changes (the splash handoff is one), download `star` / `star.exe` from the release archive and replace the current launcher with it.
 
 ## Configuration
 

@@ -389,16 +389,23 @@ The updater replaces `star-core` but not the running `star` launcher (section
 7), so a user can run a core from this release with a launcher from any earlier
 one. The contract is designed for that:
 
-- An old launcher that hands over on the alternate screen (every release
-  before `term::HANDOFF`) is harmless: the core resets the modes, clears the
-  buffer and paints fullscreen.
-- An old launcher that leaves the alternate screen and parks the cursor on the
-  main screen is harmless too: the core enters the screen itself, addresses
-  every cell absolutely and never reads the cursor.
+- A launcher from before `term::ENTER` hands over on the main screen and lets
+  the core enter the alternate screen itself: harmless, because that is what
+  the core still does when no one claims the screen.
+- A launcher from `term::ENTER` to before this release takes the alternate
+  screen but does not set `STAR_LAUNCHER_ALT_SCREEN`. A core from this release
+  cannot tell it from a pre-`term::ENTER` launcher, so it asks for the screen
+  again - section 9. Replace the launcher; a core-only update cannot fix this
+  pair.
 - A new launcher with an old core is harmless for layout, but that core still
   asks for the screen twice and ignores `STAR_LAUNCHER_ALT_SCREEN` (section
   9). Updating the core fixes the stale first frame; the launcher cannot
   filter another process's output.
+
+The launcher does not update itself (section 7), so a launcher fix reaches a
+user only when they replace `star` / `star.exe` from the release archive. A
+splash fix that depends on the launcher's screen behaviour is not delivered by
+the core's auto-update.
 
 That is why the core resets the modes for itself even though the launcher
 already does it. Removing it would make correctness depend on the launcher's
@@ -454,9 +461,9 @@ no-op:
   size from the viewport at launch (microsoft/terminal#20820, fixed upstream
   in #20825 but present in the versions users run). A window resized during
   the splash therefore gets a launch-size buffer, and the current-size frame
-  is clipped: the cells outside it keep what the terminal had. The 2s heal
-  repaint, or a later resize, puts it right - the "corrects itself after a
-  second" report.
+  is clipped: the cells outside it keep what the terminal had. A later repaint
+  refreshes the cells it covers and a later resize rebuilds the buffer, which is
+  the "corrects itself after a second" report.
 
 An earlier fix (`4b40d0f7`) avoided the second request by turning the view
 inline when the launcher owned the screen. That stops the clear, but inline

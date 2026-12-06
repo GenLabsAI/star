@@ -116,6 +116,8 @@ func (w *launcherScreenWriter) Write(p []byte) (int, error) {
 	return len(p), err
 }
 
+// Close is part of term.File. Bubble Tea never closes the program's output;
+// forwarding it keeps the wrapper a faithful view of the file it wraps.
 func (w *launcherScreenWriter) Close() error {
 	if c, ok := w.out.(io.Closer); ok {
 		return c.Close()

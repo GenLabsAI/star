@@ -111,6 +111,7 @@ var guardTests = []guardTest{
 	}},
 	{"internal/cmd/splash_screen_test.go", []string{
 		"func TestRendererOutputDropsTheHandoffAltScreenEntry(",
+		"func TestRendererOutputDropsEveryEntryBeforeALeave(",
 		"func TestRendererOutputForwardsALeaveAndTheEnterAfterIt(",
 		"func TestRendererOutputDropsASplitAltScreenEntry(",
 		"func TestRendererOutputForwardsOtherEscapes(",
@@ -646,6 +647,14 @@ func checkScreenOwnership(tr *tree) []string {
 		if !strings.Contains(text, want) {
 			findings = append(findings, fmt.Sprintf("%s: the redundant alternate-screen filter lost %q; it must keep dropping exactly those mode changes, and still look like a terminal to Bubble Tea", rel, want))
 		}
+	}
+	// The filter is the exception, not the rule: a direct launch keeps
+	// stdout. Pin the whole branch, because the release workflow runs this
+	// check but not the guard tests, so an inverted guard would otherwise be
+	// blessed by a re-pin.
+	const guard = "if h == nil || !h.ownsScreen() {\n\t\treturn os.Stdout\n\t}\n\treturn &launcherScreenWriter{out: os.Stdout}"
+	if !strings.Contains(text, guard) {
+		findings = append(findings, rel+": rendererOutput must return os.Stdout unless the launcher owns the screen, and the filter otherwise; an inverted guard asks for a screen that is already open")
 	}
 	for i, line := range strings.Split(text, "\n") {
 		if strings.Contains(line, "altScreenMode") && strings.Contains(line, "Write") {
