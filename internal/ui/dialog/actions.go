@@ -56,6 +56,8 @@ type (
 	ActionToggleYoloMode          struct{}
 	ActionToggleCloudMode         struct{}
 	ActionPushCloudWork           struct{}
+	ActionOpenPreview             struct{}
+	ActionRevokePreviews          struct{}
 	ActionSetModeYeehaw           struct{}
 	ActionSetModePlan             struct{}
 	ActionSetModeNormal           struct{}

@@ -238,6 +238,10 @@ type UI struct {
 
 	lastUserMessageTime int64
 
+	// previews is what the edge last reported for each session; the
+	// status bar shows the count and the palette can open the latest.
+	previews previewRegistry
+
 	// The width and height of the terminal in cells.
 	width  int
 	height int
@@ -1014,6 +1018,18 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clearCloudTurn(msg.Payload.SessionID)
 		m.endPendingTurn(msg.Payload.SessionID)
 		if cmd := m.handlePlanHandoff(msg.Payload); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case previewPollMsg:
+		if cmd := m.handlePreviewPoll(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case previewListMsg:
+		if cmd := m.handlePreviewList(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case previewRevokedMsg:
+		if cmd := m.handlePreviewRevoked(msg); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	case pubsub.Event[pubsub.WakeupScheduledEvent]:
@@ -2624,6 +2640,10 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
 		cmds = append(cmds, m.toggleCloudMode(""))
 	case dialog.ActionPushCloudWork:
 		cmds = append(cmds, m.handleCloudPush(""))
+	case dialog.ActionOpenPreview:
+		cmds = append(cmds, m.openLatestPreview())
+	case dialog.ActionRevokePreviews:
+		cmds = append(cmds, m.revokePreviews())
 	case dialog.ActionCancelWakeup:
 		m.closeWakeupToast()
 		m.com.Workspace.AgentWakeupCancel(msg.SessionID)
@@ -4170,6 +4190,7 @@ func (m *UI) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	m.status.SetMode(m.mode, m.permModeCached())
 	m.status.SetYeehaw(m.yeehawActive)
 	m.status.SetCloudMode(m.cloudModeFor(m.currentSessionID()))
+	m.status.SetPreviews(len(m.previews.List(m.currentSessionID())))
 	m.status.Draw(scr, layout.status)
 
 	// Draw completions popup if open

@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -42,6 +43,7 @@ type Status struct {
 	yolo      bool
 	yeehaw    bool
 	cloud     bool
+	previews  int
 	permMode  permission.Mode
 }
 
@@ -91,8 +93,14 @@ func (s *Status) SetCloudMode(cloud bool) {
 	s.cloud = cloud
 }
 
-// SetYeehaw sets the yeehaw state used for the mode badge. It is orthogonal
-// to the input mode and YOLO state.
+// SetPreviews records how many live previews the session has, so the
+// status bar can show their count next to the CLOUD badge.
+func (s *Status) SetPreviews(n int) {
+	s.previews = n
+}
+
+// SetYeehaw sets the yeehaw state used for the mode badge. It is
+// orthogonal to the input mode and YOLO state.
 func (s *Status) SetYeehaw(yeehaw bool) {
 	s.yeehaw = yeehaw
 }
@@ -110,6 +118,9 @@ func (s *Status) modeBadge() string {
 	cloud := ""
 	if s.cloud {
 		cloud = t.Status.ModeBadgeCloud.String()
+	}
+	if s.previews > 0 {
+		cloud += fmt.Sprintf(" %d", s.previews)
 	}
 	if s.inputMode == uiInputModePlan {
 		return t.Status.ModeBadgePlan.String() + cloud
