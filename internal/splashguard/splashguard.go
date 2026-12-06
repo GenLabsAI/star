@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/format"
 	"go/parser"
 	"go/scanner"
 	"go/token"
@@ -416,6 +417,29 @@ func writesCells(value string) bool {
 	return false
 }
 
+// goFuncBody prints a Go function's body the way the parser formats it. The
+// print drops comments, so a check on the result cannot be satisfied by text
+// that only appears in a comment.
+func goFuncBody(src []byte, name string) (string, bool) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "gate.go", src, 0)
+	if err != nil {
+		return "", false
+	}
+	for _, declaration := range file.Decls {
+		fn, isFunc := declaration.(*ast.FuncDecl)
+		if !isFunc || fn.Name.Name != name || fn.Body == nil {
+			continue
+		}
+		var out bytes.Buffer
+		if err := format.Node(&out, fset, fn.Body); err != nil {
+			return "", false
+		}
+		return out.String(), true
+	}
+	return "", false
+}
+
 // goStringLiteral is one decoded string literal and the line it starts on.
 type goStringLiteral struct {
 	value string
@@ -649,11 +673,13 @@ func checkScreenOwnership(tr *tree) []string {
 		}
 	}
 	// The filter is the exception, not the rule: a direct launch keeps
-	// stdout. Pin the whole branch, because the release workflow runs this
-	// check but not the guard tests, so an inverted guard would otherwise be
-	// blessed by a re-pin.
-	const guard = "if h == nil || !h.ownsScreen() {\n\t\treturn os.Stdout\n\t}\n\treturn &launcherScreenWriter{out: os.Stdout}"
-	if !strings.Contains(text, guard) {
+	// stdout. Read the parsed body, not the file text, so a guard that
+	// survives only in a comment cannot satisfy the check. The release
+	// workflow runs this gate but not the guard tests, so an inverted guard
+	// would otherwise be blessed by a re-pin.
+	if body, ok := goFuncBody(src, "rendererOutput"); !ok {
+		findings = append(findings, rel+": rendererOutput is gone; the renderer's output must stay stdout unless the launcher owns the screen")
+	} else if !strings.Contains(strings.Join(strings.Fields(body), " "), "if h == nil || !h.ownsScreen() { return os.Stdout } return &launcherScreenWriter{out: os.Stdout}") {
 		findings = append(findings, rel+": rendererOutput must return os.Stdout unless the launcher owns the screen, and the filter otherwise; an inverted guard asks for a screen that is already open")
 	}
 	for i, line := range strings.Split(text, "\n") {
