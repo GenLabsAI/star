@@ -37,7 +37,7 @@ const (
 // attachmentNote tells the agent where attachments land and what to do
 // with a format it has no reader for.
 const attachmentNote = "Attachments travel with this message as ACP content blocks. " +
-	"The cloud harness writes each one under " + AttachmentDir + "/ on the orb and lists " +
+	"The cloud harness writes each one under " + AttachmentDir + "/ on the cloud machine and lists " +
 	"its absolute path in the notes that follow, so open them with your normal tools. " +
 	"If this environment has no reader for a format, write a small one on the spot and use it."
 
