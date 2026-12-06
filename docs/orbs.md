@@ -10,13 +10,23 @@ Status legend: DONE = delivered end to end (on `main`, proven). WIP =
 code exists but not closed out. OPEN = not started. SKIPPED = explicitly
 deferred. BLOCKED = cannot progress without the user (listed below).
 
+_This document is a work log._ On 2026-12-06 the CLI surface was cut back
+to commands that do something only the CLI can do. `star changes`,
+`star commit`, `star pr`, `star cloud`, `star overview`, `star ports`,
+`star projects`, `star stats` and `star plugin` were removed, along with
+the `internal/overview`, `internal/pr` and `internal/commit` packages.
+Where an entry below names one of those commands, it describes work that
+happened, not a command that still ships; `internal/ports`,
+`internal/changes`, `internal/verify` and `internal/envreport` remain as
+libraries.
+
 ## Blocked on you
 
 These are the only things standing between the WIP items below and real
 proof. Everything else is ours to finish.
 
-1. **Cloud credentials for live proof.** The cloud paths (`star cloud
-   session|attach|acp`, `/cloud` in the TUI, cloud wakeups) authenticate
+1. **Cloud credentials for live proof.** The cloud paths (`/cloud` in
+   the TUI, cloud wakeups) authenticate
    with a GenLabs browser sign-in (`star login`, which saves the session
    id for later runs) or from the environment. For unattended
    machines, set, in Settings → Secrets:

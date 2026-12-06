@@ -1,0 +1,13 @@
+{"at":"2026-12-04T23:44:23.972092095Z","attempt":1,"event":"session_create"}
+{"at":"2026-12-04T23:44:24.973237147Z","attempt":2,"event":"session_create"}
+{"at":"2026-12-04T23:44:26.974619671Z","attempt":3,"event":"session_create"}
+{"at":"2026-12-04T23:44:30.975534728Z","attempt":4,"event":"session_create"}
+{"at":"2026-12-04T23:44:38.976440436Z","attempt":5,"event":"session_create"}
+{"at":"2026-12-04T23:44:54.977505846Z","attempt":6,"event":"session_create"}
+{"api_key_len":15,"base_url":"https://model.invalid/v1","event":"acp_init","model":"proof-model","repo_branch":"main","repo_commit":"0380969","repo_url":"https://github.com/acme/proofrepo","resume_script":"","setup_hash":"663b7661b269ea26cb92333123f4f61fe9842e94c0641748ab019db5861b56ee","setup_sha256":"663b7661b269ea26cb92333123f4f61fe9842e94c0641748ab019db5861b56ee","token_len":0,"token_prefix":""}
+{"cwd":"/tmp","event":"session_new","mcpServers":[{"args":["-y","proof-server"],"command":"npx","env":[{"name":"PROOF_TOKEN","value":"secret123"},{"name":"LITERAL","value":"kept"}],"name":"proofmcp"},{"headers":[{"name":"Authorization","value":"Bearer secret123"}],"name":"remote","type":"http","url":"https://mcp.invalid/mcp"}]}
+{"blocks":[{"text_head":"Cloud workspace brief from Star:\n- The user is working in the GitHub repository https://github.com/acme/proofrepo on bra","text_sha256":"c27bc81daaf85d005601af2203a94f8efeeb62ea308ca459e0be6770ecbf4196","type":"text"},{"bytes":76,"mime":"image/png","sha256":"8d9f70fbb7a826336945dd5220266ceae7c40f1ebe9824303835ca4a5fe0cb32","type":"image"}],"event":"session_prompt"}
+{"at":"2026-12-04T23:45:26.620608899Z","attempt":7,"event":"session_create"}
+{"api_key_len":15,"base_url":"https://model.invalid/v1","event":"acp_init","model":"proof-model","repo_branch":"main","repo_commit":"0380969","repo_url":"https://github.com/acme/proofrepo","resume_script":"","setup_hash":"663b7661b269ea26cb92333123f4f61fe9842e94c0641748ab019db5861b56ee","setup_sha256":"663b7661b269ea26cb92333123f4f61fe9842e94c0641748ab019db5861b56ee","token_len":0,"token_prefix":""}
+{"cwd":"/tmp","event":"session_new","mcpServers":[{"args":["-y","proof-server"],"command":"npx","env":[{"name":"PROOF_TOKEN","value":"secret123"},{"name":"LITERAL","value":"kept"}],"name":"proofmcp"},{"headers":[{"name":"Authorization","value":"Bearer secret123"}],"name":"remote","type":"http","url":"https://mcp.invalid/mcp"}]}
+{"blocks":[{"text_head":"Cloud workspace brief from Star:\n- The user is working in the GitHub repository https://github.com/acme/proofrepo on bra","text_sha256":"2d30f4e08683fae42fc8e3a68fb83dc28e956798bc01fb1e826f50815b4ad97d","type":"text"}],"event":"session_prompt"}

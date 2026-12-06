@@ -1,0 +1,2 @@
+user: [{"type":"text","data":{"text":"PROOF reconnect"}},{"type":"finish","data":{"reason":"stop","time":0}}]
+assistant: [{"type":"text","data":{"text":"BEFORE-CRASHAFTER-CRASH\n\n_Cloud work is ready on the orb. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"}},{"type":"finish","data":{"reason":"end_turn","time":1796428134}}]

@@ -1,0 +1,175 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"strconv"
+	"sync/atomic"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+var (
+	out     string
+	initOut string
+	promptOut string
+	fails   int32
+	creates atomic.Int32
+)
+
+func main() {
+	port := os.Args[1]
+	out = os.Args[2]
+	initOut = os.Args[3]
+	promptOut = os.Args[4]
+	if len(os.Args) > 5 {
+		n, _ := strconv.Atoi(os.Args[5])
+		fails = int32(n)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/deca/v1/cloud/acp/session", func(w http.ResponseWriter, r *http.Request) {
+		n := creates.Add(1)
+		record(map[string]any{"event": "session_create", "attempt": n, "at": time.Now().Format(time.RFC3339Nano)})
+		if n <= fails {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"session_id": fmt.Sprintf("proof-session-%d", n),
+			"relay_url":  "ws://127.0.0.1:" + port + "/relay",
+			"reused":     false,
+		})
+	})
+	mux.HandleFunc("/relay", func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		defer conn.Close(websocket.StatusNormalClosure, "done")
+		ctx := context.Background()
+		for {
+			_, data, err := conn.Read(ctx)
+			if err != nil {
+				return
+			}
+			var frame map[string]any
+			if json.Unmarshal(data, &frame) != nil {
+				continue
+			}
+			if frame["type"] == "acp_init" {
+				tok, _ := frame["git_token"].(string)
+				setup, _ := frame["setup_script"].(string)
+				record(map[string]any{
+					"event":         "acp_init",
+					"token_len":     len(tok),
+					"token_prefix":  safePrefix(tok),
+					"model":         frame["model"],
+					"base_url":      frame["base_url"],
+					"api_key_len":   len(str(frame["api_key"])),
+					"repo_url":      frame["repo_url"],
+					"repo_branch":   frame["repo_branch"],
+					"repo_commit":   frame["repo_commit"],
+					"setup_hash":    frame["setup_hash"],
+					"setup_sha256":  sha256Hex(setup),
+					"resume_script": frame["resume_script"],
+				})
+				_ = os.WriteFile(initOut, []byte(setup), 0o600)
+			}
+			if frame["method"] == "session/new" {
+				params, _ := frame["params"].(map[string]any)
+				record(map[string]any{"event": "session_new", "cwd": params["cwd"], "mcpServers": params["mcpServers"]})
+			}
+			if frame["method"] == "session/prompt" {
+				params, _ := frame["params"].(map[string]any)
+				raw, _ := json.Marshal(params["prompt"])
+				_ = os.WriteFile(promptOut, raw, 0o600)
+				blocks, _ := params["prompt"].([]any)
+				var summary []map[string]any
+				for _, b := range blocks {
+					block, _ := b.(map[string]any)
+					kind, _ := block["type"].(string)
+					item := map[string]any{"type": kind}
+					if kind == "text" {
+						text, _ := block["text"].(string)
+						item["text_sha256"] = sha256Hex(text)
+						item["text_head"] = head(text, 120)
+					}
+					if kind == "image" || kind == "audio" {
+						data, _ := block["data"].(string)
+						decoded, _ := base64.StdEncoding.DecodeString(data)
+						item["mime"] = block["mimeType"]
+						item["bytes"] = len(decoded)
+						item["sha256"] = sha256Hex(string(decoded))
+					}
+					if kind == "resource" {
+						res, _ := block["resource"].(map[string]any)
+						item["uri"] = res["uri"]
+						item["mime"] = res["mimeType"]
+					}
+					summary = append(summary, item)
+				}
+				record(map[string]any{"event": "session_prompt", "blocks": summary})
+			}
+			id, hasID := frame["id"]
+			method, _ := frame["method"].(string)
+			if hasID && method != "" {
+				var result any
+				switch method {
+				case "initialize":
+					result = map[string]any{}
+				case "session/new":
+					result = map[string]any{"sessionId": "cloud-1"}
+				case "session/prompt":
+					update, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{"sessionId": "cloud-1", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "PROOF-REPLY"}}}})
+					_ = conn.Write(ctx, websocket.MessageText, update)
+					result = map[string]any{"stopReason": "end_turn"}
+				default:
+					continue
+				}
+				reply, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+				_ = conn.Write(ctx, websocket.MessageText, reply)
+			}
+		}
+	})
+	fmt.Fprintln(os.Stderr, "proof relay on", port)
+	_ = http.ListenAndServe("127.0.0.1:"+port, mux)
+}
+
+func str(v any) string { s, _ := v.(string); return s }
+
+func safePrefix(tok string) string {
+	if len(tok) > 6 {
+		return tok[:6] + "..."
+	}
+	return tok
+}
+
+func head(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+func record(v map[string]any) {
+	f, _ := os.OpenFile(out, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if f == nil {
+		return
+	}
+	defer f.Close()
+	b, _ := json.Marshal(v)
+	fmt.Fprintln(f, string(b))
+}
