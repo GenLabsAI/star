@@ -209,6 +209,17 @@ func TestVerifyCatchesRegressions(t *testing.T) {
 			want: "rendererOutput must return os.Stdout unless the launcher owns the screen",
 		},
 		{
+			name: "the screen filter guard survives only in a string",
+			mutate: func(tr *tree) {
+				src := replace(
+					tr.files["internal/cmd/splash_screen.go"],
+					"if h == nil || !h.ownsScreen() {", "if h != nil && h.ownsScreen() {")
+				src = append(src, []byte("\nvar _ = \"if h == nil || !h.ownsScreen() { return os.Stdout } return &launcherScreenWriter{out: os.Stdout}\"\n")...)
+				tr.files["internal/cmd/splash_screen.go"] = src
+			},
+			want: "rendererOutput must return os.Stdout unless the launcher owns the screen",
+		},
+		{
 			name: "the launcher stops claiming the alternate screen",
 			mutate: func(tr *tree) {
 				tr.files["launcher/src/main.rs"] = replace(

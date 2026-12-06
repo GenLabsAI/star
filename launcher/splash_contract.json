@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "read rendererOutput's parsed body so a comment cannot satisfy the guard, and state the launcher install directory the updater really uses",
+  "note": "blank string literals in the pinned rendererOutput body so only code, not pasted text, can satisfy the guard",
   "files": {
     "internal/cmd/splash.go": "1e3f58afdf9dcbeeac4c392d09124d04be99cb94e7b449bd5eddeb5fd8d4ca81",
     "internal/cmd/splash_alt_test.go": "eab56af18915e24dd1551758b9a2d77127ea5ba9320e766067f6ddd996b868a6",
@@ -11,8 +11,8 @@
     "internal/cmd/splash_parity_test.go": "735f8fa314d808fbb767913850d6c052bd92af41b6b10bd6f9a062a15a64d1ff",
     "internal/cmd/splash_screen.go": "ff569d993e667e00e2a0a8f8260e06167e2ef0ed6beb8d7541492119b8e4c585",
     "internal/cmd/splash_screen_test.go": "48367afc62fe2fea072e5db3889b8256de1ba28775e67cf700e057134a0f39bd",
-    "internal/splashguard/splashguard.go": "f25cb08637ab5503a7b9722c4cf2aff03913c983f7abc18ea23788278a317d4a",
-    "internal/splashguard/splashguard_test.go": "71ab95d9450f15218d795ad48c82046097dab4ddf42f5776db38dd0ed4d2d8c7",
+    "internal/splashguard/splashguard.go": "5e23ef1721b4e5ed728462b879e34906a2e09ea678b10daa223946ee9f5ba84e",
+    "internal/splashguard/splashguard_test.go": "21e6d063a6fbe3d0602ec068b5adad3e8efc59d2ed89da612291e9c0e6205980",
     "internal/ui/model/resize_repaint_test.go": "5392955144f56f842ac5313921a6bbe8615821289f10a44ea33d0b6b54350e0e",
     "launcher/src/handshake.rs": "c4e3460171fc1ca3eba4a15536583c4b82ded415fd7745756b8595fc47b20b17",
     "launcher/src/main.rs": "7b20c19e5da57a16969752253be3df6929002e32d245c77ca9ac951fd9638558",

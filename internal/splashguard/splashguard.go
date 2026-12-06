@@ -417,9 +417,9 @@ func writesCells(value string) bool {
 	return false
 }
 
-// goFuncBody prints a Go function's body the way the parser formats it. The
-// print drops comments, so a check on the result cannot be satisfied by text
-// that only appears in a comment.
+// goFuncBody prints a Go function's body the way the parser formats it, with
+// comments dropped and string literals blanked: a check on the result cannot
+// be satisfied by text that is not code.
 func goFuncBody(src []byte, name string) (string, bool) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "gate.go", src, 0)
@@ -431,6 +431,14 @@ func goFuncBody(src []byte, name string) (string, bool) {
 		if !isFunc || fn.Name.Name != name || fn.Body == nil {
 			continue
 		}
+		// A program could paste the text this check looks for into a string
+		// and keep the inverted code; only the code itself may match.
+		ast.Inspect(fn.Body, func(node ast.Node) bool {
+			if lit, isLit := node.(*ast.BasicLit); isLit && lit.Kind == token.STRING {
+				lit.Value = `""`
+			}
+			return true
+		})
 		var out bytes.Buffer
 		if err := format.Node(&out, fset, fn.Body); err != nil {
 			return "", false
