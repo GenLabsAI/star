@@ -1,10 +1,47 @@
 # Splash Regression Notes
 
-Last updated: 2026-11-08
+Last updated: 2026-12-05
 
 This file is the short memory for splash bugs that keep returning. Read it
 before changing `launcher/src/splash.rs`, `launcher/src/main.rs`, or the
 launcher/core handoff.
+
+## 0. The contract gate (read this first)
+
+The splash has regressed often enough that its files are pinned. CI and
+`go test ./internal/cmd` run `internal/splashguard`, which fails when:
+
+- a pinned file changed since it was last acknowledged,
+- a splash file was added without a pin,
+- the handoff sequences drift apart, or grow a screen, paint or cursor
+  operation,
+- a view stops declaring a fullscreen frame,
+- the core writes a cell or moves the cursor directly (`\x1b[2J`, `\x1b[H`,
+  showing or hiding the cursor) instead of leaving every cell to its
+  renderer,
+- the launch stops going through `launchUI`, which owns the release, the
+  workspace wait, the mode reset and the renderer start, in that order,
+- the launcher enters the alternate screen anywhere but `term::ENTER`, or
+  leaves it outside the terminal-restore helpers and the relaunch path in
+  `main`,
+- the launcher takes the screen or hands it over outside an `if splash`
+  branch, so a one-shot command steals the screen again,
+- a guard test named in `internal/splashguard/splashguard.go` is removed,
+  renamed, skipped or left without assertions.
+
+A failure is not an error to work around. Read the invariant it names, then
+re-pin deliberately:
+
+```sh
+go run ./tools/splashguard -update \
+  -reason "what changed and why it cannot bring a splash bug back"
+```
+
+`-update` refuses to write without a reason, and refuses to re-pin a tree
+that still breaks an invariant. The reason is recorded in
+`launcher/splash_contract.json` with the new hashes. If the change fixes a
+bug, add a section below as well: this file is the part of the contract a
+human reads.
 
 ## 1. Ghost STAR / stale splash cells
 
@@ -82,7 +119,7 @@ For the handoff, run the single Go test:
 
 ```sh
 CGO_ENABLED=0 go test ./internal/cmd \
-  -run '^TestSplashModelAltScreenWhenLauncherOwnsIt$' -count=1
+  -run '^TestSplashModelAlwaysDeclaresAltScreen$' -count=1
 ```
 
 Do not run `go test ./...`; run one package/test at a time.

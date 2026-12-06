@@ -33,6 +33,7 @@ type FilePicker struct {
 
 	fp              filepicker.Model
 	help            help.Model
+	title           string
 	previewingImage bool // indicates if an image is being previewed
 	isTmux          bool
 
@@ -57,10 +58,16 @@ func (f *FilePicker) CellSize() fimage.CellSize {
 
 var _ Dialog = (*FilePicker)(nil)
 
-// NewFilePicker creates a new [FilePicker] dialog.
-func NewFilePicker(com *common.Common) (*FilePicker, tea.Cmd) {
+// NewFilePicker creates a new [FilePicker] dialog. With anyFile every file
+// is selectable (a cloud turn sends it to the orb as a file); otherwise the
+// picker only offers the image types a local model can read.
+func NewFilePicker(com *common.Common, anyFile bool) (*FilePicker, tea.Cmd) {
 	f := new(FilePicker)
 	f.com = com
+	f.title = "Add Image"
+	if anyFile {
+		f.title = "Add File"
+	}
 
 	help := help.New()
 	help.Styles = com.Styles.DialogHelpStyles()
@@ -97,7 +104,9 @@ func NewFilePicker(com *common.Common) (*FilePicker, tea.Cmd) {
 	)
 
 	fp := filepicker.New()
-	fp.AllowedTypes = common.AllowedImageTypes
+	if !anyFile {
+		fp.AllowedTypes = common.AllowedImageTypes
+	}
 	fp.ShowPermissions = false
 	fp.ShowSize = false
 	fp.AutoHeight = false
@@ -246,7 +255,7 @@ func (f *FilePicker) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	rc := NewRenderContext(t, width)
 	rc.Gap = 1
-	rc.Title = "Add Image"
+	rc.Title = f.title
 	rc.Help = renderDialogHelp(t, &f.help, f, innerWidth)
 
 	if imgPrevHeight > 0 {

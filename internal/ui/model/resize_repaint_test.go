@@ -30,3 +30,19 @@ func TestFirstSizeErasesTheWholeScreen(t *testing.T) {
 	require.False(t, hasMessage(cmd, tea.ClearScreen()),
 		"a resize must not force an extra full frame")
 }
+
+// Every frame the core renders is fullscreen, including the ones after the
+// splash hands over. Inline frames are positioned with relative cursor moves,
+// tabs and bare newlines, which terminals interpret differently: that is the
+// displaced layout and staircase bug in SPLASH_REGRESSIONS.md section 6, and it
+// shipped once behind a conditional fullscreen flag.
+func TestEveryViewIsFullscreen(t *testing.T) {
+	t.Parallel()
+
+	u := newFrameTestUI(t)
+	require.True(t, u.View().AltScreen, "a directly launched core renders fullscreen")
+
+	// The splash hands the UI the screen it opened and keeps it fullscreen.
+	u.SetAltScreen(true)
+	require.True(t, u.View().AltScreen, "a launcher-driven core renders fullscreen too")
+}
