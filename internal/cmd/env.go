@@ -18,7 +18,7 @@ var envCmd = &cobra.Command{
 	Short: "Show the agent environment manifest",
 	Long: `Report what an agent needs to know before working in a project: where
 Star keeps config and state, the repository, the detected project stacks
-with their install, build and test commands, the orb lifecycle hooks,
+with their install, build and test commands, the cloud lifecycle hooks,
 runtime readiness, and which cloud credentials are present.
 
 Credential values are never printed, only whether they are set.`,
