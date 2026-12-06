@@ -311,7 +311,12 @@ star-core.exe (Go, main.go -> internal/cmd)
 Go binaries have a ~1-2s startup overhead (runtime init, config loading).
 The Rust launcher (`launcher/`) is <1ms to first paint. It switches to the
 alt screen and shows "⠈ Star" in gold, then exec's the Go core. The Go
-`splashModel` takes over the same alt screen buffer seamlessly.
+`splashModel` takes over the same alt screen buffer seamlessly. The core never
+enters that screen a second time: the launcher sets
+`STAR_LAUNCHER_ALT_SCREEN=1`, and the core filters the redundant mode change
+out of its renderer output. A repeated entry rebuilds the buffer at the launch
+size on Windows Terminal and clears it on xterm; see
+`launcher/SPLASH_REGRESSIONS.md` section 9.
 
 ### Splash code is pinned
 

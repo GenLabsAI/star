@@ -182,6 +182,13 @@ star --continue
 			tea.WithEnvironment(env),
 			tea.WithContext(cmd.Context()),
 			tea.WithFilter(inputFilter.Filter),
+			// The launcher already opened the alternate screen for the splash
+			// and restores it when this process exits. Repeating the mode change
+			// here makes terminals rebuild or clear that screen (Windows Terminal
+			// at the pre-resize size, microsoft/terminal#20820), which leaves
+			// stale cells under the first UI frame. The renderer still composes
+			// fullscreen frames; only the redundant mode change is dropped.
+			tea.WithOutput(rendererOutput(splash.handshake)),
 		)
 		splash.Subscribe(program)
 

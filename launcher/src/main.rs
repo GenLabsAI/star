@@ -212,6 +212,11 @@ fn run_core(coord: &Coord) -> i32 {
         .env("STAR_LAUNCHER_HANDSHAKE", "1")
         .env("STAR_LAUNCHER_PID", handshake.env_pid())
         .env("STAR_LAUNCHER_PATH", &launcher)
+        // Whether this launcher owns the alternate screen it opened for the
+        // splash. A second entry rebuilds the buffer at the size the window
+        // had at launch on Windows Terminal (microsoft/terminal#20820) and
+        // clears it on xterm, so the core must inherit the screen instead.
+        .env("STAR_LAUNCHER_ALT_SCREEN", if splash { "1" } else { "0" })
         .env("STAR_UPDATE_DIR", coord.root())
         .env("STAR_LAUNCHER_TIME", launched_nanos.to_string())
         .env("COLUMNS", columns.to_string())

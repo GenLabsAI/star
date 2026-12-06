@@ -72,6 +72,8 @@ var pinnedFiles = []filePin{
 	{"internal/cmd/splash.go", "it declares the core's first fullscreen view and swaps in the UI"},
 	{"internal/cmd/splash_launch.go", "it fixes the launch order: release, workspace, mode reset, renderer"},
 	{"internal/cmd/splash_handshake.go", "it holds the core's handoff and interrupt sequences"},
+	{"internal/cmd/splash_screen.go", "it keeps the core from re-entering the alternate screen the launcher owns"},
+	{"internal/cmd/splash_screen_test.go", "it guards the redundant alternate-screen suppression"},
 	{"internal/cmd/splash_alt_test.go", "it guards the handoff sequences and the fullscreen view"},
 	{"internal/cmd/splash_launch_test.go", "it guards the launch order and the interrupt path"},
 	{"internal/cmd/splash_parity_test.go", "it keeps both binaries' handoff sequences identical"},
@@ -106,6 +108,14 @@ var guardTests = []guardTest{
 	}},
 	{"internal/cmd/splash_parity_test.go", []string{
 		"func TestHandoffResetMatchesTheLauncher(",
+	}},
+	{"internal/cmd/splash_screen_test.go", []string{
+		"func TestRendererOutputDropsTheHandoffAltScreenEntry(",
+		"func TestRendererOutputForwardsALeaveAndTheEnterAfterIt(",
+		"func TestRendererOutputDropsASplitAltScreenEntry(",
+		"func TestRendererOutputForwardsOtherEscapes(",
+		"func TestRendererOutputUsesTheFilterOnlyForALauncherOwnedScreen(",
+		"func TestLauncherHandshakeReadsTheScreenOwnership(",
 	}},
 	{"internal/ui/model/resize_repaint_test.go", []string{
 		"func TestFirstSizeErasesTheWholeScreen(",
@@ -246,6 +256,7 @@ func verify(tr *tree) error {
 	findings = append(findings, checkSplashView(tr)...)
 	findings = append(findings, checkHandoff(tr)...)
 	findings = append(findings, checkLauncher(tr)...)
+	findings = append(findings, checkScreenOwnership(tr)...)
 	findings = append(findings, checkWiring(tr)...)
 	findings = append(findings, checkGuards(tr)...)
 	if len(findings) == 0 {
@@ -589,6 +600,74 @@ func checkLauncher(tr *tree) []string {
 			findings = append(findings, fmt.Sprintf("%s:%d: only the restore helpers may leave the alternate screen; a leave/enter pair lets a terminal restore a stale buffer over the UI", rel, lineOf(text, at)))
 		}
 		from = at + len("?1049l")
+	}
+
+	// The TUI launcher tells the core that it already owns the alternate
+	// screen, so the core does not ask for it again. Only the splash branch
+	// may say so: a one-shot command has no screen to hand over.
+	const claim = `STAR_LAUNCHER_ALT_SCREEN`
+	if n := strings.Count(text, claim); n != 1 {
+		findings = append(findings, fmt.Sprintf("%s: the launcher must set %s exactly once on the core's environment, so the core knows the screen is already open (found %d)", rel, claim, n))
+	} else if !strings.Contains(text, claim+`", if splash { "1" } else { "0" })`) {
+		findings = append(findings, fmt.Sprintf("%s: %s must be decided by the splash branch; a one-shot command has no screen to take or hand over", rel, claim))
+	}
+	return findings
+}
+
+// checkScreenOwnership keeps the core off the alternate screen the launcher
+// already opened. A second entry is not a harmless no-op: Windows Terminal
+// rebuilds the buffer at the size the window had at launch
+// (microsoft/terminal#20820), so after a resize the core paints a current-size
+// frame into a launch-size buffer, and xterm clears the screen on the way in,
+// which wipes the splash in the middle of the handoff. Suppressing the mode
+// change in the output filter keeps the renderer fullscreen without touching
+// the terminal's screen.
+func checkScreenOwnership(tr *tree) []string {
+	const rel = "internal/cmd/splash_screen.go"
+	src, ok := tr.files[rel]
+	if !ok {
+		return []string{rel + ": missing; the core must not re-enter the alternate screen the launcher already owns"}
+	}
+	text := string(src)
+
+	var findings []string
+	for _, want := range []string{
+		"const launcherAltScreenEnv = \"STAR_LAUNCHER_ALT_SCREEN\"",
+		"const altScreenMode = \"\\x1b[?1049\"",
+		"var _ term.File = (*launcherScreenWriter)(nil)",
+		"func (w *launcherScreenWriter) Write(",
+		"case isAltScreenMode(rest):",
+		"w.left = true",
+		"if rest[len(altScreenMode)] == 'h' && !w.left {",
+		"case isAltScreenPrefix(rest):",
+		"func rendererOutput(h *launcherHandshake) io.Writer {",
+		".ownsScreen()",
+	} {
+		if !strings.Contains(text, want) {
+			findings = append(findings, fmt.Sprintf("%s: the redundant alternate-screen filter lost %q; it must keep dropping exactly those mode changes, and still look like a terminal to Bubble Tea", rel, want))
+		}
+	}
+	for i, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, "altScreenMode") && strings.Contains(line, "Write") {
+			findings = append(findings, fmt.Sprintf("%s:%d: the filter may only drop the alternate-screen mode, never write it", rel, i+1))
+		}
+	}
+
+	if handshake, ok := tr.files["internal/cmd/splash_handshake.go"]; !ok {
+		findings = append(findings, "internal/cmd/splash_handshake.go: missing")
+	} else if !strings.Contains(string(handshake), "os.Getenv(launcherAltScreenEnv) == \"1\"") {
+		findings = append(findings, "internal/cmd/splash_handshake.go: the handshake must read the launcher's screen claim; otherwise the core takes a screen that is already open")
+	}
+
+	if root, ok := tr.files["internal/cmd/root.go"]; !ok {
+		findings = append(findings, "internal/cmd/root.go: missing")
+	} else {
+		rootText := string(root)
+		if n := strings.Count(rootText, "tea.WithOutput("); n != 1 {
+			findings = append(findings, fmt.Sprintf("internal/cmd/root.go: the renderer must take its output from rendererOutput exactly once (found %d \"tea.WithOutput(\" calls); the filter only applies when the launcher owns the screen", n))
+		} else if !strings.Contains(rootText, "tea.WithOutput(rendererOutput(splash.handshake))") {
+			findings = append(findings, "internal/cmd/root.go: the renderer output must come from rendererOutput(splash.handshake), or the core asks for a screen that is already open")
+		}
 	}
 	return findings
 }

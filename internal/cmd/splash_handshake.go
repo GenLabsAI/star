@@ -62,6 +62,10 @@ type launcherHandshake struct {
 	// active is true for the whole launch: a launcher started this core and
 	// will restore the terminal after it exits. It never changes.
 	active bool
+	// altScreen is true when that launcher took the alternate screen for the
+	// splash. The core then draws on that screen without asking the terminal
+	// for it again; see launcherScreenWriter.
+	altScreen bool
 	// rendered is true once the core has told the launcher it is drawing, so
 	// the launcher can stop waiting and leave.
 	rendered     bool
@@ -81,10 +85,17 @@ func newLauncherHandshake() *launcherHandshake {
 	dir := os.TempDir()
 	return &launcherHandshake{
 		active:       true,
+		altScreen:    os.Getenv(launcherAltScreenEnv) == "1",
 		readyPath:    filepath.Join(dir, "star-ready-"+pid),
 		releasePath:  filepath.Join(dir, "star-release-"+pid),
 		renderedPath: filepath.Join(dir, "star-rendered-"+pid),
 	}
+}
+
+// ownsScreen reports whether the launcher took the alternate screen and will
+// hand it back when this process exits.
+func (h *launcherHandshake) ownsScreen() bool {
+	return h != nil && h.active && h.altScreen
 }
 
 func touchFile(path string) error {

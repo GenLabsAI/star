@@ -241,8 +241,10 @@ through all components that need access to app state or styles.
 - Focus state determines key event routing: `uiFocusEditor` sends keys to
   the textarea, `uiFocusMain` sends them to the chat list.
 - Fullscreen and the handoff are contract, not style: every view declares
-  `AltScreen`, the first size asks for a full repaint, and no code writes
-  cells directly. Run `go run ./tools/splashguard` and read
+  `AltScreen`, the first size asks for a full repaint, the core never
+  re-enters the alternate screen the launcher opened (the launcher sets
+  `STAR_LAUNCHER_ALT_SCREEN` and the renderer output drops the mode change),
+  and no code writes cells directly. Run `go run ./tools/splashguard` and read
   `launcher/SPLASH_REGRESSIONS.md` before changing either; the splash files
   are pinned.
 

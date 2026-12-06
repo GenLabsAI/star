@@ -180,6 +180,50 @@ func TestVerifyCatchesRegressions(t *testing.T) {
 			want: "only the restore helpers may leave",
 		},
 		{
+			name: "the renderer output ignores the launcher's screen claim",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/root.go"] = replace(
+					tr.files["internal/cmd/root.go"],
+					"tea.WithOutput(rendererOutput(splash.handshake))", "tea.WithOutput(os.Stdout)")
+			},
+			want: "renderer output must come from rendererOutput",
+		},
+		{
+			name: "the launcher stops claiming the alternate screen",
+			mutate: func(tr *tree) {
+				tr.files["launcher/src/main.rs"] = replace(
+					tr.files["launcher/src/main.rs"],
+					`STAR_LAUNCHER_ALT_SCREEN", if splash { "1" } else { "0" })`,
+					`STAR_LAUNCHER_ALT_SCREEN", "1")`)
+			},
+			want: "must be decided by the splash branch",
+		},
+		{
+			name: "the handshake ignores the launcher's screen claim",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash_handshake.go"] = replace(
+					tr.files["internal/cmd/splash_handshake.go"],
+					`altScreen:    os.Getenv(launcherAltScreenEnv) == "1",`, "altScreen:    false,")
+			},
+			want: "must read the launcher's screen claim",
+		},
+		{
+			name: "the screen filter is deleted",
+			mutate: func(tr *tree) {
+				delete(tr.files, "internal/cmd/splash_screen.go")
+			},
+			want: "splash_screen.go: missing; the core must not re-enter",
+		},
+		{
+			name: "the screen filter writes the mode it removes",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash_screen.go"] = append(
+					append([]byte{}, tr.files["internal/cmd/splash_screen.go"]...),
+					[]byte("\nfunc leak(w *launcherScreenWriter) { _, _ = w.out.Write([]byte(altScreenMode)) }\n")...)
+			},
+			want: "may only drop the alternate-screen mode",
+		},
+		{
 			name: "the contract manifest is deleted",
 			mutate: func(tr *tree) {
 				delete(tr.files, ManifestRel)

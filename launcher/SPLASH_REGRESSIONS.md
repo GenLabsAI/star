@@ -58,9 +58,13 @@ human reads.
 
 The terminal can restore its previous alternate-screen buffer at any time.
 An incremental cell diff only writes changed cells, so cells that a new frame
-considers blank are left showing the old buffer. A second request for the
-alternate screen after the launcher has already entered it can also trigger a
-restore, making the old splash reappear.
+considers blank are left showing the old buffer.
+
+A second request for the alternate screen after the launcher has already
+entered it is not a no-op either (section 9). xterm clears the buffer on the
+way in, which wipes the splash mid-handoff; Windows Terminal rebuilds it at
+the size the window had when the session started
+(microsoft/terminal#20820), which leaves a clipped, stale frame under the UI.
 
 ### Required invariants
 
@@ -74,7 +78,10 @@ restore, making the old splash reappear.
    it**: the core draws on the same screen and clears it with its own renderer.
    Leaving and re-entering (`?1049l` then `?1049h`) is what shows the shell in
    the middle of a launch and what lets a terminal restore a stale buffer over
-   a live screen. Never leave the screen in a handoff.
+   a live screen. Never leave the screen in a handoff, and never ask for it a
+   second time: the launcher sets `STAR_LAUNCHER_ALT_SCREEN=1` and the core
+   drops the renderer's redundant entry (section 9). A direct launch, or one from
+   a launcher that predates the variable, still enters the screen itself.
 5. The handoff resets every mode, and touches nothing else: default SGR and
    scroll region, mouse tracking, focus reporting and bracketed paste off, and
    the kitty keyboard stack popped. The launcher writes it (`term::HANDOFF`)
@@ -85,9 +92,11 @@ restore, making the old splash reappear.
 6. The core never paints before its renderer starts, and its first frame is
    full. Its splash view declares `AltScreen` on the very first frame, which
    puts the renderer in fullscreen mode (absolute cell addressing) before it
-   writes a cell; entering fullscreen clears the inherited buffer and the
-   renderer composes the frame from an empty model. The core writes no cells of
-   its own, ever.
+   writes a cell; the renderer drops its model, the first size asks for a full
+   clear, and the frame is composed from an empty model. Fullscreen is a mode
+   of the renderer, not a request for the terminal's screen: when the launcher
+   already owns it, no alternate-screen sequence is written (section 9). The
+   core writes no cells of its own, ever.
 7. A splash fix only reaches users when both binaries are updated. The
    launcher renders the splash; the Go core cannot make an old launcher paint
    differently.
@@ -125,7 +134,8 @@ CGO_ENABLED=0 go test ./internal/cmd \
 Do not run `go test ./...`; run one package/test at a time.
 
 In a captured launcher session, every pure splash frame must contain exactly
-one wordmark, and the stream must contain exactly one `?1049h` request.
+one wordmark, and the stream must contain exactly one `?1049h` request: the
+launcher's. A second one at the handoff is the bug in section 9.
 
 ## 2. Light sweep on the left instead of the wordmark centre
 
@@ -356,8 +366,9 @@ the contract between them stays small enough to check:
 2. **Modes, not cells.** The handoff resets the terminal's modes and writes no
    cell (invariant 5). No program writes cells outside a renderer.
 3. **One screen, one owner at a time.** The launcher opens the alternate
-   screen and the core takes that same screen over; nobody leaves it during a
-   launch, so no frame is ever painted on a screen the other program restored.
+   screen and the core takes that same screen over; the core never asks for it
+   again (section 9), and nobody leaves it during a launch, so no frame is
+   ever painted on a screen the other program restored.
 4. **No shared cursor.** Every frame is addressed absolutely because the view
    is fullscreen from its first frame. Nothing depends on where a previous
    program left the cursor.
@@ -384,9 +395,10 @@ one. The contract is designed for that:
 - An old launcher that leaves the alternate screen and parks the cursor on the
   main screen is harmless too: the core enters the screen itself, addresses
   every cell absolutely and never reads the cursor.
-- A new launcher with an old core is harmless: the old core clears the screen
-  itself (`clearHandoffScreen`) and its UI declares fullscreen and repaints
-  everything.
+- A new launcher with an old core is harmless for layout, but that core still
+  asks for the screen twice and ignores `STAR_LAUNCHER_ALT_SCREEN` (section
+  9). Updating the core fixes the stale first frame; the launcher cannot
+  filter another process's output.
 
 That is why the core resets the modes for itself even though the launcher
 already does it. Removing it would make correctness depend on the launcher's
@@ -415,17 +427,76 @@ In a pty, run the launcher and a directly launched core at the same size and
 their settled screens must be identical. Repeat from a fake launcher that
 paints junk on the alternate screen, sets a scroll region and leaves the
 cursor in the bottom-right corner: the screen must still be identical. The
-stream must contain one `?1049h` from the launcher, one from the core, and no
-`?1049l` before the UI's first frame.
+stream must contain exactly one `?1049h` - the launcher's - and no `?1049l`
+before the UI's first frame. A second `?1049h` at the handoff is the bug in
+section 9.
+
+## 9. Stale, clipped UI for a second after the splash
+
+### Symptoms
+
+- The first UI frame is shifted or clipped, or has pieces of the splash or of
+  the previous screen showing through, and it corrects itself after a second
+  or so without a key press.
+- Most visible in Windows Terminal, and after the window was resized while
+  the splash was on screen.
+
+### Cause
+
+The launcher entered the alternate screen for the splash and handed that
+screen to the core. When the core's first fullscreen view began, its renderer
+asked the terminal for the alternate screen a second time. That is not a
+no-op:
+
+- xterm clears the buffer on every entry, which wipes the splash in the
+  middle of the handoff.
+- Windows Terminal builds a new buffer for a repeated request and takes its
+  size from the viewport at launch (microsoft/terminal#20820, fixed upstream
+  in #20825 but present in the versions users run). A window resized during
+  the splash therefore gets a launch-size buffer, and the current-size frame
+  is clipped: the cells outside it keep what the terminal had. The 2s heal
+  repaint, or a later resize, puts it right - the "corrects itself after a
+  second" report.
+
+An earlier fix (`4b40d0f7`) avoided the second request by turning the view
+inline when the launcher owned the screen. That stops the clear, but inline
+frames are positioned relative to a cursor the core never placed, which is
+section 6. The fullscreen view is not the problem; the mode change is.
+
+### Fix
+
+The launcher sets `STAR_LAUNCHER_ALT_SCREEN=1` on the core's environment when
+it took the screen for the splash ("0" for a one-shot command). The core keeps
+declaring every view fullscreen and wraps the renderer's output in
+`launcherScreenWriter` (`internal/cmd/splash_screen.go`), which drops that
+one redundant entry and forwards every other byte - including a leave and the
+enter after it, which is how suspending the program (ctrl+z) hands the shell
+the screen and takes it back. The wrapper
+still implements `term.File`, so Bubble Tea keeps querying the window size and
+the color profile through it. A direct launch, or one from a launcher that
+predates the variable, keeps the old behaviour and enters the screen itself.
+
+### Regression checks
+
+```sh
+CGO_ENABLED=0 go test ./internal/cmd \
+  -run 'TestRendererOutput|TestLauncherHandshakeReadsTheScreenOwnership' -count=1
+```
+
+In a pty capture of a launcher launch (the section 8 check), the stream must
+contain exactly one `?1049h` - at the start, from the launcher - and no
+`?1049l` before the UI's first frame. The first UI frame must be a full clear
+and repaint (`\x1b[H\x1b[2J` followed by every row), and the settled screen
+must equal a directly launched core's at the same size.
 
 ## When a splash report arrives
 
 - Ask which binary is installed, not just which core version is printed.
 - Reproduce from the released archive.
 - Capture the first 1-2 seconds, not only the settled screen.
-- Check: one wordmark per splash frame, no stale cells, one `?1049h` from the
-  launcher and one from the core with no `?1049l` in between, and the bloom
-  centred at the midpoint.
+- Check: one wordmark per splash frame, no stale cells, exactly one `?1049h`
+  (the launcher's) with no second one at the handoff and no `?1049l` before
+  the UI is up, and the bloom centred at the midpoint.
 - Check the layout the core draws, not only the banner: header art on rows
   1-4, status bar on the second-to-last row, dialogs centred. A wrong row is
   a handoff bug, not a layout bug.
