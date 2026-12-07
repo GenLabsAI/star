@@ -6226,10 +6226,6 @@ func (m *UI) openDialog(id string) tea.Cmd {
 		if cmd := m.openSearchDialog(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
-	case dialog.MemoryID:
-		if cmd := m.openMemoryDialog(); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
 	case dialog.ReasoningID:
 		if cmd := m.openReasoningDialog(); cmd != nil {
 			cmds = append(cmds, cmd)
