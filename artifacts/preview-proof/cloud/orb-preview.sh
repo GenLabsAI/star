@@ -62,7 +62,10 @@ cat > "$WORK/site/index.html" <<HTML
 </html>
 HTML
 
-(cd "$WORK/site" && nohup python3 -m http.server "$APP_PORT" \
+# setsid puts each long-lived process in its own session, so a tool call
+# that times out and is killed as a process group does not take the
+# preview down with it.
+(cd "$WORK/site" && setsid nohup python3 -m http.server "$APP_PORT" \
   > "$WORK/logs/app.log" 2>&1 &)
 echo "listener: python3 -m http.server $APP_PORT in $WORK/site"
 
@@ -93,11 +96,11 @@ if [ ! -x "$WORK/cloudflared" ]; then
     https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
   chmod +x "$WORK/cloudflared"
 fi
-nohup "$WORK/cloudflared" tunnel --url "http://127.0.0.1:$EDGE_PORT" \
+setsid nohup "$WORK/cloudflared" tunnel --url "http://127.0.0.1:$EDGE_PORT" \
   --no-autoupdate --logfile "$WORK/logs/cloudflared.log" \
   > "$WORK/logs/cloudflared.out" 2>&1 &
 PUBLIC=""
-for _ in $(seq 1 60); do
+for _ in $(seq 1 45); do
   PUBLIC=$(grep -ohE 'https://[a-z0-9-]+\.trycloudflare\.com' \
     "$WORK/logs/cloudflared.log" "$WORK/logs/cloudflared.out" 2>/dev/null | head -1 || true)
   [ -n "$PUBLIC" ] && break
@@ -111,14 +114,14 @@ fi
 echo "tunnel: $PUBLIC"
 
 # ── 4. Edge + publisher ──────────────────────────────────────────────
-nohup "$WORK/previewedge" \
+setsid nohup "$WORK/previewedge" \
   -listen "127.0.0.1:$EDGE_PORT" \
   -public "$PUBLIC" \
   -token "$EDGE_TOKEN" \
   -root "$WORK/site" \
   -session "$SESSION_ID" \
   > "$WORK/logs/previewedge.log" 2>&1 &
-for _ in $(seq 1 30); do
+for _ in $(seq 1 25); do
   grep -q 'PREVIEW port=' "$WORK/logs/previewedge.log" 2>/dev/null && break
   sleep 1
 done
