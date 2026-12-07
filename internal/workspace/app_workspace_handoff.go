@@ -28,9 +28,10 @@ func (w *AppWorkspace) AgentHandoffToCloud(ctx context.Context, sessionID string
 	return w.app.Handoffs.MoveToCloud(ctx, sessionID)
 }
 
-// AgentHandoffToLocal brings the cloud machine's tree back. It first wakes
-// the cloud session once, whose resume step snapshots the tree before the
-// model runs, then rebuilds a bundle from that snapshot and applies it.
+// AgentHandoffToLocal brings the cloud machine's tree back. It asks the
+// cloud runner to run its resume step without a prompt (no model call); if
+// that runner will not run the hook promptless, it wakes the session once
+// instead. Either way the snapshot is what gets applied.
 //
 // A tree that still matches the outbound manifest is applied directly. A
 // tree the user changed since the handoff goes to a side worktree and is
@@ -60,8 +61,20 @@ func (w *AppWorkspace) AgentHandoffToLocal(ctx context.Context, sessionID string
 	runCtx, cancel := context.WithCancel(ctx)
 	w.trackCloudRun(sessionID, cancel)
 	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
+	defer w.untrackCloudRun(sessionID, cancel)
+
+	// Cheapest trigger first: attach with the resume script and no prompt,
+	// so the hook snapshots the tree without a model step. The snapshot
+	// that existed before the attach is from an earlier wake, so only a
+	// new commit counts as proof the hook ran. A runner that will not run
+	// the hook promptless costs one wasted attach, not a turn.
+	before := w.app.Handoffs.ReturnCommit(ctx, sessionID)
+	if serr := client.SettleCloudSession(runCtx, opts, sessionID); serr == nil {
+		if after := w.app.Handoffs.ReturnCommit(ctx, sessionID); after != "" && after != before {
+			return w.app.Handoffs.MoveToLocal(ctx, sessionID)
+		}
+	}
 	err = client.RunCloudSession(runCtx, w.app.Messages, w.app.RunCompletions(), sessionID, handoff.WakePrompt, nil, opts)
-	w.untrackCloudRun(sessionID, cancel)
 	if err != nil {
 		return handoff.ReturnSummary{}, fmt.Errorf("Failed to wake the cloud machine for the return snapshot: %w", err)
 	}
