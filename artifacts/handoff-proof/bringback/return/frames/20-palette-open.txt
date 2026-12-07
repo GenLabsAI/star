@@ -1,0 +1,27 @@
+==============================================================================
+frame 20-palette-open  100x24  t=230.82s  Ctrl+P opened the command palette
+==============================================================================
+               ╭────────────────────────────────────────────────────────────────────╮               
+               │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │               
+               │                                                                    │               
+               │ > Type to filter                                                   │               
+               │                                                                    │               
+               │ New Session                                                ctrl+n  │               
+               │ Sessions                                                   ctrl+s  │               
+               │ Search                                               ctrl+shift+f  │               
+               │ Memory                                                             │               
+               │ What the agent remembers about this project                        │               
+               │ Switch Model                                               ctrl+l  │               
+               │ Cloud Mode                                                         │               
+               │ Run prompts on a cloud machine                                     │               
+               │ Hand Off to Cloud                                                  │               
+               │ Move this session's uncommitted work to a cloud machine            │               
+               │ Bring Back to Laptop                                               │               
+               │ Apply the cloud machine's working tree here, never over your own...│               
+               │ Reclaim Working Tree                                               │               
+               │ Keep editing here; refuse any cloud handoff still in flight        │               
+               │                                                                    │               
+               │ tab switch selection • ↑/↓ choose • enter confirm • esc cancel     │               
+               ╰────────────────────────────────────────────────────────────────────╯               
+  LOCAL   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+j newline • 
+                                                                                                    

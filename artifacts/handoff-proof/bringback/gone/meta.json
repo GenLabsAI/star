@@ -1,0 +1,15 @@
+{
+  "run": "gone",
+  "binary": "/workspace/chats/3c232eb9bd09546df1d05c64/bin/star-core",
+  "workdir": "/workspace/chats/3c232eb9bd09546df1d05c64/tui-laptop",
+  "started_at": "2026-12-07T07:03:03Z",
+  "duration_s": 119.99,
+  "cast_bytes": 495944,
+  "env_keys_used": [
+    "DECA_API_KEY",
+    "DECA_MODEL",
+    "DECA_MODEL_BASE_URL",
+    "DECA_MODEL_API_KEY",
+    "GITHUB_TOKEN"
+  ]
+}

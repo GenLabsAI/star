@@ -1,0 +1,48 @@
+==============================================================================
+frame 12-cloud-session-deleted  140x45  t=101.59s  the cloud session was deleted (HTTP 200)
+==============================================================================
+                                                                                                                                            
+ │ The session's checkout on this machine is /tmp/agent-workspace/star. Run exactly this one shell          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ command: cd /tmp/agent-workspace/star && printf '\ncloud edit: this line was written on the cloud        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ machine.\n' >> NOTES.md && printf 'written on the cloud machine\n' > cloud-note.txt && git status --     de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ porcelain=v1 --untracked-files=all | head -6 . Then reply exactly DONE. Do not commit, do not push, do   ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+ │ not change anything else.                                                                                ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+   [orb] setup done: Star handoff ho_c7b4dda7a32d94e4d735a121f39181e2: the outbound tree is stale (this     ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   bundle is epoch 1, the handoff reached epoch 2 with snapshot                                                                             
+   5cd509597e87b708c1e866cd6a5227583070a159), refusing to replay it. Restoring the newer snapshot           New Session                     
+   instead. star-handoff: restored snapshot ho_c7b4dda7a32d94e4d735a121f39181e2 (worktree                                                   
+   4c66070d802aa1e810a74ed1d5958fafdbf13a6d, index 2da18cdbd804cc0b49cfd638cb04b7b59c073b62) Cloning into   fix/handoff-bringback-target    
+   '/tmp/agent-workspace/star'... Switched to a new branch 'fix/handoff-bringback-target'                   /workspace/chats/3c232eb9bd09   
+                                                                                                            546df1d05c64/tui-laptop         
+   [orb] resume check ok                                                                                                                    
+                                                                                                            ◇ Deca 2.6 mini via Deca        
+   ✓ Ran 1 command (double-click to expand)                                                                   0% (1.6K) $0.00               
+                                                                                                                                            
+   DONE                                                                                                     Modified Files ──────────────   
+                                                                                                                                            
+   Cloud work is ready on the cloud machine. Use  /cloud push  to commit and push it, or tell me the        None                            
+   branch you want.                                                                                                                         
+                                                                                                            LSPs ────────────────────────   
+   ◇ Deca 2.6 mini via Deca in 51s ──────────────────────────────────────────────────────────────────────                                   
+                                                                                                            ● gopls unstarted               
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● builtin-skills                
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                            ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Ready for instructions                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+  CLOUD · fee76481   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …                                               
+                                                                                                                                            
