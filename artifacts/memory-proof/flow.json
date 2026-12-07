@@ -33,11 +33,7 @@
     },
     {
       "image": "frames/08-turn-that-will-be-captured.png",
-      "caption": "Post-turn capture: a turn that runs three commands and finishes, with no memory tool call."
-    },
-    {
-      "image": "frames/09-extraction-finished.png",
-      "caption": "The turn ends. Extraction runs once, on the small model, and stores what was learned."
+      "caption": "A turn that only looked around: read-only commands, no memory tool call."
     },
     {
       "image": "frames/10-memory-after-turn.png",
