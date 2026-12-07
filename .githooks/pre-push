@@ -1,0 +1,53 @@
+#!/bin/sh
+# Star's pre-push hook.
+#
+# This is a speed bump, not a control. `git push --no-verify` skips it, a
+# fresh clone has no core.hooksPath until it runs `task hooks:install`, and
+# any other Git client (GUI, CI, agent) can ignore it outright. The real gate
+# is the GitHub ruleset on main, which a human applies once; see
+# docs/main-ruleset.md.
+#
+# Refuses:
+#   - any update of refs/heads/main, unless STAR_ALLOW_MAIN_PUSH=1 is set;
+#   - any push to the upstream Crush remote.
+#
+# Wire it with: task hooks:install
+
+set -u
+
+allow_main_push=${STAR_ALLOW_MAIN_PUSH:-0}
+remote_name=${1:-}
+status=0
+
+remote_url=$(git remote get-url "$remote_name" 2>/dev/null || printf '%s' "")
+case "$remote_url" in
+  *charmbracelet/crush*)
+    printf '%s\n' \
+      "pre-push: remote '$remote_name' is charmbracelet/crush (upstream Crush)," \
+      "  which is read-only for Star. Push branches to origin instead." \
+      "  See AGENTS.md, \"Branch and Release Policy\"."
+    exit 1
+    ;;
+esac
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -n "${remote_ref:-}" ] || continue
+  case "$remote_ref" in
+    refs/heads/main)
+      if [ "$allow_main_push" != "1" ]; then
+        printf '%s\n' \
+          "pre-push: refusing to update refs/heads/main." \
+          "  main is review-gated: push a branch and open a pull request against it," \
+          "    git push -u origin HEAD && gh pr create --base main --fill" \
+          "  then let ccocks approve and merge. Merging is releasing: release.yml" \
+          "  cuts a new tag for every push to main." \
+          "  A deliberate main push, with the ruleset off, needs:" \
+          "    STAR_ALLOW_MAIN_PUSH=1 git push origin main" \
+          "  See AGENTS.md, \"Branch and Release Policy\"."
+        status=1
+      fi
+      ;;
+  esac
+done
+
+exit $status
