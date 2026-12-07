@@ -264,6 +264,17 @@ class Recorder:
                 return self.view()
         return None
 
+    def wait_for_any(self, needles, timeout, poll=0.25):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if not self.drain(poll):
+                return None, self.view()
+            view = self.view()
+            for needle in needles:
+                if needle in view:
+                    return needle, view
+        return None, self.view()
+
     def wait_below(self, anchor, needle, timeout, poll=0.25):
         """Wait for needle on a line after the first line containing anchor.
 
@@ -464,29 +475,46 @@ def run_roundtrip(rec):
     rec.send("\r", 1.5)
     rec.frame("prompt-sent", "the prompt is in the transcript and the turn starts")
 
-    # Watch for the live tool call, and prove the badge survives a short
-    # terminal while that turn is running. The prompt's `sleep 20` keeps
-    # the tool on screen long enough to see, not a race with a 40 ms git.
-    tool = rec.wait_for("Running", 1200)
-    if tool:
-        rec.frame("cloud-tool-running", "CLOUD badge while a cloud tool call runs")
-        rec.setsize(100, 24)
-        rec.drain(2)
-        rec.frame("cloud-tool-short-100x24", "the same live turn at 100x24")
-        rec.setsize(140, 45)
-        rec.drain(2)
+    # Sample the live turn. A cold runner may take minutes before the first
+    # frame, so this takes a still every 12 seconds rather than guessing
+    # from a label; the video carries every frame in between.
+    tool_seen = False
+    for i in range(1, 11):
+        rec.drain(12)
+        view = rec.view()
+        # The prompt itself mentions sleep 20; a second occurrence means a
+        # tool call is showing the same command, which is the live call.
+        if not tool_seen and view.count("sleep 20") >= 2:
+            rec.frame("cloud-tool-running", "CLOUD badge while a cloud tool call runs")
+            rec.setsize(100, 24)
+            rec.drain(2)
+            rec.frame("cloud-tool-short-100x24", "the same live turn at 100x24")
+            rec.setsize(140, 45)
+            rec.drain(1)
+            tool_seen = True
+        else:
+            rec.frame(f"cloud-turn-{i:02d}", "a sample of the live cloud turn")
+        if tool_seen and i >= 6:
+            break
 
-    done = rec.wait_below("sleep 20; git status", "DONE", 1800)
-    rec.frame(
-        "cloud-turn-done" if done else "cloud-turn-timeout",
-        "cloud turn finished",
-    )
+    # Bring Back is the user's next action. While the cloud turn is still
+    # streaming the product refuses it; retrying after a pause is exactly
+    # what a person does, and the refusal is part of the recording.
+    returned = False
+    for attempt in range(1, 7):
+        open_palette(rec)
+        choose(rec, "bring back", f"bring-back-{attempt}")
+        found, _ = rec.wait_for_any(
+            ["Working tree brought back", "cloud turn is already running"], 45
+        )
+        if found == "Working tree brought back":
+            returned = True
+            break
+        rec.frame(f"bring-back-busy-{attempt}", "the UI refuses while the turn streams")
+        rec.drain(15)
 
-    open_palette(rec)
-    choose(rec, "bring back", "bring-back")
-    ok = rec.wait_for("Working tree brought back", 1200, poll=0.5)
     rec.frame(
-        "brought-back" if ok else "bring-back-timeout",
+        "brought-back" if returned else "bring-back-timeout",
         "return trip applied on the laptop",
     )
     rec.drain(6)
