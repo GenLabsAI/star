@@ -1,0 +1,21 @@
+api| listening on http://127.0.0.1:8972
+api| POST /deca/v1/cloud/acp/session
+api| session b767f1b6-6fee-4079-92ca-83dd4f059381 (chat '2e2c4a79-7f94-486f-8f69-c1b939f33ed7') -> agent ws://127.0.0.1:8972/relay/runner/b767f1b6-6fee-4079-92ca-83dd4f059381
+api| GET /relay/browser/b767f1b6-6fee-4079-92ca-83dd4f059381
+relay| browser attached to b767f1b6-6fee-4079-92ca-83dd4f059381
+api| GET /relay/runner/b767f1b6-6fee-4079-92ca-83dd4f059381
+relay| runner attached to b767f1b6-6fee-4079-92ca-83dd4f059381
+agent| paired with relay ws://127.0.0.1:8972/relay/runner/b767f1b6-6fee-4079-92ca-83dd4f059381
+agent| session/new carried 1 mcp server(s): 'browser'
+agent| attaching 'browser': agent-browser mcp --tools core
+agent| 'browser': server {'name': 'agent-browser', 'title': 'agent-browser', 'version': '0.45.0'}
+agent| attached 1 server(s) exposing 33 tool(s)
+agent| navigate to the login page: agent_browser_open -> ok: 'Acme Console'
+agent| read the page as refs: agent_browser_snapshot -> ok: '- heading "Acme Console" [level=1, ref=e1]\n- textbox "Email" [ref=e2]\n- textbox "Password" [ref=e3]\n- button "Sign in" [ref=e4]'
+agent| refs from the snapshot: {('heading', 'Acme Console'): 'e1', ('textbox', 'Email'): 'e2', ('textbox', 'Password'): 'e3', ('button', 'Sign in'): 'e4'}
+agent| fill the email field: agent_browser_fill -> ok: '{\n  "data": {\n    "filled": "@e2",\n    "lifecycle": {\n      "effectiveLaunch": {\n        "browserLaunched": true,\n        "engine": "chrome",\n        "launchHas'
+agent| fill the password field: agent_browser_fill -> ok: '{\n  "data": {\n    "filled": "@e3",\n    "lifecycle": {\n      "effectiveLaunch": {\n        "browserLaunched": true,\n        "engine": "chrome",\n        "launchHas'
+agent| submit the form: agent_browser_click -> ok: '{\n  "data": {\n    "clicked": "@e4",\n    "lifecycle": {\n      "effectiveLaunch": {\n        "browserLaunched": true,\n        "engine": "chrome",\n        "launchHa'
+agent| wait for the signed-in page: agent_browser_wait_for_text -> ok: 'Signed in'
+agent| read the current url: agent_browser_get_url -> ok: 'http://127.0.0.1:8971/dashboard'
+agent| capture the screenshot: agent_browser_screenshot -> ok: '<home>/.agent-browser/tmp/screenshots/screenshot-1796603373867.png'

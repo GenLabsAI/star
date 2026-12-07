@@ -1,0 +1,107 @@
+session: 2e2c4a79-7f94-486f-8f69-c1b939f33ed7
+
+assistant: Driving the forwarded browser MCP server (browser) against http://127.0.0.1:8971/login.
+
+tool_call cloud-browser-1: agent_browser_open {"session":"star-cloud-proof","url":"http://127.0.0.1:8971/login"}
+  name: agent_browser_open
+  status: ok
+  | Acme Console
+
+tool_call cloud-browser-2: agent_browser_snapshot {"session":"star-cloud-proof"}
+  name: agent_browser_snapshot
+  status: ok
+  | - heading "Acme Console" [level=1, ref=e1]
+  | - textbox "Email" [ref=e2]
+  | - textbox "Password" [ref=e3]
+  | - button "Sign in" [ref=e4]
+
+tool_call cloud-browser-3: agent_browser_fill {"selector":"@e2","session":"star-cloud-proof","text":"ada@example.com"}
+  name: agent_browser_fill
+  status: ok
+  | {
+  |   "data": {
+  |     "filled": "@e2",
+  |     "lifecycle": {
+  |       "effectiveLaunch": {
+  |         "browserLaunched": true,
+  |         "engine": "chrome",
+  |         "launchHash": 5987913417400401602
+  |       },
+  |       "launched": false,
+  |       "relaunchedBrowser": false,
+  |       "restartedBackground": false,
+  |       "restoreStatus": "not_configured",
+  |       "reused": true,
+  |       "saveStatus": "not_attempted"
+  |     }
+  |   },
+  |   "error": null,
+  |   "success": true
+  | }
+
+tool_call cloud-browser-4: agent_browser_fill {"selector":"@e3","session":"star-cloud-proof","text":"correct horse battery staple"}
+  name: agent_browser_fill
+  status: ok
+  | {
+  |   "data": {
+  |     "filled": "@e3",
+  |     "lifecycle": {
+  |       "effectiveLaunch": {
+  |         "browserLaunched": true,
+  |         "engine": "chrome",
+  |         "launchHash": 5987913417400401602
+  |       },
+  |       "launched": false,
+  |       "relaunchedBrowser": false,
+  |       "restartedBackground": false,
+  |       "restoreStatus": "not_configured",
+  |       "reused": true,
+  |       "saveStatus": "not_attempted"
+  |     }
+  |   },
+  |   "error": null,
+  |   "success": true
+  | }
+
+tool_call cloud-browser-5: agent_browser_click {"selector":"@e4","session":"star-cloud-proof"}
+  name: agent_browser_click
+  status: ok
+  | {
+  |   "data": {
+  |     "clicked": "@e4",
+  |     "lifecycle": {
+  |       "effectiveLaunch": {
+  |         "browserLaunched": true,
+  |         "engine": "chrome",
+  |         "launchHash": 5987913417400401602
+  |       },
+  |       "launched": false,
+  |       "relaunchedBrowser": false,
+  |       "restartedBackground": false,
+  |       "restoreStatus": "not_configured",
+  |       "reused": true,
+  |       "saveStatus": "not_attempted"
+  |     }
+  |   },
+  |   "error": null,
+  |   "success": true
+  | }
+
+tool_call cloud-browser-6: agent_browser_wait_for_text {"session":"star-cloud-proof","text":"Signed in"}
+  name: agent_browser_wait_for_text
+  status: ok
+  | Signed in
+
+tool_call cloud-browser-7: agent_browser_get_url {"session":"star-cloud-proof"}
+  name: agent_browser_get_url
+  status: ok
+  | http://127.0.0.1:8971/dashboard
+
+tool_call cloud-browser-8: agent_browser_screenshot {"session":"star-cloud-proof"}
+  name: agent_browser_screenshot
+  status: ok
+  | <home>/.agent-browser/tmp/screenshots/screenshot-1796603373867.png
+
+assistant: [signed-in dashboard](file:///tmp/star-cloud-proof/data/cloud-images/2e2c4a79-7f94-486f-8f69-c1b939f33ed7/image-1.png)
+
+Verified end to end: signed in at http://127.0.0.1:8971/dashboard through the browser tools the forwarded MCP server exposed. Every step above was an MCP tool call, not a tool Star registered in its own coordinator.

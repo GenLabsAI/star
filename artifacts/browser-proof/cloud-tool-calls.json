@@ -1,0 +1,89 @@
+[
+  {
+    "step": "navigate to the login page",
+    "tool": "agent_browser_open",
+    "arguments": {
+      "session": "star-cloud-proof",
+      "url": "http://127.0.0.1:8971/login"
+    },
+    "is_error": false,
+    "text": "Acme Console",
+    "has_image": false
+  },
+  {
+    "step": "read the page as refs",
+    "tool": "agent_browser_snapshot",
+    "arguments": {
+      "session": "star-cloud-proof"
+    },
+    "is_error": false,
+    "text": "- heading \"Acme Console\" [level=1, ref=e1]\n- textbox \"Email\" [ref=e2]\n- textbox \"Password\" [ref=e3]\n- button \"Sign in\" [ref=e4]",
+    "has_image": false
+  },
+  {
+    "step": "fill the email field",
+    "tool": "agent_browser_fill",
+    "arguments": {
+      "session": "star-cloud-proof",
+      "selector": "@e2",
+      "text": "ada@example.com"
+    },
+    "is_error": false,
+    "text": "{\n  \"data\": {\n    \"filled\": \"@e2\",\n    \"lifecycle\": {\n      \"effectiveLaunch\": {\n        \"browserLaunched\": true,\n        \"engine\": \"chrome\",\n        \"launchHash\": 5987913417400401602\n      },\n      \"launched\": false,\n      \"relaunchedBrowser\": false,\n      \"restartedBackground\": false,\n      \"restoreStatus\": \"not_configured\",\n      \"reused\": true,\n      \"saveStatus\": \"not_attempted\"\n    }\n  },\n  \"error\": null,\n  \"success\": true\n}",
+    "has_image": false
+  },
+  {
+    "step": "fill the password field",
+    "tool": "agent_browser_fill",
+    "arguments": {
+      "session": "star-cloud-proof",
+      "selector": "@e3",
+      "text": "correct horse battery staple"
+    },
+    "is_error": false,
+    "text": "{\n  \"data\": {\n    \"filled\": \"@e3\",\n    \"lifecycle\": {\n      \"effectiveLaunch\": {\n        \"browserLaunched\": true,\n        \"engine\": \"chrome\",\n        \"launchHash\": 5987913417400401602\n      },\n      \"launched\": false,\n      \"relaunchedBrowser\": false,\n      \"restartedBackground\": false,\n      \"restoreStatus\": \"not_configured\",\n      \"reused\": true,\n      \"saveStatus\": \"not_attempted\"\n    }\n  },\n  \"error\": null,\n  \"success\": true\n}",
+    "has_image": false
+  },
+  {
+    "step": "submit the form",
+    "tool": "agent_browser_click",
+    "arguments": {
+      "session": "star-cloud-proof",
+      "selector": "@e4"
+    },
+    "is_error": false,
+    "text": "{\n  \"data\": {\n    \"clicked\": \"@e4\",\n    \"lifecycle\": {\n      \"effectiveLaunch\": {\n        \"browserLaunched\": true,\n        \"engine\": \"chrome\",\n        \"launchHash\": 5987913417400401602\n      },\n      \"launched\": false,\n      \"relaunchedBrowser\": false,\n      \"restartedBackground\": false,\n      \"restoreStatus\": \"not_configured\",\n      \"reused\": true,\n      \"saveStatus\": \"not_attempted\"\n    }\n  },\n  \"error\": null,\n  \"success\": true\n}",
+    "has_image": false
+  },
+  {
+    "step": "wait for the signed-in page",
+    "tool": "agent_browser_wait_for_text",
+    "arguments": {
+      "session": "star-cloud-proof",
+      "text": "Signed in"
+    },
+    "is_error": false,
+    "text": "Signed in",
+    "has_image": false
+  },
+  {
+    "step": "read the current url",
+    "tool": "agent_browser_get_url",
+    "arguments": {
+      "session": "star-cloud-proof"
+    },
+    "is_error": false,
+    "text": "http://127.0.0.1:8971/dashboard",
+    "has_image": false
+  },
+  {
+    "step": "capture the screenshot",
+    "tool": "agent_browser_screenshot",
+    "arguments": {
+      "session": "star-cloud-proof"
+    },
+    "is_error": false,
+    "text": "/workspace/homes/dad5e763fcb5c50b5d6e9929/.agent-browser/tmp/screenshots/screenshot-1796603373867.png",
+    "has_image": true
+  }
+]
