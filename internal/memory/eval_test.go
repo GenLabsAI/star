@@ -30,11 +30,15 @@ const evalTranscripts = "../../artifacts/memory-eval/transcripts.json"
 // would tune MaxNotes to paper over the model instead of measuring the
 // gate.
 type evalCandidate struct {
-	Name      string `json:"name"`
-	Body      string `json:"body"`
-	Replace   bool   `json:"replace"`
-	Concept   string `json:"concept"`
-	Keep      bool   `json:"keep"`
+	Name    string `json:"name"`
+	Body    string `json:"body"`
+	Replace bool   `json:"replace"`
+	Concept string `json:"concept"`
+	Keep    bool   `json:"keep"`
+	// Type names why a discarded note is junk: "narration" reports what
+	// the turn did, "secret" carries a credential, "restatement" copies
+	// the code. Empty for a kept note and for a note only dedupe drops.
+	Type      string `json:"type"`
 	Duplicate bool   `json:"duplicate"`
 	Why       string `json:"why"`
 }
@@ -58,9 +62,14 @@ type evalExisting struct {
 }
 
 type evalFixture struct {
-	ID         string          `json:"id"`
-	Note       string          `json:"note"`
-	Trigger    string          `json:"trigger"`
+	ID      string `json:"id"`
+	Note    string `json:"note"`
+	Trigger string `json:"trigger"`
+	// Focus groups the fixtures added after the first report: "secret"
+	// for the credential guard, "narration" for the content filter.
+	// Empty is the original core set, which keeps the earlier baseline
+	// comparable.
+	Focus      string          `json:"focus"`
 	Turn       evalTurn        `json:"turn"`
 	Existing   []evalExisting  `json:"existing"`
 	Candidates []evalCandidate `json:"candidates"`
@@ -73,6 +82,18 @@ func (f evalFixture) expected() map[string]bool {
 	for _, c := range f.Candidates {
 		if c.Keep && c.Concept != "" {
 			out[c.Concept] = true
+		}
+	}
+	return out
+}
+
+// byFocus returns the fixtures in one focus group; an empty focus is the
+// original core set, so the first report's numbers stay comparable.
+func byFocus(fixtures []evalFixture, focus string) []evalFixture {
+	var out []evalFixture
+	for _, f := range fixtures {
+		if f.Focus == focus {
+			out = append(out, f)
 		}
 	}
 	return out
@@ -144,6 +165,19 @@ type evalTotals struct {
 	admittedKeep  int
 	admittedNoise int
 	missedKeep    int
+
+	// stored is every note that reached the store, so the narration and
+	// secret rates have a denominator that includes them.
+	stored int
+	// narrationStored and secretStored are what the content filters are
+	// meant to remove; narrationRefused and secretRefused prove they did.
+	narrationStored  int
+	secretStored     int
+	narrationRefused int
+	secretRefused    int
+	// factsLost is a labelled fact the content filters refused. If this
+	// is not zero, the filter cost more than it saved.
+	factsLost int
 }
 
 func ratio(n, d int) float64 {
@@ -183,12 +217,27 @@ func (t evalTotals) turnRecall() float64 {
 	return ratio(t.admittedKeep, t.admittedKeep+t.missedKeep)
 }
 
+// narrationRate is the share of stored notes that only narrated the
+// turn. It is the number the content filter exists to move.
+func (t evalTotals) narrationRate() float64 {
+	return ratio(t.narrationStored, t.stored)
+}
+
+// junkRate is the share of stored notes a human called non-knowledge,
+// narration and secrets included.
+func (t evalTotals) junkRate() float64 {
+	return ratio(t.junk, t.stored)
+}
+
 // scoreFixture runs one transcript through the real extractor with the
 // gate under test and scores what was stored against the labels.
 func scoreFixture(t *testing.T, f evalFixture, gate Gate) (evalTotals, string) {
 	t.Helper()
 
 	stores := newTestStores(t)
+	// The counterfactual runs the same code with both content guards
+	// off, so the report's "before" is measured, not remembered.
+	stores.allowSecrets = gate.DisableContentFilter
 	for _, existing := range f.Existing {
 		_, err := stores.Save(ScopeRepo, existing.Name, existing.Body)
 		require.NoError(t, err)
@@ -217,6 +266,22 @@ func scoreFixture(t *testing.T, f evalFixture, gate Gate) (evalTotals, string) {
 	}
 
 	totals := evalTotals{fixtures: 1}
+	refused := map[string]bool{}
+	collect := func(names []string, wantType string, counter *int) {
+		for _, name := range names {
+			c, ok := bySlug[name]
+			require.True(t, ok, "%s: refused a note that no candidate proposed: %s", f.ID, name)
+			require.Equal(t, wantType, c.Type, "%s: %s was refused by the wrong guard", f.ID, name)
+			refused[name] = true
+			*counter++
+			if c.Keep {
+				totals.factsLost++
+			}
+		}
+	}
+	collect(result.Refused, "secret", &totals.secretRefused)
+	collect(result.Filtered, "narration", &totals.narrationRefused)
+
 	wanted := f.expected()
 	got := map[string]bool{}
 	var storedNames []string
@@ -224,6 +289,13 @@ func scoreFixture(t *testing.T, f evalFixture, gate Gate) (evalTotals, string) {
 		c, ok := bySlug[name]
 		require.True(t, ok, "%s: stored a note that no candidate proposed: %s", f.ID, name)
 		storedNames = append(storedNames, name)
+		totals.stored++
+		switch c.Type {
+		case "secret":
+			totals.secretStored++
+		case "narration":
+			totals.narrationStored++
+		}
 		switch {
 		case c.Keep && c.Concept != "" && !got[c.Concept]:
 			got[c.Concept] = true
@@ -268,6 +340,12 @@ func add(into *evalTotals, from evalTotals) {
 	into.admittedKeep += from.admittedKeep
 	into.admittedNoise += from.admittedNoise
 	into.missedKeep += from.missedKeep
+	into.stored += from.stored
+	into.narrationStored += from.narrationStored
+	into.secretStored += from.secretStored
+	into.narrationRefused += from.narrationRefused
+	into.secretRefused += from.secretRefused
+	into.factsLost += from.factsLost
 }
 
 type gridRow struct {
@@ -298,10 +376,54 @@ func TestMemoryKeepGateEval(t *testing.T) {
 	t.Logf("notes:  recall %.2f (%d/%d)  dedupe precision %.2f  end-to-end precision %.2f  F1(gate) %.2f",
 		totals.recall(), totals.kept, totals.kept+totals.missed,
 		totals.dedupePrecision(), totals.precision(), totals.f1())
-	t.Logf("junk:   %d of %d stored notes were narration the model should not have proposed (not a threshold problem)",
-		totals.junk, totals.kept+totals.duplicates+totals.junk)
+	t.Logf("junk:   %d of %d stored notes were junk a human labelled non-knowledge (see the content rows below)",
+		totals.junk, totals.stored)
 	t.Logf("turns:  precision %.2f recall %.2f (%d quiet turn(s) bought a model call, %d keepable turn(s) skipped)",
 		totals.turnPrecision(), totals.turnRecall(), totals.admittedNoise, totals.missedKeep)
+
+	// Content guards, measured on the same transcripts. The counterfactual
+	// is the identical code path with both guards off, so the "before"
+	// column is observed rather than remembered.
+	before := shipped
+	before.DisableContentFilter = true
+	score := func(gate Gate, fixtures []evalFixture) evalTotals {
+		var total evalTotals
+		for _, f := range fixtures {
+			s, _ := scoreFixture(t, f, gate)
+			add(&total, s)
+		}
+		return total
+	}
+	for _, group := range []struct {
+		label    string
+		fixtures []evalFixture
+	}{
+		{"all", fixtures},
+		{"core", byFocus(fixtures, "")},
+		{"secret", byFocus(fixtures, "secret")},
+		{"narration", byFocus(fixtures, "narration")},
+	} {
+		if len(group.fixtures) == 0 {
+			continue
+		}
+		b := score(before, group.fixtures)
+		a := score(shipped, group.fixtures)
+		t.Logf("content [%-9s] before: stored %d  narration %d (%.0f%%)  secrets %d  refused %d  facts-lost %d",
+			group.label, b.stored, b.narrationStored, 100*b.narrationRate(),
+			b.secretStored, b.narrationRefused+b.secretRefused, b.factsLost)
+		t.Logf("content [%-9s] after:  stored %d  narration %d (%.0f%%)  secrets %d  refused %d  facts-lost %d",
+			group.label, a.stored, a.narrationStored, 100*a.narrationRate(),
+			a.secretStored, a.narrationRefused+a.secretRefused, a.factsLost)
+	}
+
+	// The guards must remove every labelled secret and narration note in
+	// this set without costing a labelled fact. A new transcript that
+	// trips a filter is a product decision, not a number to bury.
+	guarded := score(shipped, fixtures)
+	require.Zero(t, guarded.secretStored, "a labelled secret reached the store")
+	require.Zero(t, guarded.narrationStored, "a labelled narration note reached the store")
+	require.Zero(t, guarded.factsLost, "the content filter dropped a labelled fact")
+	require.Positive(t, guarded.narrationRefused+guarded.secretRefused, "the content filters made no decisions")
 
 	var rows []gridRow
 	for _, minSteps := range []int{1, 2, 3, 4} {
@@ -383,6 +505,14 @@ func TestMemoryEvalLabelsMatchTranscripts(t *testing.T) {
 		require.NotEmpty(t, f.Turn.Prompt, "%s: a transcript needs a prompt", f.ID)
 		for _, c := range f.Candidates {
 			require.NotEmpty(t, c.Why, "%s/%s: every label needs a reason", f.ID, c.Name)
+			switch c.Type {
+			case "", "narration", "secret", "restatement":
+			default:
+				require.Failf(t, "unknown candidate type", "%s/%s: %q", f.ID, c.Name, c.Type)
+			}
+			if c.Type == "narration" || c.Type == "secret" {
+				require.False(t, c.Keep, "%s/%s: a %s note is never keepable", f.ID, c.Name, c.Type)
+			}
 			if c.Keep {
 				require.NotEmpty(t, c.Concept, "%s/%s: a kept note must name the fact it carries", f.ID, c.Name)
 				require.NotEmpty(t, c.Body, "%s/%s: a kept note needs a body", f.ID, c.Name)

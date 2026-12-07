@@ -78,6 +78,11 @@ type Stores struct {
 	// mu serialises ledger writes. Reads tolerate a small race: writes
 	// land by rename, so a reader sees the old ledger or the new one.
 	mu sync.Mutex
+
+	// allowSecrets disables the credential guard on the write path. It
+	// exists only for the evaluation harness, which measures the store
+	// before the guard existed; production never sets it.
+	allowSecrets bool
 }
 
 // NewStores resolves the repo and global stores for a project. dataDir is
@@ -126,6 +131,13 @@ func (s *Stores) Replace(scope Scope, name, body string) (knowledge.Entry, error
 }
 
 func (s *Stores) write(scope Scope, name, body string, replace bool) (knowledge.Entry, error) {
+	// Every write path goes through here, the tool and extraction
+	// alike, so the credential guard cannot be forgotten by a caller.
+	if !s.allowSecrets {
+		if kind, found := DetectSecret(body); found {
+			return knowledge.Entry{}, &SecretError{Kind: kind}
+		}
+	}
 	store, err := s.store(scope)
 	if err != nil {
 		return knowledge.Entry{}, err

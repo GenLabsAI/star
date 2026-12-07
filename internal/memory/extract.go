@@ -45,6 +45,10 @@ type Gate struct {
 	// Similar is the containment score at which two notes count as the
 	// same note.
 	Similar float64
+	// DisableContentFilter turns off the narration and credential
+	// checks. The zero value keeps them on. It exists for the benchmark,
+	// which reports the counterfactual before those filters existed.
+	DisableContentFilter bool
 }
 
 // DefaultGate returns the shipped thresholds.
@@ -71,6 +75,11 @@ func (g Gate) similarity() float64 {
 		return SimilarThreshold
 	}
 	return g.Similar
+}
+
+// contentFilter reports whether the narration and credential checks run.
+func (g Gate) contentFilter() bool {
+	return !g.DisableContentFilter
 }
 
 // Admits reports whether a turn is worth a model call at all. It is the
@@ -132,7 +141,15 @@ type Result struct {
 	Considered bool
 	Saved      []string
 	Dropped    []string
-	Reason     string
+	// Refused names notes the credential guard stopped before storage,
+	// by slug. A refusal is a security decision, not a dedupe decision,
+	// so it is counted apart from Dropped and logged at warning level.
+	Refused []string
+	// Filtered names notes dropped as narration about the turn rather
+	// than a fact about the project. It is a quality decision, not a
+	// security one, so it is not logged as a refusal.
+	Filtered []string
+	Reason   string
 }
 
 // Extractor turns finished turns into notes. It calls a model only for
@@ -244,6 +261,20 @@ func (e *Extractor) Consider(ctx context.Context, trigger Trigger) (Result, erro
 		}
 		if len(body) > MaxBody {
 			body = body[:MaxBody]
+		}
+		if e.gate.contentFilter() {
+			if kind, found := DetectSecret(body); found {
+				result.Refused = append(result.Refused, name)
+				result.Dropped = append(result.Dropped, name+": looked like a "+string(kind))
+				slog.Warn("Memory refused a note that looked like a credential",
+					"name", name, "kind", string(kind), "session", trigger.SessionID)
+				continue
+			}
+			if narration, why := IsNarration(body); narration {
+				result.Filtered = append(result.Filtered, name)
+				result.Dropped = append(result.Dropped, name+": "+why)
+				continue
+			}
 		}
 		scope := e.scopeFor(note)
 		if reason := e.duplicate(scope, name, body, note.Replace); reason != "" {

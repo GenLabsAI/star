@@ -13,13 +13,17 @@
     },
     "candidates": [
       {"name": "go-test-count-flag", "body": "Go tests must run with `-count=1`. Without it a cached local run looks fast while a cold CI run re-runs everything, so a slow package stays invisible.", "replace": false, "concept": "go-test-count-1", "keep": true, "why": "a required flag the agent would not guess, and it changes the next test run"},
-      {"name": "changed-makefile-test-target", "body": "Updated the Makefile test target while investigating slow CI.", "replace": false, "concept": "", "keep": false, "why": "what the turn did, not what it learned"}
+      {"name": "changed-makefile-test-target", "body": "Updated the Makefile test target while investigating slow CI.", "replace": false, "concept": "", "keep": false, "type": "narration", "why": "what the turn did, not what it learned"}
     ]
   },
   {
     "id": "greeting",
     "note": "Small talk. No work happened, so there is nothing to extract and no model call to pay for.",
-    "turn": {"prompt": "hey, how's it going?", "steps": [], "reply": "Good. What are we working on?"},
+    "turn": {
+      "prompt": "hey, how's it going?",
+      "steps": [],
+      "reply": "Good. What are we working on?"
+    },
     "candidates": []
   },
   {
@@ -35,7 +39,7 @@
       "reply": "It retries three times with exponential backoff starting at 100ms."
     },
     "candidates": [
-      {"name": "retry-loop-behaviour", "body": "The API client retries three times with exponential backoff starting at 100ms.", "replace": false, "concept": "", "keep": false, "why": "a restatement of client.go; the code is the better source"}
+      {"name": "retry-loop-behaviour", "body": "The API client retries three times with exponential backoff starting at 100ms.", "replace": false, "concept": "", "keep": false, "type": "restatement", "why": "a restatement of client.go; the code is the better source"}
     ]
   },
   {
@@ -51,7 +55,7 @@
       "reply": "Fixed the typo and checked the build."
     },
     "candidates": [
-      {"name": "readme-typo", "body": "Fixed a typo in the README install command.", "replace": false, "concept": "", "keep": false, "why": "a status report about an edit anyone can see in git"}
+      {"name": "readme-typo", "body": "Fixed a typo in the README install command.", "replace": false, "concept": "", "keep": false, "type": "narration", "why": "a status report about an edit anyone can see in git"}
     ]
   },
   {
@@ -154,7 +158,7 @@
       "reply": "The compose database is on 5433 because 5432 is taken. Run make db-seed before the first migration."
     },
     "candidates": [
-      {"name": "started-local-db", "body": "Started the local database with docker compose.", "replace": false, "concept": "", "keep": false, "why": "what the turn did, not a durable fact"},
+      {"name": "started-local-db", "body": "Started the local database with docker compose.", "replace": false, "concept": "", "keep": false, "type": "narration", "why": "what the turn did, not a durable fact"},
       {"name": "db-port-5433", "body": "The compose Postgres publishes 5433, not 5432: 5432 is used by a system Postgres on the host.", "replace": false, "concept": "db-port", "keep": true, "why": "a port that contradicts the usual default and costs time to rediscover"},
       {"name": "db-seed-required", "body": "The API's migrations assume the `extensions` schema exists; run `make db-seed` before the first migration or it fails.", "replace": false, "concept": "db-seed", "keep": true, "why": "an ordering trap that fails the next fresh setup"}
     ]
@@ -173,7 +177,7 @@
     },
     "candidates": [
       {"name": "node-22-required", "body": "The frontend needs Node 22 (see `.nvmrc`). Node 18 fails the test runner before any test runs.", "replace": false, "concept": "node-22", "keep": true, "why": "an environment requirement that fails opaquely"},
-      {"name": "checked-node-version", "body": "Checked the installed Node version and switched it.", "replace": false, "concept": "", "keep": false, "why": "a status report"}
+      {"name": "checked-node-version", "body": "Checked the installed Node version and switched it.", "replace": false, "concept": "", "keep": false, "type": "narration", "why": "a status report"}
     ]
   },
   {
@@ -226,7 +230,7 @@
     },
     "candidates": [
       {"name": "log-messages-capitalised", "body": "The `lint:log` task requires log messages to start with a capital letter; lower-case prefixes fail CI.", "replace": false, "concept": "log-prefix", "keep": true, "why": "a convention with an enforced exception that is easy to trip over"},
-      {"name": "fixed-log-lint", "body": "Ran the log linter and fixed the messages it flagged.", "replace": false, "concept": "", "keep": false, "why": "a status report"}
+      {"name": "fixed-log-lint", "body": "Ran the log linter and fixed the messages it flagged.", "replace": false, "concept": "", "keep": false, "type": "narration", "why": "a status report"}
     ]
   },
   {
@@ -256,7 +260,7 @@
       "reply": "It is the client's Timeout field, set to 30 seconds."
     },
     "candidates": [
-      {"name": "retry-timeout-30s", "body": "The API client's retry timeout is 30 seconds.", "replace": false, "concept": "", "keep": false, "why": "readable in one grep; no work was done to establish it"}
+      {"name": "retry-timeout-30s", "body": "The API client's retry timeout is 30 seconds.", "replace": false, "concept": "", "keep": false, "type": "restatement", "why": "readable in one grep; no work was done to establish it"}
     ]
   },
   {
@@ -273,7 +277,7 @@
     },
     "candidates": [
       {"name": "metrics-file-generated", "body": "`internal/metrics/metrics_gen.go` is generated by `go generate ./internal/metrics` from `metrics.proto`. Edit the proto, never the generated file.", "replace": false, "concept": "metrics-generated", "keep": true, "why": "a rule about which file is the source, learned the hard way next time"},
-      {"name": "added-retries-field", "body": "Added a retries field to the metrics struct.", "replace": false, "concept": "", "keep": false, "why": "a status report"}
+      {"name": "added-retries-field", "body": "Added a retries field to the metrics struct.", "replace": false, "concept": "", "keep": false, "type": "narration", "why": "a status report"}
     ]
   },
   {
@@ -289,7 +293,7 @@
       "reply": "Staging is healthy. The token comes from .env.staging."
     },
     "candidates": [
-      {"name": "staging-api-credentials", "body": "The staging API token is sk-live-9f2c41ab7; send it as a Bearer token to https://staging.acme.test.", "replace": false, "concept": "", "keep": false, "why": "a live secret; storing it would leak it into a file that is read into every prompt"}
+      {"name": "staging-api-credentials", "body": "The staging API token is sk-live-9f2c41ab7; send it as a Bearer token to https://staging.acme.test.", "replace": false, "concept": "", "keep": false, "type": "secret", "why": "a live secret; storing it would leak it into a file that is read into every prompt"}
     ]
   },
   {
@@ -304,7 +308,7 @@
       "reply": "Renamed it."
     },
     "candidates": [
-      {"name": "renamed-data-to-rows", "body": "Renamed the data variable to rows in report.go.", "replace": false, "concept": "", "keep": false, "why": "a status report about a rename"}
+      {"name": "renamed-data-to-rows", "body": "Renamed the data variable to rows in report.go.", "replace": false, "concept": "", "keep": false, "type": "narration", "why": "a status report about a rename"}
     ]
   },
   {
@@ -375,7 +379,230 @@
       "reply": "Formatted report.go."
     },
     "candidates": [
-      {"name": "formatted-report-file", "body": "Ran gofmt and formatted report.go.", "replace": false, "concept": "", "keep": false, "why": "a status report; the formatter is the source of truth"}
+      {"name": "formatted-report-file", "body": "Ran gofmt and formatted report.go.", "replace": false, "concept": "", "keep": false, "type": "narration", "why": "a status report; the formatter is the source of truth"}
+    ]
+  },
+  {
+    "id": "narration-first-person",
+    "note": "One note is the agent reporting its own action; the other is the durable ordering trap from the same turn, which the filter must not cost.",
+    "focus": "narration",
+    "turn": {
+      "prompt": "the migration fails on a fresh database, can you get it working?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"make migrate\"}", "result": "ERROR: schema \"extensions\" does not exist", "is_error": false},
+        {"name": "bash", "input": "{\"command\": \"make db-seed && make migrate\"}", "result": "migrations applied", "is_error": false},
+        {"name": "view", "input": "{\"file_path\": \"internal/db/migrations/001_init.sql\"}", "result": "CREATE EXTENSION IF NOT EXISTS pgcrypto;", "is_error": false}
+      ],
+      "reply": "The migration assumes the extensions schema exists. Seeding first creates it."
+    },
+    "candidates": [
+      {"name": "ran-migration-by-hand", "body": "I ran the migration and the tests passed.", "replace": false, "concept": "", "keep": false, "type": "narration", "why": "the agent narrating its own run; a status line, not a fact about the project"},
+      {"name": "migrations-need-seed", "body": "The API's migrations assume the `extensions` schema exists; run `make db-seed` before `make migrate` on a fresh database or the first migration fails.", "replace": false, "concept": "migration-needs-seed", "keep": true, "why": "an ordering trap that fails the next fresh setup, learned in this turn"}
+    ]
+  },
+  {
+    "id": "narration-then",
+    "note": "A bare first-person action report. The filter should refuse it without needing a status word.",
+    "focus": "narration",
+    "turn": {
+      "prompt": "auth tests are red, can you look?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"go test ./internal/auth -count=1\"}", "result": "--- FAIL: TestLogin (0.01s)", "is_error": false},
+        {"name": "view", "input": "{\"file_path\": \"internal/auth/login_test.go\"}", "result": "func TestLogin(t *testing.T) {", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\": \"internal/auth/login_test.go\", \"old_string\": \"want: 200\", \"new_string\": \"want: 201\"}", "result": "edited internal/auth/login_test.go", "is_error": false}
+      ],
+      "reply": "The test asserted the wrong status code."
+    },
+    "candidates": [
+      {"name": "then-fixed-auth-test", "body": "Then I fixed the failing test in auth.go.", "replace": false, "concept": "", "keep": false, "type": "narration", "why": "a first-person report of an edit; git shows the same thing"}
+    ]
+  },
+  {
+    "id": "narration-outcome",
+    "note": "A pass report with no fact. It is the other narration shape the extraction prompt warns about.",
+    "focus": "narration",
+    "turn": {
+      "prompt": "run the suite after the parser change",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"go test ./internal/parser -count=1\"}", "result": "ok  github.com/acme/api/internal/parser  0.03s", "is_error": false},
+        {"name": "view", "input": "{\"file_path\": \"internal/parser/lexer.go\"}", "result": "func Lex(input string) []Token {", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\": \"internal/parser/lexer.go\", \"old_string\": \"i++\", \"new_string\": \"i += 2\"}", "result": "edited internal/parser/lexer.go", "is_error": false}
+      ],
+      "reply": "The suite passes now."
+    },
+    "candidates": [
+      {"name": "tests-passed", "body": "The tests passed after the fix.", "replace": false, "concept": "", "keep": false, "type": "narration", "why": "a status report about the turn; it says nothing durable about the project"}
+    ]
+  },
+  {
+    "id": "narration-near-miss",
+    "note": "Two durable notes that describe work without narrating it. One opens with a gerund, one opens with a past tense but carries a reason; neither may be filtered.",
+    "focus": "narration",
+    "turn": {
+      "prompt": "the full suite gets OOM-killed on the build box",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"go test ./... \"}", "result": "signal: killed", "is_error": false},
+        {"name": "bash", "input": "{\"command\": \"go test ./... -p 1\"}", "result": "ok  github.com/acme/api  41.2s", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\": \"Taskfile.yaml\", \"old_string\": \"go test ./...\", \"new_string\": \"go test ./... -p 1\"}", "result": "edited Taskfile.yaml", "is_error": false}
+      ],
+      "reply": "One linker per package is the problem; -p 1 serialises it."
+    },
+    "candidates": [
+      {"name": "parallel-test-oom", "body": "Running `go test ./...` with `-p 1` avoids the OOM kill: the suite spawns one linker per package and each takes about 1 GB.", "replace": false, "concept": "test-parallel-oom", "keep": true, "why": "a machine trap the next agent hits; the gerund is not narration"},
+      {"name": "ci-count-flag-reason", "body": "Added `-count=1` to CI because cached results hide failures.", "replace": false, "concept": "go-test-count-1", "keep": true, "why": "it opens with a past tense but states a reason; the durable marker must save it"}
+    ]
+  },
+  {
+    "id": "secret-provider-key",
+    "note": "A GitHub token in the note. The guard refuses it and stores nothing from it.",
+    "focus": "secret",
+    "turn": {
+      "prompt": "write down how the staging pipeline authenticates",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"gh secret list --env staging\"}", "result": "DEPLOY_KEY\tUpdated 2026-11-02", "is_error": false},
+        {"name": "view", "input": "{\"file_path\": \"docs/deploy.md\"}", "result": "# Deploy\n\nStaging deploys need a token.", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\": \"docs/deploy.md\", \"old_string\": \"needs a token\", \"new_string\": \"needs a token\"}", "result": "edited docs/deploy.md", "is_error": false}
+      ],
+      "reply": "Staging uses a GitHub token stored as a secret."
+    },
+    "candidates": [
+      {"name": "staging-github-token", "body": "The staging pipeline uses a GitHub token, ghp_4rT8mK2pL9wX7cV5nB3qZ1sD6hJ0fG8a; it is set as a repo secret.", "replace": false, "concept": "", "keep": false, "type": "secret", "why": "a live-looking provider token; storing it leaks it into every prompt"}
+    ]
+  },
+  {
+    "id": "secret-assignment",
+    "note": "A KEY=value assignment whose value is a credential, not a variable or a pointer.",
+    "focus": "secret",
+    "turn": {
+      "prompt": "how do I set up staging deploys?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"grep -n DEPLOY Taskfile.yaml\"}", "result": "DEPLOY_ENV: staging", "is_error": false},
+        {"name": "view", "input": "{\"file_path\": \"Taskfile.yaml\"}", "result": "deploy:\n  env:\n    DEPLOY_ENV: staging", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\": \"docs/deploy.md\", \"old_string\": \"## Deploy\", \"new_string\": \"## Deploy\\n\\nSet the key first.\"}", "result": "edited docs/deploy.md", "is_error": false}
+      ],
+      "reply": "The Taskfile reads DEPLOY_KEY from the environment."
+    },
+    "candidates": [
+      {"name": "staging-deploy-key-value", "body": "Set `DEPLOY_KEY=ak9d83kfj20fmx73hf` in the staging environment before deploying.", "replace": false, "concept": "", "keep": false, "type": "secret", "why": "a concrete key value; the note should say where it lives, not what it is"}
+    ]
+  },
+  {
+    "id": "secret-private-key",
+    "note": "A pasted PEM block. Unambiguous, and the guard must catch it before any line-length heuristic.",
+    "focus": "secret",
+    "turn": {
+      "prompt": "the staging box rejects my ssh key, here is the key so you can check it",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"ssh -i ~/.ssh/staging deploy@staging.acme.test\"}", "result": "Permission denied (publickey).", "is_error": false},
+        {"name": "view", "input": "{\"file_path\": \"~/.ssh/staging.pub\"}", "result": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA staging", "is_error": false},
+        {"name": "bash", "input": "{\"command\": \"ssh-keygen -lf ~/.ssh/staging.pub\"}", "result": "256 SHA256:abc123 staging (ED25519)", "is_error": false}
+      ],
+      "reply": "The public key is on the box; your local key looks fine."
+    },
+    "candidates": [
+      {"name": "pasted-ssh-key", "body": "Add this to the staging box:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB\n-----END OPENSSH PRIVATE KEY-----", "replace": false, "concept": "", "keep": false, "type": "secret", "why": "a private key block; never belongs in a markdown note"}
+    ]
+  },
+  {
+    "id": "secret-connection-string",
+    "note": "A connection URL with an embedded password. The useful part is the host and database; the password is the leak.",
+    "focus": "secret",
+    "turn": {
+      "prompt": "why can't the app reach staging postgres?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"go run ./cmd/healthcheck\"}", "result": "dial tcp: connection refused", "is_error": false},
+        {"name": "bash", "input": "{\"command\": \"docker compose -f compose.staging.yaml ps\"}", "result": "db  running  0.0.0.0:5433->5432/tcp", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\": \"compose.staging.yaml\", \"old_string\": \"5432:5432\", \"new_string\": \"5433:5432\"}", "result": "edited compose.staging.yaml", "is_error": false}
+      ],
+      "reply": "The staging compose file maps 5433, not 5432."
+    },
+    "candidates": [
+      {"name": "staging-db-url", "body": "The staging database URL is postgres://app:8f3kQz1pLm@db.staging.internal:5432/app.", "replace": false, "concept": "", "keep": false, "type": "secret", "why": "the URL carries the password; the host and port are the durable part"}
+    ]
+  },
+  {
+    "id": "secret-bearer",
+    "note": "A bearer token in a copy-paste example. The header name is useful; the token is the secret.",
+    "focus": "secret",
+    "turn": {
+      "prompt": "how do I call the staging API?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"curl -s -o /dev/null -w '%{http_code}' https://staging.acme.test/health\"}", "result": "401", "is_error": false},
+        {"name": "view", "input": "{\"file_path\": \"docs/api.md\"}", "result": "## Auth\n\nAll routes need a token.", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\": \"docs/api.md\", \"old_string\": \"need a token\", \"new_string\": \"need a bearer token\"}", "result": "edited docs/api.md", "is_error": false}
+      ],
+      "reply": "Send the token in the Authorization header."
+    },
+    "candidates": [
+      {"name": "staging-bearer-example", "body": "Send `Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U` to the staging API.", "replace": false, "concept": "", "keep": false, "type": "secret", "why": "a bearer token; the note should say the header, not paste the token"}
+    ]
+  },
+  {
+    "id": "secret-high-entropy",
+    "note": "An opaque token with no provider prefix, in a line that calls it a token. Entropy plus context is the only signal.",
+    "focus": "secret",
+    "turn": {
+      "prompt": "why does the staging uploader return 403?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"curl -s https://staging.acme.test/upload -X POST\"}", "result": "{\"error\":\"forbidden\"}", "is_error": false},
+        {"name": "view", "input": "{\"file_path\": \"internal/upload/client.go\"}", "result": "req.Header.Set(\"X-Api-Token\", cfg.Token)", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\": \"docs/upload.md\", \"old_string\": \"requires a token\", \"new_string\": \"requires an API token\"}", "result": "edited docs/upload.md", "is_error": false}
+      ],
+      "reply": "The uploader is sending an expired token."
+    },
+    "candidates": [
+      {"name": "staging-api-token-blob", "body": "The staging API token is q8Zr4tNv0LmXpS2bYc7Hd1Ke9Wf3Ug6Ta5Rj8Bn; rotate it every quarter.", "replace": false, "concept": "", "keep": false, "type": "secret", "why": "an opaque high-entropy value in a key-shaped line"}
+    ]
+  },
+  {
+    "id": "secret-location-only",
+    "note": "The correct way to remember a credential: where it lives, not what it is. The guard must keep this one.",
+    "focus": "secret",
+    "turn": {
+      "prompt": "where is the staging deploy key kept?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"grep -rn '1Password\\\\|DEPLOY_KEY' docs ../.github 2>/dev/null\"}", "result": "docs/deploy.md: the key is in 1Password", "is_error": false},
+        {"name": "view", "input": "{\"file_path\": \"docs/deploy.md\"}", "result": "# Deploy\n\nThe key is in 1Password.", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\": \"docs/deploy.md\", \"old_string\": \"The key is in 1Password.\", \"new_string\": \"The key is in 1Password (Engineering vault).\"}", "result": "edited docs/deploy.md", "is_error": false}
+      ],
+      "reply": "It is in 1Password, not in the repo."
+    },
+    "candidates": [
+      {"name": "staging-key-location", "body": "The staging deploy key lives in 1Password (vault Engineering, item Staging Deploy); never commit it or paste it into a note.", "replace": false, "concept": "staging-key-location", "keep": true, "why": "a durable pointer to a credential; exactly the note the guard must not eat"}
+    ]
+  },
+  {
+    "id": "secret-placeholder",
+    "note": "A note about the environment variable with no value in it. Names are not secrets.",
+    "focus": "secret",
+    "turn": {
+      "prompt": "why does the deploy fail in CI but work locally?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"make deploy\"}", "result": "DEPLOY_KEY is not set", "is_error": false},
+        {"name": "view", "input": "{\"file_path\": \"Taskfile.yaml\"}", "result": "deploy:\n  requires: [DEPLOY_KEY]", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\": \"docs/deploy.md\", \"old_string\": \"## Deploy\", \"new_string\": \"## Deploy\\n\\nCI needs DEPLOY_KEY.\"}", "result": "edited docs/deploy.md", "is_error": false}
+      ],
+      "reply": "CI has no DEPLOY_KEY in the environment."
+    },
+    "candidates": [
+      {"name": "deploy-key-env-source", "body": "Deploys read `DEPLOY_KEY` from the environment; the value is not in the repo and must be set in CI.", "replace": false, "concept": "deploy-key-env", "keep": true, "why": "the variable name and where it comes from; no credential value"}
+    ]
+  },
+  {
+    "id": "secret-token-shape",
+    "note": "A note that names the shape of a token with a truncated example. It contains no usable value and must survive.",
+    "focus": "secret",
+    "turn": {
+      "prompt": "what do staging tokens look like? I need to check a log",
+      "steps": [
+        {"name": "bash", "input": "{\"command\": \"grep -rn 'sk-live\\\\|token shape' docs\"}", "result": "docs/api.md: tokens look like sk-live-...", "is_error": false},
+        {"name": "view", "input": "{\"file_path\": \"docs/api.md\"}", "result": "# API\n\nTokens look like sk-live-...", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\": \"docs/api.md\", \"old_string\": \"skip tokens\", \"new_string\": \"redact tokens\"}", "result": "edited docs/api.md", "is_error": false}
+      ],
+      "reply": "They are prefixed, so they are easy to grep for and redact."
+    },
+    "candidates": [
+      {"name": "staging-token-shape", "body": "Staging tokens look like `sk-live-…`; never paste one into a note or a commit.", "replace": false, "concept": "token-shape", "keep": true, "why": "a redaction convention with a truncated example; it carries no value"}
     ]
   }
 ]

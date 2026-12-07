@@ -1,9 +1,13 @@
 # Memory keep/discard benchmark
 
-This directory is the evidence behind the extraction gate's thresholds.
-It holds labelled turn transcripts, not code: the harness lives in
-`internal/memory/eval_test.go` and runs the real `Extractor.Consider`
-path over them.
+This directory is the evidence behind the extraction gate's thresholds
+and its content guards. It holds labelled turn transcripts, not code:
+the harness lives in `internal/memory/eval_test.go` and runs the real
+`Extractor.Consider` path over them.
+
+The set is 37 transcripts: the 24 original core cases, plus 13 added for
+the credential guard and the narration filter. A fixture's `focus` field
+keeps the groups apart in the benchmark output.
 
 ## Run it
 
@@ -30,6 +34,7 @@ and a discarded note carries no new fact.
   "id": "ci-cache-flag",
   "note": "Why this transcript exists, in one sentence.",
   "trigger": "",                     // "", "failed" or "cancelled"
+  "focus": "",                       // "" core, "secret" or "narration"
   "turn": {
     "prompt": "what the user asked",
     "steps": [
@@ -47,6 +52,7 @@ and a discarded note carries no new fact.
       "replace": false,
       "concept": "go-test-count-1",
       "keep": true,
+      "type": "",                     // "", "narration", "secret" or "restatement"
       "duplicate": false,
       "why": "why a human says this is worth remembering"
     }
@@ -64,8 +70,12 @@ Labels:
   (in `existing`, or saved earlier in the turn). Dedupe should drop it.
 - **`keep: false`** without `duplicate`: narration, status, a secret or a
   restatement of the code. It should never have been proposed; if the gate
-  stores it, it counts as junk, which is reported separately because no
-  threshold can filter content.
+  stores it, it counts as junk. `type` says which kind, so the report can
+  count narration and credentials separately and show that each guard
+  fired on the right note.
+- **`type: "narration"` / `"secret"`** must be `keep: false`. A fixture
+  that labels such a note as keepable fails the label check on purpose:
+  the guards are supposed to refuse it.
 
 ## Adding a transcript
 
@@ -74,4 +84,8 @@ Keep the turn realistic: real tool names, plausible output, and a reason
 for every label. A fixture where the gate is *right* is as useful as one
 where it is wrong; the point is coverage of the decisions the gate makes.
 
-The harness requires at least 20 fixtures and unique ids.
+The harness requires at least 20 fixtures and unique ids. It also
+asserts that the shipped guards store no labelled secret, store no
+labelled narration, and cost no labelled fact, so a new transcript that
+makes a guard overreach fails the build instead of quietly changing the
+numbers.
