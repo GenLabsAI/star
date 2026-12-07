@@ -52,11 +52,19 @@ star-handoff: restored snapshot ho_e4ec5be9… (worktree f6b20400…, index 796e
   it saw is the one *after* the hold began). A snapshot whose epoch is ahead
   of the outbound sidecar is the session's newer tree; one that is not belongs
   to an earlier hold of byte-identical content and is ignored, so the
-  outbound bundle is applied as before. A publish also clears any return
-  branch left for the same handoff id.
-- On the laptop the same rule is accepted in Go: `MoveToLocal` takes the
-  handed-out epoch or the one past it, and refuses anything else
-  (`ErrLeaseStale`).
+  outbound bundle is applied as before.
+- A publish is *meant* to clear any return branch left for the same handoff
+  id, but the recording here does not prove that it did: the delete push was
+  built without the credential helper, so with a token as the only
+  credential it failed at Debug level and the previous hold's snapshot
+  survived. The `gone/` frames below are that stale branch being restored,
+  not a guard working. `publish.go` now builds both pushes from the same
+  credential-prefixed argv and logs a failed clear at Warn.
+- On the laptop `MoveToLocal` accepts **only** the one epoch past the hold it
+  was given and refuses anything else (`ErrLeaseStale`). This README used to
+  say "the handed-out epoch or the one past it"; the equal-epoch arm was a
+  bug, because `return.sh` can only produce that number from a *previous*
+  hold of the same content.
 
 Live proof: turn 2 ran on a **new cloud session** with a fresh clone
 (`Cloning into '/tmp/agent-workspace/star'…`, no marker). Its `git status`
@@ -136,12 +144,13 @@ was handed back, not just marked.
 - **Proven live:** the stale-replay refusal and its restore (on a recreated
   orb, with a fresh clone), direct in-place apply, reclaim, the epoch the
   snapshot carries, and the second-handoff refusal.
-- **The laptop's own `ErrLeaseStale` is still not reachable live.** The lease
-  row and the snapshot's handoff id move together: a reclaim clears the
-  handoff id, and a re-publish mints a new one, so `MoveToLocal` never holds
-  a row whose epoch is behind the snapshot it fetches. The epoch check is
-  still worth keeping (it is what the cloud side now uses), but a live
-  exercise would need a crafted row, which proves nothing.
+- **The laptop's own `ErrLeaseStale` is reachable.** An earlier draft said it
+  was not; that was wrong. Re-handing off identical content after a bring
+  back and a reclaim reuses the handoff id and branch, and with the clear
+  broken (above) the old snapshot's epoch is one behind the new hold, so the
+  refusal fires on a real row. The refusal is right; the old advice ("reclaim
+  and re-export") was not, and now says to wake the cloud machine once so it
+  snapshots the current hold.
 - **The cloud half of the recreated-orb case is one bake, not a fleet.** A
   new cloud session id produced a new sandbox with a fresh clone here; the
   platform does not promise that, and the warm-orb path is the marker, which

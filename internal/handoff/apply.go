@@ -15,6 +15,18 @@ import (
 	"strings"
 )
 
+// ApplyStage names the points an apply reaches, so a caller (in practice a
+// test) can fail it after the worktree has already been touched.
+type ApplyStage string
+
+// Apply stages.
+const (
+	// ApplyStageInstalled is after every rename and deletion, before the
+	// index is restored and the tree verified. A failure here is exactly
+	// the half-applied state a rollback has to recover from.
+	ApplyStageInstalled ApplyStage = "installed"
+)
+
 // ApplyOptions tunes an apply.
 type ApplyOptions struct {
 	// Force applies onto a target that is not clean or not at the base
@@ -27,6 +39,9 @@ type ApplyOptions struct {
 	TempDir string
 	// MaxBytes caps the total section bytes read from the bundle.
 	MaxBytes int64
+	// Hook runs at each stage. Tests use it to fail an apply after the
+	// worktree has changed, which is the state a pre-image has to undo.
+	Hook func(ApplyStage) error
 }
 
 // Report describes what an apply did.
@@ -207,6 +222,11 @@ func Apply(ctx context.Context, bundle io.Reader, target string, opts ApplyOptio
 	for _, p := range m.Deleted {
 		if err := os.Remove(filepath.Join(r.dir, filepath.FromSlash(p))); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return rep, fmt.Errorf("handoff: delete %s: %w", p, err)
+		}
+	}
+	if opts.Hook != nil {
+		if err := opts.Hook(ApplyStageInstalled); err != nil {
+			return rep, err
 		}
 	}
 

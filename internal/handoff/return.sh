@@ -67,8 +67,16 @@ if [ -f "$meta/lease" ]; then
   lease_holder=$(sed -n 2p "$meta/lease")
   lease_epoch=$(sed -n 3p "$meta/lease")
   lease_expires=$(sed -n 4p "$meta/lease")
+  # The fifth line names the Star session that took the hold. Two sessions
+  # can hand off byte-identical trees and therefore share this handoff id,
+  # so the laptop refuses a snapshot whose session is not its own.
+  lease_session=$(sed -n 5p "$meta/lease")
   case "$lease_epoch" in ''|*[!0-9]*) lease_epoch=0;; esac
-  lease=$(printf '%s\n%s\n%s\n%s\n' "$lease_id" "$lease_holder" "$((lease_epoch + 1))" "$lease_expires")
+  if [ -n "$lease_session" ]; then
+    lease=$(printf '%s\n%s\n%s\n%s\n%s\n' "$lease_id" "$lease_holder" "$((lease_epoch + 1))" "$lease_expires" "$lease_session")
+  else
+    lease=$(printf '%s\n%s\n%s\n%s\n' "$lease_id" "$lease_holder" "$((lease_epoch + 1))" "$lease_expires")
+  fi
 else
   lease=$(printf '%s\ncloud/unknown\n1\n0\n' "$id")
 fi

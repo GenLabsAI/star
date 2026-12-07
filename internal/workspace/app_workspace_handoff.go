@@ -109,15 +109,27 @@ func (w *AppWorkspace) AgentHandoffToLocal(ctx context.Context, sessionID string
 	settleErr := client.SettleCloudSession(settleCtx, opts, sessionID)
 	cancelSettle()
 	if settleErr == nil {
-		if after := w.app.Handoffs.ReturnCommit(runCtx, sessionID); after != "" && after != before {
+		if after := w.app.Handoffs.ReturnCommit(runCtx, sessionID); snapshotAdvanced(before, after) {
 			return w.app.Handoffs.MoveToLocal(runCtx, sessionID)
 		}
 	} else if errors.Is(settleErr, cloud.ErrCloudSessionGone) {
+		// A snapshot from an earlier attempt may already be on the branch:
+		// this machine may have fetched it and then failed, slept or been
+		// closed before applying it. The snapshot commit is deterministic,
+		// so a retry republishes the same commit and a "new commit" rule
+		// would refuse forever. MoveToLocal's own guards decide whether it
+		// is still this hold.
+		if before != "" {
+			return w.app.Handoffs.MoveToLocal(runCtx, sessionID)
+		}
 		return handoff.ReturnSummary{}, returnTargetError(settleErr, lease)
 	}
 
 	wakeErr := client.RunCloudSession(runCtx, w.app.Messages, w.app.RunCompletions(), sessionID, handoff.WakePrompt, nil, opts)
 	if errors.Is(wakeErr, cloud.ErrCloudSessionGone) {
+		if before != "" {
+			return w.app.Handoffs.MoveToLocal(runCtx, sessionID)
+		}
 		return handoff.ReturnSummary{}, returnTargetError(wakeErr, lease)
 	}
 	switch {
@@ -129,9 +141,12 @@ func (w *AppWorkspace) AgentHandoffToLocal(ctx context.Context, sessionID string
 		return handoff.ReturnSummary{}, fmt.Errorf("Failed to wake the cloud machine for the return snapshot: %w", wakeErr)
 	}
 	after := w.app.Handoffs.ReturnCommit(runCtx, sessionID)
-	if after == "" || after == before {
+	if after == "" {
 		return handoff.ReturnSummary{}, fmt.Errorf("The cloud machine finished the wake turn but published no return snapshot for handoff %s. Either its tree is still the copy already on this laptop, or the machine was recreated and never held this session (a fresh workspace is not this session's tree, and its setup step now refuses to publish the outbound bundle), or its git credential could not push the snapshot (the runner's token is read-only by default). Nothing was applied here; your local tree is unchanged", shortHandoff(lease.HandoffID))
 	}
+	// An unchanged commit is a retry, not a failure: the wake republished
+	// the tree that was already on the branch, and MoveToLocal refuses it
+	// if it no longer describes this hold.
 	return w.app.Handoffs.MoveToLocal(runCtx, sessionID)
 }
 
@@ -142,19 +157,47 @@ func (w *AppWorkspace) AgentHandoffToLocal(ctx context.Context, sessionID string
 // waking whatever the chat happens to resolve to.
 func (w *AppWorkspace) handoffReturnTarget(ctx context.Context, sessionID string, lease sessionruntime.Lease) (string, error) {
 	if w.app.SessionRuntime == nil {
-		return "", nil
+		return "", returnTargetUnpinned(lease)
 	}
 	rt, err := w.app.SessionRuntime.Get(ctx, sessionID)
 	if errors.Is(err, sessionruntime.ErrNotFound) {
-		return "", nil
+		return "", returnTargetUnpinned(lease)
 	}
 	if err != nil {
 		return "", fmt.Errorf("Failed to read where this session runs: %w", err)
 	}
+	return resolveReturnTarget(rt, lease)
+}
+
+// resolveReturnTarget applies the pin rule to a recorded runtime: the trip
+// must name the cloud session that holds the tree. An empty cloud session
+// id is not "accept whatever the platform offers"; the platform default
+// is exactly a fresh workspace that holds none of the session's work, so a
+// missing pin is a named refusal.
+func resolveReturnTarget(rt sessionruntime.Runtime, lease sessionruntime.Lease) (string, error) {
 	if rt.HandoffID != "" && lease.HandoffID != "" && rt.HandoffID != lease.HandoffID {
 		return "", fmt.Errorf("Refusing to bring back handoff %s: this session's record says the cloud machine holds handoff %s", shortHandoff(lease.HandoffID), shortHandoff(rt.HandoffID))
 	}
-	return strings.TrimSpace(rt.CloudSessionID), nil
+	target := strings.TrimSpace(rt.CloudSessionID)
+	if target == "" {
+		return "", returnTargetUnpinned(lease)
+	}
+	return target, nil
+}
+
+// returnTargetUnpinned is the refusal for a session whose recorded machine
+// is unknown. Without an id the trip cannot be pinned, which is the whole
+// property the resolution step exists to provide.
+func returnTargetUnpinned(lease sessionruntime.Lease) error {
+	return fmt.Errorf("Bring Back cannot name the cloud machine that holds handoff %s: no cloud session id is recorded for this session, so the trip cannot be pinned to the machine that owns the tree. Run Hand Off to Cloud to start a machine, or Reclaim to keep editing here", shortHandoff(lease.HandoffID))
+}
+
+// snapshotAdvanced reports whether a trigger left a snapshot that was not
+// already on the branch. A snapshot commit is deterministic, so an
+// unchanged tree republishes the same commit; only a different commit
+// proves the hook ran against a newer tree.
+func snapshotAdvanced(before, after string) bool {
+	return after != "" && after != before
 }
 
 // returnTargetError turns a substituted cloud session into what the user can

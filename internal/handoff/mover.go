@@ -15,8 +15,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -59,6 +61,10 @@ type ReturnSummary struct {
 	SideWorktree string `json:"side_worktree,omitempty"`
 	DiffPath     string `json:"diff_path,omitempty"`
 	Diff         string `json:"diff,omitempty"`
+	// PreImage is the bundle of this tree as it was before an in-place
+	// apply overwrote it. A failed apply is rolled back from it, and the
+	// path stays available if the user wants the old bytes afterwards.
+	PreImage string `json:"pre_image,omitempty"`
 	// Status is the far side's porcelain, captured with the snapshot.
 	Status    string `json:"status"`
 	Files     int    `json:"files"`
@@ -97,6 +103,13 @@ type MoverOptions struct {
 	Note func(ctx context.Context, sessionID, text string)
 	// Now overrides the clock, for tests.
 	Now func() time.Time
+
+	// afterLease runs after a return has read the lease and before it
+	// renews it. Tests use it to land a reclaim inside that window.
+	afterLease func()
+	// applyHook runs inside the in-place apply. Tests use it to fail the
+	// apply after the worktree has been changed.
+	applyHook func(ApplyStage) error
 }
 
 // Mover publishes session trees to a branch for a cloud machine and brings
@@ -210,6 +223,7 @@ func (m *Mover) MoveToCloud(ctx context.Context, sessionID string) (Summary, err
 			Holder:    cloudHolder,
 			Epoch:     transferred.Epoch,
 			ExpiresAt: transferred.ExpiresAt,
+			SessionID: sessionID,
 		}
 	}
 
@@ -254,12 +268,16 @@ func (m *Mover) MoveToCloud(ctx context.Context, sessionID string) (Summary, err
 	m.pending[sessionID] = prepared
 	m.mu.Unlock()
 
+	// The branch and the lease are the state that matters; the runtime row
+	// only labels the session. A publish that succeeded must not be
+	// reported as a failure, because a retry is then refused with
+	// "held by the cloud machine" for a handoff the user believes never
+	// started.
 	if m.opts.Runtime != nil {
 		if err := m.opts.Runtime.SetHandoff(ctx, sessionID, manifest.HandoffID, sessionruntime.StateMoving); err != nil {
-			return summary, err
-		}
-		if err := m.opts.Runtime.SetWhere(ctx, sessionID, sessionruntime.WhereCloud); err != nil {
-			return summary, err
+			slog.Warn("Published the handoff but failed to record it", "session", sessionID, "handoff", manifest.HandoffID, "error", err)
+		} else if err := m.opts.Runtime.SetWhere(ctx, sessionID, sessionruntime.WhereCloud); err != nil {
+			slog.Warn("Published the handoff but failed to record where it runs", "session", sessionID, "handoff", manifest.HandoffID, "error", err)
 		}
 	}
 	return summary, nil
@@ -292,13 +310,23 @@ func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummar
 	if !lease.Active(m.now()) {
 		return ReturnSummary{}, fmt.Errorf("%w: the cloud machine's hold on this tree lapsed; reclaim it, then try again", sessionruntime.ErrLeaseExpired)
 	}
+	if m.opts.afterLease != nil {
+		m.opts.afterLease()
+	}
 	// The row is the authority and this side owns it: a handback is proof
 	// the holder is alive, so extend the hold while the transfer happens.
 	// The sidecar can only be older than the row (a renewal the cloud
 	// cannot see), so the snapshot's own expiry is not re-checked here.
-	if renewed, err := m.opts.Leases.Renew(ctx, sessionID, lease.Holder, lease.Epoch, sessionruntime.LeaseTTL(0)); err == nil {
-		lease = renewed
+	//
+	// A failure here is not noise: it means the row no longer says
+	// "cloud holds this at epoch E". Reclaim is the common cause, and
+	// continuing would install a tree the user reclaimed, silently
+	// undoing the reclaim. The refusal is the point.
+	renewed, err := m.opts.Leases.Renew(ctx, sessionID, lease.Holder, lease.Epoch, sessionruntime.LeaseTTL(0))
+	if err != nil {
+		return ReturnSummary{}, fmt.Errorf("Refusing to apply the return: %w. Nothing was applied here; your local tree is unchanged", err)
 	}
+	lease = renewed
 
 	commit, err := FetchReturn(ctx, dir, lease.HandoffID)
 	if err != nil {
@@ -315,6 +343,14 @@ func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummar
 	if snap.HandoffID != lease.HandoffID {
 		return ReturnSummary{}, fmt.Errorf("%w: the snapshot names handoff %s, this session holds %s", ErrCorrupt, snap.HandoffID, lease.HandoffID)
 	}
+	// The lease identity is the session, not the content id. The id is
+	// derived from the payload alone, so two sessions that handed off
+	// byte-identical trees share the handoff id, the branch and the epoch
+	// sequence. Without this check one session's Bring Back accepts the
+	// other's cloud tree and reports it as its own.
+	if snap.Lease.SessionID != sessionID {
+		return ReturnSummary{}, fmt.Errorf("%w: the snapshot belongs to session %q, this session is %q; the cloud copy was published for a different session, so it is not applied", sessionruntime.ErrLeaseHeld, snap.Lease.SessionID, sessionID)
+	}
 	// A snapshot from a checkout created for this wake-up carries only the
 	// outbound bundle. Applying it would report the laptop's own copy as
 	// the cloud machine's work, and a user reading the success toast would
@@ -323,7 +359,7 @@ func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummar
 		return ReturnSummary{}, fmt.Errorf("%w: the cloud machine's tree is exactly the copy already on this laptop, so there is no cloud work to bring back", ErrNoCloudWork)
 	}
 	if !returnEpochCurrent(lease.Epoch, snap.Lease.Epoch) {
-		return ReturnSummary{}, fmt.Errorf("%w: snapshot epoch %d, session epoch %d", sessionruntime.ErrLeaseStale, snap.Lease.Epoch, lease.Epoch)
+		return ReturnSummary{}, fmt.Errorf("%w: snapshot epoch %d, session epoch %d; wake the cloud machine once so it snapshots this hold", sessionruntime.ErrLeaseStale, snap.Lease.Epoch, lease.Epoch)
 	}
 	if snap.Lease.Holder != lease.Holder {
 		return ReturnSummary{}, fmt.Errorf("%w: snapshot holder %q, session holder %q", sessionruntime.ErrLeaseHeld, snap.Lease.Holder, lease.Holder)
@@ -353,14 +389,25 @@ func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummar
 		Epoch:     lease.Epoch,
 	}
 	readOpts := ApplyOptions{ExpectID: manifest.HandoffID}
+	if m.opts.applyHook != nil {
+		readOpts.Hook = m.opts.applyHook
+	}
 	if direct {
 		summary.Mode = "direct"
 		// The local tree is the exported tree, so it is dirty by
 		// definition and Apply's clean check does not apply. Force is
-		// safe here only because the trees were compared above.
+		// safe here only because the trees were compared above *and*
+		// because this tree is saved before the first rename: a failure
+		// or a deadline after the first overwrite is recoverable, not
+		// a half-cloud tree with the user's bytes gone.
+		pre, preManifest, err := m.savePreImage(ctx, dir, manifest.HandoffID)
+		if err != nil {
+			return summary, fmt.Errorf("Refusing to bring the tree back over this one: could not save a copy of it first (%w)", err)
+		}
+		summary.PreImage = pre
 		readOpts.Force = true
 		if _, err := Apply(ctx, bytes.NewReader(bundle), dir, readOpts); err != nil {
-			return summary, err
+			return summary, m.rollback(ctx, dir, pre, preManifest, manifest, err)
 		}
 	} else {
 		summary.Mode = "side"
@@ -401,13 +448,127 @@ func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummar
 	return summary, nil
 }
 
-// returnEpochCurrent reports whether a snapshot's lease epoch still
-// describes the hold this machine granted. The far side snapshots one
-// epoch past the handoff it was given (the tree it saw is the one after
-// the hold began), so both the handed-out epoch and the one past it are
-// current; anything else is a superseded or foreign hold and is refused.
+// returnEpochCurrent reports whether a snapshot's lease epoch is the one
+// that describes this hold. return.sh stamps every snapshot exactly one
+// past the hold it was given, because the tree it saw is the tree after the
+// hold began. Nothing else is current: an epoch equal to the session's own
+// can only belong to a *previous* hold of the same content (a snapshot the
+// old clear never removed), so accepting it is how a predecessor's tree
+// gets applied as this hold's return.
 func returnEpochCurrent(sessionEpoch, snapshotEpoch int64) bool {
-	return snapshotEpoch == sessionEpoch || snapshotEpoch == sessionEpoch+1
+	return snapshotEpoch == sessionEpoch+1
+}
+
+// preImageKeep is how many pre-images a checkout keeps. One is written per
+// in-place apply; the newest few recover a mistake without letting a
+// long-lived checkout grow forever.
+const preImageKeep = 5
+
+// savePreImage writes the current dirty tree to a bundle inside .git before
+// an in-place apply replaces it. It is the recovery point every overwriting
+// path needs: without it, a failure after the first rename leaves a
+// half-applied tree and the bytes that were there are gone.
+func (m *Mover) savePreImage(ctx context.Context, dir, handoffID string) (string, *Manifest, error) {
+	r, err := openRepo(ctx, dir)
+	if err != nil {
+		return "", nil, err
+	}
+	keep := filepath.Join(r.gitDir, "star-handoff")
+	if err := os.MkdirAll(keep, 0o755); err != nil {
+		return "", nil, err
+	}
+	path := filepath.Join(keep, fmt.Sprintf("pre-apply-%d-%s.tar", m.now().UnixNano(), sanitizeSegment(handoffID)))
+	f, err := os.Create(path)
+	if err != nil {
+		return "", nil, err
+	}
+	manifest, createErr := Create(ctx, dir, f, Options{})
+	closeErr := f.Close()
+	if createErr != nil || closeErr != nil {
+		_ = os.Remove(path)
+		if createErr != nil {
+			return "", nil, createErr
+		}
+		return "", nil, closeErr
+	}
+	prunePreImages(keep)
+	return path, manifest, nil
+}
+
+// prunePreImages keeps the newest pre-apply bundles. The names start with
+// nanoseconds, so lexical order is age order.
+func prunePreImages(dir string) {
+	matches, err := filepath.Glob(filepath.Join(dir, "pre-apply-*.tar"))
+	if err != nil || len(matches) <= preImageKeep {
+		return
+	}
+	sort.Strings(matches)
+	for _, old := range matches[:len(matches)-preImageKeep] {
+		_ = os.Remove(old)
+	}
+}
+
+// rollback restores the pre-image after a failed in-place apply and returns
+// the error the user should see. The restore runs on a context the caller's
+// cancellation cannot cut short: the apply may have failed *because* ctx
+// expired, and the bytes on disk still have to come back.
+func (m *Mover) rollback(ctx context.Context, dir, preImage string, preManifest, applied *Manifest, applyErr error) error {
+	if preImage == "" {
+		return fmt.Errorf("%w. No copy of the previous tree was saved, so check the paths the failure names before continuing", applyErr)
+	}
+	f, openErr := os.Open(preImage)
+	if openErr == nil {
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+		// The failed apply may have created paths the pre-image does not
+		// know about. Remove them first, or the restored tree would be the
+		// old tree plus part of the cloud one.
+		removeExtraPaths(dir, applied, preManifest)
+		_, rerr := Apply(rctx, f, dir, ApplyOptions{Force: true})
+		cancel()
+		_ = f.Close()
+		if rerr == nil {
+			return fmt.Errorf("%w. The tree was rolled back from the copy saved before the apply (%s), so nothing was lost", applyErr, preImage)
+		}
+		openErr = rerr
+	}
+	return fmt.Errorf("%w. The copy saved before the apply could not be restored automatically (%v); it is at %s and holds the tree as it was", applyErr, openErr, preImage)
+}
+
+// removeExtraPaths deletes every path the interrupted apply could have
+// created that the pre-image does not contain. Files go first (deepest
+// first), then directories, so a directory emptied by the file pass can be
+// removed whole.
+func removeExtraPaths(dir string, applied, pre *Manifest) {
+	if applied == nil {
+		return
+	}
+	known := make(map[string]struct{}, len(pre.Tracked)+len(pre.Untracked)+len(pre.Dirs))
+	for _, group := range [][]Entry{pre.Tracked, pre.Untracked, pre.Dirs} {
+		for _, e := range group {
+			known[e.Path] = struct{}{}
+		}
+	}
+	var files, dirs []string
+	for _, group := range [][]Entry{applied.Tracked, applied.Untracked} {
+		for _, e := range group {
+			if _, ok := known[e.Path]; !ok {
+				files = append(files, e.Path)
+			}
+		}
+	}
+	for _, e := range applied.Dirs {
+		if _, ok := known[e.Path]; !ok {
+			dirs = append(dirs, e.Path)
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(files)))
+	for _, p := range files {
+		_ = os.Remove(filepath.Join(dir, filepath.FromSlash(p)))
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(dirs)))
+	for _, p := range dirs {
+		_ = os.RemoveAll(filepath.Join(dir, filepath.FromSlash(p)))
+	}
 }
 
 // ReturnCommit returns the newest return snapshot commit for the session's

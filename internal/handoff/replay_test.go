@@ -248,8 +248,8 @@ func TestReturnRefusesToSnapshotAFreshCheckout(t *testing.T) {
 
 func TestReturnEpochIsAcceptedOnlyCurrent(t *testing.T) {
 	t.Parallel()
-	require.True(t, returnEpochCurrent(4, 4))
 	require.True(t, returnEpochCurrent(4, 5), "the cloud snapshots one epoch past the hold it was given")
+	require.False(t, returnEpochCurrent(4, 4), "an epoch equal to the hold can only be a previous hold's snapshot")
 	require.False(t, returnEpochCurrent(4, 3), "a snapshot older than the hold is stale")
 	require.False(t, returnEpochCurrent(4, 6))
 }

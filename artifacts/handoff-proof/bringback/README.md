@@ -63,13 +63,19 @@ records the variable names, never their values.
 | t | what happened |
 | --- | --- |
 | 11.0 | `Hand Off to Cloud` from the palette — "Bundling this session's working tree…" |
-| 12.5 | "Working tree published: 2200 tracked, 2 untracked" (`ho_2409659cc`) |
+| 12.5 | "Working tree published: 2200 tracked, 2 untracked" (`ho_c7b4dda7a`) |
 | 18.5 | the session's own CLOUD badge (`CLOUD · a849c523`) |
 | 48.1 | the cloud turn is prompted; the cold orb applies the handoff (`2200 tracked, 2 untracked entries`) |
 | 158.5 | the cloud turn ends in 1m42s with `DONE` and "Cloud work is ready on the cloud machine" |
 | 170.4 | palette → `Bring Back to Laptop` |
 | 171.6 | "Bringing this session's working tree back from the cloud…" |
 | 222.4 | **"Working tree brought back: 2200 tracked, 3 untracked, 0 deleted (handoff ho_2409659cc)"**, badge `LOCAL` |
+
+The two ids are different on purpose: `ho_c7b4dda7a` is the outbound handoff
+that travelled to the cloud, and `ho_2409659cc` is the *rebuilt* bundle
+`BuildReturnBundle` mints from the return snapshot, so the final toast names
+the return bundle. An earlier version of this table printed the outbound id
+twice, which hid that the round trip renames the handoff.
 
 `laptop-tree.txt` is the laptop's own git afterwards, not the screen:
 
@@ -116,18 +122,24 @@ It ended in 6.2 seconds instead of hanging. The laptop tree is untouched (no
 `NOTES.md` change, no `cloud-note.txt`), and `session-runtime.json` shows the
 session still `where: cloud`, `state: moving` — nothing was silently claimed.
 
-### The epoch guard still refuses
+### What the stale-snapshot frame actually shows
 
 Both `gone/` runs start from a cache that holds the *older* epoch-1 outbound
 bundle while the handoff has moved to epoch 2 with a return snapshot. The
-cloud setup refuses it out loud and keeps the newer tree:
+cloud setup refuses the outbound bundle and restores the newer snapshot:
 
 > the outbound tree is stale (this bundle is epoch 1, the handoff reached epoch 2
 > with snapshot `5cd50959…`), refusing to replay it. Restoring the newer snapshot
 > instead.
 
-That is the guard from the previous slice doing its job on a real runner
-(`gone/frames/17-bring-back-gone-gone.txt`).
+An earlier version of this README captioned that as "the epoch guard doing
+its job". It is the opposite: the only way an epoch-2 snapshot existed on the
+branch for a handoff this run had just published was that the publish-time
+clear never ran (the delete push had no credential). The frame is evidence of
+the bug the review filed as S2, and of an epoch-2 snapshot being accepted for
+a hold that did not produce it (S1, S4). It is kept because it is the clearest
+recording of the problem; it is not evidence that the guard worked.
+(`gone/frames/17-bring-back-gone-gone.txt`.)
 
 ### The short terminals
 

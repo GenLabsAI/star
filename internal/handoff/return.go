@@ -66,18 +66,28 @@ type LeaseRecord struct {
 	Holder    string
 	Epoch     int64
 	ExpiresAt int64
+	// SessionID is the Star session that took the hold. The handoff id is
+	// derived from the payload alone, so two sessions that hand off
+	// byte-identical trees share an id, a branch and an epoch sequence;
+	// only the session tells their claims apart. Empty on a sidecar
+	// written before this field existed.
+	SessionID string
 }
 
-// String renders the sidecar's four lines.
+// String renders the sidecar. With a session id it is five lines; a legacy
+// record without one keeps the four-line shape an older reader parses.
 func (l LeaseRecord) String() string {
-	return fmt.Sprintf("%s\n%s\n%d\n%d\n", l.HandoffID, l.Holder, l.Epoch, l.ExpiresAt)
+	if l.SessionID == "" {
+		return fmt.Sprintf("%s\n%s\n%d\n%d\n", l.HandoffID, l.Holder, l.Epoch, l.ExpiresAt)
+	}
+	return fmt.Sprintf("%s\n%s\n%d\n%d\n%s\n", l.HandoffID, l.Holder, l.Epoch, l.ExpiresAt, l.SessionID)
 }
 
-// ParseLeaseRecord reads the sidecar.
+// ParseLeaseRecord reads the sidecar, accepting the four-line legacy shape.
 func ParseLeaseRecord(b []byte) (LeaseRecord, error) {
 	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-	if len(lines) != 4 {
-		return LeaseRecord{}, fmt.Errorf("%w: lease sidecar has %d lines, want 4", ErrCorrupt, len(lines))
+	if len(lines) != 4 && len(lines) != 5 {
+		return LeaseRecord{}, fmt.Errorf("%w: lease sidecar has %d lines, want 4 or 5", ErrCorrupt, len(lines))
 	}
 	epoch, err := strconv.ParseInt(strings.TrimSpace(lines[2]), 10, 64)
 	if err != nil {
@@ -90,12 +100,16 @@ func ParseLeaseRecord(b []byte) (LeaseRecord, error) {
 	if strings.TrimSpace(lines[0]) == "" || strings.TrimSpace(lines[1]) == "" {
 		return LeaseRecord{}, fmt.Errorf("%w: lease sidecar has no handoff id or holder", ErrCorrupt)
 	}
-	return LeaseRecord{
+	rec := LeaseRecord{
 		HandoffID: strings.TrimSpace(lines[0]),
 		Holder:    strings.TrimSpace(lines[1]),
 		Epoch:     epoch,
 		ExpiresAt: expires,
-	}, nil
+	}
+	if len(lines) == 5 {
+		rec.SessionID = strings.TrimSpace(lines[4])
+	}
+	return rec, nil
 }
 
 // ReturnPrefix is the branch namespace return snapshots live under. It is
