@@ -20,6 +20,7 @@ import (
 // origin the laptop fetches from.
 type returnFixture struct {
 	src       string
+	origin    string
 	cloud     string
 	base      string
 	manifest  *Manifest
@@ -80,6 +81,7 @@ func newReturnFixture(t *testing.T) *returnFixture {
 		Holder:    cloudHolder,
 		Epoch:     cloudLease.Epoch,
 		ExpiresAt: cloudLease.ExpiresAt,
+		SessionID: sessionID,
 	}
 	published, err := Publish(ctx, f.src, m, bundlePath, PublishOptions{Lease: record})
 	if err != nil {
@@ -149,7 +151,7 @@ func newReturnFixture(t *testing.T) *returnFixture {
 		Leases:     leases,
 	})
 	return &returnFixture{
-		src: f.src, cloud: cloud, base: f.base,
+		src: f.src, origin: origin, cloud: cloud, base: f.base,
 		manifest: m, published: published, leases: leases, runtime: runtime,
 		mover: mover, sessionID: sessionID,
 	}

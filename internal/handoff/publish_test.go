@@ -188,6 +188,50 @@ func gitOut(t *testing.T, dir string, args ...string) string {
 	return string(out)
 }
 
+// TestPublishClearsTheStaleReturnBranchWithTokenAuth is S2: the delete push
+// that clears a previous hold's snapshot has to carry the same credential
+// helper as the branch push. With a token as the only credential, a delete
+// built from literals fails at Debug level and the old snapshot survives to
+// be replayed by a recreated orb.
+func TestPublishClearsTheStaleReturnBranchWithTokenAuth(t *testing.T) {
+	src, bare, base := dirtySourceRepo(t)
+	var bundle bytes.Buffer
+	m, err := Create(context.Background(), src, &bundle, Options{})
+	require.NoError(t, err)
+	bundlePath := filepath.Join(t.TempDir(), "tree.bundle")
+	require.NoError(t, os.WriteFile(bundlePath, bundle.Bytes(), 0o600))
+
+	// A snapshot from an earlier hold of the same content is already on
+	// the return branch.
+	git(t, bare, "update-ref", "refs/heads/"+ReturnBranch(m.HandoffID), base)
+
+	realGit, err := exec.LookPath("git")
+	require.NoError(t, err)
+	bin := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "argv.log")
+	shim := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + logPath + "\nexec " + realGit + " \"$@\"\n"
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(shim), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	_, err = Publish(t.Context(), src, m, bundlePath, PublishOptions{RemoteURL: bare, Token: "test-token"})
+	require.NoError(t, err)
+
+	refs := gitOut(t, bare, "for-each-ref", "--format=%(refname)", "refs/heads/"+ReturnBranch(m.HandoffID))
+	require.Empty(t, strings.TrimSpace(refs), "the previous hold's snapshot must be cleared")
+
+	body, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	var deletes []string
+	for _, line := range strings.Split(string(body), "\n") {
+		if strings.Contains(line, ":refs/heads/"+ReturnBranch(m.HandoffID)) {
+			deletes = append(deletes, line)
+		}
+	}
+	require.Len(t, deletes, 1, "exactly one push should delete the stale branch")
+	require.Contains(t, deletes[0], "credential.helper",
+		"the delete push must use the same credential as the branch push")
+}
+
 func cleanGitEnv() []string {
 	env := []string{}
 	for _, kv := range os.Environ() {

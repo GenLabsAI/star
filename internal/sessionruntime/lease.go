@@ -189,11 +189,28 @@ func (s *LeaseStore) Acquire(ctx context.Context, sessionID, holder string, ttl 
 	if err != nil && !errors.Is(err, ErrLeaseNotFound) {
 		return Lease{}, err
 	}
-	if err == nil && cur.Active(now) && cur.Holder != holder {
-		return cur, heldError(cur, now)
+	if err == nil && cur.Holder != holder {
+		if cur.Active(now) {
+			return cur, heldError(cur, now)
+		}
+		// An expired cloud hold is still a claim on the tree. Taking it
+		// silently is how two writers end up believing they own the
+		// same files; the user has to reclaim it explicitly, which is
+		// also what fences the cloud copy's epoch.
+		if cur.ReleasedAt == 0 && IsCloudHolder(cur.Holder) {
+			return cur, expiredError(cur, now)
+		}
 	}
-	epoch := cur.Epoch + 1
-	_, err = s.conn.ExecContext(ctx, `
+	return s.acquireAt(ctx, sessionID, holder, ttl, cur.Epoch)
+}
+
+// acquireAt installs epoch+1 only if the row still describes expectEpoch. It
+// is a compare-and-swap: two handoffs that raced from the same row cannot
+// both install the same new epoch, so only one of them gets to publish.
+func (s *LeaseStore) acquireAt(ctx context.Context, sessionID, holder string, ttl time.Duration, expectEpoch int64) (Lease, error) {
+	now := s.now()
+	epoch := expectEpoch + 1
+	res, err := s.conn.ExecContext(ctx, `
 		INSERT INTO handoff_lease
 			(session_id, holder, epoch, handoff_id, branch, base,
 			 index_tree, worktree_tree, acquired_at, expires_at, released_at)
@@ -208,11 +225,15 @@ func (s *LeaseStore) Acquire(ctx context.Context, sessionID, holder string, ttl 
 			worktree_tree = '',
 			acquired_at = excluded.acquired_at,
 			expires_at = excluded.expires_at,
-			released_at = 0`,
-		sessionID, holder, epoch, now.Unix(), now.Add(ttl).Unix(),
+			released_at = 0
+		WHERE handoff_lease.epoch = ?`,
+		sessionID, holder, epoch, now.Unix(), now.Add(ttl).Unix(), expectEpoch,
 	)
 	if err != nil {
 		return Lease{}, fmt.Errorf("Failed to take the handoff lease: %w", err)
+	}
+	if n, rerr := res.RowsAffected(); rerr == nil && n == 0 {
+		return Lease{}, fmt.Errorf("%w: another handoff took the lease first; try again", ErrLeaseStale)
 	}
 	return s.Get(ctx, sessionID)
 }
@@ -341,25 +362,6 @@ func (s *LeaseStore) Release(ctx context.Context, sessionID, holder string, expe
 	return nil
 }
 
-// CheckEpoch verifies that an incoming bundle still describes the tree the
-// receiver believes it owns. A superseded epoch or an expired lease is a
-// refusal, never an auto-accept: auto-accepting is exactly how both sides
-// end up believing they own the tree.
-func (s *LeaseStore) CheckEpoch(ctx context.Context, sessionID string, expectEpoch int64) (Lease, error) {
-	cur, err := s.Get(ctx, sessionID)
-	if err != nil {
-		return Lease{}, err
-	}
-	now := s.now()
-	if cur.Epoch != expectEpoch {
-		return cur, staleError(cur, expectEpoch)
-	}
-	if !cur.Active(now) {
-		return cur, expiredError(cur, now)
-	}
-	return cur, nil
-}
-
 // Delete forgets a session's lease when the session itself is deleted.
 func (s *LeaseStore) Delete(ctx context.Context, sessionID string) error {
 	if s == nil || s.conn == nil || sessionID == "" {
@@ -382,7 +384,7 @@ func heldError(l Lease, now time.Time) error {
 }
 
 func staleError(l Lease, got int64) error {
-	return fmt.Errorf("%w: the bundle was taken at epoch %d, the session is at epoch %d; reclaim and re-export",
+	return fmt.Errorf("%w: the bundle was taken at epoch %d, the session is at epoch %d; wake the cloud machine once so it snapshots this hold, or reclaim the tree",
 		ErrLeaseStale, got, l.Epoch)
 }
 

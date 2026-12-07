@@ -188,12 +188,12 @@ func Publish(ctx context.Context, worktree string, m *Manifest, bundlePath strin
 	// content id, so the only thing a force can replace is the same
 	// payload (or a bundle that hashed to this id and was damaged). The
 	// branch carries no user history and is deleted after the handoff.
-	args := []string{"push", "--quiet", "--force", "--no-verify"}
+	pushPrefix := []string{"push", "--quiet", "--force", "--no-verify"}
 	env := []string{}
 	if opts.Token != "" {
 		// The helper reads the token from the child's environment. The
 		// token is not in argv, not in .git/config and not on disk.
-		args = append([]string{"-c", `credential.helper=!f() { echo "username=x-access-token"; echo "password=$STAR_GIT_TOKEN"; }; f`}, args...)
+		pushPrefix = append([]string{"-c", `credential.helper=!f() { echo "username=x-access-token"; echo "password=$STAR_GIT_TOKEN"; }; f`}, pushPrefix...)
 		env = append(env, "STAR_GIT_TOKEN="+opts.Token)
 	}
 	remote := strings.TrimSpace(opts.RemoteURL)
@@ -203,12 +203,15 @@ func Publish(ctx context.Context, worktree string, m *Manifest, bundlePath strin
 	// A publish is a new hold, so any snapshot already on the return branch
 	// belongs to a previous hold of the same content (a handoff of a
 	// byte-identical tree, republished later) and must not be restored by a
-	// recreated orb. Best-effort: the branch usually does not exist.
-	if _, err := r.git(ctx, env, "push", "--quiet", "--no-verify", remote,
-		":refs/heads/"+ReturnBranch(m.HandoffID)); err != nil {
-		slog.Debug("No stale return branch to clear", "branch", ReturnBranch(m.HandoffID))
+	// recreated orb. The delete must carry the same credential prefix as the
+	// branch push: when the token is the only credential, a literal push
+	// silently fails and leaves the old snapshot behind. Best-effort: the
+	// branch usually does not exist, but a failure here is loud.
+	deleteArgs := append(append([]string{}, pushPrefix...), remote, ":refs/heads/"+ReturnBranch(m.HandoffID))
+	if _, err := r.git(ctx, env, deleteArgs...); err != nil {
+		slog.Warn("Could not clear the stale return branch; a recreated orb may replay an earlier hold's tree", "branch", ReturnBranch(m.HandoffID), "error", err)
 	}
-	args = append(args, remote, commit+":refs/heads/"+ref.Branch)
+	args := append(append([]string{}, pushPrefix...), remote, commit+":refs/heads/"+ref.Branch)
 	if _, err := r.git(ctx, env, args...); err != nil {
 		return nil, fmt.Errorf("handoff: push %s: %w", ref.Branch, err)
 	}

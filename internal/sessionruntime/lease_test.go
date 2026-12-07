@@ -62,11 +62,13 @@ func TestLeaseTransferKeepsTheEpoch(t *testing.T) {
 	require.True(t, sessionruntime.IsCloudHolder(cloud.Holder))
 	require.Equal(t, "star/handoff/ho_abc", cloud.Branch)
 
-	// A stale sender is fenced by the epoch.
-	_, err = store.CheckEpoch(ctx, "sess-1", local.Epoch-1)
-	require.ErrorIs(t, err, sessionruntime.ErrLeaseStale)
-	_, err = store.CheckEpoch(ctx, "sess-1", cloud.Epoch)
+	// The transferred row is what fences a stale sender: it still names
+	// the epoch the bundle was published at.
+	got, err := store.Get(ctx, "sess-1")
 	require.NoError(t, err)
+	require.EqualValues(t, cloud.Epoch, got.Epoch)
+	require.Equal(t, cloudHolder, got.Holder)
+	require.NotEqualValues(t, local.Epoch-1, got.Epoch)
 }
 
 func TestLeaseExpiryIsTheRecoveryPath(t *testing.T) {
@@ -74,19 +76,29 @@ func TestLeaseExpiryIsTheRecoveryPath(t *testing.T) {
 	ctx := context.Background()
 	store := newLeases(t, t.TempDir())
 
-	held, err := store.Acquire(ctx, "sess-1", "laptop/aaaa", time.Nanosecond)
+	local, err := store.Acquire(ctx, "sess-1", "laptop/aaaa", time.Hour)
+	require.NoError(t, err)
+	held, err := store.Transfer(ctx, "sess-1", sessionruntime.CloudHolder("ho_abc"), local.Epoch, time.Nanosecond, sessionruntime.Handoff{
+		HandoffID: "ho_abc",
+		Branch:    "star/handoff/ho_abc",
+	})
 	require.NoError(t, err)
 	time.Sleep(2 * time.Millisecond)
 
-	// The holder never released: expiry lets the next machine take it,
-	// with a higher epoch.
+	// The cloud holder never released. Expiry is not a licence to take the
+	// tree silently: the next machine must reclaim explicitly, which also
+	// fences the old holder's epoch.
+	_, err = store.Acquire(ctx, "sess-1", "laptop/bbbb", time.Hour)
+	require.ErrorIs(t, err, sessionruntime.ErrLeaseExpired)
+
+	reclaimed, err := store.Reclaim(ctx, "sess-1", "laptop/bbbb")
+	require.NoError(t, err)
+	require.Greater(t, reclaimed.Epoch, held.Epoch)
+
 	next, err := store.Acquire(ctx, "sess-1", "laptop/bbbb", time.Hour)
 	require.NoError(t, err)
 	require.Equal(t, "laptop/bbbb", next.Holder)
-	require.Greater(t, next.Epoch, held.Epoch)
-
-	_, err = store.CheckEpoch(ctx, "sess-1", held.Epoch)
-	require.ErrorIs(t, err, sessionruntime.ErrLeaseStale)
+	require.Greater(t, next.Epoch, reclaimed.Epoch)
 }
 
 func TestReclaimBumpsTheEpochAndClearsTheHandoff(t *testing.T) {
@@ -110,9 +122,30 @@ func TestReclaimBumpsTheEpochAndClearsTheHandoff(t *testing.T) {
 	require.Empty(t, reclaimed.Branch)
 	require.False(t, reclaimed.Active(time.Now()))
 
-	// The cloud copy's epoch is now stale: its bundle is refused.
-	_, err = store.CheckEpoch(ctx, "sess-1", cloud.Epoch)
-	require.ErrorIs(t, err, sessionruntime.ErrLeaseStale)
+	// The reclaim bumped the epoch, so the cloud copy's epoch no longer
+	// names a live claim and its bundle is stale.
+	require.NotEqualValues(t, cloud.Epoch, reclaimed.Epoch)
+	require.Greater(t, reclaimed.Epoch, cloud.Epoch)
+}
+
+func TestAcquireRefusesAnExpiredCloudHold(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := newLeases(t, t.TempDir())
+
+	local, err := store.Acquire(ctx, "sess-1", "laptop/aaaa", time.Hour)
+	require.NoError(t, err)
+	_, err = store.Transfer(ctx, "sess-1", sessionruntime.CloudHolder("ho_abc"), local.Epoch, time.Nanosecond, sessionruntime.Handoff{
+		HandoffID: "ho_abc",
+		Branch:    "star/handoff/ho_abc",
+	})
+	require.NoError(t, err)
+	time.Sleep(2 * time.Millisecond)
+
+	// The cloud machine stopped talking to us, but its claim is a claim:
+	// a second handoff must not quietly take the tree out from under it.
+	_, err = store.Acquire(ctx, "sess-1", "laptop/bbbb", time.Hour)
+	require.ErrorIs(t, err, sessionruntime.ErrLeaseExpired)
 }
 
 func TestReleaseLetsTheOtherMachinePublishAgain(t *testing.T) {
