@@ -1,0 +1,48 @@
+==============================================================================
+frame 60-after-bring-back-2  140x45  t=1108.33s  Enter chose the first match for 'bring back'
+==============================================================================
+                                                                                                                                            
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   DONE                                                                                                                                     
+                                                                                                            New Session                     
+   Cloud work is ready on the cloud machine. Use  /cloud push  to commit and push it, or tell me the                                        
+   branch you want.                                                                                         feat/handoff-tui-proof          
+                                                                                                            /workspace/chats/91655dc6900c   
+   ◇ Deca 2.6 mini via Deca in 1m3s ─────────────────────────────────────────────────────────────────────   7bed8caffe34/tui-laptop         
+                                                                                                                                            
+ │ Hand this session's working tree back to the laptop. Reply with OK; do not change any files.             ◇ Deca 2.6 mini via Deca        
+                                                                                                              1% (2.3K) $0.00               
+   [orb] resume check ok                                                                                                                    
+                                                                                                            Modified Files ──────────────   
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            None                            
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            LSPs ────────────────────────   
+   × Ran 1 command · 1 failed (double-click to expand)                                                                                      
+                                                                                                            ● gopls unstarted               
+   × Ran 1 command · 1 failed (double-click to expand)                                                                                      
+                                                                                                            MCPs ────────────────────────   
+   OK                                                                                                                                       
+                                                                                                            None                            
+   The session's working tree in  /tmp/agent-workspace/star  (branch  feat/handoff-tui-proof , commit                                       
+   22f9967) is clean —  git status --porcelain=v1  reports no staged, unstaged, or untracked changes. I     Skills ──────────────────────   
+   did not modify any files.                                                                                                                
+                                                                                                            ● builtin-skills                
+   Cloud work is ready on the cloud machine. Use  /cloud push  to commit and push it, or tell me the        ● crush-config                  
+   ◇ Deca 2.6 mini via Deca in 24s ──────────────────────────────────────────────────────────────────────   ● crush-hooks                   
+                                                                                                            ● jq                            
+ │ Hand this session's working tree back to the laptop. Reply with OK; do not change any files.             ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Brrrrr...                                                                                                                              
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ OKAY!  Bringing this session's working tree back from the cloud…                         CLOUD · 92c39a8b                                  
+                                                                                                                                            

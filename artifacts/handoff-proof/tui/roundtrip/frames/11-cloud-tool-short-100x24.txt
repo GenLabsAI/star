@@ -1,0 +1,27 @@
+==============================================================================
+frame 11-cloud-tool-short-100x24  100x24  t=62.73s  the same live turn at 100x24
+==============================================================================
+                                                                                                    
+  ╱╱╱ STAR ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ feat/handoff-tui-proof ~/w/c/9/tui-laptop • 0% • ctrl+d open   
+                                                                                                    
+   [orb] resume check ok                                                                            
+                                                                                                    
+   ✓ Ran 1 command (double-click to expand)                                                         
+                                                                                                    
+   ✓ Ran 1 command (double-click to expand)                                                         
+                                                                                                    
+   ✓ Ran 1 command (double-click to expand)                                                         
+                                                                                                    
+   ✓ Ran 1 command (double-click to expand)                                                         
+                                                                                                    
+   ✓ Ran 1 command (double-click to expand)                                                         
+                                                                                                    
+   ✓ Ran 1 command (double-click to expand)                                                         
+                                                                                                    
+                                                                                                    
+   > Brrrrr...                                                                                      
+ :::                                                                                                
+ :::                                                                                                
+                                                                                                    
+  CLOUD   esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …     
+                                                                                                    

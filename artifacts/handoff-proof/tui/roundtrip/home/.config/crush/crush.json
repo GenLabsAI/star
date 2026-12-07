@@ -1,0 +1,31 @@
+{
+  "options": {
+    "disable_default_providers": true,
+    "auto_lsp": false
+  },
+  "providers": {
+    "deca": {
+      "name": "Deca",
+      "type": "openai",
+      "base_url": "https://api.genlabs.dev/deca/v1",
+      "api_key": "$DECA_API_KEY",
+      "models": [
+        {
+          "id": "deca-2.6-mini",
+          "name": "Deca 2.6 mini",
+          "context_window": 200000
+        }
+      ]
+    }
+  },
+  "models": {
+    "large": {
+      "provider": "deca",
+      "model": "deca-2.6-mini"
+    },
+    "small": {
+      "provider": "deca",
+      "model": "deca-2.6-mini"
+    }
+  }
+}

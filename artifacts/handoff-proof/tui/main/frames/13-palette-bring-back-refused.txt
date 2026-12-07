@@ -1,0 +1,48 @@
+==============================================================================
+frame 13-palette-bring-back-refused  140x45  t=28.93s  palette filtered on 'bring back'
+==============================================================================
+                                                                                                                                            
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+                                                                                                            New Session                     
+                                                                                                                                            
+                                   ╭────────────────────────────────────────────────────────────────────╮   feat/handoff-tui-proof          
+                                   │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │   /workspace/chats/91655dc6900c   
+                                   │                                                                    │   7bed8caffe34/tui-laptop         
+                                   │ > bring back                                                       │                                   
+                                   │                                                                    │   ◇ Deca 2.6 mini via Deca        
+                                   │ Bring Back to Laptop                                               │     0% (0) $0.00                  
+                                   │ Apply the cloud machine's working tree here, never over your own...│                                   
+                                   │                                                                    │   Modified Files ──────────────   
+                                   │                                                                    │                                   
+                                   │                                                                    │   None                            
+                                   │                                                                    │                                   
+                                   │                                                                    │   LSPs ────────────────────────   
+                                   │                                                                    │                                   
+                                   │                                                                    │   ● gopls unstarted               
+                                   │                                                                    │                                   
+                                   │                                                                    │   MCPs ────────────────────────   
+                                   │                                                                    │                                   
+                                   │                                                                    │   None                            
+                                   │                                                                    │                                   
+                                   │                                                                    │   Skills ──────────────────────   
+                                   │ tab switch selection • ↑/↓ choose • enter confirm • esc cancel     │                                   
+                                   ╰────────────────────────────────────────────────────────────────────╯   ● builtin-skills                
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                            ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Ready?                                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+  LOCAL   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar •                                  
+                                                                                                                                            

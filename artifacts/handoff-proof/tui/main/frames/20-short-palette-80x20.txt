@@ -1,0 +1,23 @@
+==============================================================================
+frame 20-short-palette-80x20  80x20  t=36.54s  palette at 80x20
+==============================================================================
+     ╭────────────────────────────────────────────────────────────────────╮     
+  ╱╱╱│ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │en   
+     │                                                                    │     
+     │ > Type to filter                                                   │     
+     │                                                                    │     
+     │ New Session                                                ctrl+n  │     
+     │ Sessions                                                   ctrl+s  │     
+     │ Search                                               ctrl+shift+f  │     
+     │ Memory                                                             │     
+     │ What the agent remembers about this project                        │     
+     │ Switch Model                                               ctrl+l  │     
+     │ Cloud Mode                                                         │     
+     │ Run prompts on a cloud machine                                     │     
+     │ Hand Off to Cloud                                                  │     
+   > │ Move this session's uncommitted work to a cloud machine            │     
+ ::: │ Bring Back to Laptop                                               │     
+ ::: │ Apply the cloud machine's working tree here, never over your own...│     
+     │                                                                    │     
+  LOC│ tab switch selection • ↑/↓ choose • enter confirm • esc cancel     │     
+     ╰────────────────────────────────────────────────────────────────────╯     

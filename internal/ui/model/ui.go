@@ -1106,13 +1106,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setCloudMode(msg.sessionID, true)
 			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
 		}
-		until := ""
-		if msg.summary.ExpiresAt > 0 {
-			until = fmt.Sprintf(" The cloud machine holds the tree until %s.", time.Unix(msg.summary.ExpiresAt, 0).Format(time.RFC3339))
-		}
+		// Keep the confirmation to what changed on this row. The expiry,
+		// the next-prompt rule and the second-handoff refusal are all
+		// longer than the status row and used to clip the counts.
 		cmds = append(cmds, util.ReportInfo(fmt.Sprintf(
-			"Working tree published (handoff %s): %d tracked, %d untracked, %d deleted. The next prompt runs on the cloud machine from that tree.%s A second handoff is refused until it comes back or is reclaimed.",
-			msg.summary.HandoffID, msg.summary.Tracked, msg.summary.Untracked, msg.summary.Deleted, until,
+			"Working tree published: %d tracked, %d untracked, %d deleted (handoff %s).",
+			msg.summary.Tracked, msg.summary.Untracked, msg.summary.Deleted, shortHandoffID(msg.summary.HandoffID),
 		)))
 		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -1127,19 +1126,15 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
 		}
 		text := fmt.Sprintf(
-			"Working tree brought back (handoff %s): %d tracked, %d untracked, %d deleted.",
-			msg.summary.HandoffID, msg.summary.Files, msg.summary.Untracked, msg.summary.Deletions,
+			"Working tree brought back: %d tracked, %d untracked, %d deleted (handoff %s).",
+			msg.summary.Files, msg.summary.Untracked, msg.summary.Deletions, shortHandoffID(msg.summary.HandoffID),
 		)
 		if msg.summary.Mode == "side" {
-			text += fmt.Sprintf(
-				" The local tree had diverged, so the cloud tree is in %s and your edits were left alone.",
-				msg.summary.SideWorktree,
-			)
-			if msg.summary.DiffPath != "" {
-				text += " Diff: " + msg.summary.DiffPath
-			}
+			// The one thing that must not be missed is that local edits
+			// were left alone; the worktree path goes in the transcript.
+			text += " Local edits kept; the cloud tree is in a side worktree."
 		} else {
-			text += " Applied directly: this tree was still exactly the exported one."
+			text += " Applied directly."
 		}
 		cmds = append(cmds, util.ReportInfo(text))
 		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
@@ -1154,7 +1149,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setCloudMode(msg.sessionID, false)
 			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
 		}
-		cmds = append(cmds, util.ReportInfo("Reclaimed this session's working tree. Any cloud copy of it is now stale and will be refused."))
+		cmds = append(cmds, util.ReportInfo("Reclaimed this session's working tree; any cloud copy is now stale."))
 		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
