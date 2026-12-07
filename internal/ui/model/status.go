@@ -27,6 +27,20 @@ const keyedStatusTTL = time.Hour
 // and the mode badge.
 const badgeLeftInset = 1
 
+// SessionPlace is where a session's turns run, as the status bar shows
+// it.
+type SessionPlace string
+
+const (
+	// PlaceUnknown means this frontend cannot see the session's record
+	// (a remote workspace), so it must not claim a machine.
+	PlaceUnknown SessionPlace = ""
+	// PlaceLocal means turns run on the machine the user is typing on.
+	PlaceLocal SessionPlace = "local"
+	// PlaceCloud means turns run on a cloud machine.
+	PlaceCloud SessionPlace = "cloud"
+)
+
 // Status is the status bar and help model.
 type Status struct {
 	com      *common.Common
@@ -53,8 +67,11 @@ type Status struct {
 	// badge, because it is not a mode you enter or leave.
 	inputMode uiInputMode
 	yeehaw    bool
-	cloud     bool
-	permMode  permission.Mode
+	place     SessionPlace
+	// machine labels the cloud machine a cloud session is attached to,
+	// so the badge answers "which machine" and not just "cloud".
+	machine  string
+	permMode permission.Mode
 	// modeMenu is set where a badge opens the mode menu; modeMenuOpen is
 	// set while that menu is open.
 	modeMenu, modeMenuOpen bool
@@ -177,10 +194,12 @@ func (s *Status) SetSubmitHint(hint string) {
 	s.submitHint = hint
 }
 
-// SetCloudMode reports whether the current session's prompts run on a
-// cloud machine; when true the status bar shows a CLOUD badge.
-func (s *Status) SetCloudMode(cloud bool) {
-	s.cloud = cloud
+// SetSessionPlace reports where the current session's prompts run, so the
+// status bar can say so: a LOCAL badge, or a CLOUD badge naming the
+// machine when the record carries one.
+func (s *Status) SetSessionPlace(place SessionPlace, machine string) {
+	s.place = place
+	s.machine = machine
 }
 
 // SetYeehaw sets the yeehaw state used for the mode badge. It is orthogonal
@@ -208,12 +227,11 @@ func (s *Status) modeBadge() string {
 	t := s.com.Styles
 	// Mirror the editor prompt precedence: planning wins over the
 	// permission mode, which can be carried into plan mode.
-	// Cloud mode composes with every other badge, so the
-	// remote-execution state is never hidden by a named mode.
-	cloud := ""
-	if s.cloud {
-		cloud = t.Status.ModeBadgeCloud.String()
-	}
+	// The place badge composes with every other badge: a yolo cloud run
+	// shows both, so where the turn executes is never hidden by the
+	// autonomy state. It is always shown when known, because "local" and
+	// "cloud" are otherwise indistinguishable in the TUI.
+	cloud := s.placeBadge()
 	switch {
 	case s.inputMode == uiInputModePlan:
 		return s.renderBadge(t.Status.ModeBadgePlan) + cloud
@@ -223,6 +241,24 @@ func (s *Status) modeBadge() string {
 		return s.renderBadge(t.Status.ModeBadgeSysadmin) + cloud
 	}
 	return cloud
+}
+
+// placeBadge renders where the session runs, or an empty string when this
+// frontend cannot tell.
+func (s *Status) placeBadge() string {
+	t := s.com.Styles
+	switch s.place {
+	case PlaceCloud:
+		text := "CLOUD"
+		if s.machine != "" {
+			text += " · " + s.machine
+		}
+		return t.Status.ModeBadgeCloud.SetString(text).String()
+	case PlaceLocal:
+		return t.Status.ModeBadgeLocal.String()
+	default:
+		return ""
+	}
 }
 
 // renderBadge renders a mode badge. Where the badge opens the mode menu it

@@ -226,6 +226,9 @@ func NewScreenshotUI(t *testing.T) *UI {
 		ws.cfg.Options = &config.Options{}
 	}
 	u.session = &session.Session{ID: "sess-1"}
+	// A real session has a location record by the time it is drawn, so
+	// every shot starts from the same place a local session does.
+	u.setCloudMode("sess-1", false)
 	u.textarea.SetValue("Refactor the auth module")
 	u.updateLayoutAndSize()
 	return u

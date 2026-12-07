@@ -1,0 +1,23 @@
+{
+  "output": "handoff-slice1-flow",
+  "width": 1000,
+  "duration_ms": 2800,
+  "frames": [
+    {
+      "image": "frames/tui-handoff1-local-140.png",
+      "caption": "A local session: the status bar says LOCAL."
+    },
+    {
+      "image": "frames/tui-handoff1-cloud-140.png",
+      "caption": "/cloud on: CLOUD, naming the attached cloud session."
+    },
+    {
+      "image": "frames/tui-handoff1-reloaded-140.png",
+      "caption": "After a restart: still CLOUD, read from the database."
+    },
+    {
+      "image": "frames/tui-handoff1-turn-end-140.png",
+      "caption": "End of a cloud turn: the note names /cloud push."
+    }
+  ]
+}

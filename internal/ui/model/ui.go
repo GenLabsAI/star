@@ -446,11 +446,12 @@ type UI struct {
 	// Escape works for bang commands the same way it does for agent runs.
 	bangCancel context.CancelFunc
 
-	// cloudSessions holds the sessions whose prompts run on a cloud
-	// machine (toggled with /cloud). cloudActive tracks the sessions
-	// with a cloud turn in flight. Both are keyed by session id.
-	cloudSessions map[string]bool
-	cloudActive   map[string]bool
+	// locations caches where each session runs, as persisted in
+	// session_runtime. It is hydrated when a session is loaded, so the
+	// badge and prompt routing survive a restart. cloudActive tracks the
+	// sessions with a cloud turn in flight. Keyed by session id.
+	locations   map[string]sessionLocation
+	cloudActive map[string]bool
 
 	// interactiveBang tracks whether the bang-mode prompt is set up to run
 	// the command in the embedded interactive terminal (typed with a
@@ -859,7 +860,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		initialSessionID:    initialSessionID,
 		continueLastSession: continueLast,
 		skillStates:         skills.GetLatestStates(),
-		cloudSessions:       make(map[string]bool),
+		locations:           make(map[string]sessionLocation),
 		cloudActive:         make(map[string]bool),
 		previews:            make(map[string][]preview.Record),
 	}
@@ -1486,6 +1487,19 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.dispatchPromptQueueRefresh(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case sessionRuntimeMsg:
+		// The persisted record is authoritative: a session that ran on
+		// the cloud before this process started is still a cloud
+		// session, so neither the badge nor the next prompt may fall
+		// back to local.
+		if msg.sessionID != m.currentSessionID() {
+			break
+		}
+		if msg.err != nil {
+			slog.Warn("Failed to read where the session runs", "error", msg.err, "session", msg.sessionID)
+			break
+		}
+		m.applySessionLocation(msg.runtime)
 	case loadSessionMsg:
 		if msg.seq != m.sessionLoad.seq {
 			// A newer load (or leaving the session) superseded this one;
@@ -1544,6 +1558,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 		if cmd := m.dispatchPromptQueueRefresh(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		// Read where the session runs from its persisted record, so the
+		// badge and the next prompt's destination match what the previous
+		// process wrote instead of resetting to local.
+		if cmd := m.loadSessionRuntime(msg.session.ID); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 		cmds = append(cmds, m.startLSPs(msg.lspFilePaths()))
@@ -5091,7 +5111,10 @@ func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	m.status.SetHideHelp(isOnboarding)
 	m.status.SetMode(m.mode, m.permModeCached())
 	m.status.SetYeehaw(m.yeehawActive)
-	m.status.SetCloudMode(m.cloudModeFor(m.currentSessionID()))
+	m.status.SetSessionPlace(
+		m.sessionPlaceFor(m.currentSessionID()),
+		m.cloudMachineFor(m.currentSessionID()),
+	)
 	m.status.SetSubmitHint(m.submitHintText())
 	m.status.SetModeMenu(m.modeMenuAvailable(), m.dialog.ContainsDialog(dialog.ModeMenuID))
 	m.status.Draw(scr, layout.status)

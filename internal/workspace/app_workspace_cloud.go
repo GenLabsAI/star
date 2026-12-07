@@ -109,6 +109,15 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 			slog.Warn("Failed to record cloud usage", "error", err)
 		}
 	}
+	// Record where this session runs before the turn starts. The row is
+	// what the TUI reads after a restart, so a cloud session cannot
+	// silently continue locally: /cloud wrote the mode, this writes the
+	// fact of a turn actually running there.
+	if w.app.SessionRuntime != nil {
+		if err := w.app.SessionRuntime.SetCloudSession(ctx, sessionID, ""); err != nil {
+			slog.Warn("Failed to record cloud session location", "error", err, "session", sessionID)
+		}
+	}
 	// The account owns the thread, and this turn is a run in it. The run's
 	// minted deca_run_ token travels to the cloud machine, so it appends to
 	// the same transcript without holding a user credential.
@@ -125,11 +134,19 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 			detached = true
 		}
 	}
-	// Once the cloud runner exists it owns this session's history, so the
-	// whole thread is never sent again.
-	opts.OnCloudSession = func(string) {
+	// Name the cloud session as soon as the runner exists, so the record
+	// says which machine the session is attached to. Once the cloud runner
+	// owns this session's history, the whole thread is never sent again.
+	opts.OnCloudSession = func(cloudSessionID string) {
+		if w.app.SessionRuntime != nil {
+			if err := w.app.SessionRuntime.SetCloudSession(context.Background(), sessionID, cloudSessionID); err != nil {
+				slog.Warn("Failed to record cloud session id", "error", err, "session", sessionID)
+			}
+		}
 		if err := cloud.MarkTranscriptSeeded(sessionID); err != nil {
 			slog.Warn("Failed to mark cloud transcript seeded", "error", err, "session", sessionID)
+		}
+	}
 		}
 	}
 	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
