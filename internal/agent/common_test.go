@@ -62,12 +62,19 @@ func hyperBuilder(model string) builderFunc {
 	}
 }
 
-func testEnv(t *testing.T) fakeEnv {
-	workingDir := filepath.Join("/tmp/crush-test/", t.Name())
-	os.RemoveAll(workingDir)
+// testWorkingDir returns a private working directory for t. t.TempDir()
+// honours TMPDIR and is removed when the test finishes, so tests never share
+// a fixture root and never depend on writing to a fixed path such as
+// /tmp/crush-test, which other users may own.
+func testWorkingDir(t *testing.T) string {
+	t.Helper()
+	workingDir := filepath.Join(t.TempDir(), filepath.FromSlash(t.Name()))
+	require.NoError(t, os.MkdirAll(workingDir, 0o755))
+	return workingDir
+}
 
-	err := os.MkdirAll(workingDir, 0o755)
-	require.NoError(t, err)
+func testEnv(t *testing.T) fakeEnv {
+	workingDir := testWorkingDir(t)
 
 	conn, err := db.Connect(t.Context(), t.TempDir())
 	require.NoError(t, err)
@@ -86,7 +93,6 @@ func testEnv(t *testing.T) fakeEnv {
 
 	t.Cleanup(func() {
 		conn.Close()
-		os.RemoveAll(workingDir)
 	})
 
 	return fakeEnv{
