@@ -1,0 +1,48 @@
+==============================================================================
+frame 14-palette-bring-back  140x45  t=155.03s  palette filtered on 'bring back'
+==============================================================================
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                   ╭────────────────────────────────────────────────────────────────────╮                                   
+                                   │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │                                   
+                                   │                                                                    │                                   
+                                   │ > bring back                                                       │                                   
+                                   │                                                                    │                                   
+                                   │ Bring Back to Laptop                                               │                                   
+                                   │ Apply the cloud machine's working tree here, never over your own...│                                   
+                                   │                                                                    │                                   
+                                   │                                                                    │                                   
+                                   │                                                                    │                                   
+                                   │                                                                    │                                   
+                                   │ Bring Back to Laptop                                               │                                   
+                                   │ Apply the cloud machine's working tree here, never over your own...│                                   
+                                   │                                                                    │                                   
+                                   │                                                                    │                                   
+                                   │                                                                    │                                   
+                                   │                                                                    │                                   
+                                   │                                                                    │                                   
+                                   │                                                                    │                                   
+                                   │                                                                    │                                   
+                                   │ tab switch selection • ↑/↓ choose • enter confirm • esc cancel     │                                   
+                                   ╰────────────────────────────────────────────────────────────────────╯                                   
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+  CLOUD · 10c1431d   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …                                               
+                                                                                                                                            

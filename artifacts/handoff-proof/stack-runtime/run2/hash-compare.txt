@@ -1,0 +1,46 @@
+== outbound handoff id ==
+ho_d07e92dc9
+resolved return ref: refs/heads/star/return/ho_d07e92dc9dffc7a4b424f26e9018fe5b
+
+== laptop porcelain before the trip ==
+M README.md
+?? .agents/setup
+?? laptop-note.txt
+
+
+== laptop porcelain after the trip ==
+ M NOTES.md
+ M README.md
+?? .agents/setup
+?? cloud-note.txt
+?? laptop-note.txt
+
+
+cloud edit path NOTES.md: present on the laptop
+cloud edit path cloud-note.txt: present on the laptop
+
+== return ref refs/heads/star/return/ho_d07e92dc9dffc7a4b424f26e9018fe5b ==
+fetch: ok
+return commit: 9ac716d9c9ad65427f15b6941e05468ae699618e
+return commit subject: Star handoff ho_d07e92dc9dffc7a4b424f26e9018fe5b return snapshot
+bundle files: README.md, base, deleted.txt, dirs.tsv, handoff_id, index_tree, lease, modes.tsv, outbound_only, status.txt, tree.pack, untracked.list, untracked.tar, worktree_tree
+
+== tracked paths: laptop git blob vs the packed cloud tree ==
+  NOTES.md: laptop b682c0d6f9317a605b9ed6b8d43ff342fb6239fa / cloud b682c0d6f9317a605b9ed6b8d43ff342fb6239fa MATCH
+  README.md: laptop b00c4ea987bf9a31dc736cc567a0d4e29b967e5e / cloud b00c4ea987bf9a31dc736cc567a0d4e29b967e5e MATCH
+
+== untracked paths: laptop sha256 vs the cloud tar ==
+  untracked.list: .agents/setup, cloud-note.txt, laptop-note.txt
+  .agents/setup: laptop 306c6ca7407560340797866e077e053627ad409277d1b9da58106fce4cf717cb / cloud 306c6ca7407560340797866e077e053627ad409277d1b9da58106fce4cf717cb MATCH
+  cloud-note.txt: laptop fa11c0693d8293c3bbc4503d52e490bc3154cb88ac5df4a2f9b3ab9fda2df236 / cloud fa11c0693d8293c3bbc4503d52e490bc3154cb88ac5df4a2f9b3ab9fda2df236 MATCH
+  laptop-note.txt: laptop 2d78dee74ca4903ed40b511961917a49229fb846d9c0b9255b3abf3472fe843a / cloud 2d78dee74ca4903ed40b511961917a49229fb846d9c0b9255b3abf3472fe843a MATCH
+
+== return refs after the trip ==
+refs/heads/star/return/ho_1263ba5a331675243f441f83cf7b009b
+refs/heads/star/return/ho_6cff9e67110e666fe7f0dfccda9adc30
+refs/heads/star/return/ho_c7b4dda7a32d94e4d735a121f39181e2
+refs/heads/star/return/ho_d07e92dc9dffc7a4b424f26e9018fe5b
+refs/heads/star/return/ho_e4ec5be9ed5a8039d08e5ffc06f8d79c
+refs/heads/star/return/ho_f077e427cc6d3350a72c6165ab5b07d9
+
+RESULT: PASS

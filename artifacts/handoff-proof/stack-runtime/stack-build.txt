@@ -1,0 +1,83 @@
+# Stack build and test log
+
+Recorded 2026-12-07T09:04:33Z in a fresh clone of https://github.com/GenLabsAI/star
+Toolchain: go version go1.27.4 linux/amd64, CGO_ENABLED=0, GOEXPERIMENT=greenteagc
+Base: 918dea02 feat(memory): give the agent durable memory it can write itself
+Tip:  a8a26e57aace929e35e5d45436fe24c3ccc5a948
+
+## Merge order
+Each layer is a real 'git merge --no-ff' of the layer branch; every one exited 0 with no conflicts.
+90aeb433 stack: L0 feat/local-cloud-handoff-design-revised
+dd655ef2 stack: L1 feat/handoff-slice1
+c2f8ecc2 stack: L2 feat/handoff-slice2
+9e9d8b9f stack: L3 fix/worktree-path-mock
+e867268a stack: L4 feat/handoff-slice3
+48d1eac9 stack: L5 feat/handoff-slice4
+5cad31fc stack: L6 feat/handoff-tui-proof
+8465dce6 stack: L7 fix/handoff-bringback-target
+a8a26e57 stack: L8 fix/handoff-review-findings
+
+## go build ./...
+build: exit 0
+
+## go test, one package at a time (repo rule)
+=== ./internal/handoff -> exit 0
+ok  	github.com/charmbracelet/crush/internal/handoff	3.420s
+=== ./internal/cloud -> exit 0
+ok  	github.com/charmbracelet/crush/internal/cloud	2.391s
+=== ./internal/sessionruntime -> exit 0
+ok  	github.com/charmbracelet/crush/internal/sessionruntime	0.157s
+=== ./internal/workspace -> exit 0
+ok  	github.com/charmbracelet/crush/internal/workspace	53.258s
+=== ./internal/app -> exit 0
+ok  	github.com/charmbracelet/crush/internal/app	0.759s
+=== ./internal/ui/model -> exit 0
+ok  	github.com/charmbracelet/crush/internal/ui/model	10.312s
+=== ./internal/ui/dialog -> exit 0
+ok  	github.com/charmbracelet/crush/internal/ui/dialog	0.112s
+=== ./internal/worktree -> exit 0
+ok  	github.com/charmbracelet/crush/internal/worktree	0.046s
+=== ./internal/agent/tools -> exit 0
+ok  	github.com/charmbracelet/crush/internal/agent/tools	6.238s
+=== ./internal/config -> exit 0
+ok  	github.com/charmbracelet/crush/internal/config	4.991s
+=== ./internal/preview -> exit 0
+ok  	github.com/charmbracelet/crush/internal/preview	0.005s
+=== ./internal/preview/edge -> exit 0
+ok  	github.com/charmbracelet/crush/internal/preview/edge	0.005s
+=== ./internal/preview/publisher -> exit 0
+ok  	github.com/charmbracelet/crush/internal/preview/publisher	0.013s
+=== ./internal/agent -> exit 1
+--- FAIL: TestRunSubAgentMaybeBackground_Headless (0.00s)
+    common_test.go:70: 
+--- FAIL: TestRunSubAgentMaybeBackground_Foreground (0.00s)
+    common_test.go:70: 
+--- FAIL: TestRunSubAgentMaybeBackground_Background (0.00s)
+    common_test.go:70: 
+
+## splashguard
+splash contract: ok
+DONE
+
+## internal/agent: the one package that cannot pass on this host
+
+Not a stack result. The fixture root is hardcoded in the test source:
+
+    // internal/agent/common_test.go:66
+    filepath.Join("/tmp/crush-test/", t.Name())
+
+so TMPDIR cannot move it, and on this machine that directory already belongs
+to another chat's Linux user. Every test in the package fails the same way:
+
+    mkdir /tmp/crush-test/TestRunSubAgentMaybeBackground_Headless: permission denied
+
+Evidence it is the host and not these layers:
+
+    $ ls -ld /tmp/crush-test
+    drwxr-xr-x 3 fbf4817259f8af3fc330465433 freebuff 4096 Dec  7 01:03 /tmp/crush-test
+    $ id -un
+    fb68bb214107a46b4e39303d26
+
+The same package fails identically on unmodified origin/main (918dea02e) with
+none of this applied; no layer touches either the fixture root or the test.
+A clean /tmp, or ownership of /tmp/crush-test, removes it.

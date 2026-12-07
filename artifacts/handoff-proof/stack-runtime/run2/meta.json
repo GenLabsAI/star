@@ -1,0 +1,16 @@
+{
+  "run": "stack",
+  "binary": "/tmp/verify-stack/bin/star-core",
+  "workdir": "/tmp/tui-laptop",
+  "started_at": "2026-12-07T08:52:04Z",
+  "duration_s": 216.75,
+  "cast_bytes": 1017680,
+  "env_keys_used": [
+    "DECA_API_KEY",
+    "DECA_MODEL",
+    "DECA_MODEL_BASE_URL",
+    "DECA_MODEL_API_KEY",
+    "GITHUB_TOKEN"
+  ],
+  "handoff_id": "ho_d07e92dc9"
+}

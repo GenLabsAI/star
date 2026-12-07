@@ -1,0 +1,24 @@
+Cloud session behind the stack runtime trip
+==========================================
+
+Taken from the laptop checkout's own Star log (`/tmp/tui-laptop/.crush/logs/crush.log`,
+copied verbatim) and the API's delete receipt. No value here is hand-written.
+
+  {"time":"2026-12-07T08:53:02.85254953Z","level":"INFO","source":{"function":"github.com/charmbracelet/crush/internal/cloud.(*Client).RunCloudSession","file":"/tmp/verify-stack/internal/cloud/runner.go","line":258},"msg":"Cloud session created","cloudSession":"10c1431d-d1db-4c1f-b8ea-5f67870f66de"}
+  {"time":"2026-12-07T08:54:42.908817735Z","level":"INFO","source":{"function":"github.com/charmbracelet/crush/internal/cloud.(*Client).SettleCloudSession","file":"/tmp/verify-stack/internal/cloud/settle.go","line":73},"msg":"Cloud settle attach","cloudSession":"10c1431d-d1db-4c1f-b8ea-5f67870f66de"}
+  {"time":"2026-12-07T08:55:11.002542629Z","level":"INFO","source":{"function":"github.com/charmbracelet/crush/internal/cloud.(*Client).RunCloudSession","file":"/tmp/verify-stack/internal/cloud/runner.go","line":258},"msg":"Cloud session created","cloudSession":"10c1431d-d1db-4c1f-b8ea-5f67870f66de"}
+
+The same short id is on screen as the CLOUD badge in
+`run2/frames/10-turn-cloud-done.txt` through `run2/frames/15-after-bring-back.txt` (`CLOUD · 10c1431d`), which is the
+product's own status row, not a caption.
+
+Terminated after the run to stop spend, through the same user route Star's
+`DeleteSession` uses:
+
+  DELETE https://api.genlabs.dev/deca/v1/terminal/session/10c1431d-d1db-4c1f-b8ea-5f67870f66de
+  HTTP 200 {"status":"terminated"}
+
+What this shows and what it does not: the session existed and was used for
+this trip; it no longer exists, so it cannot be inspected afterwards. The
+evidence that survives is the return branch on origin, the recorded pty
+stream, the laptop's git hashes, and these log lines.
