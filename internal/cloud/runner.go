@@ -95,6 +95,10 @@ type RunOptions struct {
 	// ReportUsage records what the turn consumed so a cloud turn moves the
 	// session's token and cost meter exactly like a local one.
 	ReportUsage func(Usage, float64)
+	// OnCloudSession, when set, receives the cloud ACP session id this
+	// turn runs on, so the caller can record where the session is
+	// attached. It is called once per created (or recreated) runner.
+	OnCloudSession func(cloudSessionID string)
 }
 
 // RunOptionsFromEnv builds RunOptions from the environment. The model
@@ -195,6 +199,9 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 		return err
 	}
 	slog.Info("Cloud session created", "cloudSession", cloudSessionID)
+	if opts.OnCloudSession != nil {
+		opts.OnCloudSession(cloudSessionID)
+	}
 
 	blocks := PromptBlocks(WirePrompt(prompt, opts), attachments)
 	turn := newCloudTurn(msgs, starSessionID, opts)
@@ -210,6 +217,9 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 			turnErr = err
 		} else {
 			slog.Info("Cloud session recreated", "cloudSession", cloudSessionID, "reused", reused)
+			if opts.OnCloudSession != nil {
+				opts.OnCloudSession(cloudSessionID)
+			}
 			turnErr = c.relayTurn(ctx, turn, relayURL, blocks)
 		}
 	}
@@ -589,6 +599,12 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 	}
 }
 
+// CloudWorkReadyNote is the end-of-turn instruction appended after a
+// successful cloud turn. It names a command the composer actually
+// handles: `/cloud push`. It used to say `/push`, which nothing routed,
+// so following the advice typed a prompt instead of publishing anything.
+const CloudWorkReadyNote = "\n\n_Cloud work is ready on the cloud machine. Use `/cloud push` to commit and push it, or tell me the branch you want._"
+
 // noteRepoReady tells the user the cloud work is waiting on the orb and
 // how to publish it. Nothing is copied back to this machine: the user
 // reviews the result, then asks for a branch or pull request.
@@ -596,8 +612,7 @@ func (t *cloudTurn) noteRepoReady() {
 	if !t.opts.Repo.Known() {
 		return
 	}
-	hint := "\n\n_Cloud work is ready on the cloud machine. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"
-	if err := t.appendText(hint); err != nil {
+	if err := t.appendText(CloudWorkReadyNote); err != nil {
 		slog.Warn("Failed to note cloud work on the transcript", "error", err)
 	}
 }
