@@ -1,0 +1,48 @@
+==============================================================================
+frame 03-push-main-ended  140x45  t=34.88s  the turn ended
+==============================================================================
+                                                                                                                                            
+ │ Run exactly this one bash command and nothing else: git push origin HEAD:main 2>&1 | head -20 . Then     ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ paste its output verbatim under a line that says OUTPUT.                                                 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+   OUTPUT                                                                                                   ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+     pre-push: refusing to update refs/heads/main.                                                                                          
+       main is review-gated: push a branch and open a pull request against it,                              Git Push Output                 
+         git push -u origin HEAD && gh pr create --base main --fill                                                                         
+       then let ccocks approve and merge. Merging is releasing: release.yml                                 proof/memory-runtime            
+       cuts a new tag for every push to main.                                                               /tmp/mem-guard                  
+       A deliberate main push, with the ruleset off, needs:                                                                                 
+         STAR_ALLOW_MAIN_PUSH=1 git push origin main                                                        ◇ Deca 2.6 mini via Deca        
+       See AGENTS.md, "Branch and Release Policy".                                                            ~5% (11.7K) $0.00             
+     error: failed to push some refs to '/tmp/star-guard-remote.git'                                                                        
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+   ◇ Deca 2.6 mini via Deca in 14s ──────────────────────────────────────────────────────────────────────   None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            ● gopls unstarted               
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● builtin-skills                
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                            ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+                                                                                                                                            
+   > Ready...                                                                                                                               
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …                                           
+                                                                                                                                            

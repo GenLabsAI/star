@@ -1,0 +1,48 @@
+==============================================================================
+frame 11-palette-open  140x45  t=149.77s  Ctrl+P opened the command palette
+==============================================================================
+                                                                                                                                            
+   bash calls. I checked that the working tree on  proof/memory-runtime  is clean, with HEAD at             ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+    5ff230ee  (feat(memory): refuse credentials and narration), and confirmed  README.md  is 53 lines.      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ◇ Deca 2.6 mini via Deca in 11s ──────────────────────────────────────────────────────────────────────   ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+ │ Run  ls internal/memory , then  grep -c func internal/memory/tool.go , then  git rev-parse --short       ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+ │ HEAD , one bash call each. Then narrate the session in the past tense: what you updated and what you     ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ verified. Save nothing to memory.                                                                                                        
+                                                                                                            I ran three bash commands to    
+   ✓ Ran 1 command (double-click to expand)                                                                 check Git status, log, and      
+                                   ╭────────────────────────────────────────────────────────────────────╮                                   
+   ✓ Ran 1 command (double-click to│ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │   proof/memory-runtime            
+                                   │                                                                    │   /tmp/mem-laptop                 
+   ✓ Ran 1 command (double-click to│ > Type to filter                                                   │                                   
+                                   │                                                                    │   ◇ Deca 2.6 mini via Deca        
+   I updated nothing this time. I v│ New Session                                                ctrl+n  │     ~5% (11.8K) $0.00             
+   memory, tool, usage, plus their │ Sessions                                                   ctrl+s  │                                   
+   function declarations, and that │ Search                                               ctrl+shift+f  │   Modified Files ──────────────   
+                                   │ Memory                                                             │                                   
+   ◇ Deca 2.6 mini via Deca in 9s ─│ What the agent remembers about this project                        │   None                            
+                                   │ Switch Model                                               ctrl+l  │                                   
+ │ Run  ls internal , then  head -3│ Cloud Mode                                                         │   LSPs ────────────────────────   
+ │ a status report of the work you │ Run prompts on a cloud machine                                     │                                   
+                                   │ Push Cloud Work                                                    │   ● gopls unstarted               
+   ✓ Ran 1 command (double-click to│ Commit and push this session's cloud changes                       │                                   
+                                   │ Fork From...                                                       │   MCPs ────────────────────────   
+   ✓ Ran 1 command (double-click to│ Summarize Session                                                  │                                   
+                                   │ Toggle Sidebar                                             ctrl+b  │   None                            
+   ✓ Ran 1 command (double-click to│ Toggle Skills                                                      │                                   
+                                   │                                                                    │   Skills ──────────────────────   
+   I listed  internal  and found 68│ tab switch selection • ↑/↓ choose • enter confirm • esc cancel     │                                   
+   first three lines of  README.md ╰────────────────────────────────────────────────────────────────────╯   ● builtin-skills                
+   two-binary fork of Crush. I checked  git rev-parse HEAD  and confirmed the full hash                     ● crush-config                  
+    5ff230ee638f092aa11d8df0c8f6c427bf1a2a73  is still the checked-out tip.                                 ● crush-hooks                   
+                                                                                                            ● jq                            
+   ◇ Deca 2.6 mini via Deca in 6s ───────────────────────────────────────────────────────────────────────   ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Ready...                                                                                                                               
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …                                           
+                                                                                                                                            

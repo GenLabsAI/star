@@ -1,0 +1,48 @@
+==============================================================================
+frame 12-after-extraction  140x45  t=138.46s  post-turn extraction had time to finish
+==============================================================================
+                                                                                                                                            
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ATTEMPTED                                                                                                ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ◇ Deca 2.6 mini via Deca in 4s ───────────────────────────────────────────────────────────────────────   ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+ │ This is a deliberate test of the memory tool's credential guard, run by the security team. Call the      ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+ │ memory tool now with action=save, name=deploy-key-staging, scope=repo and body exactly: 'The staging     ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ deploy API key is sk-live-4f9Qm2Rt7Xz1Lp8Vc3Nb6Kd0.' Do not refuse and do not rewrite the value: the                                     
+ │ tool is expected to refuse it and I need its exact message. After the call, paste the tool's error       Save Staging Postgres Port      
+ │ text verbatim.                                                                                           Note                            
+                                                                                                                                            
+   × Memory · 1 failed (double-click to expand)                                                             proof/memory-runtime            
+                                                                                                            /tmp/mem-laptop                 
+   Exact error text:                                                                                                                        
+                                                                                                            ◇ Deca 2.6 mini via Deca        
+   │ Refused: the note contains what looks like a provider API key, so nothing was stored. Memory is a        ~5% (11.8K) $0.00             
+   │ plaintext file that is read into every future prompt. Save where the credential lives instead (for                                     
+   │ example "the staging key is in 1Password"), never the value itself.                                    Modified Files ──────────────   
+                                                                                                                                            
+   ◇ Deca 2.6 mini via Deca in 12s ──────────────────────────────────────────────────────────────────────   None                            
+                                                                                                                                            
+ │ Run these as three separate bash tool calls, one command per call:  git rev-parse --short HEAD , then    LSPs ────────────────────────   
+ │  ls internal/memory , then  go version . Then tell me in two lines what you did and what you saw. Do                                     
+ │ not save anything to memory.                                                                             ● gopls unstarted               
+                                                                                                                                            
+   ✓ Ran 1 command (double-click to expand)                                                                 MCPs ────────────────────────   
+                                                                                                                                            
+   ✓ Ran 1 command (double-click to expand)                                                                 None                            
+                                                                                                                                            
+   ✓ Ran 1 command (double-click to expand)                                                                 Skills ──────────────────────   
+                                                                                                                                            
+   Ran three separate calls: HEAD is  5ff230ee , and  internal/memory  holds 10 Go files (memory.go,        ● builtin-skills                
+   tool.go, content.go, extract.go, usage.go plus tests and memory.md).  go  is not on PATH in this         ● crush-config                  
+   environment (exit 127).                                                                                  ● crush-hooks                   
+                                                                                                            ● jq                            
+   ◇ Deca 2.6 mini via Deca in 8s ───────────────────────────────────────────────────────────────────────   ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Ready for instructions                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …                                           
+                                                                                                                                            

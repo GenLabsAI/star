@@ -1,0 +1,48 @@
+==============================================================================
+frame 02-palette-open  140x45  t=10.86s  Ctrl+P opened the command palette
+==============================================================================
+                                                                                                                                            
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱  
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱    
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱     
+                                                                                                                                            
+  proof/memory-runtime /tmp/mem-laptop                                                                                                      
+                                                                                                                                            
+  ◇ Deca 2.6 mini via Deca                                                                                                                  
+                                                                                                                                            
+  LSPs                           MCPs                           Skills                                                                      
+                                   ╭────────────────────────────────────────────────────────────────────╮                                   
+  ● gopls unstarted              No│ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │                                   
+                                   │                                                                    │                                   
+                                   │ > Type to filter                                                   │                                   
+                                   │                                                                    │                                   
+                                   │ New Session                                                ctrl+n  │                                   
+                                   │ Sessions                                                   ctrl+s  │                                   
+                                   │ Search                                               ctrl+shift+f  │                                   
+                                   │ Memory                                                             │                                   
+                                   │ What the agent remembers about this project                        │                                   
+                                   │ Switch Model                                               ctrl+l  │                                   
+                                   │ Cloud Mode                                                         │                                   
+                                   │ Run prompts on a cloud machine                                     │                                   
+                                   │ Push Cloud Work                                                    │                                   
+                                   │ Commit and push this session's cloud changes                       │                                   
+                                   │ Toggle Skills                                                      │                                   
+                                   │ Notification Style                                                 │                                   
+                                   │ Set Mode: Yolo                                             ctrl+y  │                                   
+                                   │ Set Mode: Yeehaw                                                   │                                   
+                                   │                                                                    │                                   
+                                   │ tab switch selection • ↑/↓ choose • enter confirm • esc cancel     │                                   
+                                   ╰────────────────────────────────────────────────────────────────────╯                                   
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Ready for instructions                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more                      
+                                                                                                                                            

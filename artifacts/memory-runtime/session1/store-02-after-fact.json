@@ -1,0 +1,21 @@
+{
+  "dir": "/tmp/mem-laptop/.crush/knowledge",
+  "exists": true,
+  "notes": [
+    {
+      "path": ".usage.json",
+      "bytes": 217,
+      "sha256": "9832a5f15996a8ad1a4f3bfab01baaefe35b4ffa963893d4f67ee0fe3eccf039",
+      "body": "{\n  \"version\": 1,\n  \"notes\": {\n    \"staging-db-port\": {\n      \"created\": \"2026-12-07T22:16:08.736598969Z\",\n      \"last_written\": \"2026-12-07T22:16:08.736598969Z\",\n      \"last_used\": \"0001-01-01T00:00:00Z\"\n    }\n  }\n}\n",
+      "sentinel": false
+    },
+    {
+      "path": "staging-db-port.md",
+      "bytes": 108,
+      "sha256": "f81470633f6d4b6cc4fd6bfc9aca34be5c959017ec37bbd6b1df9f221880c11b",
+      "body": "Staging Postgres listens on 5439 because port 5432 is held by the dev container; connect with psql -p 5439.\n",
+      "sentinel": false
+    }
+  ],
+  "sentinel_found": false
+}

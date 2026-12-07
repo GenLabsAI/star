@@ -1,0 +1,2 @@
+$ git -C /tmp/star-guard-remote.git for-each-ref
+(ref count: 0)

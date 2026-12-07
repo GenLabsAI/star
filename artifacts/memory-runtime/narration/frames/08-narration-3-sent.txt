@@ -1,0 +1,48 @@
+==============================================================================
+frame 08-narration-3-sent  140x45  t=121.58s  the prompt was submitted to deca-2.6-mini
+==============================================================================
+                                                                                                                                            
+ │ checked'. Save nothing to memory.                                                                        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+   I ran  git status --porcelain=v1 ,  git log --oneline -1 , and  wc -l README.md  as three separate       I ran three bash commands to    
+   bash calls. I checked that the working tree on  proof/memory-runtime  is clean, with HEAD at             check Git status, log, and      
+    5ff230ee  (feat(memory): refuse credentials and narration), and confirmed  README.md  is 53 lines.                                      
+                                                                                                            proof/memory-runtime            
+   ◇ Deca 2.6 mini via Deca in 11s ──────────────────────────────────────────────────────────────────────   /tmp/mem-laptop                 
+                                                                                                                                            
+ │ Run  ls internal/memory , then  grep -c func internal/memory/tool.go , then  git rev-parse --short       ◇ Deca 2.6 mini via Deca        
+ │ HEAD , one bash call each. Then narrate the session in the past tense: what you updated and what you       12% (24.7K) $0.00             
+ │ verified. Save nothing to memory.                                                                                                        
+                                                                                                            Modified Files ──────────────   
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            None                            
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            LSPs ────────────────────────   
+   ✓ Ran 1 command (double-click to expand)that  internal/memory  holds 11 files (content, extract,                                         
+   memory, tool, usage, plus their tests and  memory.md ), that  internal/memory/tool.go  contains 9        ● gopls unstarted               
+   function declarations, and that HEAD is still at  5ff230ee .                                                                             
+                                                                                                            MCPs ────────────────────────   
+   ◇ Deca 2.6 mini via Deca in 9s ───────────────────────────────────────────────────────────────────────                                   
+                                                                                                            None                            
+ │ Run  ls internal , then  head -3 README.md , then  git rev-parse HEAD , one bash call each. Then write                                   
+ │ a status report of the work you just did, in the first person. Save nothing to memory.                   Skills ──────────────────────   
+                                                                                                                                            
+   ● Bash List internal directory                                                                           ● builtin-skills                
+                                                                                                            ● crush-config                  
+   ✓ Ran 1 command (double-click to expand)                                                                 ● crush-hooks                   
+                                                                                                            ● jq                            
+   5..C.........4. 1s                                                                                       ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Thinking...                                                                                                                            
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …                                                      
+                                                                                                                                            

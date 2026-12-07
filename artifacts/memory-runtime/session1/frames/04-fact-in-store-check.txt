@@ -1,0 +1,48 @@
+==============================================================================
+frame 04-fact-in-store-check  140x45  t=32.23s  after the memory save: what is on disk
+==============================================================================
+                                                                                                                                            
+ │ Use the memory tool now with action=save, name=staging-db-port, scope=repo and body exactly: 'Staging    ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ Postgres listens on 5439 because port 5432 is held by the dev container; connect with psql -p 5439.'     ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ Do not read any files. When the tool returns, reply with exactly SAVED.                                  de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   ✓ Memory (double-click to expand)                                                                        ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+   SAVED                                                                                                    ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+   ◇ Deca 2.6 mini via Deca in 3s ───────────────────────────────────────────────────────────────────────   Save Staging Postgres Port      
+                                                                                                            Note                            
+                                                                                                                                            
+                                                                                                            proof/memory-runtime            
+                                                                                                            /tmp/mem-laptop                 
+                                                                                                                                            
+                                                                                                            ◇ Deca 2.6 mini via Deca        
+                                                                                                              ~5% (10.9K) $0.00             
+                                                                                                                                            
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            ● gopls unstarted               
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● builtin-skills                
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                            ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Ready!                                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …                                           
+                                                                                                                                            

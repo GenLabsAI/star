@@ -1,0 +1,48 @@
+==============================================================================
+frame 14-memory-list  140x45  t=151.83s  /memory after three narrating turns
+==============================================================================
+                                                                                                                                            
+   bash calls. I checked that the working tree on  proof/memory-runtime  is clean, with HEAD at             ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+    5ff230ee  (feat(memory): refuse credentials and narration), and confirmed  README.md  is 53 lines.      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ◇ Deca 2.6 mini via Deca in 11s ──────────────────────────────────────────────────────────────────────   ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+ │ Run  ls internal/memory , then  grep -c func internal/memory/tool.go , then  git rev-parse --short       ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+ │ HEAD , one bash call each. Then narrate the session in the past tense: what you updated and what you     ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ verified. Save nothing to memory.                                                                                                        
+                                                                                                            I ran three bash commands to    
+   ✓ Ran 1 command (double-click to expand)                                                                 check Git status, log, and      
+                                                                                                                                            
+   ✓ Ran 1 command (double-click to expand)                                                                 proof/memory-runtime            
+                                                                                                            /tmp/mem-laptop                 
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            ◇ Deca 2.6 mini via Deca        
+   I updated nothing this time. I verified that  internal/memory  holds 11 files (content, extract,           ~5% (11.8K) $0.00             
+   memory, tool, usage, plus their tests and  memory.md ), that  internal/memory/tool.go  contains 9                                        
+   function declarations, and that HEAD is still at  5ff230ee .                                             Modified Files ──────────────   
+                                                                                                                                            
+   ◇ Deca 2.6 mini via Deca in 9s ─╭────────────────────────────────────────────────────────────────────╮   None                            
+                                   │ Memory ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │                                   
+ │ Run  ls internal , then  head -3│ [repo] staging-db-port (unread, less than a day old)  Staging P... │   LSPs ────────────────────────   
+ │ a status report of the work you │ ↑/k up • ↓/j down • enter read • d forget • esc exit               │                                   
+                                   ╰────────────────────────────────────────────────────────────────────╯   ● gopls unstarted               
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            MCPs ────────────────────────   
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            None                            
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            Skills ──────────────────────   
+   I listed  internal  and found 68 packages, from  agent  and  memory  down to  worktree . I read the                                      
+   first three lines of  README.md , which identify Star as a rebranded terminal AI coding assistant and    ● builtin-skills                
+   two-binary fork of Crush. I checked  git rev-parse HEAD  and confirmed the full hash                     ● crush-config                  
+    5ff230ee638f092aa11d8df0c8f6c427bf1a2a73  is still the checked-out tip.                                 ● crush-hooks                   
+                                                                                                            ● jq                            
+   ◇ Deca 2.6 mini via Deca in 6s ───────────────────────────────────────────────────────────────────────   ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Ready...                                                                                                                               
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …                                           
+                                                                                                                                            

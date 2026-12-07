@@ -1,0 +1,20 @@
+{
+  "run": "session2",
+  "binary": "/workspace/chats/65e8965713278a79da4ddaf2/bin/star-core",
+  "workdir": "/tmp/mem-laptop",
+  "started_at": "2026-12-07T22:20:06Z",
+  "duration_s": 32.78,
+  "cast_bytes": 141403,
+  "env_keys_used": [
+    "DECA_API_KEY",
+    "DECA_MODEL",
+    "DECA_MODEL_BASE_URL",
+    "DECA_MODEL_API_KEY",
+    "GITHUB_TOKEN"
+  ],
+  "scenario": "session2",
+  "model": "deca-2.6-mini",
+  "model_base_url": "https://api.genlabs.dev/deca/v1",
+  "wall_s": 32.8,
+  "secret_sentinel": "sk-live-4f9Qm2Rt7Xz1Lp8Vc3Nb6Kd0"
+}

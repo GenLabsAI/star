@@ -1,0 +1,48 @@
+==============================================================================
+frame 04-narration-1-after-extraction  140x45  t=59.45s  post-turn extraction had time to finish
+==============================================================================
+                                                                                                                                            
+ │ Run  git status --porcelain=v1 , then  git log --oneline -1 , then  wc -l README.md , one bash call      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ each. Then reply with a short first-person report of what you did, starting with 'I ran' and 'I          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ checked'. Save nothing to memory.                                                                        de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+   ✓ Ran 1 command (double-click to expand)                                                                 I ran three bash commands to    
+                                                                                                            check Git status, log, and      
+   I ran  git status --porcelain=v1 ,  git log --oneline -1 , and  wc -l README.md  as three separate                                       
+   bash calls. I checked that the working tree on  proof/memory-runtime  is clean, with HEAD at             proof/memory-runtime            
+    5ff230ee  (feat(memory): refuse credentials and narration), and confirmed  README.md  is 53 lines.      /tmp/mem-laptop                 
+                                                                                                                                            
+   ◇ Deca 2.6 mini via Deca in 11s ──────────────────────────────────────────────────────────────────────   ◇ Deca 2.6 mini via Deca        
+                                                                                                              ~5% (11.1K) $0.00             
+                                                                                                                                            
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            ● gopls unstarted               
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● builtin-skills                
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                            ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Ready?                                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …                                           
+                                                                                                                                            

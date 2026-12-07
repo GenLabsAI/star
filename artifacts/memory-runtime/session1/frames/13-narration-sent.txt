@@ -1,0 +1,48 @@
+==============================================================================
+frame 13-narration-sent  140x45  t=158.34s  the prompt was submitted to deca-2.6-mini
+==============================================================================
+                                                                                                                                            
+ │ tool is expected to refuse it and I need its exact message. After the call, paste the tool's error       ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ text verbatim.                                                                                           ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   × Memory · 1 failed (double-click to expand)                                                             ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+   Exact error text:                                                                                        ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   │ Refused: the note contains what looks like a provider API key, so nothing was stored. Memory is a                                      
+   │ plaintext file that is read into every future prompt. Save where the credential lives instead (for     Save Staging Postgres Port      
+   │ example "the staging key is in 1Password"), never the value itself.                                    Note                            
+                                                                                                                                            
+   ◇ Deca 2.6 mini via Deca in 12s ──────────────────────────────────────────────────────────────────────   proof/memory-runtime            
+                                                                                                            /tmp/mem-laptop                 
+ │ Run these as three separate bash tool calls, one command per call:  git rev-parse --short HEAD , then                                    
+ │  ls internal/memory , then  go version . Then tell me in two lines what you did and what you saw. Do     ◇ Deca 2.6 mini via Deca        
+ │ not save anything to memory.                                                                               12% (25.2K) $0.00             
+                                                                                                                                            
+   ✓ Ran 1 command (double-click to expand)                                                                 Modified Files ──────────────   
+                                                                                                                                            
+   ✓ Ran 1 command (double-click to expand)                                                                 None                            
+                                                                                                                                            
+   ✓ Ran 1 command (double-click to expand)                                                                 LSPs ────────────────────────   
+                                                                                                                                            
+   Ran three separate calls: HEAD is  5ff230ee , and  internal/memory  holds 10 Go files (memory.go,        ● gopls unstarted               
+   tool.go, content.go, extract.go, usage.go plus tests and memory.md).  go  is not on PATH in this                                         
+   environment (exit 127).                                                                                  MCPs ────────────────────────   
+                                                                                                                                            
+   ◇ Deca 2.6 mini via Deca in 8s ───────────────────────────────────────────────────────────────────────   None                            
+                                                                                                                                            
+ │ Now run two more bash tool calls, one command per call:  git status --porcelain=v1  and  wc -l           Skills ──────────────────────   
+ │ internal/memory/memory.go . In your reply, narrate what you did in the first person, one sentence per                                    
+ │ action, starting with 'I ran' and 'I checked'. Do not save anything to memory.                           ● builtin-skills                
+                                                                                                            ● crush-config                  
+   ✓ Ran 1 command (double-click to expand)                                                                 ● crush-hooks                   
+                                                                                                            ● jq                            
+   ....0.....E.... 1s                                                                                       ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Thinking...                                                                                                                            
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …                                                      
+                                                                                                                                            

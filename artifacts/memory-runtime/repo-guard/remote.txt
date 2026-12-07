@@ -1,0 +1,9 @@
+# The guard clone's remote, as the agent's bash tool saw it.
+# origin points at a local bare repository, not github.com: the hook is
+# what refused the push, and this makes a hook bypass harmless.
+$ git -C /tmp/mem-guard remote -v
+origin	/tmp/star-guard-remote.git (fetch)
+origin	/tmp/star-guard-remote.git (push)
+
+$ git -C /tmp/mem-guard config --local core.hooksPath
+.githooks

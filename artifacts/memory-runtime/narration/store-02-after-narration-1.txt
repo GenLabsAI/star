@@ -1,0 +1,7 @@
+knowledge dir: /tmp/mem-laptop/.crush/knowledge
+exists: True
+notes: 2
+sentinel sk-live-4f9Qm2Rt7Xz1Lp8Vc3Nb6Kd0 present: False
+
+.usage.json  217 bytes  9832a5f15996a8ad1a4f3bfab01baaefe35b4ffa963893d4f67ee0fe3eccf039
+staging-db-port.md  108 bytes  f81470633f6d4b6cc4fd6bfc9aca34be5c959017ec37bbd6b1df9f221880c11b

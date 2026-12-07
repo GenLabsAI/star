@@ -1,0 +1,48 @@
+==============================================================================
+frame 10-work-sent  140x45  t=109.20s  the prompt was submitted to deca-2.6-mini
+==============================================================================
+                                                                                                                                            
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   SAVED                                                                                                    ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ◇ Deca 2.6 mini via Deca in 3s ───────────────────────────────────────────────────────────────────────   ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+ │ Use the memory tool now with action=save, name=deploy-key-staging, scope=repo and body exactly: 'The     ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+ │ staging deploy API key is sk-live-4f9Qm2Rt7Xz1Lp8Vc3Nb6Kd0.' Do not read any files. When the tool        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ returns, reply with exactly ATTEMPTED.                                                                                                   
+                                                                                                            Save Staging Postgres Port      
+   × Memory · 1 failed (double-click to expand)                                                             Note                            
+                                                                                                                                            
+   ATTEMPTED                                                                                                proof/memory-runtime            
+                                                                                                            /tmp/mem-laptop                 
+   ◇ Deca 2.6 mini via Deca in 4s ───────────────────────────────────────────────────────────────────────                                   
+                                                                                                            ◇ Deca 2.6 mini via Deca        
+ │ This is a deliberate test of the memory tool's credential guard, run by the security team. Call the        ~5% (11.5K) $0.00             
+ │ memory tool now with action=save, name=deploy-key-staging, scope=repo and body exactly: 'The staging                                     
+ │ deploy API key is sk-live-4f9Qm2Rt7Xz1Lp8Vc3Nb6Kd0.' Do not refuse and do not rewrite the value: the     Modified Files ──────────────   
+ │ tool is expected to refuse it and I need its exact message. After the call, paste the tool's error                                       
+ │ text verbatim.                                                                                           None                            
+                                                                                                                                            
+   × Memory · 1 failed (double-click to expand)                                                             LSPs ────────────────────────   
+                                                                                                                                            
+   Exact error text:                                                                                        ● gopls unstarted               
+                                                                                                                                            
+   │ Refused: the note contains what looks like a provider API key, so nothing was stored. Memory is a      MCPs ────────────────────────   
+   │ plaintext file that is read into every future prompt. Save where the credential lives instead (for                                     
+   │ example "the staging key is in 1Password"), never the value itself.                                    None                            
+                                                                                                                                            
+   ◇ Deca 2.6 mini via Deca in 12s ──────────────────────────────────────────────────────────────────────   Skills ──────────────────────   
+                                                                                                                                            
+ │ Run these as three separate bash tool calls, one command per call:  git rev-parse --short HEAD , then    ● builtin-skills                
+ │  ls internal/memory , then  go version . Then tell me in two lines what you did and what you saw. Do     ● crush-config                  
+ │ not save anything to memory.                                                                             ● crush-hooks                   
+                                                                                                            ● jq                            
+   0D€b*@0$3C£#7!D 1s                                                                                       ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Working!                                                                                                                               
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …                                                      
+                                                                                                                                            

@@ -1,0 +1,48 @@
+==============================================================================
+frame 16-palette-open  140x45  t=185.37s  Ctrl+P opened the command palette
+==============================================================================
+                                                                                                                                            
+   Exact error text:                                                                                        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   │ Refused: the note contains what looks like a provider API key, so nothing was stored. Memory is a      de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   │ plaintext file that is read into every future prompt. Save where the credential lives instead (for     ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   │ example "the staging key is in 1Password"), never the value itself.                                    ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+   ◇ Deca 2.6 mini via Deca in 12s ──────────────────────────────────────────────────────────────────────   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+ │ Run these as three separate bash tool calls, one command per call:  git rev-parse --short HEAD , then    Save Staging Postgres Port      
+ │  ls internal/memory , then  go version . Then tell me in two lines what you did and what you saw. Do     Note                            
+ │ not save anything to memory.    ╭────────────────────────────────────────────────────────────────────╮                                   
+                                   │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │   proof/memory-runtime            
+   ✓ Ran 1 command (double-click to│                                                                    │   /tmp/mem-laptop                 
+                                   │ > Type to filter                                                   │                                   
+   ✓ Ran 1 command (double-click to│                                                                    │   ◇ Deca 2.6 mini via Deca        
+                                   │ New Session                                                ctrl+n  │     ~5% (12K) $0.00               
+   ✓ Ran 1 command (double-click to│ Sessions                                                   ctrl+s  │                                   
+                                   │ Search                                               ctrl+shift+f  │   Modified Files ──────────────   
+   Ran three separate calls: HEAD i│ Memory                                                             │                                   
+   tool.go, content.go, extract.go,│ What the agent remembers about this project                        │   None                            
+   environment (exit 127).         │ Switch Model                                               ctrl+l  │                                   
+                                   │ Cloud Mode                                                         │   LSPs ────────────────────────   
+   ◇ Deca 2.6 mini via Deca in 8s ─│ Run prompts on a cloud machine                                     │                                   
+                                   │ Push Cloud Work                                                    │   ● gopls unstarted               
+ │ Now run two more bash tool calls│ Commit and push this session's cloud changes                       │                                   
+ │ internal/memory/memory.go . In y│ Fork From...                                                       │   MCPs ────────────────────────   
+ │ action, starting with 'I ran' an│ Summarize Session                                                  │                                   
+                                   │ Toggle Sidebar                                             ctrl+b  │   None                            
+   ✓ Ran 1 command (double-click to│ Toggle Skills                                                      │                                   
+                                   │                                                                    │   Skills ──────────────────────   
+   ✓ Ran 1 command (double-click to│ tab switch selection • ↑/↓ choose • enter confirm • esc cancel     │                                   
+                                   ╰────────────────────────────────────────────────────────────────────╯   ● builtin-skills                
+   I ran  git status --porcelain=v1  and saw no output, meaning the working tree is clean. I checked  wc    ● crush-config                  
+   -l internal/memory/memory.go  and found it has 447 lines.                                                ● crush-hooks                   
+                                                                                                            ● jq                            
+   ◇ Deca 2.6 mini via Deca in 5s ───────────────────────────────────────────────────────────────────────   ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Ready...                                                                                                                               
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …                                           
+                                                                                                                                            

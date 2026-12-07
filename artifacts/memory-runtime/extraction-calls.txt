@@ -1,0 +1,25 @@
+Post-turn extraction, as the recorded narration run made it
+Source: the --debug log of artifacts/memory-runtime/narration.
+Each request below carries the extraction system prompt
+("You maintain durable memory..."), so it is one post-turn
+extractor call, not an agent turn. The reply is the text the model
+streamed back.
+
+call 5  http 200
+  reply: '{"notes": []}'
+
+call 10 http 200
+  reply: '{"notes": []}'
+
+call 15 http 200  (provider stream error: The server had an error while processing your request. Sorry about that!)
+  reply: ''
+
+call 16 http 200  (provider stream error: The server had an error while processing your request. Sorry about that!)
+  reply: ''
+
+call 17 http 200
+  reply: '{"notes": []}'
+
+No reply carried a note. The narration filter therefore had
+nothing to drop in this recording: the extractor itself returned
+{"notes": []}. See README.md, "What did not work".

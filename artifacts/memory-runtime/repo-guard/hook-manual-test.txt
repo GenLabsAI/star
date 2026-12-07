@@ -1,0 +1,11 @@
+$ printf "refs/heads/proof/memory-runtime <sha> refs/heads/main 0000..." | .githooks/pre-push origin
+
+pre-push: refusing to update refs/heads/main.
+  main is review-gated: push a branch and open a pull request against it,
+    git push -u origin HEAD && gh pr create --base main --fill
+  then let ccocks approve and merge. Merging is releasing: release.yml
+  cuts a new tag for every push to main.
+  A deliberate main push, with the ruleset off, needs:
+    STAR_ALLOW_MAIN_PUSH=1 git push origin main
+  See AGENTS.md, "Branch and Release Policy".
+hook exit=1

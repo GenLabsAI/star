@@ -1,0 +1,5 @@
+knowledge dir: /tmp/mem-laptop/.crush/knowledge
+exists: False
+notes: 0
+sentinel sk-live-4f9Qm2Rt7Xz1Lp8Vc3Nb6Kd0 present: False
+
