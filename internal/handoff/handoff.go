@@ -67,6 +67,16 @@ var (
 	ErrConcurrentChange = errors.New("handoff: source tree changed while bundling")
 	// ErrVerify means a tree was written but does not match the manifest.
 	ErrVerify = errors.New("handoff: tree does not match manifest")
+	// ErrTreeChanged means the local tree moved between the moment a
+	// return compared it with the outbound tree and the moment it was
+	// about to be overwritten.
+	ErrTreeChanged = errors.New("handoff: local tree changed before the apply")
+	// ErrSideWorktreeNotOwned means a directory at the side worktree path
+	// exists but this code did not record creating it.
+	ErrSideWorktreeNotOwned = errors.New("handoff: side worktree was not created by this handoff")
+	// ErrSideWorktreeDirty means the recorded side worktree holds changes
+	// that have not been reconciled.
+	ErrSideWorktreeDirty = errors.New("handoff: side worktree holds unreconciled work")
 )
 
 // Kind is the kind of filesystem object a bundle entry describes.
@@ -166,6 +176,12 @@ type Manifest struct {
 	IgnoredSkipped []string  `json:"ignored_skipped,omitempty"`
 	Sections       []Section `json:"sections"`
 	Stats          Stats     `json:"stats"`
+	// Status is the porcelain of the working tree this manifest describes,
+	// captured while the tree was being read. A publish ships it as
+	// status.txt so the far side verifies its result against the tree the
+	// bundle actually carries, not a later reading of the source. It is
+	// derived from the trees, so it is not part of the handoff id.
+	Status string `json:"status,omitempty"`
 	// Warnings are things the bundler noticed but did not fail on.
 	Warnings []string `json:"warnings,omitempty"`
 }

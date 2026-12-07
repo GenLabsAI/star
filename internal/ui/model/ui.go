@@ -1128,17 +1128,26 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break
 		}
 		if msg.sessionID == m.currentSessionID() {
-			m.setCloudMode(msg.sessionID, false)
+			// A side-mode return did not put the cloud tree in the session
+			// tree, and the cloud machine still holds the handoff: claiming
+			// LOCAL here would label work as home that never came back.
+			if msg.summary.Mode != "side" {
+				m.setCloudMode(msg.sessionID, false)
+			}
 			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
 		}
+		verb := "Working tree brought back"
+		if msg.summary.Mode == "side" {
+			verb = "Cloud tree not applied to this tree"
+		}
 		text := fmt.Sprintf(
-			"Working tree brought back: %d tracked, %d untracked, %d deleted (handoff %s).",
-			msg.summary.Files, msg.summary.Untracked, msg.summary.Deletions, shortHandoffID(msg.summary.HandoffID),
+			"%s: %d tracked, %d untracked, %d deleted (handoff %s).",
+			verb, msg.summary.Files, msg.summary.Untracked, msg.summary.Deletions, shortHandoffID(msg.summary.HandoffID),
 		)
 		if msg.summary.Mode == "side" {
 			// The one thing that must not be missed is that local edits
 			// were left alone; the worktree path goes in the transcript.
-			text += " Local edits kept; the cloud tree is in a side worktree."
+			text += " Local edits kept; the cloud tree is in a side worktree and the cloud machine still holds the handoff."
 		} else {
 			text += " Applied directly."
 		}

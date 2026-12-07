@@ -57,7 +57,11 @@ func GeneratedSetupScript(repo Repo, stacks []StackPlan) string {
 	if repo.Known() {
 		name := RepoDirName(repo)
 		sb.WriteString("repo_url=" + shellQuote(repo.URL) + "\n")
-		sb.WriteString("repo_dir=\"${STAR_WORKSPACE:-$HOME/work}/" + name + "\"\n")
+		// The directory name is data: quote it once and expand the variable,
+		// so a name with a space or a shell metacharacter cannot change what
+		// this script runs.
+		sb.WriteString("star_repo_name=" + shellQuote(name) + "\n")
+		sb.WriteString("repo_dir=\"${STAR_WORKSPACE:-$HOME/work}/$star_repo_name\"\n")
 		sb.WriteString("if [ ! -d \"$repo_dir/.git\" ]; then\n")
 		sb.WriteString("  mkdir -p \"$(dirname \"$repo_dir\")\"\n")
 		sb.WriteString("  git clone \"$repo_url\" \"$repo_dir\"\n")

@@ -85,8 +85,6 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/star-return.XXXXXX")
 trap 'rm -rf "$work"' EXIT INT TERM
 branch="star/return/$id"
 
-git -c core.quotepath=false status --porcelain=v1 --untracked-files=all > "$work/status.txt"
-
 index_tree=$(git write-tree)
 # The worktree tree carries tracked paths only, so untracked files keep
 # travelling in their own tar and stay untracked on the far side.
@@ -94,6 +92,13 @@ tmp_index="$work/index"
 GIT_INDEX_FILE=$tmp_index git read-tree "$index_tree"
 GIT_INDEX_FILE=$tmp_index git add --update -- .
 worktree_tree=$(GIT_INDEX_FILE=$tmp_index git write-tree)
+
+# The status is the applier's expected final state, so it has to describe
+# the trees this snapshot carries: capture it after both trees are written,
+# not before. The temp file is renamed into place so a reader never sees a
+# half-written status.
+git -c core.quotepath=false status --porcelain=v1 --untracked-files=all > "$work/status.txt.tmp"
+mv "$work/status.txt.tmp" "$work/status.txt"
 
 git ls-tree -r --name-only "$worktree_tree" | sort > "$work/tracked.list"
 git ls-files --others --exclude-standard | sort > "$work/untracked.list"

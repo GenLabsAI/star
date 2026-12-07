@@ -107,6 +107,10 @@ type MoverOptions struct {
 	// afterLease runs after a return has read the lease and before it
 	// renews it. Tests use it to land a reclaim inside that window.
 	afterLease func()
+	// beforeApply runs inside the in-place apply, after the pre-image is
+	// saved and before the local trees are re-read. Tests use it to change
+	// the tree in the window the re-check exists to close.
+	beforeApply func()
 	// applyHook runs inside the in-place apply. Tests use it to fail the
 	// apply after the worktree has been changed.
 	applyHook func(ApplyStage) error
@@ -288,7 +292,9 @@ func (m *Mover) MoveToCloud(ctx context.Context, sessionID string) (Summary, err
 // It takes the lease, checks the snapshot's epoch against it, rebuilds a
 // normal v1 bundle and applies it. When the local tree is still exactly the
 // outbound tree the apply is direct; otherwise the bundle is checked out in
-// a side worktree and never overwrites the local edits.
+// a side worktree and never overwrites the local edits. A side-mode return
+// keeps the cloud machine's hold: the session's tree is still the user's and
+// nothing has been reconciled, so marking it local would be a false home.
 func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummary, error) {
 	if m == nil || m.opts.WorkingDir == nil {
 		return ReturnSummary{}, fmt.Errorf("Handoff needs a local workspace")
@@ -405,6 +411,23 @@ func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummar
 			return summary, fmt.Errorf("Refusing to bring the tree back over this one: could not save a copy of it first (%w)", err)
 		}
 		summary.PreImage = pre
+		if m.opts.beforeApply != nil {
+			m.opts.beforeApply()
+		}
+		// The comparison above is only as good as the moment it ran. A
+		// concurrent edit, a build or another process can change the tree
+		// in the time the fetch and the pre-image took, and a Force apply
+		// cannot notice: the result matches the manifest exactly. Re-read
+		// the trees immediately before the install loop and refuse by name
+		// if they moved, rather than recover a loss the pre-image only
+		// makes possible to undo.
+		headNow, indexNow, worktreeNow, err := LocalTrees(ctx, dir)
+		if err != nil {
+			return summary, err
+		}
+		if headNow != head || indexNow != indexTree || worktreeNow != worktreeTree {
+			return summary, fmt.Errorf("%w: the session tree changed after it was compared with the outbound tree, so applying the cloud tree would overwrite that change. Nothing was applied here; your local tree is unchanged. Run Bring Back again to reconcile", ErrTreeChanged)
+		}
 		readOpts.Force = true
 		if _, err := Apply(ctx, bytes.NewReader(bundle), dir, readOpts); err != nil {
 			return summary, m.rollback(ctx, dir, pre, preManifest, manifest, err)
@@ -428,22 +451,30 @@ func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummar
 		}
 	}
 
-	if m.opts.Runtime != nil {
-		if err := m.opts.Runtime.SetLocalHandoff(ctx, sessionID, manifest.HandoffID); err != nil {
+	// Only a direct return puts the cloud tree in the session's own tree. A
+	// side-mode return leaves the local tree exactly as it was and the cloud
+	// copy in a side worktree, so the session must not claim the work is
+	// home: neither the lease nor the runtime row would be true, and a
+	// second Hand Off to Cloud would publish the laptop's tree while the
+	// cloud work was still unreconciled.
+	if summary.Mode == "direct" {
+		if m.opts.Runtime != nil {
+			if err := m.opts.Runtime.SetLocalHandoff(ctx, sessionID, manifest.HandoffID); err != nil {
+				return summary, err
+			}
+		}
+		// The tree is home: release the cloud machine's hold so the laptop
+		// can publish again.
+		if err := m.opts.Leases.Release(ctx, sessionID, lease.Holder, lease.Epoch); err != nil {
 			return summary, err
 		}
 	}
-	// The tree is home: release the cloud machine's hold so the laptop can
-	// publish again.
-	if err := m.opts.Leases.Release(ctx, sessionID, lease.Holder, lease.Epoch); err != nil {
-		return summary, err
-	}
 	if m.opts.Note != nil {
-		where := "directly into the session tree"
 		if summary.Mode == "side" {
-			where = "into the side worktree " + summary.SideWorktree + " (your local edits were left alone)"
+			m.opts.Note(ctx, sessionID, fmt.Sprintf("The cloud machine's tree for handoff `%s` was not applied to the session tree: it is in the side worktree %s because the local tree had diverged. Your local edits were left alone, and the cloud machine still holds the handoff until you reconcile it or reclaim.", summary.HandoffID, summary.SideWorktree))
+		} else {
+			m.opts.Note(ctx, sessionID, fmt.Sprintf("Picked up work from the cloud machine (handoff `%s`) directly into the session tree.", summary.HandoffID))
 		}
-		m.opts.Note(ctx, sessionID, fmt.Sprintf("Picked up work from the cloud machine (handoff `%s`) %s.", summary.HandoffID, where))
 	}
 	return summary, nil
 }

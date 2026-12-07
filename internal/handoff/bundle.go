@@ -298,6 +298,19 @@ func Create(ctx context.Context, worktree string, dst io.Writer, opts Options) (
 		m.Warnings = append(m.Warnings, "files changed during staging: "+strings.Join(unstable, ", "))
 	}
 
+	// The status is the applier's expected final state, so it has to describe
+	// the trees this bundle carries. Capturing it here, after the stability
+	// check proved nothing moved, is the last point at which the bundle and
+	// the status are known to be one state; a publish that read status later
+	// could ship an expectation the bundle cannot produce. This is the text
+	// form (not r.status, which is NUL-separated), including git's quoting of
+	// paths with spaces, because apply.sh compares it byte for byte.
+	status, err := r.git(ctx, nil, "status", "--porcelain=v1", "--untracked-files=all")
+	if err != nil {
+		return nil, err
+	}
+	m.Status = status
+
 	fillStats(m)
 	id, err := ComputeID(m)
 	if err != nil {

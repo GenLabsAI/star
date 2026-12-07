@@ -351,6 +351,9 @@ func BuildReturnBundle(ctx context.Context, worktree string, snap *ReturnSnapsho
 		m.Deleted = parseLines(deletedBody)
 	}
 
+	// The snapshot's porcelain describes the trees this bundle rebuilds, so
+	// carry it the same way an outbound bundle carries its own.
+	m.Status = strings.TrimRight(snap.Status, "\n")
 	m.Sections = []Section{
 		{Name: SectionPack, Size: int64(len(pack)), SHA256: hashBytes(pack)},
 		{Name: SectionUntracked, Size: int64(len(untarred)), SHA256: hashBytes(untarred)},
@@ -412,9 +415,18 @@ func AddSideWorktree(ctx context.Context, worktree, sessionID, handoffID, base s
 	if err := excludeFromStatus(r.gitDir, ".crush/handoffs/"); err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(dir); err == nil {
-		_, _ = r.git(ctx, nil, "worktree", "remove", "--force", dir)
-		_ = os.RemoveAll(dir)
+	record := sideWorktreeRecordPath(r.gitDir, sessionID, handoffID)
+	if _, statErr := os.Stat(dir); statErr == nil {
+		// A side worktree can hold cloud work the user has not reconciled,
+		// so replacing it is only safe when every fact says this code owns
+		// it: it recorded this exact path, git still lists it as a linked
+		// worktree, and nothing in it has changed. Anything else is left
+		// alone and named.
+		if err := removeOwnedSideWorktree(ctx, r, dir, record); err != nil {
+			return "", err
+		}
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return "", fmt.Errorf("handoff: inspect the side worktree path: %w", statErr)
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return "", fmt.Errorf("handoff: create handoff directory: %w", err)
@@ -422,7 +434,105 @@ func AddSideWorktree(ctx context.Context, worktree, sessionID, handoffID, base s
 	if _, err := r.git(ctx, nil, "worktree", "add", "--detach", dir, base); err != nil {
 		return "", fmt.Errorf("handoff: create the side worktree: %w", err)
 	}
+	if err := writeSideWorktreeRecord(record, dir); err != nil {
+		// A worktree this code cannot record is one it can never safely
+		// clean up, so take it back out now.
+		_, _ = r.git(ctx, nil, "worktree", "remove", dir)
+		return "", fmt.Errorf("handoff: record the side worktree: %w", err)
+	}
 	return dir, nil
+}
+
+// sideWorktreeRecordPath is where AddSideWorktree records the exact path it
+// created. The cleanup refuses any path that does not match a record, so a
+// directory this code did not create can never be removed by it.
+func sideWorktreeRecordPath(gitDir, sessionID, handoffID string) string {
+	name := sanitizeSegment(sessionID) + "-" + sanitizeSegment(handoffID)
+	return filepath.Join(gitDir, "star-handoff", "side-worktrees", name)
+}
+
+// writeSideWorktreeRecord writes the record through a temp file and a
+// rename, so a concurrent reader sees either the old record or the new one.
+func writeSideWorktreeRecord(record, dir string) error {
+	if err := os.MkdirAll(filepath.Dir(record), 0o755); err != nil {
+		return err
+	}
+	tmp := record + ".tmp"
+	if err := os.WriteFile(tmp, []byte(filepath.Clean(dir)+"\n"), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, record)
+}
+
+// removeOwnedSideWorktree removes a side worktree only when the record names
+// this path, git lists it as a linked worktree, and it is clean. Every other
+// case is a named refusal: the directory may hold work the user has not
+// reconciled to the session tree.
+func removeOwnedSideWorktree(ctx context.Context, r *gitRepo, dir, record string) error {
+	body, err := os.ReadFile(record)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: %s exists but no Star handoff recorded creating it; refusing to remove it", ErrSideWorktreeNotOwned, dir)
+		}
+		return fmt.Errorf("handoff: read the side worktree record: %w", err)
+	}
+	recorded := filepath.Clean(strings.TrimSpace(string(body)))
+	if recorded != filepath.Clean(dir) {
+		return fmt.Errorf("%w: %s is not the path this handoff recorded (%s); refusing to remove it", ErrSideWorktreeNotOwned, dir, recorded)
+	}
+	linked, err := linkedWorktrees(ctx, r)
+	if err != nil {
+		return err
+	}
+	if _, ok := linked[filepath.Clean(dir)]; !ok {
+		return fmt.Errorf("%w: git does not list %s as a linked worktree; refusing to remove it", ErrSideWorktreeNotOwned, dir)
+	}
+	out, err := runGit(ctx, dir, nil, nil, nil, "status", "--porcelain=v1", "--untracked-files=all")
+	if err != nil {
+		return fmt.Errorf("handoff: read the side worktree status: %w", err)
+	}
+	if strings.TrimSpace(string(out)) != "" {
+		return fmt.Errorf("%w: %s holds work from the previous return that has not been reconciled; refusing to remove it. Move or delete it yourself, then run Bring Back again", ErrSideWorktreeDirty, dir)
+	}
+	if _, err := r.git(ctx, nil, "worktree", "remove", dir); err != nil {
+		return fmt.Errorf("handoff: remove the side worktree: %w", err)
+	}
+	_ = os.Remove(record)
+	return nil
+}
+
+// linkedWorktrees lists the paths git reports as worktrees of this
+// repository, including the main checkout.
+func linkedWorktrees(ctx context.Context, r *gitRepo) (map[string]struct{}, error) {
+	out, err := r.git(ctx, nil, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, fmt.Errorf("handoff: list worktrees: %w", err)
+	}
+	paths := make(map[string]struct{})
+	for _, line := range strings.Split(out, "\n") {
+		if p, ok := strings.CutPrefix(line, "worktree "); ok {
+			paths[filepath.Clean(p)] = struct{}{}
+		}
+	}
+	return paths, nil
+}
+
+// sideWorktreeRecordFor finds the record naming dir, if one exists.
+func sideWorktreeRecordFor(gitDir, dir string) (string, bool) {
+	matches, err := filepath.Glob(filepath.Join(gitDir, "star-handoff", "side-worktrees", "*"))
+	if err != nil {
+		return "", false
+	}
+	for _, record := range matches {
+		body, err := os.ReadFile(record)
+		if err != nil {
+			continue
+		}
+		if filepath.Clean(strings.TrimSpace(string(body))) == filepath.Clean(dir) {
+			return record, true
+		}
+	}
+	return "", false
 }
 
 // excludeFromStatus adds a pattern to .git/info/exclude when it is not
@@ -455,15 +565,18 @@ func excludeFromStatus(gitDir, pattern string) error {
 	return err
 }
 
-// RemoveSideWorktree removes a worktree created by AddSideWorktree.
+// RemoveSideWorktree removes a worktree created by AddSideWorktree. A path
+// this code did not record is left alone: the function never guesses.
 func RemoveSideWorktree(ctx context.Context, worktree, dir string) {
 	r, err := openRepo(ctx, worktree)
 	if err != nil {
 		return
 	}
-	if _, err := r.git(ctx, nil, "worktree", "remove", "--force", dir); err != nil {
-		_ = os.RemoveAll(dir)
+	record, ok := sideWorktreeRecordFor(r.gitDir, dir)
+	if !ok {
+		return
 	}
+	_ = removeOwnedSideWorktree(ctx, r, dir, record)
 }
 
 // TreeDiff renders a bounded unified diff between two directories, for the

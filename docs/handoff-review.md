@@ -643,8 +643,8 @@ the two.
 
 The five silent-data-loss findings and the four "will bite" findings are
 fixed here, with the tests named below. The rough edges and nits are not
-(this branch does not touch them; R1's dead `CheckEpoch` is removed because
-the fix touches the same type).
+on this branch (R1's dead `CheckEpoch` is removed because the fix touches
+the same type); R2–R7 are fixed on `fix/handoff-rough-edges`, below.
 
 ## The invariants, in one line each
 
@@ -743,3 +743,101 @@ TUI run exercises none of those windows.
   refused by name rather than applied. That is deliberate: the recording in
   `artifacts/handoff-proof/bringback/gone/` is exactly that snapshot being
   applied to the wrong hold.
+
+---
+
+# Rough edges on `fix/handoff-rough-edges`
+
+R2–R7 are fixed on this branch, based on `fix/handoff-review-findings`
+(`266af7472`). R1's nits and N1–N5 are untouched.
+
+## The invariants, in one line each
+
+- **R2 (side worktree):** a side worktree is removed only when this code
+  recorded that exact path for that session and handoff, git still lists it
+  as a linked worktree, and it is clean; everything else is refused by name
+  (`ErrSideWorktreeNotOwned`, `ErrSideWorktreeDirty`,
+  `TestSideWorktreeRefusesADirectoryItDidNotCreate`,
+  `TestSideWorktreeIsOnlyRemovedWhenRecorded`,
+  `TestSideWorktreeReplacesItsOwnCleanWorktree`,
+  `TestSideWorktreeRefusalIsNamed`).
+- **R3 (quoting):** the checkout name is assigned once through
+  `shellQuote` and every use expands the variable, in both generated blocks
+  and in the generated bootstrap
+  (`TestSetupAndSnapshotBlocksQuoteTheRepoName`,
+  `TestBootstrapQuotesTheRepoName`).
+- **R4 (snapshot stderr):** a failed `return.sh` keeps its stderr, reported
+  as a bounded tail (4 lines, 400 columns) in the snapshot step's message
+  (`TestSnapshotBlockReportsReturnStderr`).
+- **R5 (status.txt):** the porcelain travels in the manifest, captured by
+  `Create` after the stability check proved the tree had not moved, so a
+  publish ships the status of the bundle it publishes; `return.sh` writes
+  its status after both trees are final, through a temp file and a rename
+  (`TestCreateRecordsTheTreesStatus`,
+  `TestPublishShipsTheStatusTheBundleDescribes`).
+- **R6 (side-mode label):** a side-mode return neither records the session
+  local nor releases the cloud hold; the session note, the agent tool text
+  and the status toast say the cloud tree was not applied and name the side
+  worktree, so the CLOUD badge stays true
+  (`TestSideReturnKeepsTheCloudHoldAndSaysItWasNotApplied`).
+- **R7 (re-check before apply):** the local HEAD, index tree and worktree
+  tree are re-read immediately before an in-place apply, and a change
+  refuses with `ErrTreeChanged`
+  (`TestReturnRefusesWhenTheTreeChangesBeforeApply`).
+
+## Claims in this review that the branch makes wrong
+
+- "The rough edges and nits are not [fixed] … this branch does not touch
+  them" described `fix/handoff-review-findings` only; R2–R7 are fixed on
+  this branch.
+- R2: "if the directory exists and is dirty, refuse and name it; only
+  remove a clean one." Clean is not sufficient: a clean directory this code
+  did not record is refused too, and a recorded path git no longer lists as
+  a linked worktree is refused.
+- R3: "`repoName` is interpolated into the generated shell unquoted" is no
+  longer true of either block, nor of `internal/cloud/bootstrap.go`, which
+  had the same defect on a non-handoff path.
+- R4: "the snapshot hook swallows the only actionable error" is no longer
+  true; the generic sentence remains only as a prefix to the real reason.
+- R5: "`Publish` then reads `git status` afresh and ships it as
+  `status.txt`" is no longer true; the status is captured inside `Create`.
+  `apply.sh` can still fail after installing files if the tree moves
+  *inside* `Create`'s capture, but the status and the bundle now describe
+  one state.
+- R6: "Both the lease release and `SetLocalHandoff` run in side mode" is no
+  longer true: neither runs in side mode, and the agent tool's
+  contradictory closing sentence is gone.
+- R7: "Nothing re-checks the tree between `LocalTrees` and `Apply`" is no
+  longer true; the re-check is the first thing before the install loop, and
+  the pre-image remains as the recovery point for the failure path that
+  follows it.
+
+## Failing first, per item
+
+`rough_edges_behaviour_test.go` compiles against `266af7472` and every test
+in it fails there for the intended reason:
+
+| item | test | old failure |
+| --- | --- | --- |
+| R2 | `TestSideWorktreeRefusesADirectoryItDidNotCreate` | no error; the directory is deleted |
+| R2 | `TestSideWorktreeIsOnlyRemovedWhenRecorded` | no error; the unreconciled worktree is replaced |
+| R3 | `TestSetupAndSnapshotBlocksQuoteTheRepoName` | `$(...)` in the name runs |
+| R3 | `TestBootstrapQuotesTheRepoName` | `$(...)` in the name runs |
+| R4 | `TestSnapshotBlockReportsReturnStderr` | the reason is discarded |
+| R5 | `TestPublishShipsTheStatusTheBundleDescribes` | the applier refuses: "applied tree does not match the source status" |
+| R6 | `TestSideReturnKeepsTheCloudHoldAndSaysItWasNotApplied` | the hold is released and the session is recorded local |
+
+R7 cannot be failing-first as written: the old code has no point at which a
+test can change the tree between the comparison and the install, so the
+test needs the `beforeApply` seam, and against `266af7472` the file does not
+compile. Removing only the re-check from the fixed tree reproduces the old
+outcome (no error, the concurrent edit overwritten), which is how the test
+was checked to guard the behaviour rather than the seam.
+
+## What is still a product decision
+
+A side-mode return keeps the cloud hold, so the session stays CLOUD until
+the user reconciles the side worktree or reclaims. Whether it should instead
+move to a distinct persisted state (and what the status bar should say) is
+a product decision this branch does not make; it only makes the existing
+label true.

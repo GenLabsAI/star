@@ -96,9 +96,19 @@ func Publish(ctx context.Context, worktree string, m *Manifest, bundlePath strin
 		return nil, err
 	}
 
-	status, err := r.git(ctx, nil, "status", "--porcelain=v1", "--untracked-files=all")
-	if err != nil {
-		return nil, fmt.Errorf("handoff: read status: %w", err)
+	// status.txt is the porcelain of the tree this bundle carries. Create
+	// captured it while it was reading that tree, and the stability check
+	// proved nothing had moved since, so the applier compares its result
+	// with the state the bundle describes instead of whatever the source
+	// looks like now. A manifest from before that field existed has no
+	// status; read it here rather than ship an empty expectation.
+	status := m.Status
+	if strings.TrimSpace(status) == "" {
+		// Same text form Create captures, which is what apply.sh parses.
+		status, err = r.git(ctx, nil, "status", "--porcelain=v1", "--untracked-files=all")
+		if err != nil {
+			return nil, fmt.Errorf("handoff: read status: %w", err)
+		}
 	}
 	repoURL := strings.TrimSpace(opts.RemoteURL)
 	if repoURL == "" {
@@ -341,22 +351,26 @@ func ApplySetupBlock(ref CloudRef, repoName, branch string) string {
 star_handoff_apply() {
   set -eu
   start_dir=${star_handoff_start:-$PWD}
+  # The checkout name is data, not script: quote it once and only ever
+  # expand the variable, so a name with a space, a quote or $(...) cannot
+  # change what this function runs.
+  star_handoff_repo=` + quote(repoName) + `
   repo_dir=
-  for candidate in "$start_dir/` + repoName + `" "${STAR_WORKSPACE:-$HOME/work}/` + repoName + `"; do
+  for candidate in "$start_dir/$star_handoff_repo" "${STAR_WORKSPACE:-$HOME/work}/$star_handoff_repo"; do
     if [ -d "$candidate/.git" ]; then repo_dir=$candidate; break; fi
   done
   if [ -z "$repo_dir" ]; then
     if candidate=$(git -C "$start_dir" rev-parse --show-toplevel 2>/dev/null) && [ -d "$candidate/.git" ]; then
       repo_dir=$candidate
     else
-      repo_dir="$start_dir/` + repoName + `"
+      repo_dir="$start_dir/$star_handoff_repo"
     fi
   fi
   if [ ! -d "$repo_dir/.git" ]; then
     mkdir -p "$(dirname "$repo_dir")"
     git clone ` + quote(ref.RepoURL) + ` "$repo_dir"
   fi
-  link="$start_dir/` + repoName + `"
+  link="$start_dir/$star_handoff_repo"
   if [ "$repo_dir" != "$link" ] && [ ! -e "$link" ]; then
     ln -s "$repo_dir" "$link"
   fi
@@ -431,24 +445,32 @@ func SnapshotBlock(ref CloudRef, repoName string) string {
 	if repoName == "" {
 		repoName = "workspace"
 	}
+	quote := shellQuote
 	return `
 # --- Star handoff ` + ref.HandoffID + `: snapshot this tree before the next step.
 star_handoff_snapshot() {
   set -eu
   start_dir=${star_handoff_start:-$PWD}
+  # Quote the checkout name once; every use expands the variable.
+  star_handoff_repo=` + quote(repoName) + `
   repo_dir=
-  for candidate in "$start_dir/` + repoName + `" "${STAR_WORKSPACE:-$HOME/work}/` + repoName + `" "$start_dir"; do
+  for candidate in "$start_dir/$star_handoff_repo" "${STAR_WORKSPACE:-$HOME/work}/$star_handoff_repo" "$start_dir"; do
     if [ -d "$candidate/.git" ]; then repo_dir=$candidate; break; fi
   done
   if [ -z "$repo_dir" ] || [ ! -f "$repo_dir/.git/star-handoff/return.sh" ]; then
     return 0
   fi
-  if sh "$repo_dir/.git/star-handoff/return.sh" "$repo_dir" >/dev/null 2>&1; then
+  # return.sh writes its real reasons (a fresh workspace, a moved HEAD, an
+  # unwritable credential) to stderr. Keeping that stderr and reporting a
+  # bounded tail of it is the difference between an actionable log line and
+  # "the working tree is unchanged" for every possible cause.
+  if star_handoff_snapshot_log=$(sh "$repo_dir/.git/star-handoff/return.sh" "$repo_dir" 2>&1 >/dev/null); then
     if [ -f "$repo_dir/.git/star-handoff/return-commit" ]; then
       echo "Star handoff ` + ref.HandoffID + ` return snapshot $(cat "$repo_dir/.git/star-handoff/return-commit")"
     fi
   else
-    echo "Star handoff: return snapshot failed; the working tree is unchanged" >&2
+    star_handoff_snapshot_reason=$(printf '%s\n' "${star_handoff_snapshot_log:-}" | tail -n 4 | cut -c1-400)
+    echo "Star handoff: return snapshot failed: ${star_handoff_snapshot_reason:-no reason reported}" >&2
   fi
   return 0
 }

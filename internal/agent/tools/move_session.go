@@ -94,13 +94,15 @@ func NewMoveSessionTool(permissions permission.Service, workingDir string, mover
 				if err != nil {
 					return fantasy.NewTextErrorResponse(fmt.Sprintf("Failed to bring the working tree back: %v", err)), nil
 				}
-				where := "directly into the session's working tree"
 				if summary.Mode == "side" {
-					where = "into the side worktree " + summary.SideWorktree + " because the local tree had diverged; nothing was overwritten"
+					return fantasy.NewTextResponse(fmt.Sprintf(
+						"The cloud machine's tree (handoff %s) was not applied to the session tree: the local tree had diverged, so its %d tracked files, %d untracked files and %d deletions are in the side worktree %s and your local edits were left alone. `git status` in the session tree still shows your own edits, and the cloud machine still holds the handoff until you reconcile that worktree or reclaim.",
+						summary.HandoffID, summary.Files, summary.Untracked, summary.Deletions, summary.SideWorktree,
+					)), nil
 				}
 				return fantasy.NewTextResponse(fmt.Sprintf(
-					"Brought the session's working tree back from the cloud machine (handoff %s): %d tracked files, %d untracked, %d deletions applied %s. `git status` in the session tree now matches the cloud machine.",
-					summary.HandoffID, summary.Files, summary.Untracked, summary.Deletions, where,
+					"Brought the session's working tree back from the cloud machine (handoff %s): %d tracked files, %d untracked, %d deletions applied directly into the session's working tree. `git status` there now matches the cloud machine.",
+					summary.HandoffID, summary.Files, summary.Untracked, summary.Deletions,
 				)), nil
 			}
 			summary, err := mover.MoveToCloud(ctx, sessionID)
