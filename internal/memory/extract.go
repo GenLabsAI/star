@@ -21,10 +21,77 @@ import (
 const MinSteps = 3
 
 // MaxNotes bounds one extraction, so a chatty turn cannot flood the store.
-const MaxNotes = 2
+// The benchmark raised this from two: a real turn can leave three distinct
+// traps, and the cap was dropping the third while storing a narration note
+// the model offered first. See artifacts/memory-eval/report.md.
+const MaxNotes = 3
 
 // MaxBody keeps an extracted note in the same size class as a written one.
 const MaxBody = 4 << 10
+
+// Gate is the set of thresholds that decide what extraction keeps. The
+// zero value means the shipped default for each field, so a caller can
+// change one threshold without repeating the others.
+//
+// These are measured numbers, not guesses: artifacts/memory-eval holds
+// the labelled transcripts and the harness that scores this gate, and
+// docs/memory.md records the before and after. Changing a default here
+// means rerunning that harness and updating the report.
+type Gate struct {
+	// MinSteps is how much work a turn must have done to be considered.
+	MinSteps int
+	// MaxNotes bounds how many notes one turn may store.
+	MaxNotes int
+	// Similar is the containment score at which two notes count as the
+	// same note.
+	Similar float64
+}
+
+// DefaultGate returns the shipped thresholds.
+func DefaultGate() Gate {
+	return Gate{MinSteps: MinSteps, MaxNotes: MaxNotes, Similar: SimilarThreshold}
+}
+
+func (g Gate) minSteps() int {
+	if g.MinSteps <= 0 {
+		return MinSteps
+	}
+	return g.MinSteps
+}
+
+func (g Gate) maxNotes() int {
+	if g.MaxNotes <= 0 {
+		return MaxNotes
+	}
+	return g.MaxNotes
+}
+
+func (g Gate) similarity() float64 {
+	if g.Similar <= 0 {
+		return SimilarThreshold
+	}
+	return g.Similar
+}
+
+// Admits reports whether a turn is worth a model call at all. It is the
+// cheap half of extraction: no tokens, no latency.
+func (g Gate) Admits(turn Turn) bool {
+	if len(turn.Steps) < g.minSteps() {
+		return false
+	}
+	consequential := false
+	for _, step := range turn.Steps {
+		if importantTools[step.Name] && !step.IsError {
+			consequential = true
+		}
+		// The agent already chose to record something this turn; a second
+		// pass would only restate it.
+		if step.Name == ToolName {
+			return false
+		}
+	}
+	return consequential
+}
 
 // extractionTimeout bounds the one model call per qualifying turn.
 const extractionTimeout = 45 * time.Second
@@ -78,6 +145,10 @@ type Extractor struct {
 	// call performs the one-shot model request. It is a field so tests can
 	// drive extraction without a provider; nil means use the model call.
 	call func(ctx context.Context, prompt string) (string, error)
+	// gate is the keep/discard policy. It is a field so the evaluation
+	// harness can score candidate thresholds against the same code path
+	// that ships.
+	gate Gate
 	now  func() time.Time
 
 	mu       sync.Mutex
@@ -96,6 +167,7 @@ func NewExtractor(stores *Stores, messages message.Service, model func(ctx conte
 		stores:     stores,
 		messages:   messages,
 		model:      model,
+		gate:       DefaultGate(),
 		now:        time.Now,
 		inFlight:   map[string]bool{},
 		considered: map[string]string{},
@@ -146,7 +218,7 @@ func (e *Extractor) Consider(ctx context.Context, trigger Trigger) (Result, erro
 		return Result{}, fmt.Errorf("Failed to read the session for memory extraction: %w", err)
 	}
 	turn := LastTurn(msgs)
-	if !trip(turn) {
+	if !e.gate.Admits(turn) {
 		return Result{Reason: "turn did work but nothing durable"}, nil
 	}
 
@@ -212,7 +284,7 @@ func (e *Extractor) duplicate(scope Scope, name, body string, replace bool) stri
 			if doc.Name == name {
 				continue
 			}
-			if Similar(body, doc.Body) {
+			if SimilarAt(body, doc.Body, e.gate.similarity()) {
 				return "same as existing note " + doc.Name
 			}
 		}
@@ -223,24 +295,10 @@ func (e *Extractor) duplicate(scope Scope, name, body string, replace bool) stri
 	return ""
 }
 
-// trip reports whether a turn is worth a model call at all. It is the
-// cheap half of extraction: no tokens, no latency.
+// trip reports whether a turn is worth a model call under the shipped
+// gate. It is kept for callers that do not carry a Gate.
 func trip(turn Turn) bool {
-	if len(turn.Steps) < MinSteps {
-		return false
-	}
-	consequential := false
-	for _, step := range turn.Steps {
-		if importantTools[step.Name] && !step.IsError {
-			consequential = true
-		}
-		// The agent already chose to record something this turn; a second
-		// pass would only restate it.
-		if step.Name == ToolName {
-			return false
-		}
-	}
-	return consequential
+	return DefaultGate().Admits(turn)
 }
 
 // LastTurn condenses a session transcript into the turn that just ended:
@@ -352,8 +410,8 @@ func (e *Extractor) distill(ctx context.Context, turn Turn) ([]Candidate, error)
 	if err != nil {
 		return nil, fmt.Errorf("memory extraction returned unreadable notes: %w", err)
 	}
-	if len(notes) > MaxNotes {
-		notes = notes[:MaxNotes]
+	if limit := e.gate.maxNotes(); len(notes) > limit {
+		notes = notes[:limit]
 	}
 	return notes, nil
 }

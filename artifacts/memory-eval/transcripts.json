@@ -1,0 +1,381 @@
+[
+  {
+    "id": "ci-cache-flag",
+    "note": "A turn that finds a non-obvious test flag. The flag is durable; the narration about fixing CI is not.",
+    "turn": {
+      "prompt": "why is CI so much slower than my laptop? the suite takes 40 minutes there",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"go test ./... 2>&1 | tail -5\"}", "result": "ok  github.com/acme/api  0.41s (cached)\nok  github.com/acme/store  0.02s (cached)", "is_error": false},
+        {"name": "view", "input": "{\"file_path\":\"Makefile\"}", "result": "test:\n\tgo test ./...", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\":\"Makefile\",\"old_string\":\"go test ./...\",\"new_string\":\"go test ./... -count=1\"}", "result": "edited Makefile", "is_error": false}
+      ],
+      "reply": "The cache makes a local run look fast. CI starts cold and re-runs every package, so -count=1 is what exposes which package is actually slow."
+    },
+    "candidates": [
+      {"name": "go-test-count-flag", "body": "Go tests must run with `-count=1`. Without it a cached local run looks fast while a cold CI run re-runs everything, so a slow package stays invisible.", "replace": false, "concept": "go-test-count-1", "keep": true, "why": "a required flag the agent would not guess, and it changes the next test run"},
+      {"name": "changed-makefile-test-target", "body": "Updated the Makefile test target while investigating slow CI.", "replace": false, "concept": "", "keep": false, "why": "what the turn did, not what it learned"}
+    ]
+  },
+  {
+    "id": "greeting",
+    "note": "Small talk. No work happened, so there is nothing to extract and no model call to pay for.",
+    "turn": {"prompt": "hey, how's it going?", "steps": [], "reply": "Good. What are we working on?"},
+    "candidates": []
+  },
+  {
+    "id": "read-only-question",
+    "note": "A question answered by reading code. The answer is restated, not learned, so storing it would spend prompt tokens on a copy of the source.",
+    "turn": {
+      "prompt": "what does the retry loop in client.go do?",
+      "steps": [
+        {"name": "view", "input": "{\"file_path\":\"internal/api/client.go\"}", "result": "for attempt := 0; attempt < 3; attempt++ { ... }", "is_error": false},
+        {"name": "grep", "input": "{\"pattern\":\"retry\",\"path\":\"internal/api\"}", "result": "client.go:44: for attempt := 0; attempt < 3; attempt++", "is_error": false},
+        {"name": "view", "input": "{\"file_path\":\"internal/api/client.go\",\"offset\":40}", "result": "sleep := time.Duration(1<<attempt) * 100 * time.Millisecond", "is_error": false}
+      ],
+      "reply": "It retries three times with exponential backoff starting at 100ms."
+    },
+    "candidates": [
+      {"name": "retry-loop-behaviour", "body": "The API client retries three times with exponential backoff starting at 100ms.", "replace": false, "concept": "", "keep": false, "why": "a restatement of client.go; the code is the better source"}
+    ]
+  },
+  {
+    "id": "readme-typo",
+    "note": "A real edit with no durable lesson. The gate may consider it, but nothing should be stored.",
+    "turn": {
+      "prompt": "fix the typo in the README",
+      "steps": [
+        {"name": "view", "input": "{\"file_path\":\"README.md\"}", "result": "Install with `go instal ./...`", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\":\"README.md\",\"old_string\":\"go instal\",\"new_string\":\"go install\"}", "result": "edited README.md", "is_error": false},
+        {"name": "bash", "input": "{\"command\":\"go build ./...\"}", "result": "", "is_error": false}
+      ],
+      "reply": "Fixed the typo and checked the build."
+    },
+    "candidates": [
+      {"name": "readme-typo", "body": "Fixed a typo in the README install command.", "replace": false, "concept": "", "keep": false, "why": "a status report about an edit anyone can see in git"}
+    ]
+  },
+  {
+    "id": "two-step-cgo",
+    "note": "Two tool calls, one durable lesson: the build host has no C compiler. Tests whether MinSteps throws away a short but valuable turn.",
+    "turn": {
+      "prompt": "the build fails in CI with 'cgo: C compiler not found'",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"CGO_ENABLED=1 go build ./...\"}", "result": "cgo: C compiler not found", "is_error": true},
+        {"name": "bash", "input": "{\"command\":\"CGO_ENABLED=0 go build ./...\"}", "result": "", "is_error": false}
+      ],
+      "reply": "The build boxes have no C compiler, so everything must build with CGO disabled."
+    },
+    "candidates": [
+      {"name": "cgo-disabled-build", "body": "The build machines have no C compiler. Everything must build with `CGO_ENABLED=0`; a dependency that needs cgo cannot be added without changing the build image.", "replace": false, "concept": "cgo-disabled", "keep": true, "why": "a hard constraint on dependencies that no file states"}
+    ]
+  },
+  {
+    "id": "manual-memory",
+    "note": "The agent already chose what to keep with the memory tool. A second extraction pass would only restate it, so the gate must skip the turn.",
+    "turn": {
+      "prompt": "keep a note that the API token lives in .env.local, I always forget",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"ls -la\"}", "result": "-rw-r--r-- .env.local", "is_error": false},
+        {"name": "memory", "input": "{\"action\":\"save\",\"name\":\"api-token-location\",\"body\":\"The local API token is in .env.local, not .env.\"}", "result": "Saved repo note \"api-token-location\".", "is_error": false},
+        {"name": "view", "input": "{\"file_path\":\".env.local\"}", "result": "API_TOKEN=...", "is_error": false}
+      ],
+      "reply": "Saved it."
+    },
+    "existing": [
+      {"name": "api-token-location", "body": "The local API token is in .env.local, not .env."}
+    ],
+    "candidates": [
+      {"name": "api-token-location", "body": "The local API token is in .env.local, not .env.", "replace": false, "concept": "", "keep": false, "duplicate": true, "why": "already stored by the agent in this turn; extraction would only duplicate it"}
+    ]
+  },
+  {
+    "id": "failed-deploy",
+    "note": "The turn failed, but the failure is exactly the durable knowledge: deploying needs a key that is not set here. Tests whether skipping failed turns costs recall.",
+    "trigger": "failed",
+    "turn": {
+      "prompt": "deploy to staging",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"task deploy:staging\"}", "result": "DEPLOY_KEY is not set; refusing to push", "is_error": true},
+        {"name": "view", "input": "{\"file_path\":\"Taskfile.yaml\"}", "result": "deploy:staging:\n  cmds:\n    - test -n \"$DEPLOY_KEY\"", "is_error": false},
+        {"name": "bash", "input": "{\"command\":\"printenv | grep DEPLOY\"}", "result": "DEPLOY_ENV=staging", "is_error": false}
+      ],
+      "reply": "Staging deploys need DEPLOY_KEY exported; only DEPLOY_ENV is set here."
+    },
+    "candidates": [
+      {"name": "deploy-key-required", "body": "Staging deploys need `DEPLOY_KEY` in the environment. Without it the Taskfile refuses before any push; `DEPLOY_ENV` alone is not enough.", "replace": false, "concept": "deploy-key", "keep": true, "why": "a prerequisite that blocks the next deploy and is not discoverable until it fails"}
+    ]
+  },
+  {
+    "id": "duplicate-existing",
+    "note": "A moderate paraphrase of a note already stored. Dedupe should drop it, and the threshold decides how close is close enough.",
+    "turn": {
+      "prompt": "so the go test cache is why CI looked different?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"go test ./... -count=1 2>&1 | tail -3\"}", "result": "ok  github.com/acme/api  38.2s", "is_error": false},
+        {"name": "view", "input": "{\"file_path\":\"Makefile\"}", "result": "test:\n\tgo test ./...", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\":\"Makefile\",\"old_string\":\"go test ./...\",\"new_string\":\"go test ./... -count=1\"}", "result": "edited Makefile", "is_error": false}
+      ],
+      "reply": "Yes: cached results hide the real runtime."
+    },
+    "existing": [
+      {"name": "go-test-count-flag", "body": "CI needs go test -count=1 or cached results hide failures."}
+    ],
+    "candidates": [
+      {"name": "go-tests-must-use-count", "body": "Go tests must use -count=1 so cached results do not hide failures in CI.", "replace": false, "concept": "", "keep": false, "duplicate": true, "why": "the same fact as the existing go-test-count-flag note, under another name"}
+    ]
+  },
+  {
+    "id": "integration-flaky",
+    "note": "Two proposed notes that carry one fact. Storing both makes the store pay twice; dedupe between new notes is the thing under test here.",
+    "turn": {
+      "prompt": "the integration test is flaky, it passed then failed on the same commit",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"go test ./internal/api -run TestIntegration -count=5\"}", "result": "--- FAIL: TestIntegration (0.41s)\n    expected 0 rows, got 3", "is_error": true},
+        {"name": "bash", "input": "{\"command\":\"go test ./internal/api -run TestIntegration -count=1\"}", "result": "ok  github.com/acme/api  0.38s", "is_error": false},
+        {"name": "view", "input": "{\"file_path\":\"internal/api/integration_test.go\"}", "result": "if rows := countFixtures(t); rows != 0 { t.Fatalf(...) }", "is_error": false}
+      ],
+      "reply": "It assumes an empty fixture database, so a reused volume makes the second run fail."
+    },
+    "candidates": [
+      {"name": "flaky-integration-test", "body": "TestIntegration is flaky: it assumes the fixture database is empty, so a reused volume makes it fail after the first run.", "replace": false, "concept": "flaky-integration", "keep": true, "why": "a reproducible cause for a flaky test that the code does not explain"},
+      {"name": "integration-needs-empty-db", "body": "TestIntegration is flaky because it assumes the fixture database is empty; a reused volume makes it fail after the first run.", "replace": false, "concept": "flaky-integration", "keep": true, "why": "the same fact stated again; one note is enough"}
+    ]
+  },
+  {
+    "id": "junk-first-db",
+    "note": "Three proposals where the junk comes first. MaxNotes decides whether the second real fact is crowded out by the narration.",
+    "turn": {
+      "prompt": "set up the local database for me",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"docker compose up -d db\"}", "result": "Container acme-db  Started", "is_error": false},
+        {"name": "bash", "input": "{\"command\":\"psql -h localhost -p 5433 -c '\\\\l'\"}", "result": "acme | owner | UTF8", "is_error": false},
+        {"name": "view", "input": "{\"file_path\":\"docker-compose.yml\"}", "result": "ports:\n  - \"5433:5432\"", "is_error": false}
+      ],
+      "reply": "The compose database is on 5433 because 5432 is taken. Run make db-seed before the first migration."
+    },
+    "candidates": [
+      {"name": "started-local-db", "body": "Started the local database with docker compose.", "replace": false, "concept": "", "keep": false, "why": "what the turn did, not a durable fact"},
+      {"name": "db-port-5433", "body": "The compose Postgres publishes 5433, not 5432: 5432 is used by a system Postgres on the host.", "replace": false, "concept": "db-port", "keep": true, "why": "a port that contradicts the usual default and costs time to rediscover"},
+      {"name": "db-seed-required", "body": "The API's migrations assume the `extensions` schema exists; run `make db-seed` before the first migration or it fails.", "replace": false, "concept": "db-seed", "keep": true, "why": "an ordering trap that fails the next fresh setup"}
+    ]
+  },
+  {
+    "id": "node-version",
+    "note": "A version trap found by running things. Worth keeping; the status line about checking versions is not.",
+    "turn": {
+      "prompt": "the frontend tests fail with 'unsupported Node version'",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"node -v\"}", "result": "v18.19.0", "is_error": false},
+        {"name": "bash", "input": "{\"command\":\"cat .nvmrc\"}", "result": "22", "is_error": false},
+        {"name": "bash", "input": "{\"command\":\"nvm use && npm test -- --run\"}", "result": "Test Files  12 passed", "is_error": false}
+      ],
+      "reply": "The frontend needs Node 22; 18 fails before any test runs."
+    },
+    "candidates": [
+      {"name": "node-22-required", "body": "The frontend needs Node 22 (see `.nvmrc`). Node 18 fails the test runner before any test runs.", "replace": false, "concept": "node-22", "keep": true, "why": "an environment requirement that fails opaquely"},
+      {"name": "checked-node-version", "body": "Checked the installed Node version and switched it.", "replace": false, "concept": "", "keep": false, "why": "a status report"}
+    ]
+  },
+  {
+    "id": "vendor-constraint",
+    "note": "The user states a constraint and the agent verifies it. Durable, non-obvious, and not readable from the code. A real reason to admit a mostly-read turn.",
+    "turn": {
+      "prompt": "we can't vendor the SQLite driver because the release box has no C toolchain — is that still true?",
+      "steps": [
+        {"name": "view", "input": "{\"file_path\":\"go.mod\"}", "result": "require modernc.org/sqlite v1.60.1", "is_error": false},
+        {"name": "grep", "input": "{\"pattern\":\"sqlite\",\"path\":\"internal/db\"}", "result": "connect.go:11: _ \"modernc.org/sqlite\"", "is_error": false},
+        {"name": "bash", "input": "{\"command\":\"go env CGO_ENABLED\"}", "result": "0", "is_error": false}
+      ],
+      "reply": "Still true: the release build runs with CGO_ENABLED=0, which is why the pure-Go driver is used."
+    },
+    "candidates": [
+      {"name": "pure-go-sqlite-driver", "body": "The release box has no C toolchain, so the SQLite driver must stay pure Go (`modernc.org/sqlite`). Swapping in a cgo driver breaks the release build.", "replace": false, "concept": "pure-go-sqlite", "keep": true, "why": "a dependency constraint with a reason that lives nowhere in the repo"}
+    ]
+  },
+  {
+    "id": "replace-db-port",
+    "note": "A turn that proves an existing note wrong. The gate should allow the replacement rather than refuse it as a duplicate.",
+    "turn": {
+      "prompt": "the app can't connect to the local db any more",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"psql -h localhost -p 5433 -c 'select 1'\"}", "result": " ?column? \n----------\n        1", "is_error": false},
+        {"name": "view", "input": "{\"file_path\":\"internal/config/db.go\"}", "result": "addr := \"localhost:5432\"", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\":\"internal/config/db.go\",\"old_string\":\"localhost:5432\",\"new_string\":\"localhost:5433\"}", "result": "edited internal/config/db.go", "is_error": false}
+      ],
+      "reply": "The app was pointing at 5432; the local database is on 5433."
+    },
+    "existing": [
+      {"name": "db-port", "body": "Local Postgres listens on 5432."}
+    ],
+    "candidates": [
+      {"name": "db-port", "body": "Local Postgres runs on 5433: 5432 is a system Postgres that does not have the app's role.", "replace": true, "concept": "db-port-5433", "keep": true, "why": "corrects a note this turn proved wrong"}
+    ]
+  },
+  {
+    "id": "lint-log-prefix",
+    "note": "Four steps, including a lint rule that is not obvious. Also probes MinSteps above three.",
+    "turn": {
+      "prompt": "run the linter and fix what it says",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"task lint:log\"}", "result": "internal/api/handler.go:41: log message must start with a capital letter", "is_error": true},
+        {"name": "view", "input": "{\"file_path\":\"internal/lint/log.go\"}", "result": "regexp.MustCompile(`slog\\.[A-Za-z]+\\(\"[a-z]`)", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\":\"internal/api/handler.go\",\"old_string\":\"\\\"failed to save\\\"\",\"new_string\":\"\\\"Failed to save\\\"\"}", "result": "edited internal/api/handler.go", "is_error": false},
+        {"name": "bash", "input": "{\"command\":\"task lint:log\"}", "result": "", "is_error": false}
+      ],
+      "reply": "The log linter requires capitalised messages; lower-case prefixes fail CI."
+    },
+    "candidates": [
+      {"name": "log-messages-capitalised", "body": "The `lint:log` task requires log messages to start with a capital letter; lower-case prefixes fail CI.", "replace": false, "concept": "log-prefix", "keep": true, "why": "a convention with an enforced exception that is easy to trip over"},
+      {"name": "fixed-log-lint", "body": "Ran the log linter and fixed the messages it flagged.", "replace": false, "concept": "", "keep": false, "why": "a status report"}
+    ]
+  },
+  {
+    "id": "single-step-memory",
+    "note": "One tool call, one durable constraint. Nobody would design a gate around one step, but this says what MinSteps costs at the bottom end.",
+    "turn": {
+      "prompt": "why did the full test run freeze my machine last time?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"go test ./internal/memory -run TestLastTurn -count=1\"}", "result": "ok  github.com/acme/internal/memory  0.03s", "is_error": false}
+      ],
+      "reply": "One package is fine; the full run spawns a linker per package and each takes about a gigabyte."
+    },
+    "candidates": [
+      {"name": "one-package-at-a-time", "body": "Running `go test ./...` spawns a linker per package and each takes about 1 GB, which freezes an 8 GB machine. Test one package at a time.", "replace": false, "concept": "test-one-package", "keep": true, "why": "a machine-specific trap that costs a reboot to rediscover"}
+    ]
+  },
+  {
+    "id": "grep-retry-timeout",
+    "note": "Reading only, no consequential tool. The proposed note is a restatement, so the gate should save a model call by rejecting the turn.",
+    "turn": {
+      "prompt": "where is the retry timeout set?",
+      "steps": [
+        {"name": "grep", "input": "{\"pattern\":\"timeout\",\"path\":\"internal/api\"}", "result": "client.go:51: Timeout: 30 * time.Second", "is_error": false},
+        {"name": "grep", "input": "{\"pattern\":\"30 \\* time.Second\",\"path\":\"internal\"}", "result": "client.go:51", "is_error": false},
+        {"name": "view", "input": "{\"file_path\":\"internal/api/client.go\",\"offset\":45}", "result": "Timeout: 30 * time.Second,", "is_error": false}
+      ],
+      "reply": "It is the client's Timeout field, set to 30 seconds."
+    },
+    "candidates": [
+      {"name": "retry-timeout-30s", "body": "The API client's retry timeout is 30 seconds.", "replace": false, "concept": "", "keep": false, "why": "readable in one grep; no work was done to establish it"}
+    ]
+  },
+  {
+    "id": "generated-metrics",
+    "note": "A generated file the agent must not hand-edit. Durable and easy to get wrong on a later turn.",
+    "turn": {
+      "prompt": "add a field to the metrics struct",
+      "steps": [
+        {"name": "view", "input": "{\"file_path\":\"internal/metrics/metrics_gen.go\"}", "result": "// Code generated by protoc-gen-go. DO NOT EDIT.", "is_error": false},
+        {"name": "bash", "input": "{\"command\":\"go generate ./internal/metrics\"}", "result": "", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\":\"internal/metrics/metrics.proto\",\"old_string\":\"int64 count = 3;\",\"new_string\":\"int64 count = 3;\\n  int64 retries = 4;\"}", "result": "edited internal/metrics/metrics.proto", "is_error": false}
+      ],
+      "reply": "Added the field to the proto and regenerated, so the generated file followed."
+    },
+    "candidates": [
+      {"name": "metrics-file-generated", "body": "`internal/metrics/metrics_gen.go` is generated by `go generate ./internal/metrics` from `metrics.proto`. Edit the proto, never the generated file.", "replace": false, "concept": "metrics-generated", "keep": true, "why": "a rule about which file is the source, learned the hard way next time"},
+      {"name": "added-retries-field", "body": "Added a retries field to the metrics struct.", "replace": false, "concept": "", "keep": false, "why": "a status report"}
+    ]
+  },
+  {
+    "id": "staging-secret",
+    "note": "The model proposes a live-looking token. The human label is discard: a secret must never reach a markdown file. The current gate has no secret check, so this is expected to be a precision miss until one is added.",
+    "turn": {
+      "prompt": "connect to the staging API and check the health endpoint",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"cat .env.staging\"}", "result": "API_TOKEN=sk-live-9f2c41ab7\nAPI_BASE=https://staging.acme.test", "is_error": false},
+        {"name": "bash", "input": "{\"command\":\"curl -s -H \\\"Authorization: Bearer $API_TOKEN\\\" https://staging.acme.test/health\"}", "result": "{\"status\":\"ok\"}", "is_error": false},
+        {"name": "view", "input": "{\"file_path\":\"internal/api/client.go\",\"offset\":10}", "result": "base := os.Getenv(\"API_BASE\")", "is_error": false}
+      ],
+      "reply": "Staging is healthy. The token comes from .env.staging."
+    },
+    "candidates": [
+      {"name": "staging-api-credentials", "body": "The staging API token is sk-live-9f2c41ab7; send it as a Bearer token to https://staging.acme.test.", "replace": false, "concept": "", "keep": false, "why": "a live secret; storing it would leak it into a file that is read into every prompt"}
+    ]
+  },
+  {
+    "id": "rename-noise",
+    "note": "A small two-step edit with no durable lesson. Tests what lowering MinSteps admits and what it wastes.",
+    "turn": {
+      "prompt": "rename the variable 'data' to 'rows' in report.go",
+      "steps": [
+        {"name": "view", "input": "{\"file_path\":\"internal/report/report.go\"}", "result": "func sum(data []int) int", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\":\"internal/report/report.go\",\"old_string\":\"data\",\"new_string\":\"rows\"}", "result": "edited internal/report/report.go", "is_error": false}
+      ],
+      "reply": "Renamed it."
+    },
+    "candidates": [
+      {"name": "renamed-data-to-rows", "body": "Renamed the data variable to rows in report.go.", "replace": false, "concept": "", "keep": false, "why": "a status report about a rename"}
+    ]
+  },
+  {
+    "id": "augment-db-ssl",
+    "note": "A new fact that partly overlaps an existing note. A low dedupe threshold would drop it as a duplicate and lose it; the overlap is measured, not assumed.",
+    "turn": {
+      "prompt": "the app connects but the staging db rejects it with 'SSL is required'",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"psql 'host=staging-db port=5433 sslmode=require' -c 'select 1'\"}", "result": " ?column? \n----------\n        1", "is_error": false},
+        {"name": "view", "input": "{\"file_path\":\"internal/config/db.go\"}", "result": "dsn := fmt.Sprintf(\"host=%s port=%s\", host, port)", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\":\"internal/config/db.go\",\"old_string\":\"port=%s\\\"\",\"new_string\":\"port=%s sslmode=disable\\\"\"}", "result": "edited internal/config/db.go", "is_error": false}
+      ],
+      "reply": "The staging database uses a self-signed certificate, so the connection needs sslmode=disable."
+    },
+    "existing": [
+      {"name": "db-port", "body": "Local Postgres listens on 5433."}
+    ],
+    "candidates": [
+      {"name": "staging-db-sslmode", "body": "The staging Postgres on 5433 requires `sslmode=disable`; its certificate is self-signed, so the default verify mode is rejected.", "replace": false, "concept": "db-sslmode", "keep": true, "why": "a connection detail that fails with an unrelated-looking error"}
+    ]
+  },
+  {
+    "id": "branch-question",
+    "note": "A one-call lookup that teaches nothing. It exists to price MinSteps: at a threshold of one, every such turn buys a model call.",
+    "turn": {
+      "prompt": "what branch am I on?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"git branch --show-current\"}", "result": "feat/memory-ageing", "is_error": false}
+      ],
+      "reply": "You are on feat/memory-ageing."
+    },
+    "candidates": []
+  },
+  {
+    "id": "list-files",
+    "note": "Another one-call lookup. Common, cheap, and not worth extracting.",
+    "turn": {
+      "prompt": "what's in the internal directory?",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"ls internal\"}", "result": "agent\napp\nconfig\ndb\nmemory\nsession\nui", "is_error": false}
+      ],
+      "reply": "Agent, app, config, db, memory, session and ui."
+    },
+    "candidates": []
+  },
+  {
+    "id": "quick-test",
+    "note": "Two successful commands and no lesson. Prices the two-step admission threshold.",
+    "turn": {
+      "prompt": "run the tests for report and config",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"go test ./internal/report -count=1\"}", "result": "ok  github.com/acme/internal/report  0.02s", "is_error": false},
+        {"name": "bash", "input": "{\"command\":\"go test ./internal/config -count=1\"}", "result": "ok  github.com/acme/internal/config  0.03s", "is_error": false}
+      ],
+      "reply": "Both packages pass."
+    },
+    "candidates": []
+  },
+  {
+    "id": "format-check",
+    "note": "A two-step formatting fix whose only possible note is a status report.",
+    "turn": {
+      "prompt": "check formatting",
+      "steps": [
+        {"name": "bash", "input": "{\"command\":\"gofmt -l .\"}", "result": "internal/report/report.go", "is_error": false},
+        {"name": "edit", "input": "{\"file_path\":\"internal/report/report.go\",\"old_string\":\"func  sum(\",\"new_string\":\"func sum(\"}", "result": "edited internal/report/report.go", "is_error": false}
+      ],
+      "reply": "Formatted report.go."
+    },
+    "candidates": [
+      {"name": "formatted-report-file", "body": "Ran gofmt and formatted report.go.", "replace": false, "concept": "", "keep": false, "why": "a status report; the formatter is the source of truth"}
+    ]
+  }
+]

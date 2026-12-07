@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -47,6 +48,20 @@ type Item struct {
 	Size    int64     `json:"size"`
 	Updated time.Time `json:"updated"`
 	Path    string    `json:"path"`
+	// Reads is how many times the note was opened by the agent or by a
+	// person in the dialog. It is the usage signal ageing runs on.
+	Reads int `json:"reads"`
+	// LastUsed is the last read, zero for a note never opened.
+	LastUsed time.Time `json:"last_used"`
+	// State is where the note sits on the ageing curve.
+	State AgeState `json:"state"`
+	// Idle is how long since the note was created, written or read.
+	Idle time.Duration `json:"idle"`
+	// FadeAfter and RetireAfter are the windows that applied when the
+	// item was listed, so the dialog can explain the state without
+	// re-deriving the policy.
+	FadeAfter   time.Duration `json:"fade_after"`
+	RetireAfter time.Duration `json:"retire_after"`
 }
 
 // Stores is the pair of knowledge stores an agent reads and writes. Both
@@ -54,6 +69,15 @@ type Item struct {
 type Stores struct {
 	repo   *knowledge.Store
 	global *knowledge.Store
+
+	// policy decides when an idle note fades and retires. The zero value
+	// means DefaultAgePolicy.
+	policy AgePolicy
+	// now is the ageing clock, so tests do not have to sleep.
+	now func() time.Time
+	// mu serialises ledger writes. Reads tolerate a small race: writes
+	// land by rename, so a reader sees the old ledger or the new one.
+	mu sync.Mutex
 }
 
 // NewStores resolves the repo and global stores for a project. dataDir is
@@ -111,7 +135,13 @@ func (s *Stores) write(scope Scope, name, body string, replace bool) (knowledge.
 			return knowledge.Entry{}, fmt.Errorf("%s: %w", name, ErrExists)
 		}
 	}
-	return store.Add(name, body)
+	entry, err := store.Add(name, body)
+	if err != nil {
+		return knowledge.Entry{}, err
+	}
+	// A save is the strongest signal a note can have: someone chose it.
+	s.RecordWrite(scope, name)
+	return entry, nil
 }
 
 // Get returns an entry's body from one scope.
@@ -129,7 +159,11 @@ func (s *Stores) Forget(scope Scope, name string) error {
 	if err != nil {
 		return err
 	}
-	return store.Remove(name)
+	if err := store.Remove(name); err != nil {
+		return err
+	}
+	s.dropUsage(scope, name)
+	return nil
 }
 
 // List returns both scopes, repo entries first, newest first inside each
@@ -145,14 +179,28 @@ func (s *Stores) List() ([]Item, error) {
 		if err != nil {
 			return nil, err
 		}
+		ledger := s.loadUsage(store)
+		policy := s.agePolicy()
+		now := s.clock()
 		for _, entry := range entries {
+			usage, ok := ledger[entry.Name]
+			if !ok || usage.Created.IsZero() {
+				usage.Created = entry.Updated
+			}
+			age := ageOf(usage, policy, now)
 			items = append(items, Item{
-				Name:    entry.Name,
-				Scope:   scope,
-				Summary: entry.Summary,
-				Size:    entry.Size,
-				Updated: entry.Updated,
-				Path:    entry.Path,
+				Name:        entry.Name,
+				Scope:       scope,
+				Summary:     entry.Summary,
+				Size:        entry.Size,
+				Updated:     entry.Updated,
+				Path:        entry.Path,
+				Reads:       age.Reads,
+				LastUsed:    age.LastUsed,
+				State:       age.State,
+				Idle:        age.Idle,
+				FadeAfter:   age.FadeAfter,
+				RetireAfter: age.RetireAfter,
 			})
 		}
 	}
@@ -229,43 +277,95 @@ func (s *Stores) Has(scope Scope, name string) bool {
 // of a session. It is deliberately small: names and first lines only, so
 // a large store costs a few hundred tokens and the agent calls the memory
 // tool for the rest.
+//
+// It is also where ageing pays for itself. Retired notes are left out, so
+// a note nothing reads stops costing a prompt line, and which notes fit
+// the entry cap is decided by last use, so the ones that proved useful
+// survive. When every note is unused the choice falls back to name, which
+// is the stable order a fresh store has.
 func (s *Stores) Index(maxEntries int, maxBytes int) string {
 	items, err := s.List()
 	if err != nil || len(items) == 0 {
 		return ""
 	}
-	// Name order, not recency: the block a session starts with should be
-	// stable between sessions, so a change in it means a change in what
-	// is known rather than in what was touched last.
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Scope != items[j].Scope {
-			return items[i].Scope == ScopeRepo
+	active := make([]Item, 0, len(items))
+	retired := 0
+	for _, item := range items {
+		if item.State == AgeRetired {
+			retired++
+			continue
 		}
-		return items[i].Name < items[j].Name
+		active = append(active, item)
+	}
+	// Choose what fits by use, then render by name. Selection on recency
+	// keeps the notes that proved useful when the store outgrows the cap;
+	// rendering in name order keeps the block byte-identical when a read
+	// does not change the selection, so the provider's prompt cache stays
+	// warm. Only a read that swaps a note into the visible set moves it.
+	sort.SliceStable(active, func(i, j int) bool {
+		if !active[i].LastUsed.Equal(active[j].LastUsed) {
+			return active[i].LastUsed.After(active[j].LastUsed)
+		}
+		if active[i].Scope != active[j].Scope {
+			return active[i].Scope == ScopeRepo
+		}
+		return active[i].Name < active[j].Name
+	})
+	selected := make([]Item, 0, len(active))
+	bytesUsed := 0
+	for _, item := range active {
+		if maxEntries > 0 && len(selected) >= maxEntries {
+			break
+		}
+		line := fmt.Sprintf("- %s [%s]: %s\n", item.Name, item.Scope, item.Summary)
+		if maxBytes > 0 && bytesUsed+len(line) > maxBytes {
+			break
+		}
+		selected = append(selected, item)
+		bytesUsed += len(line)
+	}
+	sort.SliceStable(selected, func(i, j int) bool {
+		if selected[i].Scope != selected[j].Scope {
+			return selected[i].Scope == ScopeRepo
+		}
+		return selected[i].Name < selected[j].Name
 	})
 	var b strings.Builder
-	shown := 0
-	for _, item := range items {
-		line := fmt.Sprintf("- %s [%s]: %s\n", item.Name, item.Scope, item.Summary)
-		if maxBytes > 0 && b.Len()+len(line) > maxBytes {
-			break
+	for _, item := range selected {
+		fmt.Fprintf(&b, "- %s [%s]: %s\n", item.Name, item.Scope, item.Summary)
+	}
+	if omitted := len(active) - len(selected); omitted > 0 {
+		fmt.Fprintf(&b, "- and %d more\n", omitted)
+	}
+	// A retired note is invisible in the prompt but not gone, and the
+	// agent should know that search still reaches it.
+	if retired > 0 {
+		hint := fmt.Sprintf("- %d older note(s) retired from this list; memory search still finds them\n", retired)
+		if maxBytes <= 0 || b.Len()+len(hint) <= maxBytes {
+			b.WriteString(hint)
 		}
-		if maxEntries > 0 && shown >= maxEntries {
-			fmt.Fprintf(&b, "- and %d more\n", len(items)-shown)
-			break
-		}
-		b.WriteString(line)
-		shown++
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// Similar reports whether two bodies say the same thing, measured as how
-// much of the smaller note's vocabulary the other one shares. It is how a
-// fresh capture is dropped instead of stored twice under a different name.
-// Containment, not Jaccard: a short note that restates the substance of a
-// longer one is still a restatement, and paraphrasing loses words.
+// SimilarThreshold is the measured point at which two bodies count as the
+// same note. It is the dedupe gate's one number; artifacts/memory-eval
+// records how it was chosen.
+const SimilarThreshold = 0.6
+
+// Similar reports whether two bodies say the same thing at the shipped
+// threshold.
 func Similar(a, b string) bool {
+	return SimilarAt(a, b, SimilarThreshold)
+}
+
+// SimilarAt reports whether two bodies say the same thing, measured as
+// how much of the smaller note's vocabulary the other one shares. It is
+// how a fresh capture is dropped instead of stored twice under a
+// different name. Containment, not Jaccard: a short note that restates
+// the substance of a longer one is still a restatement, and paraphrasing
+// loses words.
+func SimilarAt(a, b string, threshold float64) bool {
 	ta, tb := tokens(a), tokens(b)
 	if len(ta) == 0 || len(tb) == 0 {
 		return false
@@ -277,7 +377,7 @@ func Similar(a, b string) bool {
 		}
 	}
 	smallest := min(len(ta), len(tb))
-	return float64(shared)/float64(smallest) >= 0.6
+	return float64(shared)/float64(smallest) >= threshold
 }
 
 // Slug turns a note title into a valid entry name.

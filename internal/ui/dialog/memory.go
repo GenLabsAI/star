@@ -130,9 +130,16 @@ func (m *Memory) HandleMsg(msg tea.Msg) Action {
 			m.status = err.Error()
 			return nil
 		}
+		// Opening a note is a read: it resets the ageing clock, which is
+		// how a fading or retired note comes back.
+		m.stores.RecordRead(item.Scope, item.Name)
+		if item.State != memory.AgeActive {
+			m.status = "Opening " + item.Name + " resets its ageing clock"
+		}
 		m.body = strings.Split(strings.TrimRight(body, "\n"), "\n")
 		m.bodyOffset = 0
 		m.detail = true
+		m.reload()
 	case key.Matches(press, m.keyMap.Forget):
 		if m.cursor < 0 || m.cursor >= len(m.items) {
 			return nil
@@ -164,7 +171,13 @@ func (m *Memory) dialogContent() string {
 	rc := NewRenderContext(t, m.width)
 	rc.Title = "Memory"
 	if m.detail && m.cursor < len(m.items) {
-		rc.TitleInfo = t.Dialog.SecondaryText.Render(memoryScopeLabel(m.items[m.cursor]))
+		item := m.items[m.cursor]
+		rc.TitleInfo = t.Dialog.SecondaryText.Render(memoryScopeLabel(item))
+		// The reason a note is fading, in the place the user is looking.
+		rc.AddPart(t.Dialog.SecondaryText.
+			Width(innerWidth).
+			Padding(0, 1).
+			Render(item.AgeInfo().Explanation()))
 	}
 	rc.AddPart(m.innerContent(innerWidth))
 	if m.status != "" {
@@ -196,7 +209,7 @@ func (m *Memory) innerContent(innerWidth int) string {
 		if item.Scope == memory.ScopeGlobal {
 			tag = "[global]"
 		}
-		line := tag + " " + item.Name + "  " + item.Summary
+		line := tag + " " + item.Name + " (" + item.AgeInfo().Badge() + ")  " + item.Summary
 		if i == m.cursor {
 			rows = append(rows, t.Dialog.SelectedItem.Render(truncateToWidth(line, innerWidth-2)))
 			continue

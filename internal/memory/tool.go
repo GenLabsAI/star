@@ -117,7 +117,13 @@ func search(stores *Stores, scope Scope, query string) (fantasy.ToolResponse, er
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d note(s) match %q:\n", len(hits), query)
 	for _, hit := range hits {
-		fmt.Fprintf(&b, "\n%s [%s] (updated %s)\n  %s\n", hit.Name, hit.Scope, hit.Updated.Format("2006-01-02"), hit.Excerpt)
+		// A retired note still answers a search, but the agent should
+		// know it stopped being current enough to list.
+		retired := ""
+		if age, ok := stores.AgeOf(hit.Scope, hit.Name); ok && age.State == AgeRetired {
+			retired = fmt.Sprintf(" (%s)", age.Badge())
+		}
+		fmt.Fprintf(&b, "\n%s [%s] (updated %s)%s\n  %s\n", hit.Name, hit.Scope, hit.Updated.Format("2006-01-02"), retired, hit.Excerpt)
 	}
 	b.WriteString("\nUse get with the name to read one in full.")
 	return fantasy.NewTextResponse(b.String()), nil
@@ -142,6 +148,9 @@ func get(stores *Stores, scope Scope, name string) (fantasy.ToolResponse, error)
 			return fantasy.NewTextResponse(fmt.Sprintf("No note named %q. Use search to look for the subject instead.", name)), nil
 		}
 	}
+	// Reading a note is the usage signal: it is what keeps the note in
+	// the session index and out of retirement.
+	stores.RecordRead(scope, entry.Name)
 	return fantasy.NewTextResponse(fmt.Sprintf("# %s [%s], updated %s\n\n%s", entry.Name, scope, entry.Updated.Format("2006-01-02"), body)), nil
 }
 
@@ -155,7 +164,11 @@ func list(stores *Stores) (fantasy.ToolResponse, error) {
 	}
 	var b strings.Builder
 	for _, item := range items {
-		fmt.Fprintf(&b, "- %s [%s]: %s\n", item.Name, item.Scope, item.Summary)
+		line := fmt.Sprintf("- %s [%s]: %s", item.Name, item.Scope, item.Summary)
+		if item.State != AgeActive {
+			line += " (" + item.AgeInfo().Badge() + ")"
+		}
+		fmt.Fprintf(&b, "%s\n", line)
 	}
 	return fantasy.NewTextResponse(strings.TrimRight(b.String(), "\n")), nil
 }
