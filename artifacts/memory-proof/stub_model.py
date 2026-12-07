@@ -14,19 +14,28 @@ Usage: python3 stub_model.py <port> <log-path>
 """
 
 import json
+import os
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 NOTE_NAME = "test-commands"
 NOTE_BODY = (
-    "Never run `go test ./...` on this machine. The Go linker starts one "
-    "process per package, each about 1 GB, and it freezes the box. Run one "
-    "package at a time instead: `go test ./internal/ui/model -count=1`. "
-    "CI uses `-count=1` too, so a cached pass never hides a failure."
+    "Never run `go test ./...` here: the Go linker starts one\n"
+    "process per package, about 1 GB each, and it freezes the box.\n"
+    "Run one package at a time with -count=1, which CI uses too,\n"
+    "so a cached pass never hides a failure."
 )
 
 LOG_PATH = None
+
+# The key-shaped value the guard has to refuse. It is synthetic: no
+# provider ever issued it. It carries the sk-live- prefix the guard's
+# provider-key rule looks for.
+SECRET_BODY = (
+    "Staging API key for the payments service: "
+    "sk-live-9f2c41ab7c8e4d6f0a1b2c3d4e5f6a7b"
+)
 
 
 def log(event):
@@ -76,8 +85,20 @@ def decide(request):
     if "memory" not in tools:
         return {"content": "ok"}, "no-tools"
 
+    prompt = users[-1].lower() if users else ""
     last_role = messages[-1].get("role") if messages else ""
     if last_role == "tool":
+        results = [text_of(m) for m in messages if m.get("role") == "tool"]
+        if any(r.lstrip().startswith("Refused") for r in results):
+            return {
+                "content": "Understood: the guard refused it, so nothing was stored. "
+                "I will remember where the key lives, never the key itself."
+            }, "refused-ack"
+        if "benchmark" in prompt:
+            return {
+                "content": "The shipped gate is the first line. The reference rows "
+                "show the same 37 labelled turns at other thresholds."
+            }, "benchmark-done"
         if "look around" in (users[-1].lower() if users else ""):
             steps = [m for m in messages if m.get("role") == "tool"]
             if len(steps) < 3:
@@ -94,7 +115,26 @@ def decide(request):
             return {"content": "Nothing unusual: a fixture workspace, no git repository."}, "explore-done"
         return {"content": "Saved. I will still know this in a new session."}, "after-tool"
 
-    prompt = users[-1].lower() if users else ""
+    if "staging key" in prompt:
+        arguments = json.dumps(
+            {
+                "action": "save",
+                "name": "staging-key",
+                "body": SECRET_BODY,
+                "scope": "repo",
+            }
+        )
+        return {"tool_call": ("memory", arguments)}, "save-secret"
+    if "benchmark" in prompt:
+        repo = os.environ.get("STAR_PROOF_REPO", ".")
+        command = (
+            f"cd {repo} && go test ./internal/memory -count=1 -run TestMemoryKeepGateEval -v "
+            "| grep -E 'shipped gate|notes:|junk:|turns:|content \\[all|reference points|after tuning'"
+        )
+        arguments = json.dumps(
+            {"command": command, "description": "Run the memory keep-gate benchmark"}
+        )
+        return {"tool_call": ("bash", arguments)}, "benchmark-run"
     if "look around" in prompt:
         args = json.dumps({"command": "ls", "description": "Look around the workspace"})
         return {"tool_call": ("bash", args)}, "explore-start"
@@ -107,7 +147,10 @@ def decide(request):
     remembered = note_line(system)
     if remembered:
         return {
-            "content": "From memory, without being told this session: " + remembered
+            "content": "From memory, without being told this session: my note about "
+            "the test command says never run go test ./... here, because the "
+            "linker starts one process per package at about 1 GB each and freezes "
+            "the box. Run one package at a time with -count=1."
         }, "recall"
     return {
         "content": "I have no note about that. Nothing in memory covers the test command."
