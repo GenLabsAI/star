@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/ui/attachments"
+	"github.com/charmbracelet/crush/internal/ui/util"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
@@ -25,6 +26,30 @@ func drawStatusLines(t *testing.T, st *Status, w, h int) []string {
 	st.Draw(scr, uv.Rect(0, 0, w, h))
 	lines := strings.Split(ansi.Strip(scr.Render()), "\n")
 	return lines
+}
+
+// TestStatusMessageKeepsPlaceBadgeVisible pins the click-through bug: a
+// status message takes the row the CLOUD/LOCAL badge lives on, so the
+// handoff confirmation hid the change it was confirming.
+func TestStatusMessageKeepsPlaceBadgeVisible(t *testing.T) {
+	t.Parallel()
+
+	u := newPrismTestUI()
+	u.attachments = attachments.New(nil, attachments.Keymap{})
+	st := u.status
+	st.helpKm = u
+	st.SetWidth(100)
+	st.SetSessionPlace(PlaceCloud, "3f2a1b9c")
+	st.Show(util.InfoMsg{
+		Type: util.InfoTypeInfo,
+		Msg:  "Working tree published (handoff ho_abc): 12 tracked, 3 untracked, 1 deleted.",
+	})
+
+	lines := drawStatusLines(t, st, 100, 2)
+	require.Contains(t, lines[0], "Working tree published",
+		"the confirmation itself must still be on the row")
+	require.Contains(t, lines[0], "CLOUD · 3f2a1b9c",
+		"the place badge must survive the message that reports it")
 }
 
 func TestStatusDrawExpandedHelpRowsAlignWithBadge(t *testing.T) {
