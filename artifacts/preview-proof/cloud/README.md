@@ -11,7 +11,7 @@ Date: 2026-12-07, 00:48–00:59 UTC. Model: `deca-2.6-mini`, nothing else.
 | Step | Evidence |
 |---|---|
 | `/cloud` in the real TUI, opening a cloud chat session | `run7/screen-01-boot.txt`, `run7/screen-02-cloud-mode.txt` |
-| First turn on the cloud machine answered by the model (29s, Deca) | `run7/screen-03-turn-started.txt`, `run7/screen-04-first-turn-done.txt` |
+| First turn on the cloud machine answered by the model (21s, Deca) | `run7/screen-03-turn-started.txt`, `run7/screen-04-first-turn-done.txt` |
 | The agent, inside the machine, started a listener: `python3 -m http.server 18411` | `run7/screen-05-setup-sent.txt` |
 | It built and ran `tools/previewedge` there and a real `cloudflared` tunnel came up | `run7/screen-06-tunnel-up.txt` |
 | The machine minted a capability URL for that port | `run7/screen-07-preview-minted.txt` |
