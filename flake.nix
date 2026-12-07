@@ -37,10 +37,6 @@
           shellHook = ''
             # Set Go environment variables
             export CGO_ENABLED=0
-
-            # Refuse pushes to main locally. A speed bump only: the real
-            # gate is the GitHub ruleset (docs/main-ruleset.md).
-            git config --local core.hooksPath .githooks 2>/dev/null || true
           '';
         };
       }

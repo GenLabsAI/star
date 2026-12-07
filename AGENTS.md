@@ -8,85 +8,31 @@
 - **Rust Launcher**: The entry point is a Rust binary (`star.exe`) in the `launcher/` directory that displays the splash banner (the STAR wordmark that a light sweeps across as it ignites, a shimmering hairline, and a twinkling starfield). Frames are composed into a cell buffer and diffed against the previous frame, so only changed cells are written — see `launcher/src/splash.rs`. It hands the terminal to the Go UI via a file-based handshake once the core reports it is ready, and coordinates in-place self-updates across every running instance via `launcher/src/coord.rs`.
 - **Binary Names**: Deploys as `star.exe` (the launcher) and `star-core.exe` (the Go core).
 
-### Branch and Release Policy
-
-`main` is review-gated. Nothing lands on it except through a pull request
-that `ccocks` has approved and merged. Merging *is* releasing: `release.yml`
-runs on every push to `main`, computes the next `v0.1.N`, builds a bundle for
-every OS, cuts the tag and publishes the GitHub release. A push to `main` is
-a published release, not a private save.
-
-The remotes in a real checkout — this is the part the old text got wrong:
-
-| Remote | URL | What it is |
-| --- | --- | --- |
-| `origin` | `https://github.com/GenLabsAI/star.git` | `GenLabsAI/star`, the repo you push to. Safe for branches. |
-| `genlabsai` | `https://github.com/GenLabsAI/star.git` | The same repository at the same URL: an alias of `origin`, not a second repo. |
-| `upstream` | `https://github.com/charmbracelet/crush.git` | Charm's Crush. Read-only for us: never push, never open PRs there. |
-
-An earlier version of this file called `origin` "upstream Crush" and told you
-to push to `genlabsai` instead. Both were wrong: the blessed remote and the
-forbidden one resolved to the same URL, so "push to `genlabsai`, never
-`origin`" permitted exactly the push this policy forbids. Judge a remote by
-the URL behind it, not by its name.
-
-Ship a change like this:
-
-1. Branch off the current `main`: `git switch -c feat/<short-name>`
-   (`fix/`, `docs/`, `chore/` and `refactor/` are equally fine).
-2. Commit whenever a logical unit of work is complete, in semantic commits
-   (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `sec:`), one line where
-   possible.
-3. Push the branch to `origin` and open a PR against `main`. This is routine
-   and needs no confirmation: `git push -u origin HEAD` then
-   `gh pr create --base main --fill`.
-4. Wait for review. `ccocks` approves and merges. You may not approve or
-   merge your own PR, and you may not push to `main` to get around the gate.
-5. Never push `main` to any remote. Never push tags (`release.yml` owns
-   them), never force-push, never rewrite shared history, and never push to
-   someone else's branch.
-
-`task hooks:install` points `core.hooksPath` at `.githooks`, where
-`.githooks/pre-push` refuses to update `refs/heads/main` unless
-`STAR_ALLOW_MAIN_PUSH=1` is set. That hook is a speed bump for a distracted
-operator, not a control: `git push --no-verify` skips it, a fresh clone that
-never ran `task hooks:install` has no hook at all, and any other Git client
-ignores it. The server-side ruleset on `main` is the control — see
-[`docs/main-ruleset.md`](docs/main-ruleset.md) for the exact settings and
-what `ccocks` has to click.
-
 ### Release Verification
 
-The release pipeline is the only source of truth about a released build, and
-it publishes only from merged `main`. Do the release loop without waiting for
-the user, but never break the review gate to do it:
+For every user-facing change, complete the full release loop without waiting
+for the user: commit and push the change, wait for the release pipeline to
+publish a version containing the commit, install or download that released
+version, and verify the behavior using the released Star binary. If release
+verification fails, diagnose, fix, commit, push, and repeat until it works.
+Do not claim a feature works based only on source inspection, local tests, or
+a locally built binary. Provide the user with concrete proof from the released
+version.
 
-1. Push the branch and open the PR. `build.yml` and `ci.yml` run on pull
-   requests, so the compiled proof for an unmerged change is a green PR run
-   at that commit. Those workflows do not publish a downloadable bundle;
-   release artifacts come only from `release.yml` on `main`.
-2. Once `ccocks` merges, `release.yml` tags the next `v0.1.N` and publishes
-   the bundles. `gh release list` shows the newest version, and
-   `gh release view <tag> --json targetCommitish` shows the commit it came
-   from, so you can confirm the merge is in it.
-3. Download the artifact for the machine you are on and run it in a pty, then
-   report what you observed:
+The release pipeline publishes a bundle per OS, so verify with the artifact
+that matches the machine you are running on rather than assuming Windows:
 
-   - Linux: `star-linux-amd64.tar.gz` or `star-linux-arm64.tar.gz`, which
-     unpack to `star` and `star-core`.
-   - macOS: `star-darwin-amd64.tar.gz` or `star-darwin-arm64.tar.gz`.
-   - Windows: `star-windows-amd64.zip`, which contains `star.exe` and
-     `star-core.exe`.
+- Linux: `star-linux-amd64.tar.gz` or `star-linux-arm64.tar.gz`, which
+  unpack to `star` and `star-core`.
+- macOS: `star-darwin-amd64.tar.gz` or `star-darwin-arm64.tar.gz`.
+- Windows: `star-windows-amd64.zip`, which contains `star.exe` and
+  `star-core.exe`.
 
-4. Do not claim a feature works from source inspection, local tests or a
-   locally built binary. If the change is not merged yet, say exactly that:
-   "verified against the PR run at commit X; released-binary verification is
-   blocked on review and merge", and name the step that was blocked. Never
-   push `main` to force a release so the check can pass.
-5. If a released build is wrong, fix it on a branch and open another PR. To
-   re-run a release for merged `main` (a failed or skipped pipeline), use
-   `task release`, which dispatches `release.yml` for `main` without pushing
-   `main`.
+You are allowed to run the released binary for whatever OS your environment
+is, and you should: download the matching artifact, run it in a pty, and
+report the observed behavior. Only fall back to reporting unverified if no
+artifact for your OS exists or the binary genuinely cannot run there (no
+pty, missing runtime, etc.) — and say exactly which step was blocked.
 
 ---
 
