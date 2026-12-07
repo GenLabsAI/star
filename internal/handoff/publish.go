@@ -407,6 +407,11 @@ star_handoff_apply() {
     fi
   fi
   sh "$star_handoff_tmp/.star/handoff/apply.sh" "$star_handoff_tmp/.star/handoff/bundle.tar" "$repo_dir"
+  # This checkout was created for this wake-up: until something is written
+  # here, its tree is only the outbound bundle. The snapshotter refuses to
+  # publish that tree, so a reaped orb that came back under the same session
+  # id cannot look like a machine that did the session's work.
+  printf '1\n' > "$repo_dir/.git/star-handoff/fresh-wake"
   rm -rf "$star_handoff_tmp"
   echo "Star handoff ` + ref.HandoffID + ` applied at $repo_dir"
 }

@@ -130,7 +130,7 @@ func (w *AppWorkspace) AgentHandoffToLocal(ctx context.Context, sessionID string
 	}
 	after := w.app.Handoffs.ReturnCommit(runCtx, sessionID)
 	if after == "" || after == before {
-		return handoff.ReturnSummary{}, fmt.Errorf("The cloud machine finished the wake turn but published no return snapshot for handoff %s. Either its checkout never applied the handoff (a fresh workspace is not this session's tree, and its setup step now refuses to replay the outbound bundle), or its git credential could not push the snapshot (the runner's token is read-only by default). Nothing was applied here; your local tree is unchanged", shortHandoff(lease.HandoffID))
+		return handoff.ReturnSummary{}, fmt.Errorf("The cloud machine finished the wake turn but published no return snapshot for handoff %s. Either its tree is still the copy already on this laptop, or the machine was recreated and never held this session (a fresh workspace is not this session's tree, and its setup step now refuses to publish the outbound bundle), or its git credential could not push the snapshot (the runner's token is read-only by default). Nothing was applied here; your local tree is unchanged", shortHandoff(lease.HandoffID))
 	}
 	return w.app.Handoffs.MoveToLocal(runCtx, sessionID)
 }
