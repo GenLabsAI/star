@@ -44,6 +44,23 @@ const relayReadLimit = 16 << 20
 // socket is dead even if the server believed it live.
 const initTimeout = 45 * time.Second
 
+// coldInitTimeout bounds the first answer from a runner this turn just
+// created. A cold orb boots, clones the repository and runs the setup hook
+// (which for a handoff applies the whole bundle) before it answers
+// initialize, and on a real job that took longer than 45s. Timing out there
+// ended the very first cloud turn of a handoff before any frame arrived, so
+// the user saw a turn that produced nothing at all.
+const coldInitTimeout = 4 * time.Minute
+
+// initWait is the initialize bound for a turn: a runner we resumed should
+// answer at once, a freshly created one gets the cold-start budget.
+func initWait(cold bool) time.Duration {
+	if cold {
+		return coldInitTimeout
+	}
+	return initTimeout
+}
+
 // errInitTimeout marks a runner that never answered initialize, so
 // the caller can cancel it and recreate the session once.
 var errInitTimeout = errors.New("Cloud runner did not answer initialize")
@@ -104,6 +121,38 @@ type RunOptions struct {
 	// turn runs on, so the caller can record where the session is
 	// attached. It is called once per created (or recreated) runner.
 	OnCloudSession func(cloudSessionID string)
+	// ExpectCloudSession, when set, is the cloud session that must serve
+	// this turn. The platform keys reuse by chat, so a chat whose machine
+	// was reaped comes back as a fresh one under a different session id.
+	// A caller that knows the exact machine holding a tree (the return
+	// trip, through session_runtime) must not accept that substitution:
+	// a mismatch fails before any prompt is sent.
+	ExpectCloudSession string
+}
+
+// ErrCloudSessionGone means the cloud session a caller named is no longer
+// the one the platform offered. The machine that held the session's tree is
+// gone; running a turn on the replacement would silently work in a fresh
+// workspace instead.
+var ErrCloudSessionGone = errors.New("the cloud machine that held this session is gone")
+
+// expectCloudSession refuses a session the platform substituted. An empty
+// expectation accepts whatever the platform offers: a session that has not
+// recorded a cloud id yet has nothing to pin.
+func expectCloudSession(opts RunOptions, got string) error {
+	want := strings.TrimSpace(opts.ExpectCloudSession)
+	if want == "" || want == got {
+		return nil
+	}
+	return fmt.Errorf("%w: expected session %s, the platform offered %s. The tree is still on its handoff branch, but nothing can be snapshotted from a fresh workspace", ErrCloudSessionGone, shortCloudID(want), shortCloudID(got))
+}
+
+// shortCloudID trims a cloud session id for an error a status row can show.
+func shortCloudID(id string) string {
+	if len(id) <= 8 {
+		return id
+	}
+	return id[:8]
 }
 
 // RunOptionsFromEnv builds RunOptions from the environment. The model
@@ -203,6 +252,9 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 	if err != nil {
 		return err
 	}
+	if err := expectCloudSession(opts, cloudSessionID); err != nil {
+		return err
+	}
 	slog.Info("Cloud session created", "cloudSession", cloudSessionID)
 	if opts.OnCloudSession != nil {
 		opts.OnCloudSession(cloudSessionID)
@@ -210,6 +262,7 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 
 	blocks := PromptBlocks(WirePrompt(prompt, opts), attachments)
 	turn := newCloudTurn(msgs, starSessionID, opts)
+	turn.cold = !reused
 	turnErr := c.relayTurn(ctx, turn, relayURL, blocks)
 	if errors.Is(turnErr, errInitTimeout) && reused {
 		// The server believed a runner was live, but it never answered:
@@ -220,8 +273,11 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 		_ = c.DeleteSession(ctx, cloudSessionID)
 		if cloudSessionID, relayURL, reused, err = c.CreateACPSession(ctx, starSessionID); err != nil {
 			turnErr = err
+		} else if err := expectCloudSession(opts, cloudSessionID); err != nil {
+			turnErr = err
 		} else {
 			slog.Info("Cloud session recreated", "cloudSession", cloudSessionID, "reused", reused)
+			turn.cold = !reused
 			if opts.OnCloudSession != nil {
 				opts.OnCloudSession(cloudSessionID)
 			}
@@ -269,6 +325,9 @@ type cloudTurn struct {
 	msgs      message.Service
 	sessionID string
 	opts      RunOptions
+	// cold marks a turn on a freshly created runner, which has to boot
+	// and run setup before it answers initialize.
+	cold      bool
 	assistant *message.Message
 	// images saves the pictures the cloud agent sends and pairs them with
 	// the Markdown references in its prose.
@@ -480,7 +539,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 				backoff = nextBackoff(backoff)
 				continue
 			}
-			if _, err := waitResponse(1, initTimeout); err != nil {
+			if _, err := waitResponse(1, initWait(turn.cold)); err != nil {
 				stream.close()
 				return fmt.Errorf("Cloud ACP initialize failed: %w", err)
 			}

@@ -201,6 +201,51 @@ func TestRestoreRefusesADirtyTarget(t *testing.T) {
 	require.Equal(t, before, gitOut(t, filepath.Join(start, "repo"), "status", "--porcelain=v1", "--untracked-files=all"))
 }
 
+func TestSnapshotMarksAFreshCheckoutAsOutboundOnly(t *testing.T) {
+	t.Parallel()
+	f := publishFixture(t)
+
+	// A recreated orb: the setup step applied the bundle and marked the
+	// checkout as created for this wake-up. Nothing has been written since,
+	// so its tree is only the laptop's own copy.
+	orb := cloudCheckout(t, f)
+	require.NoError(t, os.WriteFile(filepath.Join(orb, ".git", "star-handoff", "fresh-wake"), []byte("1\n"), 0o644))
+
+	commit := publishSnapshot(t, orb)
+	snap, err := ReadReturnSnapshot(t.Context(), orb, commit)
+	require.NoError(t, err)
+	require.True(t, snap.OutboundOnly, "a fresh checkout must not be published as the cloud machine's work")
+
+	// Once the machine has written something, its snapshot is real work and
+	// the laptop applies it.
+	appendToFile(t, filepath.Join(orb, "src/main.go"), "\n// cloud edit\n")
+	commit = publishSnapshot(t, orb)
+	snap, err = ReadReturnSnapshot(t.Context(), orb, commit)
+	require.NoError(t, err)
+	require.False(t, snap.OutboundOnly)
+}
+
+func TestReturnRefusesToSnapshotAFreshCheckout(t *testing.T) {
+	t.Parallel()
+	f := publishFixture(t)
+
+	// A checkout that never applied the handoff has no claim to the
+	// session's tree at all. Snapshotting it would apply a clean base tree
+	// over the laptop's dirty one and look like a successful return.
+	orb := cloneAt(t, f.bare, f.base)
+	installSnapshotters(t, orb, f.published.Branch)
+	cmd := exec.Command("sh", filepath.Join(orb, ".git", "star-handoff", "return.sh"), orb)
+	cmd.Env = cleanGitEnv()
+	out, err := cmd.CombinedOutput()
+	require.Error(t, err, "a checkout that never applied the handoff must not publish")
+	require.Contains(t, string(out), "never applied handoff "+f.manifest.HandoffID)
+	require.NotContains(t, string(out), "star-handoff: return snapshot")
+	require.NoFileExists(t, filepath.Join(orb, ".git", "star-handoff", "return-commit"))
+
+	refs := gitOut(t, f.bare, "for-each-ref", "--format=%(refname)", "refs/heads/"+ReturnBranch(f.manifest.HandoffID))
+	require.Empty(t, strings.TrimSpace(refs))
+}
+
 func TestReturnEpochIsAcceptedOnlyCurrent(t *testing.T) {
 	t.Parallel()
 	require.True(t, returnEpochCurrent(4, 4))

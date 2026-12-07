@@ -36,6 +36,22 @@ else
   id=${2:-}
 fi
 [ -n "$id" ] || { echo "star-handoff: no handoff id; this checkout was not handed off" >&2; exit 1; }
+
+# A snapshot is only meaningful from a checkout that actually holds this
+# handoff. A fresh workspace (an orb that was reaped and recreated, or one
+# whose setup step never reached the apply block) has the base commit and a
+# clean tree; snapshotting it and applying that here looks like a successful
+# return while every file the session had is gone. The marker is written by
+# the applier or the restorer, so it is the honest answer to "did this
+# checkout ever see the handoff?".
+applied=$(cat "$repo/.git/star-handoff-applied" 2>/dev/null || true)
+case "$applied" in
+  "$id"*) ;;
+  *)
+    echo "star-handoff: this checkout never applied handoff $id (marker: ${applied:-absent}). It is a fresh workspace, not this session's tree, so it has no return snapshot to publish." >&2
+    exit 1
+    ;;
+esac
 base=$(cat "$meta/base" 2>/dev/null || git rev-parse HEAD)
 head=$(git rev-parse HEAD)
 if [ "$head" != "$base" ]; then
@@ -73,6 +89,24 @@ worktree_tree=$(GIT_INDEX_FILE=$tmp_index git write-tree)
 
 git ls-tree -r --name-only "$worktree_tree" | sort > "$work/tracked.list"
 git ls-files --others --exclude-standard | sort > "$work/untracked.list"
+
+# A checkout the setup step created for this wake-up holds only the outbound
+# bundle until something is written here. Publishing that tree as the cloud
+# machine's tree would let the laptop report the copy it already has as work
+# that came back, which is how a reaped orb silently loses a session. The
+# snapshot still travels, but it says outbound_only, and the laptop refuses
+# it with a named reason instead of applying it. The flag is set by the
+# applier and never by the restorer, so a restored snapshot is unaffected.
+outbound_only=0
+if [ -f "$meta/fresh-wake" ]; then
+  out_tree=$(cat "$meta/worktree_tree" 2>/dev/null || true)
+  out_index=$(cat "$meta/index_tree" 2>/dev/null || true)
+  if [ "$worktree_tree" = "$out_tree" ] && [ "$index_tree" = "$out_index" ]; then
+    outbound_only=1
+    echo "star-handoff: this checkout was created for this wake-up and nothing has been written here; the snapshot is the outbound tree, not the session's cloud work." >&2
+  fi
+fi
+printf '%s\n' "$outbound_only" > "$work/outbound_only"
 
 mode_of() {
   if [ -L "$1" ]; then
@@ -167,7 +201,7 @@ EOF
 publish_index="$work/publish-index"
 GIT_INDEX_FILE=$publish_index git read-tree --empty
 for name in tree.pack untracked.tar handoff_id base index_tree worktree_tree lease \
-            modes.tsv dirs.tsv deleted.txt status.txt untracked.list README.md; do
+            modes.tsv dirs.tsv deleted.txt status.txt untracked.list outbound_only README.md; do
   oid=$(git hash-object -w -- "$work/$name")
   GIT_INDEX_FILE=$publish_index git update-index --add --cacheinfo "100644,$oid,.star/handoff/$name"
 done
@@ -180,7 +214,10 @@ snapshot_commit=$(printf '%s\n' "Star handoff $id return snapshot" | \
       commit-tree "$snapshot_tree" -p "$base")
 
 remote=${STAR_HANDOFF_REMOTE:-origin}
-git push --quiet --force --no-verify "$remote" "$snapshot_commit:refs/heads/$branch"
+if ! git push --quiet --force --no-verify "$remote" "$snapshot_commit:refs/heads/$branch"; then
+  echo "star-handoff: could not push the return snapshot to $branch. The cloud machine's git credential may be read-only; a snapshot nobody can fetch is not a return." >&2
+  exit 1
+fi
 
 mkdir -p "$meta"
 printf '%s\n' "$snapshot_commit" > "$meta/return-commit"

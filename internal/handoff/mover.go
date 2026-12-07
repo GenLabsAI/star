@@ -308,6 +308,20 @@ func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummar
 	if err != nil {
 		return ReturnSummary{}, err
 	}
+	// The snapshot has to describe the handoff this session holds. The
+	// branch name comes from the lease, but the commit's own sidecar is
+	// what the bundle is rebuilt from, so a cross-wired or corrupt branch
+	// is refused rather than applied.
+	if snap.HandoffID != lease.HandoffID {
+		return ReturnSummary{}, fmt.Errorf("%w: the snapshot names handoff %s, this session holds %s", ErrCorrupt, snap.HandoffID, lease.HandoffID)
+	}
+	// A snapshot from a checkout created for this wake-up carries only the
+	// outbound bundle. Applying it would report the laptop's own copy as
+	// the cloud machine's work, and a user reading the success toast would
+	// believe their cloud edits came home when the machine never had them.
+	if snap.OutboundOnly {
+		return ReturnSummary{}, fmt.Errorf("%w: the cloud machine's tree is exactly the copy already on this laptop, so there is no cloud work to bring back", ErrNoCloudWork)
+	}
 	if !returnEpochCurrent(lease.Epoch, snap.Lease.Epoch) {
 		return ReturnSummary{}, fmt.Errorf("%w: snapshot epoch %d, session epoch %d", sessionruntime.ErrLeaseStale, snap.Lease.Epoch, lease.Epoch)
 	}

@@ -1,0 +1,48 @@
+==============================================================================
+frame 14-bring-back-success  140x45  t=171.35s  the bring-back ended with: Working tree brought back
+==============================================================================
+                                                                                                                                            
+ │ In the  star  checkout in your working directory, run exactly this one command: printf '\ncloud edit:    ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ this line was written on the cloud machine.\n' >> NOTES.md && printf 'written on the cloud machine\n'    ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ > cloud-note.txt && git status --porcelain=v1 --untracked-files=all | head -6 . Then reply exactly       de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ DONE. Do not commit, do not push, do not change anything else.                                           ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+ │ Hand this session's working tree back to the laptop. Reply with OK; do not change any files.             ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   [orb] resume check ok                                                                                                                    
+                                                                                                            New Session                     
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            fix/handoff-bringback-target    
+   ✓ Ran 1 command (double-click to expand)                                                                 /workspace/chats/3c232eb9bd09   
+                                                                                                            546df1d05c64/tui-laptop         
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            ◇ Deca 2.6 mini via Deca        
+   ✓ Ran 1 command (double-click to expand)                                                                   0% (0) $0.00                  
+                                                                                                                                            
+   ✓ Ran 1 command (double-click to expand)                                                                 Modified Files ──────────────   
+                                                                                                                                            
+   OK — this session's working tree has been handed back:                                                   None                            
+                                                                                                                                            
+   • Modified:  README.md                                                                                   LSPs ────────────────────────   
+   • New (untracked):  .agents/setup                                                                                                        
+   • New (untracked):  laptop-note.txt                                                                      ● gopls unstarted               
+                                                                                                                                            
+   Nothing was committed or pushed, and no files were modified beyond verifying the state.                  MCPs ────────────────────────   
+                                                                                                                                            
+   Cloud work is ready on the cloud machine. Use  /cloud push  to commit and push it, or tell me the        None                            
+   branch you want.                                                                                                                         
+                                                                                                            Skills ──────────────────────   
+   ◇ Deca 2.6 mini via Deca in 30s ──────────────────────────────────────────────────────────────────────                                   
+                                                                                                            ● builtin-skills                
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                            ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Ready?                                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ OKAY!  Working tree brought back: 2199 tracked, 2 untracked, 0 deleted (handoff ho_9a54a98cb). A…   LOCAL                                  
+                                                                                                                                            

@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/permission"
@@ -294,9 +295,29 @@ func commandsRadioView(sty *styles.Styles, selected CommandType, hasUserCmds boo
 	return strings.Join(parts, " ")
 }
 
+// paletteArea keeps the palette off the status rows. A dialog is centred in
+// the area it is given, so trimming the bottom two rows (status line and its
+// help) is what keeps the status line readable on a short terminal; before
+// this, 100x24 and 80x20 drew the box over it.
+func paletteArea(area uv.Rectangle) uv.Rectangle {
+	const statusRows = 2
+	if area.Dy() <= statusRows+4 {
+		return area
+	}
+	area.Max.Y -= statusRows
+	return area
+}
+
 // Draw implements [Dialog].
 func (c *Commands) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := c.com.Styles
+	area = paletteArea(area)
+	// Clear the cells the box does not paint. The terminal keeps whatever
+	// was there, so on a short screen chat text showed through beside the
+	// modal; a blank backdrop makes the palette a real modal.
+	backdrop := lipgloss.NewStyle().Width(area.Dx()).Height(area.Dy()).Render("")
+	uv.NewStyledString(backdrop).Draw(scr, area)
+
 	width := max(0, min(defaultDialogMaxWidth, area.Dx()-t.Dialog.View.GetHorizontalBorderSize()))
 	height := max(0, min(defaultDialogHeight, area.Dy()-t.Dialog.View.GetVerticalBorderSize()))
 	if area.Dx() != c.windowWidth && c.selected == SystemCommands {

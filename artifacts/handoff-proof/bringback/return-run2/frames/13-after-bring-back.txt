@@ -1,0 +1,48 @@
+==============================================================================
+frame 13-after-bring-back  140x45  t=106.62s  Enter chose the first match for 'bring back'
+==============================================================================
+                                                                                                                                            
+ │ In your working directory, run exactly this one shell command: cd star && printf '\ncloud edit: this     ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ line was written on the cloud machine.\n' >> NOTES.md && printf 'written on the cloud machine\n' >       ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ cloud-note.txt && git status --porcelain=v1 --untracked-files=all | head -6 . Then reply exactly DONE.   de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ Do not commit, do not push, do not change anything else.                                                 ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+                                                                                                            New Session                     
+                                                                                                                                            
+                                                                                                            fix/handoff-bringback-target    
+                                                                                                            /workspace/chats/3c232eb9bd09   
+                                                                                                            546df1d05c64/tui-laptop         
+                                                                                                                                            
+                                                                                                            ◇ Deca 2.6 mini via Deca        
+                                                                                                              0% (0) $0.00                  
+                                                                                                                                            
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            ● gopls unstarted               
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● builtin-skills                
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                            ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Working...                                                                                                                             
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ OKAY!  Bringing this session's working tree back from the cloud…                         CLOUD · 71641102                                  
+                                                                                                                                            

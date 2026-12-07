@@ -40,6 +40,11 @@ const ReturnDir = ".star/handoff"
 // handoff yet. Waking the cloud session is what produces one.
 var ErrNoReturn = errors.New("handoff: no return snapshot has been published")
 
+// ErrNoCloudWork means the far side published a snapshot that is only the
+// outbound tree: the machine was created for the wake-up and never held the
+// session's work. It is a refusal, not a silent success.
+var ErrNoCloudWork = errors.New("handoff: the cloud machine holds only the outbound tree")
+
 // WakePrompt is the prompt that wakes a cloud session for the return trip.
 // The work happens in the resume hook, before the model step; this text
 // only exists so a turn is started at all, and it stays in the transcript
@@ -117,6 +122,11 @@ type ReturnSnapshot struct {
 	WorktreeTree string
 	Status       string
 	Lease        LeaseRecord
+	// OutboundOnly means the machine that took the snapshot was created for
+	// this wake-up and holds nothing but the outbound bundle. Applying it
+	// would name the laptop's own copy as the cloud machine's work, so the
+	// return trip refuses it with a named reason instead.
+	OutboundOnly bool
 }
 
 // FetchReturn fetches the newest return snapshot for a handoff and returns
@@ -190,6 +200,9 @@ func ReadReturnSnapshot(ctx context.Context, worktree, commit string) (*ReturnSn
 	if snap.Lease.HandoffID != snap.HandoffID {
 		return nil, fmt.Errorf("%w: snapshot is %s but its lease names %s",
 			ErrCorrupt, snap.HandoffID, snap.Lease.HandoffID)
+	}
+	if flag, ferr := field("outbound_only"); ferr == nil {
+		snap.OutboundOnly = strings.TrimSpace(flag) == "1"
 	}
 	// The two trees live in the snapshot's pack, which is a blob in this
 	// commit; git does not import it by fetching. BuildReturnBundle

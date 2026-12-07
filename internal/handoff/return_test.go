@@ -110,6 +110,10 @@ func newReturnFixture(t *testing.T) *returnFixture {
 	mustWrite(t, filepath.Join(meta, "handoff_id"), m.HandoffID+"\n")
 	mustWrite(t, filepath.Join(meta, "base"), f.base+"\n")
 	mustWrite(t, filepath.Join(meta, "lease"), record.String())
+	// The setup step records that this checkout holds the handoff. The
+	// exporter refuses to snapshot a fresh workspace, so a machine that
+	// applied the bundle (as this one did) carries the marker.
+	mustWrite(t, filepath.Join(cloud, ".git", "star-handoff-applied"), m.HandoffID+"\n")
 
 	// The cloud turn changed the tree: a tracked edit, an untracked file
 	// and a deletion of a path the laptop had staged.

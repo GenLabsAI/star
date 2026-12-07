@@ -357,6 +357,11 @@ type UI struct {
 	// sessions with a cloud turn in flight. Keyed by session id.
 	locations   map[string]sessionLocation
 	cloudActive map[string]bool
+	// handoffReturning tracks sessions with a Bring Back trip in flight.
+	// A return has no agent turn behind it, so esc cancels it directly
+	// through AgentCancel, and a second palette click cannot start a
+	// duplicate trip.
+	handoffReturning map[string]bool
 	// cloudPrompt waits for the GitHub token dialog so the prompt can
 	// start once the user pastes a token or skips it.
 	cloudPrompt *cloudPromptPending
@@ -1117,6 +1122,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 	case handoffReturnDoneMsg:
+		delete(m.handoffReturning, msg.sessionID)
 		if msg.err != nil {
 			cmds = append(cmds, util.ReportError(msg.err))
 			break
@@ -6267,6 +6273,15 @@ func cancelTimerCmd() tea.Cmd {
 func (m *UI) cancelAgent() tea.Cmd {
 	if !m.hasSession() {
 		return nil
+	}
+
+	// A Bring Back is a blocking trip with no agent turn behind it, so the
+	// ready-state gate below would swallow esc. Cancel it directly: the
+	// workspace stops the wake turn and returns a named cancellation.
+	if m.handoffReturning[m.session.ID] {
+		delete(m.handoffReturning, m.session.ID)
+		m.com.Workspace.AgentCancel(m.session.ID)
+		return util.ReportInfo("Canceling the bring-back…")
 	}
 
 	// Gate on the memoized ready state: esc is a hot key and AgentIsReady
