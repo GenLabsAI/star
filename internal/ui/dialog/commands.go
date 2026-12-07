@@ -464,8 +464,14 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		NewCommandItem(c.com.Styles, "switch_model", "Switch Model", "ctrl+l", ActionOpenDialog{ModelsID}),
 		NewCommandItem(c.com.Styles, "cloud", "Cloud Mode", "", ActionToggleCloudMode{}).
 			WithDescription("Run prompts on a cloud machine"),
+		NewCommandItem(c.com.Styles, "handoff_cloud", "Hand Off to Cloud", "", ActionHandoffToCloud{}).
+			WithDescription("Move this session's uncommitted work to a cloud machine"),
 		NewCommandItem(c.com.Styles, "push_cloud_work", "Push Cloud Work", "", ActionPushCloudWork{}).
 			WithDescription("Commit and push this session's cloud changes"),
+		NewCommandItem(c.com.Styles, "open_preview", "Open Preview", "", ActionOpenPreview{}).
+			WithDescription("Open the newest cloud preview in the browser"),
+		NewCommandItem(c.com.Styles, "stop_previews", "Stop Previews", "", ActionRevokePreviews{}).
+			WithDescription("Take this session's preview URLs down"),
 	}
 
 	// Only show session-scoped commands if there's an active session.

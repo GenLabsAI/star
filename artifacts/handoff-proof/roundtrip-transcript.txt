@@ -1,0 +1,262 @@
+# handoff bundle proof: transcript
+#
+# Captured with script(1) from: bash artifacts/handoff-proof/run-proof.sh
+# on the sandbox this slice was built in. Everything below is real program
+# output; nothing is typed in by hand. Regenerate it with record-proof.sh.
+
+
+== environment ==
+
+$ go version
+go version go1.27.4 linux/amd64
+
+$ git --version
+git version 2.43.0
+host jjik6j5nub, Linux 7.0.0-38-generic x86_64, uid 155929233, umask 0022
+unshare: available, so the apply runs as another identity
+
+== build the harness ==
+
+$ bash -c cd '/workspace/chats/949c3f15d9691ba84e8b4bbb' && go build -o '/tmp/handoff-proof/bin/handoffdemo' ./tools/handoffdemo
+
+== 1. a dirty working tree on the laptop ==
+
+$ /tmp/handoff-proof/bin/handoffdemo make /tmp/handoff-proof/src
+
+$ git -C src status --short
+ M README.md
+ M assets/logo.png
+ M scripts/build.sh
+A  src/feature.go
+D  src/legacy.go
+ D src/old_parser.go
+M  src/version.go
+?? .env.local
+?? notes/
+?? private/
+?? tools/
+
+$ ls -l (the modes a bundle has to carry)
+-rw------- 1 fb949c3f15d9691ba84e8b4bbb freebuff 24 Dec 7 00:19 .env.local
+lrwxrwxrwx 1 fb949c3f15d9691ba84e8b4bbb freebuff 15 Dec 7 00:19 notes/link -> deep/scratch.md
+-rwxr-xr-x 1 fb949c3f15d9691ba84e8b4bbb freebuff 24 Dec 7 00:19 scripts/build.sh
+-rwxr-xr-x 1 fb949c3f15d9691ba84e8b4bbb freebuff 204800 Dec 7 00:19 tools/gen.bin
+
+private:
+total 4
+-rw------- 1 fb949c3f15d9691ba84e8b4bbb freebuff 8 Dec 7 00:19 thoughts.txt
+
+$ git -C src ls-files --others --ignored --exclude-standard --directory
+build/
+debug.log
+  (ignored: environment, not session; these must not travel)
+
+== 2. bundle it ==
+
+$ /tmp/handoff-proof/bin/handoffdemo bundle /tmp/handoff-proof/src /tmp/handoff-proof/tree.bundle
+bundle      /tmp/handoff-proof/tree.bundle
+handoff_id  ho_9e112d0ad27d6b1c00f242d3f9cc10bd
+base        e569f06cac63bd580f95b2ca8074eb84078f61ef
+trees       worktree 076de6b8dcf4200188bc975e1a723508615cf902  index d8496bbec5f3550f1ca66844f765f6deba198afb
+section     tree.pack        12.7 KiB  sha256 aef57e14a986c141
+section     untracked.tar   205.0 KiB  sha256 2a1bcde45e30d5af
+payload     217.7 KiB in 0.02s (9.2 MB/s)
+counts      tracked 9 (staged 3, unstaged 4), untracked 5, deleted 2, dirs 9, ignored skipped 2
+file bytes  212.2 KiB carried
+bundle file 226.0 KiB
+
+$ sha256sum tree.bundle
+73e02ae6f978895e5cce79481c7211b54b57b8a2ef39d23215e2947936cadb04  tree.bundle
+
+$ tar tf tree.bundle
+tree.pack
+untracked.tar
+manifest.json
+
+== 3. the far side: same repo at the base commit, a different path ==
+
+$ git -C /tmp/handoff-proof clone --quiet --no-hardlinks src far
+
+$ git -C far rev-parse HEAD   (the base commit, before any handoff)
+e569f06cac63bd580f95b2ca8074eb84078f61ef
+
+$ git -C far status --short   (clean: nothing to lose)
+  (empty above means clean)
+
+== 4. apply the bundle over there ==
+
+$ unshare -u --map-root-user bash -c "hostname far-cloud; umask 077; handoffdemo apply tree.bundle far"
+
+$ env HOME=/tmp/handoff-proof/far-home WORK=/tmp/handoff-proof BIN=/tmp/handoff-proof/bin/handoffdemo unshare -u --map-root-user bash -c hostname far-cloud; umask 077; printf "  host %s uid %s umask %s HOME %s\n" "$(hostname)" "$(id -u)" "$(umask)" "$HOME"; exec "$BIN" apply "$WORK/tree.bundle" "$WORK/far"
+  host far-cloud uid 0 umask 0077 HOME /tmp/handoff-proof/far-home
+applied     ho_9e112d0ad27d6b1c00f242d3f9cc10bd onto /tmp/handoff-proof/far in 0.02s (11.6 MB/s)
+restored    9 tracked, 5 untracked, 9 dirs, 2 deletions, index tree d8496bbec5f3550f1ca66844f765f6deba198afb
+bytes       212.2 KiB written from a 222.9 KiB bundle
+
+$ git -C far status --short   (the same dirty tree, staged and unstaged)
+ M README.md
+ M assets/logo.png
+ M scripts/build.sh
+A  src/feature.go
+D  src/legacy.go
+ D src/old_parser.go
+M  src/version.go
+?? .env.local
+?? notes/
+?? private/
+?? tools/
+
+== 5. verify the far side against the manifest, without the source ==
+
+$ /tmp/handoff-proof/bin/handoffdemo verify /tmp/handoff-proof/far /tmp/handoff-proof/tree.bundle
+path                               kind    mode   sha256         check
+.gitignore                         file    0644   9f8f6247df27   ok
+README.md                          file    0644   fbbdf9c56ad7   ok
+assets/logo.png                    file    0644   5ed322d46f9b   ok
+docs/notes.md                      file    0644   7ecdfbc01a1b   ok
+scripts/build.sh                   file    0755   1f1bc25f7cf9   ok
+src/feature.go                     file    0644   37c2e0399330   ok
+src/main.go                        file    0644   2caa26941af6   ok
+src/parser.go                      file    0644   c8a247c19da0   ok
+src/version.go                     file    0644   1179c37cf236   ok
+.env.local                         file    0600   23026aba8a8e   ok
+notes/deep/scratch.md              file    0644   21f2a38ca0fc   ok
+notes/link                         symlink 0777   f7458034cd53   ok
+private/thoughts.txt               file    0600   25bc6f78b121   ok
+tools/gen.bin                      file    0755   bf378b7191b4   ok
+assets                             dir     0755   -              ok
+docs                               dir     0755   -              ok
+notes                              dir     0755   -              ok
+notes/deep                         dir     0755   -              ok
+private                            dir     0700   -              ok
+scripts                            dir     0755   -              ok
+src                                dir     0755   -              ok
+tmpwork                            dir     0755   -              ok
+tools                              dir     0755   -              ok
+src/legacy.go                      (gone)  -      -              ok (absent)
+src/old_parser.go                  (gone)  -      -              ok (absent)
+
+25 paths checked, 0 differences
+
+== 6. compare both trees byte for byte (no manifest involved) ==
+
+$ /tmp/handoff-proof/bin/handoffdemo compare -ignore-from /tmp/handoff-proof/src /tmp/handoff-proof/src /tmp/handoff-proof/far
+path                               kind    mode   sha256         a vs b
+.env.local                         file    0600   23026aba8a8e   identical
+.gitignore                         file    0644   9f8f6247df27   identical
+README.md                          file    0644   fbbdf9c56ad7   identical
+assets                             dir     0755   -              identical
+assets/logo.png                    file    0644   5ed322d46f9b   identical
+docs                               dir     0755   -              identical
+docs/notes.md                      file    0644   7ecdfbc01a1b   identical
+notes                              dir     0755   -              identical
+notes/deep                         dir     0755   -              identical
+notes/deep/scratch.md              file    0644   21f2a38ca0fc   identical
+notes/link                         symlink 0777   f7458034cd53   identical
+private                            dir     0700   -              identical
+private/thoughts.txt               file    0600   25bc6f78b121   identical
+scripts                            dir     0755   -              identical
+scripts/build.sh                   file    0755   1f1bc25f7cf9   identical
+src                                dir     0755   -              identical
+src/feature.go                     file    0644   37c2e0399330   identical
+src/main.go                        file    0644   2caa26941af6   identical
+src/parser.go                      file    0644   c8a247c19da0   identical
+src/version.go                     file    0644   1179c37cf236   identical
+tmpwork                            dir     0755   -              identical
+tools                              dir     0755   -              identical
+tools/gen.bin                      file    0755   bf378b7191b4   identical
+
+23 paths, 0 differences; a=23, b=23
+left behind (gitignored, by design): build, build/out.o, debug.log
+  ok: trees are identical
+
+== 7. git agrees about the shape of the dirt ==
+
+$ diff status-src.txt status-far.txt   (git status --porcelain, both sides)
+  ok: porcelain status is identical and not empty
+
+$ diff staged-src.txt staged-far.txt   (what is staged, both sides)
+  ok: the staged set is identical
+
+== 8. a corrupted bundle is refused and writes nothing ==
+
+$ handoffdemo corrupt -section pack -offset 32 tree.bundle broken.bundle
+
+$ /tmp/handoff-proof/bin/handoffdemo corrupt -section pack -offset 32 /tmp/handoff-proof/tree.bundle /tmp/handoff-proof/broken.bundle
+flipped bit 0 at offset 32 of tree.pack (12999 bytes)
+
+$ git -C /tmp/handoff-proof clone --quiet --no-hardlinks src far2
+
+$ handoffdemo apply broken.bundle far2
+  refused: handoff: bundle is corrupt: tree.pack hashes to ec07b4780352, manifest says aef57e14a986
+  ok: corrupt pack refused
+
+$ git -C far2 status --short   (still clean: a refused bundle touches nothing)
+  (empty above means the target was untouched)
+
+== 9. a dirty far side is refused, not merged ==
+
+$ git -C /tmp/handoff-proof clone --quiet --no-hardlinks src far3
+
+$ echo "cloud-side edit" >> far3/README.md
+$ git -C far3 status --short
+ M README.md
+
+$ handoffdemo apply tree.bundle far3
+  refused: handoff: target worktree is dirty:
+  ok: dirty target refused
+
+$ git -C far3 status --short   (unchanged: still just the cloud-side edit)
+ M README.md
+
+== 10. a file that changes mid-bundle is refused, not silently half-carried ==
+
+$ /tmp/handoff-proof/bin/handoffdemo race /tmp/handoff-proof/src
+refused after 0.02s: handoff: source tree changed while bundling: src/parser.go
+nothing was written; the tree is not a single point in time
+
+$ git -C src status --short   (the mid-bundle edit is on disk; the bundle was refused)
+ M README.md
+ M assets/logo.png
+ M scripts/build.sh
+A  src/feature.go
+D  src/legacy.go
+ D src/old_parser.go
+ M src/parser.go
+M  src/version.go
+?? .env.local
+?? notes/
+?? private/
+?? tools/
+
+$ git -C src checkout -- src/parser.go   (put the demo tree back)
+
+== 11. the same tree bundles to the same bytes ==
+
+$ /tmp/handoff-proof/bin/handoffdemo bundle /tmp/handoff-proof/src /tmp/handoff-proof/tree-again.bundle
+bundle      /tmp/handoff-proof/tree-again.bundle
+handoff_id  ho_9e112d0ad27d6b1c00f242d3f9cc10bd
+base        e569f06cac63bd580f95b2ca8074eb84078f61ef
+trees       worktree 076de6b8dcf4200188bc975e1a723508615cf902  index d8496bbec5f3550f1ca66844f765f6deba198afb
+section     tree.pack        12.7 KiB  sha256 aef57e14a986c141
+section     untracked.tar   205.0 KiB  sha256 2a1bcde45e30d5af
+payload     217.7 KiB in 0.02s (10.4 MB/s)
+counts      tracked 9 (staged 3, unstaged 4), untracked 5, deleted 2, dirs 9, ignored skipped 2
+file bytes  212.2 KiB carried
+bundle file 226.0 KiB
+
+$ sha256sum tree.bundle tree-again.bundle
+73e02ae6f978895e5cce79481c7211b54b57b8a2ef39d23215e2947936cadb04  tree.bundle
+73e02ae6f978895e5cce79481c7211b54b57b8a2ef39d23215e2947936cadb04  tree-again.bundle
+  ok: bundling is deterministic: same tree, same handoff id, same bytes
+
+== result ==
+the bundle carried a dirty tree with staged changes, unstaged edits,
+untracked files, a binary, a mode change, deletions and an ignored
+artifact left behind, and the far side has the same files, the same
+hashes, the same modes and the same git status.
+
+numbers for this tree are printed by the bundle and apply steps above;
+for the size and time table run: go run ./tools/handoffdemo bench
+
+all checks passed

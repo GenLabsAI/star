@@ -34,10 +34,13 @@ const (
 	WhereCloud Where = "cloud"
 )
 
-// StateIdle is the only state this slice writes. The remaining states in
-// the design (exporting, rebuilding, moving, interrupted) belong to the
-// handoff slices and are reserved here so the column already exists.
+// StateIdle is the resting state: the session is not mid-handoff.
 const StateIdle = "idle"
+
+// StateMoving is written when a tree has been published and the next
+// cloud turn will pick it up. The remaining design states (exporting,
+// rebuilding, interrupted) are still reserved.
+const StateMoving = "moving"
 
 // ErrNotFound means the session has no record yet. That is the honest
 // state of a session whose first turn has not run in this version: it
@@ -127,6 +130,36 @@ func (s *Store) SetWhere(ctx context.Context, sessionID string, where Where) err
 	)
 	if err != nil {
 		return fmt.Errorf("Failed to record session location: %w", err)
+	}
+	return nil
+}
+
+// SetHandoff records that the session's working tree was published as a
+// handoff and is waiting to be applied on a cloud machine. It also moves
+// the session's location to the cloud, because the next turn runs there.
+func (s *Store) SetHandoff(ctx context.Context, sessionID, handoffID, state string) error {
+	if sessionID == "" {
+		return nil
+	}
+	if state == "" {
+		state = StateIdle
+	}
+	if s == nil || s.conn == nil {
+		return nil
+	}
+	_, err := s.conn.ExecContext(ctx, `
+		INSERT INTO session_runtime (session_id, where_, cloud_session_id, handoff_id, state, origin, updated_at)
+		VALUES (?, ?, '', ?, ?, ?, ?)
+		ON CONFLICT(session_id) DO UPDATE SET
+			where_ = excluded.where_,
+			handoff_id = excluded.handoff_id,
+			state = excluded.state,
+			origin = excluded.origin,
+			updated_at = excluded.updated_at`,
+		sessionID, string(WhereCloud), handoffID, state, MachineLabel(), time.Now().Unix(),
+	)
+	if err != nil {
+		return fmt.Errorf("Failed to record handoff: %w", err)
 	}
 	return nil
 }

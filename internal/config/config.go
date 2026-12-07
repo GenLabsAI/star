@@ -1099,6 +1099,7 @@ func allToolNames() []string {
 		"read_mcp_resource",
 		"schedule_wakeup",
 		"search_history",
+		"move_session",
 		"enter_worktree",
 		"exit_worktree",
 	}

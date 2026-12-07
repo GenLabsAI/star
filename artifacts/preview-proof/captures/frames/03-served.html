@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8">
+<style>
+ html,body{margin:0;background:#0b0b0c}
+ body{width:1280px;height:720px;box-sizing:border-box;padding:28px 32px;
+      color:#e8e2d4;font:15px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
+      white-space:pre-wrap;word-break:break-word;overflow:hidden}
+ .dim{color:#8a8578} .ok{color:#7ddc7d} .bad{color:#ff8b6b}
+</style><pre><span class="dim">STAR — the bytes the preview URL served (curl through the edge)</span>
+
+# the URL serves the running app, over the edge, with no platform credential
+$ curl -sS -o /dev/null -w HTTP %{http_code}\n http://127.0.0.1:18099/p/aKFC6yVtbL7VyaG4UaslHebQ3KEFz5EJ2M5ZV_PzCSM/
+[app] &quot;GET / HTTP/1.1&quot; 200 -
+<span class="ok">HTTP 200</span>
+$ curl -sS http://127.0.0.1:18099/p/aKFC6yVtbL7VyaG4UaslHebQ3KEFz5EJ2M5ZV_PzCSM/ -o artifacts/preview-proof/captures/served-app.html
+[app] &quot;GET / HTTP/1.1&quot; 200 -
+[app] &quot;GET / HTTP/1.1&quot; 200 -
+title: Preview proof</pre>

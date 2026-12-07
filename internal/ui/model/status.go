@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -55,10 +56,11 @@ type Status struct {
 	inputMode uiInputMode
 	yolo      bool
 	yeehaw    bool
-	place     SessionPlace
+	place    SessionPlace
 	// machine labels the cloud machine a cloud session is attached to,
 	// so the badge answers "which machine" and not just "cloud".
 	machine  string
+	previews int
 	permMode permission.Mode
 }
 
@@ -110,8 +112,14 @@ func (s *Status) SetSessionPlace(place SessionPlace, machine string) {
 	s.machine = machine
 }
 
-// SetYeehaw sets the yeehaw state used for the mode badge. It is orthogonal
-// to the input mode and YOLO state.
+// SetPreviews records how many live previews the session has, so the
+// status bar can show their count next to the CLOUD badge.
+func (s *Status) SetPreviews(n int) {
+	s.previews = n
+}
+
+// SetYeehaw sets the yeehaw state used for the mode badge. It is
+// orthogonal to the input mode and YOLO state.
 func (s *Status) SetYeehaw(yeehaw bool) {
 	s.yeehaw = yeehaw
 }
@@ -128,6 +136,9 @@ func (s *Status) modeBadge() string {
 	// autonomy state. It is always shown when known, because "local" and
 	// "cloud" are otherwise indistinguishable in the TUI.
 	cloud := s.placeBadge()
+	if s.previews > 0 {
+		cloud += fmt.Sprintf(" %d", s.previews)
+	}
 	if s.inputMode == uiInputModePlan {
 		return t.Status.ModeBadgePlan.String() + cloud
 	}

@@ -238,6 +238,10 @@ type UI struct {
 
 	lastUserMessageTime int64
 
+	// previews is what the edge last reported for each session; the
+	// status bar shows the count and the palette can open the latest.
+	previews previewRegistry
+
 	// The width and height of the terminal in cells.
 	width  int
 	height int
@@ -1014,7 +1018,25 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pubsub.Event[notify.RunComplete]:
 		m.clearCloudTurn(msg.Payload.SessionID)
 		m.endPendingTurn(msg.Payload.SessionID)
+		// The record is authoritative: a turn that ran move_session may
+		// have published a tree and moved the session to the cloud, and
+		// the next prompt must follow it.
+		if cmd := m.loadSessionRuntime(msg.Payload.SessionID); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 		if cmd := m.handlePlanHandoff(msg.Payload); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case previewPollMsg:
+		if cmd := m.handlePreviewPoll(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case previewListMsg:
+		if cmd := m.handlePreviewList(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case previewRevokedMsg:
+		if cmd := m.handlePreviewRevoked(msg); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	case pubsub.Event[pubsub.WakeupScheduledEvent]:
@@ -1073,6 +1095,22 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 		if cmd := m.dispatchPromptQueueRefresh(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case handoffDoneMsg:
+		if msg.err != nil {
+			cmds = append(cmds, util.ReportError(msg.err))
+			break
+		}
+		if msg.sessionID == m.currentSessionID() {
+			m.setCloudMode(msg.sessionID, true)
+			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
+		}
+		cmds = append(cmds, util.ReportInfo(fmt.Sprintf(
+			"Working tree published (handoff %s): %d tracked, %d untracked, %d deleted. The next prompt runs on the cloud machine from that tree.",
+			msg.summary.HandoffID, msg.summary.Tracked, msg.summary.Untracked, msg.summary.Deleted,
+		)))
+		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	case sessionRuntimeMsg:
@@ -2642,8 +2680,15 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
 		m.dialog.CloseDialog(dialog.NotificationsID)
 	case dialog.ActionToggleCloudMode:
 		cmds = append(cmds, m.toggleCloudMode(""))
+	case dialog.ActionHandoffToCloud:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		cmds = append(cmds, m.handoffToCloud())
 	case dialog.ActionPushCloudWork:
 		cmds = append(cmds, m.handleCloudPush(""))
+	case dialog.ActionOpenPreview:
+		cmds = append(cmds, m.openLatestPreview())
+	case dialog.ActionRevokePreviews:
+		cmds = append(cmds, m.revokePreviews())
 	case dialog.ActionCancelWakeup:
 		m.closeWakeupToast()
 		m.com.Workspace.AgentWakeupCancel(msg.SessionID)
@@ -4193,6 +4238,7 @@ func (m *UI) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		m.sessionPlaceFor(m.currentSessionID()),
 		m.cloudMachineFor(m.currentSessionID()),
 	)
+	m.status.SetPreviews(len(m.previews.List(m.currentSessionID())))
 	m.status.Draw(scr, layout.status)
 
 	// Draw completions popup if open
