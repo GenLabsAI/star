@@ -637,6 +637,7 @@ type Styles struct {
 		ModeBadgePlan     lipgloss.Style
 		ModeBadgeYolo     lipgloss.Style
 		ModeBadgeYeehaw   lipgloss.Style
+		ModeBadgeLocal    lipgloss.Style
 		ModeBadgeCloud    lipgloss.Style
 		ModeBadgeSysadmin lipgloss.Style
 

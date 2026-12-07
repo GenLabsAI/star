@@ -86,6 +86,25 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 			slog.Warn("Failed to record cloud usage", "error", err)
 		}
 	}
+	// Record where this session runs before the turn starts. The row is
+	// what the TUI reads after a restart, so a cloud session cannot
+	// silently continue locally: /cloud wrote the mode, this writes the
+	// fact of a turn actually running there.
+	if w.app.SessionRuntime != nil {
+		if err := w.app.SessionRuntime.SetCloudSession(ctx, sessionID, ""); err != nil {
+			slog.Warn("Failed to record cloud session location", "error", err, "session", sessionID)
+		}
+	}
+	// Name the cloud session as soon as the runner exists, so the record
+	// says which machine the session is attached to.
+	opts.OnCloudSession = func(cloudSessionID string) {
+		if w.app.SessionRuntime == nil {
+			return
+		}
+		if err := w.app.SessionRuntime.SetCloudSession(context.Background(), sessionID, cloudSessionID); err != nil {
+			slog.Warn("Failed to record cloud session id", "error", err, "session", sessionID)
+		}
+	}
 	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 
 	runCtx, cancel := context.WithCancel(context.Background())
