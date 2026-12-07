@@ -383,7 +383,15 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 	}
 	indWidth := lipgloss.Width(ind)
 	msgPad := msgStyle.GetPaddingLeft() + msgStyle.GetPaddingRight()
-	avail := max(0, area.Dx()-indWidth-msgPad-indInset)
+	// The message takes the row the place badge normally sits on. Keep the
+	// badge at the right edge of that same row, or a handoff confirmation
+	// hides the CLOUD/LOCAL change it is reporting for its whole TTL.
+	place := s.placeBadge()
+	placeWidth := 0
+	if place != "" {
+		placeWidth = lipgloss.Width(place) + badgeLeftInset
+	}
+	avail := max(0, area.Dx()-indWidth-msgPad-indInset-placeWidth)
 	msg := strings.Join(strings.Split(s.msg.Msg, "\n"), " ")
 	msg = ansi.Truncate(msg, avail, "…")
 	if w := lipgloss.Width(msg); w < avail {
@@ -391,8 +399,16 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 	}
 	info := msgStyle.Render(msg)
 
+	line := strings.Repeat(" ", indInset) + ind + info
+	if place != "" {
+		if gap := area.Dx() - lipgloss.Width(line) - lipgloss.Width(place) - badgeLeftInset; gap > 0 {
+			line += strings.Repeat(" ", gap)
+		}
+		line += strings.Repeat(" ", badgeLeftInset) + place
+	}
+
 	// Draw the info message over the help view
-	s.msgBlit.draw(scr, area, strings.Repeat(" ", indInset)+ind+info)
+	s.msgBlit.draw(scr, area, line)
 }
 
 // clearInfoMsgCmd returns a command that clears the info message after the

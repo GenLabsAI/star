@@ -35,7 +35,28 @@ import sys
 import termios
 import time
 
+import unicodedata
+
 import pyte
+from wcwidth import wcwidth as _wcwidth
+
+# pyte stops drawing a whole run at the first zero-width character that is
+# not a Unicode combining mark. Lipgloss puts U+FE0E (text presentation
+# selector) around inline code, so a prompt with `code` in it came out with
+# the code span erased. A real terminal ignores such selectors; so do we.
+_orig_draw = pyte.Screen.draw
+
+
+def _tolerant_draw(self, data):
+    data = "".join(
+        ch
+        for ch in data
+        if not (_wcwidth(ch) == 0 and not unicodedata.combining(ch))
+    )
+    return _orig_draw(self, data)
+
+
+pyte.Screen.draw = _tolerant_draw
 
 # pyte's parser rejects a private SGR such as `ESC[?4m`, which lipgloss
 # emits for the curly underline. The parameter is not a screen state we
@@ -128,7 +149,8 @@ class Recorder:
         if pid == 0:
             try:
                 os.chdir(self.workdir)
-                os.execve(self.binary, [self.binary], self.env)
+                argv = [self.binary] + os.environ.get("REC_ARGS", "").split()
+                os.execve(self.binary, argv, self.env)
             finally:
                 os._exit(127)
         self.pid, self.fd = pid, fd
@@ -198,10 +220,10 @@ class Recorder:
         self.drain(pause)
 
     def type_text(self, text, per_key=0.035):
+        self.events.append([round(self.now(), 4), "i", text])
         for ch in text:
             os.write(self.fd, ch.encode())
             self.drain(per_key)
-        self.events.append([round(self.now(), 4), "i", text])
 
     def view(self):
         return "\n".join(self.screen.display)
@@ -239,6 +261,24 @@ class Recorder:
             if not self.drain(poll):
                 return None
             if needle in self.view():
+                return self.view()
+        return None
+
+    def wait_below(self, anchor, needle, timeout, poll=0.25):
+        """Wait for needle on a line after the first line containing anchor.
+
+        The prompt itself often contains the word the model is asked to
+        answer with, so a plain whole-screen match would fire immediately.
+        """
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if not self.drain(poll):
+                return None
+            lines = self.screen.display
+            start = next((i for i, ln in enumerate(lines) if anchor in ln), None)
+            if start is None:
+                continue
+            if any(needle in ln for ln in lines[start + 1 :]):
                 return self.view()
         return None
 
@@ -283,7 +323,10 @@ class Recorder:
         with open(cast_path, "w") as fh:
             fh.write(json.dumps(header) + "\n")
             for ev in self.events:
-                fh.write(json.dumps(ev) + "\n")
+                # Frame labels live in timeline.json; an asciicast holds
+                # only real pty events so any player can read it.
+                if isinstance(ev, list):
+                    fh.write(json.dumps(ev) + "\n")
         meta = {
             "run": self.run,
             "binary": self.binary,
@@ -334,41 +377,35 @@ def run_probe(rec):
 
 
 def run_main(rec):
-    """CLOUD/Reclaim/Bring-back, plus the window sizes that squeeze the bar."""
+    """Hand off, reclaim, bring-back refusal, plus the window sizes."""
     rec.drain(8)
     rec.frame("startup", "local session before any handoff")
 
     open_palette(rec)
     choose(rec, "handoff", "handoff-cloud")
-    ok = rec.wait_for("Working tree published", 150)
+    ok = rec.wait_for("Working tree published", 180)
     rec.frame(
         "cloud-published" if ok else "cloud-publish-timeout",
-        "status toast and CLOUD badge after the publish",
+        "the publish toast, exactly as it lands",
     )
-
-    # A cloud turn with a live tool call: the CLOUD badge has to stay
-    # visible while the status area is busy.
-    if ok:
-        rec.type_text("Run `git status --porcelain=v1 | head -5` and then reply DONE.")
-        rec.send("\r", 1.0)
-        got = rec.wait_for("Running", 120)
-        if got:
-            rec.frame("cloud-tool-running", "CLOUD badge while a cloud tool call runs")
-        rec.wait_for("DONE", 240, poll=0.5)
-        rec.drain(2)
-        rec.frame("cloud-turn-done", "cloud turn finished")
+    # The toast covers the status row while it is up; wait it out so the
+    # CLOUD badge the handoff wrote is actually visible.
+    rec.drain(6)
+    rec.frame("cloud-badge", "CLOUD badge once the toast has cleared")
 
     open_palette(rec)
     choose(rec, "reclaim", "reclaim")
     ok = rec.wait_for("Reclaimed", 30)
     rec.frame(
         "reclaimed" if ok else "reclaim-timeout",
-        "LOCAL badge and the reclaim toast",
+        "the reclaim toast, exactly as it lands",
     )
+    rec.drain(6)
+    rec.frame("local-badge", "LOCAL badge once the toast has cleared")
 
     open_palette(rec)
     choose(rec, "bring back", "bring-back-refused")
-    time.sleep(1)
+    rec.drain(1)
     rec.frame("bring-back-after-reclaim", "bring-back after reclaim is refused")
 
     # Short terminal: the palette has to leave the status bar readable.
@@ -377,6 +414,14 @@ def run_main(rec):
     rec.frame("short-100x24", "100x24 with the chat restored")
     open_palette(rec)
     rec.frame("short-palette-100x24", "palette at 100x24 over a 24-row screen")
+    rec.send("\x1b", 0.6)
+
+    # A 20-row terminal: the shortest height the palette is allowed to
+    # grow into before its own body has to be clipped.
+    rec.setsize(80, 20)
+    rec.drain(1.5)
+    open_palette(rec)
+    rec.frame("short-palette-80x20", "palette at 80x20")
     rec.send("\x1b", 0.6)
 
     # Narrow terminal.
@@ -395,6 +440,9 @@ def run_main(rec):
     rec.drain(1)
 
 
+PROMPT = "Run `sleep 20; git status --porcelain=v1 | head -5`, then reply exactly DONE."
+
+
 def run_roundtrip(rec):
     """Hand off, run a cloud tool call, then bring the real tree back."""
     rec.drain(8)
@@ -402,37 +450,51 @@ def run_roundtrip(rec):
 
     open_palette(rec)
     choose(rec, "handoff", "handoff-cloud")
-    ok = rec.wait_for("Working tree published", 150)
+    ok = rec.wait_for("Working tree published", 180)
     rec.frame(
         "cloud-published" if ok else "cloud-publish-timeout",
         "tree published for the cloud machine",
     )
     if not ok:
         return
+    rec.drain(6)
+    rec.frame("cloud-badge", "CLOUD badge after the publish toast clears")
 
-    rec.type_text(
-        "Run `git status --porcelain=v1 | head -5`, then reply exactly DONE."
+    rec.type_text(PROMPT)
+    rec.send("\r", 1.5)
+    rec.frame("prompt-sent", "the prompt is in the transcript and the turn starts")
+
+    # Watch for the live tool call, and prove the badge survives a short
+    # terminal while that turn is running. The prompt's `sleep 20` keeps
+    # the tool on screen long enough to see, not a race with a 40 ms git.
+    tool = rec.wait_for("Running", 1200)
+    if tool:
+        rec.frame("cloud-tool-running", "CLOUD badge while a cloud tool call runs")
+        rec.setsize(100, 24)
+        rec.drain(2)
+        rec.frame("cloud-tool-short-100x24", "the same live turn at 100x24")
+        rec.setsize(140, 45)
+        rec.drain(2)
+
+    done = rec.wait_below("sleep 20; git status", "DONE", 1800)
+    rec.frame(
+        "cloud-turn-done" if done else "cloud-turn-timeout",
+        "cloud turn finished",
     )
-    rec.send("\r", 1.0)
-    if rec.wait_for("Running", 120):
-        rec.frame("cloud-tool-running", "tool call while the session is CLOUD")
-    rec.wait_for("DONE", 300, poll=0.5)
-    rec.drain(2)
-    rec.frame("cloud-turn-done", "cloud turn finished")
 
     open_palette(rec)
     choose(rec, "bring back", "bring-back")
-    ok = rec.wait_for("Working tree brought back", 420, poll=0.5)
+    ok = rec.wait_for("Working tree brought back", 1200, poll=0.5)
     rec.frame(
         "brought-back" if ok else "bring-back-timeout",
         "return trip applied on the laptop",
     )
-    rec.drain(1.5)
+    rec.drain(6)
     rec.frame("local-after-return", "LOCAL badge after the return")
 
     open_palette(rec)
     choose(rec, "reclaim", "reclaim-after-return")
-    time.sleep(1)
+    rec.drain(1)
     rec.frame("reclaim-after-return", "reclaim with the tree already local")
 
     rec.send("\x03", 0.8)
