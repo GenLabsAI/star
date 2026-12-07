@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/handoff"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/sessionruntime"
 	"github.com/charmbracelet/crush/internal/ui/common"
@@ -36,6 +37,47 @@ func (m *UI) cloudRunnerFor() cloudRunner {
 	}
 	runner, _ := m.com.Workspace.(cloudRunner)
 	return runner
+}
+
+// handoffRunner is the optional workspace capability behind "move this to
+// the cloud". AppWorkspace implements it; a remote workspace does not.
+type handoffRunner interface {
+	AgentHandoffToCloud(ctx context.Context, sessionID string) (handoff.Summary, error)
+}
+
+// handoffDoneMsg reports a finished tree publish. The export and push run
+// off the UI goroutine, so the palette stays responsive.
+type handoffDoneMsg struct {
+	sessionID string
+	summary   handoff.Summary
+	err       error
+}
+
+// handoffToCloud publishes the current session's dirty tree and flips the
+// session to cloud mode. The next prompt runs on the cloud machine from the
+// published tree; nothing about the local checkout changes.
+func (m *UI) handoffToCloud() tea.Cmd {
+	loadCmd, err := m.ensureSession()
+	if err != nil {
+		return util.ReportError(err)
+	}
+	if m.com == nil || m.com.Workspace == nil {
+		return util.ReportError(errors.New("Handoff needs a local workspace (unavailable in client/server mode)"))
+	}
+	runner, _ := m.com.Workspace.(handoffRunner)
+	if runner == nil {
+		return util.ReportError(errors.New("Handoff needs a local workspace (unavailable in client/server mode)"))
+	}
+	sessionID := m.currentSessionID()
+	cmds := []tea.Cmd{util.ReportInfo("Bundling this session's working tree for the cloud…")}
+	if loadCmd != nil {
+		cmds = append(cmds, loadCmd)
+	}
+	cmds = append(cmds, func() tea.Msg {
+		summary, herr := runner.AgentHandoffToCloud(context.Background(), sessionID)
+		return handoffDoneMsg{sessionID: sessionID, summary: summary, err: herr}
+	})
+	return tea.Batch(cmds...)
 }
 
 // sessionLocation is the UI's cached view of a session's persisted

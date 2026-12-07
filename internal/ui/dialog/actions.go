@@ -55,6 +55,7 @@ type (
 	ActionExternalEditor          struct{}
 	ActionToggleYoloMode          struct{}
 	ActionToggleCloudMode         struct{}
+	ActionHandoffToCloud          struct{}
 	ActionPushCloudWork           struct{}
 	ActionOpenPreview             struct{}
 	ActionRevokePreviews          struct{}
