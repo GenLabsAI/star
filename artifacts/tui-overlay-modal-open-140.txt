@@ -6,13 +6,13 @@
                                                                                                             ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
  │ The duplicate charges all share the same idempotency key prefix. Check the queue consumer too.           ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
                                                                                                             ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
-   Found it: the consumer re-enqueues on any timeout, including attempts that already committed. I'll add 
-   an idempotency guard keyed by the charge ID.                                                           
+   Found it: the consumer re-enqueues on any timeout, including attempts that already committed. I'll add
+   an idempotency guard keyed by the charge ID.                                                          
 
  │ Good. Add a regression test with╭────────────────────────────────────────────────────────────────────╮   /tmp/crush-test
                                    │ Fork From... ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ 6 messages  │
- ▌ Added the guard and a test that │ Assistant  Added the guard and a test that forces the pos… latest  │d  ◇
- ▌ charge and skips the retry. All │ You  Good. Add a regression test with a simulated timeout after c… │ 
+ ▌ Added the guard and a test that │ Assistant  Added the guard and a test that forces the pos… latest  │   ◇
+ ▌ recorded charge and skips the re│ You  Good. Add a regression test with a simulated timeout after c… │
                                    │ Assistant  Found it: the consumer re-enqueues on any timeout, inc… │   Modified Files ──────────────
                                    │ You  The duplicate charges all share the same idempotency key pre… │
                                    │ Assistant  I'll start by looking at the payment service and the r… │   None
@@ -41,4 +41,4 @@
  ┃                                                                                                         
  ┃                                                                                                         
 
- tab focus chat • shift+tab mode • ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar • ctrl+j newline • ctrl+c quit • ctrl+g more
+  LOCAL   tab focus chat • shift+tab mode • ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …

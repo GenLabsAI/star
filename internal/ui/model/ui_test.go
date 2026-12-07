@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/session"
+	"github.com/charmbracelet/crush/internal/sessionruntime"
 	"github.com/charmbracelet/crush/internal/ui/attachments"
 	"github.com/charmbracelet/crush/internal/ui/chat"
 	"github.com/charmbracelet/crush/internal/ui/common"
@@ -277,10 +278,30 @@ type testWorkspace struct {
 	compactCalls      []bool
 	forkCalls         [][2]string
 	wakeupCancelCalls []string
+	// runtimeStore backs the persisted "where it runs" capability. Nil
+	// means no record exists, which readers treat as local.
+	runtimeStore *sessionruntime.Store
 }
 
 func (w *testWorkspace) Config() *config.Config {
 	return w.cfg
+}
+
+// SessionRuntime and SetSessionWhere give the stub the optional persisted
+// location capability, so tests exercise the same code path as the real
+// workspace. A nil store behaves like a session with no record yet.
+func (w *testWorkspace) SessionRuntime(ctx context.Context, sessionID string) (sessionruntime.Runtime, error) {
+	if w.runtimeStore == nil {
+		return sessionruntime.Runtime{}, sessionruntime.ErrNotFound
+	}
+	return w.runtimeStore.Get(ctx, sessionID)
+}
+
+func (w *testWorkspace) SetSessionWhere(ctx context.Context, sessionID string, where sessionruntime.Where) error {
+	if w.runtimeStore == nil {
+		return nil
+	}
+	return w.runtimeStore.SetWhere(ctx, sessionID, where)
 }
 
 func (w *testWorkspace) WorkingDir() string {
