@@ -54,7 +54,7 @@ FRAMES = [
     ),
     (
         "04-credential-guard-refusal",
-        ["Refused", "never the key itself."],
+        ["Refused", "so nothing was stored.", "never the value itself."],
         [],
     ),
     ("05-eval-numbers", ["shipped gate", "after tuning", "refused 16"], []),

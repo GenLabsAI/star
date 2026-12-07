@@ -26,9 +26,9 @@ been on screen for a moment, so a half-drawn dialog is not captured.
 | Frame | What it is |
 | --- | --- |
 | `01-memory-tool-called` | Session one: the agent calls `memory` and the expanded call shows the note's body, name and scope, with the tool's reply below it. |
-| `02-memory-dialog` | `/memory`, the note opened: scope, date, the ageing line (`Read 1 time(s)... nothing is ageing`), and the body on sentence line breaks. |
+| `02-memory-dialog` | `/memory`, the note opened: scope, date, and the body on sentence line breaks. The dialog takes most of the wide terminal, so each stored line stays a line. There is no ageing line, badge or age column: a note is exactly as written. |
 | `03-recalled-in-next-session` | Session two (`ctrl+n`, empty transcript), asked a question that never mentions tests or memory. The answer comes from the note injected at session start. |
-| `04-credential-guard-refusal` | The user offers a key-shaped string; `memory save` is refused with `Refused: the note contains what looks like a provider API key, so nothing was stored.` The TUI elides the tail of that one-line error. |
+| `04-credential-guard-refusal` | The user offers a key-shaped string; `memory save` is refused, and the expanded call shows the whole message, wrapped: `Refused: the note contains what looks like a provider API key, so nothing was stored…` through `never the value itself.` |
 | `05-eval-numbers` | The benchmark, run by the agent as a bash tool call: `go test ./internal/memory -count=1 -run TestMemoryKeepGateEval -v`, its real output in the tool's result block. |
 
 ## The audit trail
@@ -50,9 +50,6 @@ when the recording ended; it holds the test note and no `staging-key`.
 - **Model judgement.** The stub decides what to call and what to say. It
   cannot show that a real model picks good notes, phrases them well, or
   respects the save/search guidance.
-- **The whole refusal sentence.** `toolErrorContent` truncates a failed
-  tool's message to one line, so the frame shows the refusal up to
-  `Memory is a plaintext…`. The rest is in `internal/memory/content.go`.
 - **Cost against a real provider.** One extraction call per qualifying
   turn; no token counts or latency from a real model.
 - **Global scope.** The recording exercises repo-scoped notes only.

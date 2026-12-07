@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
@@ -40,7 +39,9 @@ const (
 // and decide to supersede it, rather than write over a better note.
 var ErrExists = errors.New("entry already exists; read it first, then save with replace set")
 
-// Item is one memory entry as the tool and the dialog list it.
+// Item is one memory entry as the tool and the dialog list it. A note has
+// no age or usage state: it stays exactly as written until someone edits,
+// replaces or forgets it.
 type Item struct {
 	Name    string    `json:"name"`
 	Scope   Scope     `json:"scope"`
@@ -48,20 +49,6 @@ type Item struct {
 	Size    int64     `json:"size"`
 	Updated time.Time `json:"updated"`
 	Path    string    `json:"path"`
-	// Reads is how many times the note was opened by the agent or by a
-	// person in the dialog. It is the usage signal ageing runs on.
-	Reads int `json:"reads"`
-	// LastUsed is the last read, zero for a note never opened.
-	LastUsed time.Time `json:"last_used"`
-	// State is where the note sits on the ageing curve.
-	State AgeState `json:"state"`
-	// Idle is how long since the note was created, written or read.
-	Idle time.Duration `json:"idle"`
-	// FadeAfter and RetireAfter are the windows that applied when the
-	// item was listed, so the dialog can explain the state without
-	// re-deriving the policy.
-	FadeAfter   time.Duration `json:"fade_after"`
-	RetireAfter time.Duration `json:"retire_after"`
 }
 
 // Stores is the pair of knowledge stores an agent reads and writes. Both
@@ -69,15 +56,6 @@ type Item struct {
 type Stores struct {
 	repo   *knowledge.Store
 	global *knowledge.Store
-
-	// policy decides when an idle note fades and retires. The zero value
-	// means DefaultAgePolicy.
-	policy AgePolicy
-	// now is the ageing clock, so tests do not have to sleep.
-	now func() time.Time
-	// mu serialises ledger writes. Reads tolerate a small race: writes
-	// land by rename, so a reader sees the old ledger or the new one.
-	mu sync.Mutex
 
 	// allowSecrets disables the credential guard on the write path. It
 	// exists only for the evaluation harness, which measures the store
@@ -151,8 +129,6 @@ func (s *Stores) write(scope Scope, name, body string, replace bool) (knowledge.
 	if err != nil {
 		return knowledge.Entry{}, err
 	}
-	// A save is the strongest signal a note can have: someone chose it.
-	s.RecordWrite(scope, name)
 	return entry, nil
 }
 
@@ -174,7 +150,6 @@ func (s *Stores) Forget(scope Scope, name string) error {
 	if err := store.Remove(name); err != nil {
 		return err
 	}
-	s.dropUsage(scope, name)
 	return nil
 }
 
@@ -191,28 +166,14 @@ func (s *Stores) List() ([]Item, error) {
 		if err != nil {
 			return nil, err
 		}
-		ledger := s.loadUsage(store)
-		policy := s.agePolicy()
-		now := s.clock()
 		for _, entry := range entries {
-			usage, ok := ledger[entry.Name]
-			if !ok || usage.Created.IsZero() {
-				usage.Created = entry.Updated
-			}
-			age := ageOf(usage, policy, now)
 			items = append(items, Item{
-				Name:        entry.Name,
-				Scope:       scope,
-				Summary:     entry.Summary,
-				Size:        entry.Size,
-				Updated:     entry.Updated,
-				Path:        entry.Path,
-				Reads:       age.Reads,
-				LastUsed:    age.LastUsed,
-				State:       age.State,
-				Idle:        age.Idle,
-				FadeAfter:   age.FadeAfter,
-				RetireAfter: age.RetireAfter,
+				Name:    entry.Name,
+				Scope:   scope,
+				Summary: entry.Summary,
+				Size:    entry.Size,
+				Updated: entry.Updated,
+				Path:    entry.Path,
 			})
 		}
 	}
@@ -290,72 +251,31 @@ func (s *Stores) Has(scope Scope, name string) bool {
 // a large store costs a few hundred tokens and the agent calls the memory
 // tool for the rest.
 //
-// It is also where ageing pays for itself. Retired notes are left out, so
-// a note nothing reads stops costing a prompt line, and which notes fit
-// the entry cap is decided by last use, so the ones that proved useful
-// survive. When every note is unused the choice falls back to name, which
-// is the stable order a fresh store has.
+// The order is the listing order: repo first, newest first. Nothing about
+// a read changes it, so the block stays byte-identical between sessions
+// and the provider's prompt cache stays warm.
 func (s *Stores) Index(maxEntries int, maxBytes int) string {
 	items, err := s.List()
 	if err != nil || len(items) == 0 {
 		return ""
 	}
-	active := make([]Item, 0, len(items))
-	retired := 0
-	for _, item := range items {
-		if item.State == AgeRetired {
-			retired++
-			continue
-		}
-		active = append(active, item)
-	}
-	// Choose what fits by use, then render by name. Selection on recency
-	// keeps the notes that proved useful when the store outgrows the cap;
-	// rendering in name order keeps the block byte-identical when a read
-	// does not change the selection, so the provider's prompt cache stays
-	// warm. Only a read that swaps a note into the visible set moves it.
-	sort.SliceStable(active, func(i, j int) bool {
-		if !active[i].LastUsed.Equal(active[j].LastUsed) {
-			return active[i].LastUsed.After(active[j].LastUsed)
-		}
-		if active[i].Scope != active[j].Scope {
-			return active[i].Scope == ScopeRepo
-		}
-		return active[i].Name < active[j].Name
-	})
-	selected := make([]Item, 0, len(active))
+	var b strings.Builder
 	bytesUsed := 0
-	for _, item := range active {
-		if maxEntries > 0 && len(selected) >= maxEntries {
+	listed := 0
+	for _, item := range items {
+		if maxEntries > 0 && listed >= maxEntries {
 			break
 		}
 		line := fmt.Sprintf("- %s [%s]: %s\n", item.Name, item.Scope, item.Summary)
 		if maxBytes > 0 && bytesUsed+len(line) > maxBytes {
 			break
 		}
-		selected = append(selected, item)
+		b.WriteString(line)
 		bytesUsed += len(line)
+		listed++
 	}
-	sort.SliceStable(selected, func(i, j int) bool {
-		if selected[i].Scope != selected[j].Scope {
-			return selected[i].Scope == ScopeRepo
-		}
-		return selected[i].Name < selected[j].Name
-	})
-	var b strings.Builder
-	for _, item := range selected {
-		fmt.Fprintf(&b, "- %s [%s]: %s\n", item.Name, item.Scope, item.Summary)
-	}
-	if omitted := len(active) - len(selected); omitted > 0 {
+	if omitted := len(items) - listed; omitted > 0 {
 		fmt.Fprintf(&b, "- and %d more\n", omitted)
-	}
-	// A retired note is invisible in the prompt but not gone, and the
-	// agent should know that search still reaches it.
-	if retired > 0 {
-		hint := fmt.Sprintf("- %d older note(s) retired from this list; memory search still finds them\n", retired)
-		if maxBytes <= 0 || b.Len()+len(hint) <= maxBytes {
-			b.WriteString(hint)
-		}
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

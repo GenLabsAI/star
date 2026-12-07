@@ -173,57 +173,9 @@ listing delay rather than a knowledge delay.
   up without the agent.
 
 A note that is still listed but no longer true is a note the agent will
-hit, correct, and replace. Notes nobody reads also age out of the prompt;
-see below. Ageing never deletes a file, and `forget` still deletes on
-purpose.
-
-## Ageing
-
-A note costs a prompt line whether or not anyone reads it, so memory
-tracks use. The signal is deliberately narrow: a note is **used** when the
-agent opens it with `memory get`, or when a person opens it in `/memory`.
-Being listed in the index is not use (every note is listed, so it would be
-a constant), and a search hit is not use (one search can surface eight
-notes without anyone reading one).
-
-Usage lives in `.usage.json` beside the notes in each scope. The knowledge
-store only reads `*.md`, so `star knowledge`, search and the dialog never
-see the ledger, and writes land by rename so a reader gets the old ledger
-or the new one. A note written before the ledger existed is aged from its
-file date, not from the upgrade.
-
-Each note's clock is the latest of: when it was created, last written, or
-last read. Three states follow from that:
-
-| State | When | What happens |
-| --- | --- | --- |
-| active | idle under 30 days | in the session prompt, badge says reads or age |
-| fading | 30 days idle | still in the prompt; the dialog labels it `fading` |
-| retired | 90 days idle if never read, 180 if ever read | out of the prompt; the file is untouched |
-
-The asymmetry is the point. A note that has been read at least once buys
-patience; a note nobody has ever opened is the one most likely to be
-noise. Both windows are long enough that a quiet week, or a holiday,
-cannot age anything: fading starts at a month and retirement is three
-months at the earliest.
-
-Retirement is not deletion. The markdown file stays where it was, the
-dialog still lists it with the reason, `memory search` still finds it
-(and labels it retired), and opening it — in the tool or in the dialog —
-resets the clock. The index prints one line saying retired notes exist, so
-the agent knows search reaches them.
-
-The index selects which active notes fit by last use, then renders them by
-name: when a store is larger than the prompt cap the notes that proved
-useful keep their place, and a read that does not change the selection
-leaves the block byte-identical, so the prompt cache stays warm. An
-untouched store falls back to name order, which is the stable order it had
-before.
-
-Retiring is recomputed on each listing rather than swept by a background
-job, so there is nothing to crash halfway and nothing to recover. Every
-row in `/memory` carries the usage that produced its state, and the open
-note carries the reason in full.
+hit, correct, and replace. Nothing ages out: a note stays exactly as
+written until someone replaces or forgets it. There is no expiry, no
+scoring and no usage ledger.
 
 ## Inspecting and editing
 
@@ -271,8 +223,8 @@ alone because the measurements said they were already at the right place.
 ## Where the code lives
 
 - `internal/memory` - new package: scopes, search, dedupe, the tool, the
-  extractor, the credential and narration guard (`content.go`), and the
-  usage ledger that ageing runs on (`usage.go`). Unit tests plus an
+  extractor and the credential and narration guard (`content.go`). Unit
+  tests plus an
   injectable model call so extraction is testable without a provider,
   and a benchmark that drives the real extractor over labelled
   transcripts (`eval_test.go`).

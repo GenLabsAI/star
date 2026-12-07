@@ -19,6 +19,20 @@ const MemoryID = "memory"
 // grow it past the screen.
 const memoryVisibleRows = 12
 
+// Memory notes are prose, not key-value rows, so the dialog is not held to
+// the narrow dialog default: at 80 columns it uses what fits, and on a wide
+// terminal it takes most of the width instead of wrapping a sentence every
+// 66 cells.
+const (
+	memoryDialogMinWidth = 46
+	memoryDialogMaxWidth = 160
+	memoryDialogMargin   = 8
+)
+
+func memoryDialogWidth(areaWidth, frame int) int {
+	return max(memoryDialogMinWidth, min(memoryDialogMaxWidth, areaWidth-frame-memoryDialogMargin))
+}
+
 // Memory shows what the agent remembers: the durable notes it kept from
 // earlier sessions, in both scopes. Enter opens one in full, d forgets it.
 // Editing is deliberately not here: a note is a file, and the agent that
@@ -130,12 +144,6 @@ func (m *Memory) HandleMsg(msg tea.Msg) Action {
 			m.status = err.Error()
 			return nil
 		}
-		// Opening a note is a read: it resets the ageing clock, which is
-		// how a fading or retired note comes back.
-		m.stores.RecordRead(item.Scope, item.Name)
-		if item.State != memory.AgeActive {
-			m.status = "Opening " + item.Name + " resets its ageing clock"
-		}
 		m.body = strings.Split(strings.TrimRight(body, "\n"), "\n")
 		m.bodyOffset = 0
 		m.detail = true
@@ -160,7 +168,7 @@ func (m *Memory) HandleMsg(msg tea.Msg) Action {
 // Draw implements Dialog.
 func (m *Memory) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := m.com.Styles
-	m.width = max(30, min(defaultDialogMaxWidth, area.Dx()-t.Dialog.View.GetHorizontalFrameSize()))
+	m.width = memoryDialogWidth(area.Dx(), t.Dialog.View.GetHorizontalFrameSize())
 	DrawCenter(scr, area, m.dialogContent())
 	return nil
 }
@@ -171,13 +179,7 @@ func (m *Memory) dialogContent() string {
 	rc := NewRenderContext(t, m.width)
 	rc.Title = "Memory"
 	if m.detail && m.cursor < len(m.items) {
-		item := m.items[m.cursor]
-		rc.TitleInfo = t.Dialog.SecondaryText.Render(memoryScopeLabel(item))
-		// The reason a note is fading, in the place the user is looking.
-		rc.AddPart(t.Dialog.SecondaryText.
-			Width(innerWidth).
-			Padding(0, 1).
-			Render(item.AgeInfo().Explanation()))
+		rc.TitleInfo = t.Dialog.SecondaryText.Render(memoryScopeLabel(m.items[m.cursor]))
 	}
 	rc.AddPart(m.innerContent(innerWidth))
 	if m.status != "" {
@@ -209,7 +211,7 @@ func (m *Memory) innerContent(innerWidth int) string {
 		if item.Scope == memory.ScopeGlobal {
 			tag = "[global]"
 		}
-		line := tag + " " + item.Name + " (" + item.AgeInfo().Badge() + ")  " + item.Summary
+		line := tag + " " + item.Name + "  " + item.Summary
 		if i == m.cursor {
 			rows = append(rows, t.Dialog.SelectedItem.Render(truncateToWidth(line, innerWidth-2)))
 			continue
@@ -274,8 +276,8 @@ func truncateToWidth(line string, width int) string {
 	return string(runes[:width-3]) + "..."
 }
 
-// memoryScopeLabel renders an entry's name, scope and age for the detail
-// header, so a stale note is recognisable before it is trusted.
+// memoryScopeLabel renders an entry's name, scope and date for the detail
+// header, so a note can be recognised before it is trusted.
 func memoryScopeLabel(item memory.Item) string {
 	return fmt.Sprintf("%s [%s], updated %s", item.Name, item.Scope, item.Updated.Format("2006-01-02"))
 }

@@ -3,9 +3,11 @@ package memory
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/fantasy"
 	"github.com/charmbracelet/crush/internal/knowledge"
@@ -117,15 +119,19 @@ func TestIndexIsCompactAndBounded(t *testing.T) {
 	t.Parallel()
 
 	stores := newTestStores(t)
-	for _, name := range []string{"alpha", "beta", "gamma"} {
+	// Distinct write times, oldest first, so the newest-first order is not
+	// decided by whichever file happened to land a millisecond later.
+	for i, name := range []string{"alpha", "beta", "gamma"} {
 		_, err := stores.Save(ScopeRepo, name, "# "+name+" headline\n\nbody")
 		require.NoError(t, err)
+		stamp := time.Now().Add(time.Duration(i-3) * time.Hour)
+		require.NoError(t, os.Chtimes(stores.repo.Path(name), stamp, stamp))
 	}
 
 	index := stores.Index(2, 1<<20)
-	require.Contains(t, index, "alpha")
+	require.Contains(t, index, "gamma", "the newest note is listed first")
 	require.Contains(t, index, "beta")
-	require.NotContains(t, index, "gamma")
+	require.NotContains(t, index, "alpha", "the oldest note is the one that falls off")
 	require.Contains(t, index, "and 1 more")
 
 	require.LessOrEqual(t, len(stores.Index(10, 40)), 40+len("\n- and 3 more"))

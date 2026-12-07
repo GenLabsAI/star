@@ -168,16 +168,43 @@ class Recorder:
             pass
 
 
-def settle(rec, seconds=12):
-    """Let the post-turn extractor finish before the still is cut.
+# The editor's placeholder is the turn indicator: Star shows a random
+# working word while the agent (and the post-turn extractor) is busy, and a
+# ready word once the turn is over. These are the words it ships.
+WORKING = ("Working!", "Working...", "Brrrrr...", "Prrrrrrrr...", "Processing...", "Thinking...")
+READY = ("Ready!", "Ready...", "Ready?", "Ready for instructions")
 
-    The working indicator cycles through random labels, so the harness
-    does not try to name it: it just gives the extractor time to finish
-    and keeps draining the pty.
+
+def refocus_editor(rec):
+    """Click the editor before waiting for the turn indicator.
+
+    Expanding a tool call moves focus to the transcript, and the blurred
+    editor keeps whatever placeholder it had at that moment -- often a
+    working word, which reads as a turn still running. Focusing it again
+    makes it show the current state.
+    """
+    rec.click(20, 39, times=1)
+    rec.pump(0.1)
+
+
+def settle(rec, seconds=2, timeout=120):
+    """Wait for the turn to end before the still is cut.
+
+    A still taken while the editor still says a working word carries
+    post-turn noise into the frame. The ready word is the honest signal
+    that the turn, including the extractor, has finished; the seconds
+    argument is only a floor so the last lines have time to paint.
     """
     end = time.time() + seconds
     while time.time() < end:
         rec.pump(0.05)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        rec.pump(0.05)
+        text = rec.text()
+        if any(word in text for word in READY) and not any(word in text for word in WORKING):
+            return
+    raise TimeoutError("turn status never cleared")
 
 
 def frame(rec, label):
@@ -224,7 +251,7 @@ def drive(rec, repo):
     rec.send("\r")
     rec.wait_for("esc exit", timeout=30)
     time.sleep(0.8)
-    rec.send("\r")  # open the entry: a read, which resets its ageing clock
+    rec.send("\r")  # open the entry in the dialog
     rec.wait_for("so a cached pass never hides a failure", timeout=20)
     frame(rec, "02-memory-dialog")
     rec.send("\x1b")
@@ -260,7 +287,8 @@ def drive(rec, repo):
     rec.double_click_text("1 failed")
     rec.wait_for("double-click to collapse", timeout=10)
     rec.wait_for("Refused", timeout=20)
-    rec.wait_for("never the key", timeout=60)
+    rec.wait_for("never the value itself.", timeout=60)
+    refocus_editor(rec)
     settle(rec)
     frame(rec, "04-credential-guard-refusal")
 
@@ -273,6 +301,7 @@ def drive(rec, repo):
     rec.wait_for("Ran 1 command", timeout=180)
     rec.double_click_text("Ran 1 command")
     rec.wait_for("shipped gate", timeout=120)
+    refocus_editor(rec)
     settle(rec)
     frame(rec, "05-eval-numbers")
 

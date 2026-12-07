@@ -26,6 +26,12 @@ earlier report is still comparable. The 13 added here are the guard cases:
 six credential leaks, three credential pointers that must survive, three
 narration shapes and one narration near-miss.
 
+Ageing was removed from memory after this report was first written. No
+transcript tests it (it lived in the usage ledger and the session index,
+not in the gate), so re-running the gate after the removal leaves every
+figure below unchanged: recall 0.84, dedupe precision 1.00, gate F1 0.91,
+and the same 16 refused credentials.
+
 ## What is counted
 
 Every candidate note in a transcript is labelled by a human:
