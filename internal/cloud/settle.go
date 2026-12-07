@@ -64,6 +64,12 @@ func (c *Client) SettleCloudSession(ctx context.Context, opts RunOptions, starSe
 	if err != nil {
 		return err
 	}
+	// A settle must attach to the machine the caller named, not to whatever
+	// the platform substituted for it. A fresh workspace answers the attach
+	// and produces no snapshot, which is worse than a clear failure.
+	if err := expectCloudSession(opts, cloudSessionID); err != nil {
+		return err
+	}
 	slog.Info("Cloud settle attach", "cloudSession", cloudSessionID)
 
 	dialCtx, cancelDial := context.WithTimeout(ctx, initTimeout)

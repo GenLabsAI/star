@@ -104,6 +104,38 @@ type RunOptions struct {
 	// turn runs on, so the caller can record where the session is
 	// attached. It is called once per created (or recreated) runner.
 	OnCloudSession func(cloudSessionID string)
+	// ExpectCloudSession, when set, is the cloud session that must serve
+	// this turn. The platform keys reuse by chat, so a chat whose machine
+	// was reaped comes back as a fresh one under a different session id.
+	// A caller that knows the exact machine holding a tree (the return
+	// trip, through session_runtime) must not accept that substitution:
+	// a mismatch fails before any prompt is sent.
+	ExpectCloudSession string
+}
+
+// ErrCloudSessionGone means the cloud session a caller named is no longer
+// the one the platform offered. The machine that held the session's tree is
+// gone; running a turn on the replacement would silently work in a fresh
+// workspace instead.
+var ErrCloudSessionGone = errors.New("the cloud machine that held this session is gone")
+
+// expectCloudSession refuses a session the platform substituted. An empty
+// expectation accepts whatever the platform offers: a session that has not
+// recorded a cloud id yet has nothing to pin.
+func expectCloudSession(opts RunOptions, got string) error {
+	want := strings.TrimSpace(opts.ExpectCloudSession)
+	if want == "" || want == got {
+		return nil
+	}
+	return fmt.Errorf("%w: expected session %s, the platform offered %s. The tree is still on its handoff branch, but nothing can be snapshotted from a fresh workspace", ErrCloudSessionGone, shortCloudID(want), shortCloudID(got))
+}
+
+// shortCloudID trims a cloud session id for an error a status row can show.
+func shortCloudID(id string) string {
+	if len(id) <= 8 {
+		return id
+	}
+	return id[:8]
 }
 
 // RunOptionsFromEnv builds RunOptions from the environment. The model
@@ -203,6 +235,9 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 	if err != nil {
 		return err
 	}
+	if err := expectCloudSession(opts, cloudSessionID); err != nil {
+		return err
+	}
 	slog.Info("Cloud session created", "cloudSession", cloudSessionID)
 	if opts.OnCloudSession != nil {
 		opts.OnCloudSession(cloudSessionID)
@@ -219,6 +254,8 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 		slog.Warn("Cloud reused runner did not answer; replacing it", "cloudSession", cloudSessionID)
 		_ = c.DeleteSession(ctx, cloudSessionID)
 		if cloudSessionID, relayURL, reused, err = c.CreateACPSession(ctx, starSessionID); err != nil {
+			turnErr = err
+		} else if err := expectCloudSession(opts, cloudSessionID); err != nil {
 			turnErr = err
 		} else {
 			slog.Info("Cloud session recreated", "cloudSession", cloudSessionID, "reused", reused)

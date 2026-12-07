@@ -36,6 +36,22 @@ else
   id=${2:-}
 fi
 [ -n "$id" ] || { echo "star-handoff: no handoff id; this checkout was not handed off" >&2; exit 1; }
+
+# A snapshot is only meaningful from a checkout that actually holds this
+# handoff. A fresh workspace (an orb that was reaped and recreated, or one
+# whose setup step never reached the apply block) has the base commit and a
+# clean tree; snapshotting it and applying that here looks like a successful
+# return while every file the session had is gone. The marker is written by
+# the applier or the restorer, so it is the honest answer to "did this
+# checkout ever see the handoff?".
+applied=$(cat "$repo/.git/star-handoff-applied" 2>/dev/null || true)
+case "$applied" in
+  "$id"*) ;;
+  *)
+    echo "star-handoff: this checkout never applied handoff $id (marker: ${applied:-absent}). It is a fresh workspace, not this session's tree, so it has no return snapshot to publish." >&2
+    exit 1
+    ;;
+esac
 base=$(cat "$meta/base" 2>/dev/null || git rev-parse HEAD)
 head=$(git rev-parse HEAD)
 if [ "$head" != "$base" ]; then
@@ -180,7 +196,10 @@ snapshot_commit=$(printf '%s\n' "Star handoff $id return snapshot" | \
       commit-tree "$snapshot_tree" -p "$base")
 
 remote=${STAR_HANDOFF_REMOTE:-origin}
-git push --quiet --force --no-verify "$remote" "$snapshot_commit:refs/heads/$branch"
+if ! git push --quiet --force --no-verify "$remote" "$snapshot_commit:refs/heads/$branch"; then
+  echo "star-handoff: could not push the return snapshot to $branch. The cloud machine's git credential may be read-only; a snapshot nobody can fetch is not a return." >&2
+  exit 1
+fi
 
 mkdir -p "$meta"
 printf '%s\n' "$snapshot_commit" > "$meta/return-commit"

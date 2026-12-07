@@ -201,6 +201,29 @@ func TestRestoreRefusesADirtyTarget(t *testing.T) {
 	require.Equal(t, before, gitOut(t, filepath.Join(start, "repo"), "status", "--porcelain=v1", "--untracked-files=all"))
 }
 
+func TestReturnRefusesToSnapshotAFreshCheckout(t *testing.T) {
+	t.Parallel()
+	f := publishFixture(t)
+
+	// A fresh clone at the base is what a reaped orb, or a setup step that
+	// never reached the apply block, leaves behind: the right commit and a
+	// clean tree. A snapshot from it would apply cleanly on the laptop and
+	// delete the session's work, so the exporter must refuse to publish.
+	orb := cloneAt(t, f.bare, f.base)
+	installSnapshotters(t, orb, f.published.Branch)
+	cmd := exec.Command("sh", filepath.Join(orb, ".git", "star-handoff", "return.sh"), orb)
+	cmd.Env = cleanGitEnv()
+	out, err := cmd.CombinedOutput()
+	require.Error(t, err, "a fresh checkout must not publish a return snapshot")
+	require.Contains(t, string(out), "never applied handoff "+f.manifest.HandoffID)
+	require.NotContains(t, string(out), "star-handoff: return snapshot")
+	require.NoFileExists(t, filepath.Join(orb, ".git", "star-handoff", "return-commit"))
+
+	// Nothing reached the origin: the branch does not exist.
+	refs := gitOut(t, f.bare, "for-each-ref", "--format=%(refname)", "refs/heads/"+ReturnBranch(f.manifest.HandoffID))
+	require.Empty(t, strings.TrimSpace(refs))
+}
+
 func TestReturnEpochIsAcceptedOnlyCurrent(t *testing.T) {
 	t.Parallel()
 	require.True(t, returnEpochCurrent(4, 4))

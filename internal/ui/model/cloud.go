@@ -76,6 +76,10 @@ type handoffReclaimDoneMsg struct {
 // handoffToLocal wakes the cloud machine so its resume step snapshots the
 // tree, then applies that tree here. Diverged local edits are never
 // overwritten: the cloud copy lands in a side worktree instead.
+//
+// The trip is bounded and cancellable in the workspace, and marked here so
+// esc cancels it and a second click cannot start a duplicate. It ends in a
+// restored tree, a named error, or a timeout; it never sits on the toast.
 func (m *UI) handoffToLocal() tea.Cmd {
 	loadCmd, err := m.ensureSession()
 	if err != nil {
@@ -89,6 +93,16 @@ func (m *UI) handoffToLocal() tea.Cmd {
 		return util.ReportError(errors.New("Handoff needs a local workspace (unavailable in client/server mode)"))
 	}
 	sessionID := m.currentSessionID()
+	if sessionID == "" {
+		return util.ReportError(errors.New("Handoff needs a session"))
+	}
+	if m.handoffReturning[sessionID] {
+		return util.ReportWarn("A bring-back is already running for this session — esc cancels it")
+	}
+	if m.handoffReturning == nil {
+		m.handoffReturning = make(map[string]bool)
+	}
+	m.handoffReturning[sessionID] = true
 	cmds := []tea.Cmd{util.ReportInfo("Bringing this session's working tree back from the cloud…")}
 	if loadCmd != nil {
 		cmds = append(cmds, loadCmd)
