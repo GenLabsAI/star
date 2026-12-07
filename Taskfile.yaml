@@ -13,6 +13,12 @@ env:
   GOEXPERIMENT: greenteagc
 
 tasks:
+  hooks:install:
+    desc: Route Git hooks through .githooks (local speed bump against pushing main)
+    cmds:
+      - git config --local core.hooksPath .githooks
+      - echo "core.hooksPath = $(git config --local core.hooksPath)"
+
   lint:install:
     desc: Install golangci-lint
     cmds:
@@ -163,27 +169,36 @@ tasks:
     generates:
       - ./internal/agent/hyper/provider.json
 
+  # Releases are cut from merged main, never from a push to main. release.yml
+  # owns the tag: it computes the version, builds every platform and publishes
+  # the GitHub release. This task only re-dispatches that pipeline for the
+  # commit that is already on origin/main, so a human can still release when
+  # the automatic run failed or was skipped.
   release:
-    desc: Create and push a new tag following semver
+    desc: Cut a release from merged main (dispatches release.yml, never pushes main)
     vars:
       NEXT:
         sh: svu next --always || go run github.com/caarlos0/svu/v3@latest next --always
-    prompt: "This will release {{.NEXT}}. Continue?"
+    prompt: "This releases {{.NEXT}} from the current main. Continue?"
     preconditions:
       - sh: '[ $(git symbolic-ref --short HEAD) = "main" ]'
         msg: Not on main branch
+      - sh: "git fetch --quiet origin main && [ $(git rev-parse HEAD) = $(git rev-parse origin/main) ]"
+        msg: "Local main is not the merged origin/main. Release the merged commit: git switch main && git pull --ff-only"
       - sh: "[ $(git status --porcelain=2 | wc -l) = 0 ]"
         msg: "Git is dirty"
+      - sh: "[ -z \"$(git tag --points-at HEAD --list 'v*')\" ]"
+        msg: "This commit is already tagged, so it has been released"
       - sh: 'gh run list --workflow build.yml --commit $(git rev-parse HEAD) --status success --json conclusion -q ".[0].conclusion" | grep -q success'
         msg: "Test build for this commit failed or not present"
       - sh: 'gh run list --workflow snapshot.yml --commit $(git rev-parse HEAD) --status success --json conclusion -q ".[0].conclusion" | grep -q success'
         msg: "Snapshot build for this commit failed or not present"
     cmds:
       - task: fetch-tags
-      - git commit --allow-empty -m "{{.NEXT}}"
-      - git tag --annotate --sign -m "{{.NEXT}}" {{.NEXT}} {{.CLI_ARGS}}
-      - echo "Pushing {{.NEXT}}..."
-      - git push origin main --follow-tags
+      - echo "Dispatching release.yml for {{.NEXT}} on main (no main push)."
+      - gh workflow run release.yml --ref main
+      - gh run list --workflow release.yml --limit 1
+      - echo "It computes the version, tags the merged main commit and publishes the release."
 
   fetch-tags:
     cmds:
