@@ -23,6 +23,7 @@ import (
 	"github.com/charmbracelet/crush/internal/pinentry"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/question"
+	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/shell"
@@ -715,5 +716,14 @@ func (w *AppWorkspace) Store() *config.ConfigStore {
 	return w.store
 }
 
+// Review implements Reviewer for the in-process workspace: the review runs
+// against the local working tree with the app's configured model.
+func (w *AppWorkspace) Review(ctx context.Context, req review.Request) (review.Result, error) {
+	return w.app.Review(ctx, req)
+}
+
 // Compile-time check that AppWorkspace implements Workspace.
-var _ Workspace = (*AppWorkspace)(nil)
+var (
+	_ Workspace = (*AppWorkspace)(nil)
+	_ Reviewer  = (*AppWorkspace)(nil)
+)

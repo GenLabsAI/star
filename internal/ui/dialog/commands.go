@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/permission"
+	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/list"
 	"github.com/charmbracelet/crush/internal/ui/styles"
@@ -466,6 +467,14 @@ func (c *Commands) defaultCommands() []*CommandItem {
 			WithDescription("Run prompts on a cloud machine"),
 		NewCommandItem(c.com.Styles, "push_cloud_work", "Push Cloud Work", "", ActionPushCloudWork{}).
 			WithDescription("Commit and push this session's cloud changes"),
+		NewCommandItem(c.com.Styles, "review", "Review Changes", "", ActionRunReview{
+			Mode:   review.ModeReview,
+			Target: review.Uncommitted(),
+		}).WithDescription("Read the uncommitted diff and report findings"),
+		NewCommandItem(c.com.Styles, "security_review", "Security Review", "", ActionRunReview{
+			Mode:   review.ModeSecurity,
+			Target: review.Uncommitted(),
+		}).WithDescription("Review the uncommitted diff for injection, secrets, authz, deserialisation and traversal"),
 	}
 
 	// Only show session-scoped commands if there's an active session.

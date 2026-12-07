@@ -42,7 +42,11 @@ type Status struct {
 	yolo      bool
 	yeehaw    bool
 	cloud     bool
-	permMode  permission.Mode
+	// reviewing shows a badge while a code review runs; the label names
+	// the target so the user knows what is being read.
+	reviewing   bool
+	reviewLabel string
+	permMode    permission.Mode
 }
 
 // NewStatus creates a new status bar and help model.
@@ -89,6 +93,21 @@ func (s *Status) SetMode(mode uiInputMode, permMode permission.Mode) {
 // cloud machine; when true the status bar shows a CLOUD badge.
 func (s *Status) SetCloudMode(cloud bool) {
 	s.cloud = cloud
+}
+
+// SetReviewing shows or hides the review badge. An empty label on a running
+// review means "uncommitted changes".
+func (s *Status) SetReviewing(reviewing bool, label string) {
+	s.reviewing = reviewing
+	s.reviewLabel = label
+}
+
+// reviewBadge renders the review badge while a review runs.
+func (s *Status) reviewBadge() string {
+	if !s.reviewing {
+		return ""
+	}
+	return s.com.Styles.Status.ModeBadgeReview.String()
 }
 
 // SetYeehaw sets the yeehaw state used for the mode badge. It is orthogonal
@@ -153,7 +172,7 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 	if !s.hideHelp {
 		helpStyle := s.com.Styles.Status.Help
 		helpWidth := area.Dx() - helpStyle.GetPaddingLeft() - helpStyle.GetPaddingRight()
-		badge := s.modeBadge()
+		badge := s.modeBadge() + s.reviewBadge()
 		if badge != "" {
 			// Shrink the hints so the badge does not push them past the
 			// status area.

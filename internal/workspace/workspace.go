@@ -21,6 +21,7 @@ import (
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/question"
+	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/skills"
 )
@@ -113,6 +114,14 @@ type LSPEvent struct {
 	State           lsp.ServerState
 	Error           error
 	DiagnosticCount int
+}
+
+// Reviewer is an optional workspace capability: a workspace that can run a
+// read-only code review in-process. Client/server workspaces do not
+// implement it, so callers must type-assert before use and report
+// review.ErrUnavailable when the assertion fails.
+type Reviewer interface {
+	Review(ctx context.Context, req review.Request) (review.Result, error)
 }
 
 // AgentModel holds the model information exposed to the UI.

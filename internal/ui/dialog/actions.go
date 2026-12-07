@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/oauth"
 	"github.com/charmbracelet/crush/internal/permission"
+	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/charmbracelet/crush/internal/ui/common"
@@ -113,6 +114,25 @@ type (
 	}
 	ActionSummarize struct {
 		SessionID string
+	}
+	// ActionRunReview starts a review from the palette or the chat input.
+	ActionRunReview struct {
+		Mode   review.Mode
+		Target review.Target
+	}
+	// ActionReviewJump opens a finding in the editor at its line.
+	ActionReviewJump struct {
+		File string
+		Line int
+	}
+	// ActionReviewTask hands a finding to the main agent as a task.
+	ActionReviewTask struct {
+		Finding review.Finding
+	}
+	// ActionReviewRerun reruns the review behind an open dialog.
+	ActionReviewRerun struct {
+		Mode   review.Mode
+		Target review.Target
 	}
 	// ActionSelectReasoningEffort is a message indicating a reasoning effort
 	// has been selected.

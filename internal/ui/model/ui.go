@@ -48,6 +48,7 @@ import (
 	"github.com/charmbracelet/crush/internal/pinentry"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/question"
+	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/charmbracelet/crush/internal/sshaskpass"
@@ -352,6 +353,12 @@ type UI struct {
 	// with a cloud turn in flight. Both are keyed by session id.
 	cloudSessions map[string]bool
 	cloudActive   map[string]bool
+
+	// reviewHistory pairs each re-review with the previous run so the
+	// dialog can show resolved, new and remaining findings.
+	reviewHistory *review.History
+	// reviewInFlight keeps a second /review from racing the first.
+	reviewInFlight bool
 	// cloudPrompt waits for the GitHub token dialog so the prompt can
 	// start once the user pastes a token or skips it.
 	cloudPrompt *cloudPromptPending
@@ -679,6 +686,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		skillStates:         skills.GetLatestStates(),
 		cloudSessions:       make(map[string]bool),
 		cloudActive:         make(map[string]bool),
+		reviewHistory:       review.NewHistory(),
 	}
 
 	status := NewStatus(com, ui)
@@ -1053,6 +1061,8 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break
 		}
 		cmds = append(cmds, m.startCloudSend(msg.content, msg.attachments))
+	case reviewDoneMsg:
+		cmds = append(cmds, m.finishReview(msg))
 	case agentRunSubmittedMsg:
 		// The fetch below shows the prompt if it was queued.
 		m.promptQueue.Settle(msg.pendingID)
@@ -2651,6 +2661,18 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
 			return nil
 		})
 		m.dialog.CloseDialog(dialog.CommandsID)
+	case dialog.ActionRunReview:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		cmds = append(cmds, m.runReview(msg.Mode, msg.Target))
+	case dialog.ActionReviewJump:
+		m.dialog.CloseDialog(dialog.ReviewID)
+		cmds = append(cmds, m.openReviewEditor(msg.File, msg.Line))
+	case dialog.ActionReviewTask:
+		m.dialog.CloseDialog(dialog.ReviewID)
+		cmds = append(cmds, m.sendMessage(review.FixPrompt(msg.Finding)))
+	case dialog.ActionReviewRerun:
+		m.dialog.CloseDialog(dialog.ReviewID)
+		cmds = append(cmds, m.runReview(msg.Mode, msg.Target))
 	case dialog.ActionToggleHelp:
 		m.status.ToggleHelp()
 		m.dialog.CloseDialog(dialog.CommandsID)
@@ -3761,6 +3783,12 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 						m.openPlanHandoff()
 					}
 					return nil
+				}
+
+				if handled, cmd := m.handleReviewSubmit(value); handled {
+					m.randomizePlaceholders()
+					m.historyReset()
+					return tea.Batch(cmd, m.loadPromptHistory())
 				}
 
 				if handled, cmd := m.handleCloudSubmit(value, attachments); handled {
