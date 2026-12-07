@@ -29,17 +29,19 @@ Scratch layer heads from that run: `c042ee70` (design), `9c4f56a0` (slice 1),
 `1350c714` (tui), `3dc21991` (bringback), `72b7255d` (review fix),
 `15022460` (memory ageing), `742251e3` (memory guard), `b325f8ce` (repo
 guard). Those hashes are *not* published; they only identify the audit run.
+L9 was not in that clone: `070ad034` is `16119a531` merged onto `266af7472`
+in a second pass on the same toolchain.
 
 ## The short version
 
-- The eight handoff layers are already a **linear chain**: each branch contains
+- The nine handoff layers are already a **linear chain**: each branch contains
   the one before it, and none of them has moved `main`. Merged in order they
   are a fast-forward of `918dea02e` with **zero conflicts**. "Clean" here means
   "nobody had to resolve anything", not "the code agrees".
   L3 is the one exception to "contains the one before it": it is cut
   from slice 2's head, so slice 3 merges onto it instead of containing it,
   and that merge is clean too.
-- The whole 12-layer stack (handoff + memory + guard) merges clean and
+- The whole 13-layer stack (handoff + memory + guard) merges clean and
   `go build ./...` passes at every layer.
 - There is **one real regression the clean merges hide**: `feat/handoff-slice2`
   adds `Path()` to the `worktree.Manager` interface and does not update the
@@ -67,14 +69,15 @@ guard). Those hashes are *not* published; they only identify the audit run.
 | L6 | TUI proof | `feat/handoff-tui-proof` | `c72f8948b` | 5 | `internal/ui/model/{cloud,status,ui}.go` | L5 | clean | none | pass | pass: ui/model |
 | L7 | bring-back | `fix/handoff-bringback-target` | `ae4d2255f` | 4 | `internal/cloud`, `internal/handoff`, `internal/ui/dialog`, `internal/ui/model` | L6 | clean | none | pass | pass: cloud, handoff, ui/dialog, ui/model, workspace |
 | L8 | review fix | `fix/handoff-review-findings` | `266af7472` | 1 | `internal/handoff`, `internal/sessionruntime`, `internal/workspace`, `docs/handoff-review.md` | L7 | clean | none | pass | pass: handoff, sessionruntime, workspace |
-| L9 | memory ageing | `freebuff/2ebbc904023f38744ac33340` | `286ebfc98` | 1 | `internal/memory`, `internal/ui/dialog`, `docs/memory.md` | `main` (also proven on top of L8) | clean | none | pass | pass: memory, ui/dialog |
-| L10 | memory guard | `freebuff/eac0d6ac4f11fe40f9b68376` | `5ff230ee6` | 2 (contains L9) | `internal/memory`, `internal/app/memory.go`, `internal/ui/dialog/memory.go` | L9 | clean | none | pass | pass: app, memory |
-| L11 | repo guard | `freebuff/6c6cc4978851f041cfefdf20` | `a4efcadf5` | 1 | `AGENTS.md`, `Taskfile.yaml`, `.githooks/pre-push`, `flake.nix`, `docs/main-ruleset.md` | `main` | clean | none | pass | none (no Go changes) |
+| L9 | rough edges | `fix/handoff-rough-edges` | `16119a531` | 2 | `internal/handoff`, `internal/cloud/bootstrap.go`, `internal/agent/tools/move_session.go`, `internal/ui/model`, `docs/handoff-review.md` | L8 | clean | none | pass | pass: handoff, cloud, ui/model |
+| L10 | memory ageing | `freebuff/2ebbc904023f38744ac33340` | `286ebfc98` | 1 | `internal/memory`, `internal/ui/dialog`, `docs/memory.md` | `main` (also proven on top of L8) | clean | none | pass | pass: memory, ui/dialog |
+| L11 | memory guard | `freebuff/eac0d6ac4f11fe40f9b68376` | `5ff230ee6` | 2 (contains L10) | `internal/memory`, `internal/app/memory.go`, `internal/ui/dialog/memory.go` | L10 | clean | none | pass | pass: app, memory |
+| L12 | repo guard | `freebuff/6c6cc4978851f041cfefdf20` | `a4efcadf5` | 1 | `AGENTS.md`, `Taskfile.yaml`, `.githooks/pre-push`, `flake.nix`, `docs/main-ruleset.md` | `main` | clean | none | pass | none (no Go changes) |
 
 Two ordering facts, both measured, not assumed:
 
-- **Memory after handoff** (L9, L10 applied on top of L8) merged clean and built.
-- **Handoff after memory** (`fix/handoff-review-findings` merged onto L10's tip)
+- **Memory after handoff** (L10, L11 applied on top of L8) merged clean and built.
+- **Handoff after memory** (`fix/handoff-review-findings` merged onto L11's tip)
   also merged clean and built. The two tracks touch disjoint files, so their
   relative order is free.
 
@@ -639,7 +642,121 @@ EOF
 )"
 ```
 
-### L9 — memory ageing
+### L9 — rough edges
+
+- Branch: `fix/handoff-rough-edges` (`aac6b63a3`, `16119a531`)
+- Depends on: L8
+
+**Title:** `fix(handoff): close the review's R2-R7 rough edges`
+
+**Body:**
+
+```markdown
+Closes the six rough edges the adversarial review left open in
+docs/handoff-review.md (R2-R7), and records the new invariant for each one:
+
+- R2: a side worktree is removed only when this code recorded that exact path
+  for that session and handoff, git still lists it as a linked worktree, and it
+  is clean; every other case is refused by name (ErrSideWorktreeNotOwned,
+  ErrSideWorktreeDirty).
+- R3: the repo name is assigned once through shellQuote and every use expands
+  the variable, in both handoff scripts and in internal/cloud/bootstrap.go,
+  which had the same defect off the handoff path.
+- R4: a failed return.sh keeps its stderr, reported as a bounded tail (4 lines,
+  400 columns) in the snapshot step's error instead of being discarded.
+- R5: status.txt is written only once the state it describes has settled. The
+  status travels in the manifest, captured by Create after the stability check
+  proved the tree had not moved, so a publish ships the status of the bundle it
+  publishes; return.sh writes its status after both trees are final, through a
+  temp file and a rename. The second commit ships that status even when it is
+  empty.
+- R6: a side-mode return keeps the cloud hold and the CLOUD badge and says the
+  cloud tree was not applied, instead of claiming the tree came home.
+- R7: the local tree is re-read immediately before the in-place apply, and the
+  return refuses with ErrTreeChanged if it moved.
+
+Why: the review would not merge the stack on these paths. R2 removed a
+side-worktree directory it had not created; R3 ran a repo name through the
+shell; R4 discarded the only actionable error; R5 shipped a status that
+described a different tree than the bundle; R6 claimed the tree came home while
+the cloud still held it; R7 could overwrite an edit made between the comparison
+and the install.
+
+Proven: rough_edges_behaviour_test.go compiles against 266af7472 and every test
+in it fails there for the intended reason; the failing-first table is in
+docs/handoff-review.md. R7 has no failing-first form - it needs the beforeApply
+seam - so it is guarded by removing the re-check from the fixed tree, which
+reproduces the old outcome (no error, the concurrent edit overwritten).
+Independently re-verified for this document: merge clean onto L8 (`070ad034`,
+no conflicts), go build ./... passes, and go test passes with -count=1 for
+internal/handoff, internal/cloud and internal/ui/model, one package at a time,
+on go1.27.4 with CGO_ENABLED=0 and GOEXPERIMENT=greenteagc. internal/agent/tools
+was not tested: the pre-existing /tmp/crush-test ownership defect described
+above fails it on main too.
+
+Deliberately left out: no live recording - no pty run and no cloud runner;
+every item here is a deterministic test. R1's nits and N1-N5 are untouched.
+Whether a side-mode return should be its own persisted state (and what the
+status bar shows) is a product decision this layer does not make.
+```
+
+```sh
+gh pr create --repo GenLabsAI/star \
+  --base fix/handoff-review-findings \
+  --head fix/handoff-rough-edges \
+  --title "fix(handoff): close the review's R2-R7 rough edges" \
+  --body "$(cat <<'EOF'
+Closes the six rough edges the adversarial review left open in
+docs/handoff-review.md (R2-R7), and records the new invariant for each one:
+
+- R2: a side worktree is removed only when this code recorded that exact path
+  for that session and handoff, git still lists it as a linked worktree, and it
+  is clean; every other case is refused by name (ErrSideWorktreeNotOwned,
+  ErrSideWorktreeDirty).
+- R3: the repo name is assigned once through shellQuote and every use expands
+  the variable, in both handoff scripts and in internal/cloud/bootstrap.go,
+  which had the same defect off the handoff path.
+- R4: a failed return.sh keeps its stderr, reported as a bounded tail (4 lines,
+  400 columns) in the snapshot step's error instead of being discarded.
+- R5: status.txt is written only once the state it describes has settled. The
+  status travels in the manifest, captured by Create after the stability check
+  proved the tree had not moved, so a publish ships the status of the bundle it
+  publishes; return.sh writes its status after both trees are final, through a
+  temp file and a rename. The second commit ships that status even when it is
+  empty.
+- R6: a side-mode return keeps the cloud hold and the CLOUD badge and says the
+  cloud tree was not applied, instead of claiming the tree came home.
+- R7: the local tree is re-read immediately before the in-place apply, and the
+  return refuses with ErrTreeChanged if it moved.
+
+Why: the review would not merge the stack on these paths. R2 removed a
+side-worktree directory it had not created; R3 ran a repo name through the
+shell; R4 discarded the only actionable error; R5 shipped a status that
+described a different tree than the bundle; R6 claimed the tree came home while
+the cloud still held it; R7 could overwrite an edit made between the comparison
+and the install.
+
+Proven: rough_edges_behaviour_test.go compiles against 266af7472 and every test
+in it fails there for the intended reason; the failing-first table is in
+docs/handoff-review.md. R7 has no failing-first form - it needs the beforeApply
+seam - so it is guarded by removing the re-check from the fixed tree, which
+reproduces the old outcome (no error, the concurrent edit overwritten).
+Independently re-verified for this document: merge clean onto L8 (070ad034, no
+conflicts), go build ./... passes, and go test passes with -count=1 for
+internal/handoff, internal/cloud and internal/ui/model, one package at a time,
+on go1.27.4 with CGO_ENABLED=0 and GOEXPERIMENT=greenteagc. internal/agent/tools
+was not tested: the pre-existing /tmp/crush-test ownership defect described
+above fails it on main too.
+
+Deliberately left out: no live recording - no pty run and no cloud runner;
+every item here is a deterministic test. R1's nits and N1-N5 are untouched.
+Whether a side-mode return should be its own persisted state (and what the
+status bar shows) is a product decision this layer does not make.
+EOF
+)"
+```
+
+### L10 — memory ageing
 
 - Branch: `freebuff/2ebbc904023f38744ac33340` (`286ebfc98`)
 - Depends on: `main` (the memory commit `918dea02e`)
@@ -687,10 +804,10 @@ EOF
 )"
 ```
 
-### L10 — memory secret and narration guard
+### L11 — memory secret and narration guard
 
 - Branch: `freebuff/eac0d6ac4f11fe40f9b68376` (`286ebfc98`, `5ff230ee6`)
-- Depends on: L9 (it contains L9)
+- Depends on: L10 (it contains L10)
 
 **Title:** `feat(memory): refuse credentials and narration before they reach the store`
 
@@ -733,7 +850,7 @@ EOF
 )"
 ```
 
-### L11 — repo guard
+### L12 — repo guard
 
 - Branch: `freebuff/6c6cc4978851f041cfefdf20` (`a4efcadf5`)
 - Depends on: `main`
@@ -849,10 +966,13 @@ below.
 - L4's direct-apply branch, reclaim, and the stale-epoch refusal (the README
   says so).
 - L8's S3, S4, W1, W2, W3, W4 — deterministic tests, no live run.
-- L9's ageing gate: measured on a labelled transcript set, not on a live
+- L9's rough edges: deterministic behaviour tests only (the failing-first
+  table is in `docs/handoff-review.md`); no live recording, no pty run, no
+  runner.
+- L10's ageing gate: measured on a labelled transcript set, not on a live
   session.
-- L10's secret/narration guard: content tests plus the labelled set.
-- L11: no runtime path; shell hook and docs.
+- L11's secret/narration guard: content tests plus the labelled set.
+- L12: no runtime path; shell hook and docs.
 - Everything in this document about merge status, builds and package tests is
   **compile/unit evidence from this audit**, not a runtime check. The TUI was
   not driven and no cloud runner was used here.
@@ -915,20 +1035,20 @@ limitation of the review's environment, not of its findings.
 ## What needs a human decision
 
 1. **`main`'s unreviewed memory commit `918dea02e` (released as v0.1.196).**
-   Keep it and merge L9/L10 on top, or merge `revert/unreleased-memory-918dea02e`
+   Keep it and merge L10/L11 on top, or merge `revert/unreleased-memory-918dea02e`
    (clean on plain main; proven). You cannot do both: the revert conflicts
    modify/delete with the memory tracks in 7 files. If the memory feature is
-   wanted, the revert branch should be abandoned; if it is not, L9 and L10 must
+   wanted, the revert branch should be abandoned; if it is not, L10 and L11 must
    be dropped with it.
 2. **Who fixes the `mockWorktreeManager.Path` regression.** It belongs to L2's
    author (the interface change is theirs). Landing it as a commit on
    `feat/handoff-slice2` keeps the stack green; landing it as a separate fix on
    top of L2 also works, but then L2 merges red. This audit did not rewrite the
    branch.
-3. **Branch names for L9/L10.** `freebuff/<uuid>` is a workspace artifact, not a
+3. **Branch names for L10/L11.** `freebuff/<uuid>` is a workspace artifact, not a
    reviewable name. Renaming the remote branch is the owner's call; this audit
    did not move any ref.
-4. **Whether the repo guard merges first.** L11 changes the rules agents follow
+4. **Whether the repo guard merges first.** L12 changes the rules agents follow
    (no direct main pushes, release from merges). Merging it before the rest
    would enforce the policy this stack assumes; it also changes `AGENTS.md`
    for every agent, which is a policy decision, not a code one.
@@ -936,3 +1056,9 @@ limitation of the review's environment, not of its findings.
    commit with L2; `feat/cloud-browser-acp` contains
    `feat/cloud-browser-tool`. Merging them in the wrong pair order produces
    empty diffs or duplicate review.
+6. **Side-mode returns keep the cloud hold (L9).** A side-mode return now keeps
+   the cloud hold, so the session stays CLOUD until the user reconciles the side
+   worktree or reclaims; a second Bring Back to the same side worktree path is
+   refused rather than silently replaced. Whether side mode should be its own
+   persisted state (and what the status bar shows) is a product call not made
+   here.
