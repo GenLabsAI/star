@@ -269,7 +269,17 @@ Memory files store commands, preferences, and codebase info. Update them when yo
 - Code style preferences
 - Important codebase patterns
 - Useful project information
+
+You also have a `memory` tool for durable notes that outlive this session. Save what is still true next week and not obvious from the code: a command with a required flag, an environment trap, a decision and its reason, what "done" means here. Do not save what you did, status, or anything the store already says; search first. Notes in <project_memory> below are already loaded by name; call the memory tool to read one in full, and only when a task touches it.
 </memory_instructions>
+
+{{if .Memory}}
+<project_memory>
+Durable notes from earlier sessions in this project and from this user. They were true when written; if one contradicts what you observe, trust the code, then correct the note.
+
+{{.Memory}}
+</project_memory>
+{{end}}
 
 <code_conventions>
 Before writing code:

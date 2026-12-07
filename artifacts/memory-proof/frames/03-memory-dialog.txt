@@ -1,0 +1,34 @@
+
+  ╱╱╱ STAR ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ /tmp/tmp.lonzlrGDY7/workspace • ~2% • ctrl+d open
+
+ │ Remember this for the repo: never run go test ./... here. One linker process per package, about 1GB each,
+ │ and it freezes the box. Run one package at a time with -count=1.
+
+   ✓ Memory (double-click to expand)
+
+   Saved. I will still know this in a new session.
+
+   ◇ Mock via Mock in 1s ────────────────────────────────────────────────────────────────────────────────────
+
+
+
+
+                     ╭────────────────────────────────────────────────────────────────────╮
+                     │ Memory ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
+                     │ [repo] test-commands  Never run `go test ./...` on this machine... │
+                     │ ↑/k up • ↓/j down • enter read • d forget • esc exit               │
+                     ╰────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+   > Ready...
+ :::
+ :::
+
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+j newline • ctrl+c quit …
+
