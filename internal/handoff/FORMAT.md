@@ -50,6 +50,10 @@ approximation: a `0600` secret stays `0600`, a `0700` directory stays `0700`.
 `oid` is the git blob id for tracked entries; the far side reads the content
 by oid and checks it against `sha256` before writing it.
 
+The published branch also carries `worktree_tree` beside `index_tree`, so a
+recreated orb can compare its outbound tree with the newest snapshot without
+importing anything.
+
 `handoff_id` is `ho_` + the first 16 bytes of sha256 over the payload view:
 version, base, both trees, `tracked`, `untracked`, `dirs`, `deleted` and
 `sections`. It deliberately excludes `source`, so the same dirty tree bundles
@@ -182,6 +186,28 @@ tree and worktree tree still equal the outbound ones. Otherwise it is
 checked out in `<repo>/.crush/handoffs/<session>/<id>` and the local edits
 are left exactly as they were; `.git/info/exclude` keeps that scratch tree
 out of `git status`.
+
+The snapshot's `lease` sidecar names one epoch **past** the hold it was
+given: the tree it captured is the one that exists after the hold began. The
+laptop therefore accepts the handed-out epoch or the one past it, and the
+cloud side can tell a snapshot that is newer than its own bundle from one
+that is not.
+
+## Replaying on a recreated orb
+
+A recreated cloud machine has no `.git/star-handoff-applied` marker, so the
+setup step used to replay the outbound bundle — silently reverting the tree
+to the state before the last cloud turn. The setup step now looks for
+`refs/heads/star/return/<id>` before touching the worktree:
+
+- **snapshot epoch ahead of the bundle's** → the bundle is superseded. It is
+  refused and `restore.sh` rebuilds the snapshot's tree instead (pack import,
+  tracked files by `checkout-index`, untracked tar, deletions, staged index,
+  real modes), then verifies the result against the snapshot's `status.txt`.
+  The marker records `<id>@<snapshot commit>`.
+- **no snapshot, or one that is not newer** → the outbound bundle is applied
+  as before. A snapshot that is not newer belongs to an earlier hold of
+  byte-identical content; `Publish` clears that branch for the same reason.
 
 ## The lease
 

@@ -41,6 +41,8 @@ func main() {
 		err = cross(os.Args[2:])
 	case "roundtrip":
 		err = roundtrip(os.Args[2:])
+	case "slice4":
+		err = slice4(os.Args[2:])
 	default:
 		usage()
 	}
@@ -53,6 +55,7 @@ func main() {
 func usage() {
 	fmt.Fprintln(os.Stderr, "usage: handoffproof cross -base <commit> [-keep]")
 	fmt.Fprintln(os.Stderr, "       handoffproof roundtrip -base <commit> [-work dir] [-keep]")
+	fmt.Fprintln(os.Stderr, "       handoffproof slice4 -base <commit> [-work dir] [-keep]")
 	os.Exit(2)
 }
 
