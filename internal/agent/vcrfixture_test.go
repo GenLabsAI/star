@@ -38,6 +38,12 @@ import (
 // Nothing outside the fixture root is normalized: any other path in a request
 // or in a recorded response is compared exactly as before, so a real path
 // regression elsewhere still fails the replay.
+//
+// The recorded side cannot be rewritten in place: charm.land/x/vcr builds the
+// recorder itself, so its matcher and the cassette it loads are private and
+// nothing can rewrite an interaction before matching. Rewriting the request
+// into the recorded spelling buys the same blindness to where the fixture
+// lives without reimplementing the matcher or editing the cassettes.
 type fixturePathReplayer struct {
 	next      http.RoundTripper
 	canonical rootRewrite
