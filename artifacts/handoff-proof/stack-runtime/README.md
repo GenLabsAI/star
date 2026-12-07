@@ -112,7 +112,7 @@ README.md                     this file
 record_stack_runtime.py       pty driver: publish, cloud turn, bring back
 compare_return_bundle.py      return-bundle → laptop hash comparison
 run2/capture.cast             raw asciicast v2 of the real session (authority)
-run2/handoff-stack-runtime.mp4   replay of that stream, 140x45
+run2/handoff-stack-runtime.mp4   replay of that stream, 140x45 terminal at 8fps
 run2/handoff-stack-runtime.gif   the same, smaller
 run2/stills/                  one PNG per labelled frame
 run2/frames/                  the same frames as text
