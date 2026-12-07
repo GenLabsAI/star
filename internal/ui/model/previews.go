@@ -8,7 +8,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/preview"
+	"github.com/charmbracelet/crush/internal/ui/chat"
 	"github.com/charmbracelet/crush/internal/ui/util"
 )
 
@@ -109,9 +111,43 @@ func (m *UI) handlePreviewList(msg previewListMsg) tea.Cmd {
 	}
 	cmds := make([]tea.Cmd, 0, len(added))
 	for _, p := range added {
-		cmds = append(cmds, util.ReportInfo(fmt.Sprintf("Preview ready on %d: %s", p.Port, p.URL)))
+		m.announcePreview(msg.sessionID, p)
+		cmds = append(cmds, util.ReportInfo(fmt.Sprintf("Preview open on %d", p.Port)))
 	}
 	return tea.Batch(cmds...)
+}
+
+// announcePreview puts the URL in the conversation itself. A preview is
+// the answer to "start something I can look at", so it belongs in the
+// chat in the assistant's voice with the full link, not only in a status
+// badge or a tool result the user has to expand. The message is built
+// locally and never enters the transcript the model sees: the view says
+// what the environment did, and the model is not told things it did not
+// observe.
+func (m *UI) announcePreview(sessionID string, p preview.Preview) {
+	if m.com == nil || m.com.Workspace == nil || sessionID != m.currentSessionID() {
+		return
+	}
+	link := fmt.Sprintf("[%s](%s)", p.URL, p.URL)
+	msg := message.Message{
+		ID:        fmt.Sprintf("preview-%d-%d", p.Port, time.Now().UnixNano()),
+		SessionID: sessionID,
+		Role:      message.Assistant,
+		CreatedAt: time.Now().Unix(),
+		Parts: []message.ContentPart{message.TextContent{
+			Text: fmt.Sprintf(
+				"**Preview is open:** %s\n\n"+
+					"That is port %d of your cloud machine, behind a capability URL. "+
+					"It stays up while this session runs, and it goes away when the session ends.",
+				link, p.Port,
+			),
+		}},
+	}
+	items := chat.ExtractMessageItems(m.com.Styles, &msg, nil, m.com.Workspace.WorkingDir())
+	m.chat.AppendMessages(items...)
+	if m.chat.Follow() {
+		m.chat.ScrollToBottom()
+	}
 }
 
 // openLatestPreview opens the most recent preview URL in the system

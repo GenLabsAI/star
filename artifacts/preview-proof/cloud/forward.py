@@ -57,7 +57,14 @@ class Handler(BaseHTTPRequestHandler):
     def _forward(self) -> None:
         host = target_host()
         if not host:
-            self._reply(503, b'{"error":"no tunnel yet"}', "application/json")
+            # Nothing to forward to yet. Answer the list question the way
+            # a healthy edge with no previews would, so the TUI's poll does
+            # not fall into its error backoff before the environment has a
+            # tunnel; any other method is reported as unavailable.
+            if self.command == "GET":
+                self._reply(200, b'{"previews":[]}', "application/json")
+            else:
+                self._reply(503, b'{"error":"no tunnel yet"}', "application/json")
             return
         length = int(self.headers.get("content-length") or 0)
         body = self.rfile.read(length) if length else None
