@@ -13,10 +13,22 @@ import (
 	"github.com/charmbracelet/crush/internal/preview"
 )
 
+// PreviewAPIBaseURL is where the preview edge lives. Production mounts
+// the edge next to the session routes, so the default is the agent API
+// base; DECA_PREVIEW_API_BASE_URL points the preview client at an edge
+// served from another origin (a separate host, or a local reference
+// edge) without moving the cloud session routes with it.
+func PreviewAPIBaseURL() string {
+	if base := strings.TrimSpace(os.Getenv("DECA_PREVIEW_API_BASE_URL")); base != "" {
+		return strings.TrimRight(base, "/")
+	}
+	return APIBaseURL()
+}
+
 // NewUserClient builds a client from the ambient credentials, for calls
 // that are not tied to a model (previews).
 func NewUserClient() *Client {
-	return NewClient(APIBaseURL(), os.Getenv("DECA_API_KEY"), os.Getenv("DECA_AGENT_WORKER_TOKEN"))
+	return NewClient(PreviewAPIBaseURL(), os.Getenv("DECA_API_KEY"), os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 }
 
 // ListPreviews returns the live previews the environment published for a
