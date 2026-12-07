@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,21 +35,24 @@ var modelPairs = []modelPair{
 	{"deepseek-v4", hyperBuilder("deepseek-v4-pro-0813"), hyperBuilder("deepseek-v4-flash-0731")},
 }
 
-func getModels(t *testing.T, r *vcr.Recorder, pair modelPair) (fantasy.LanguageModel, fantasy.LanguageModel) {
-	large, err := pair.largeModel(t, r)
+func getModels(t *testing.T, rt http.RoundTripper, pair modelPair) (fantasy.LanguageModel, fantasy.LanguageModel) {
+	large, err := pair.largeModel(t, rt)
 	require.NoError(t, err)
-	small, err := pair.smallModel(t, r)
+	small, err := pair.smallModel(t, rt)
 	require.NoError(t, err)
 	return large, small
 }
 
 func setupAgent(t *testing.T, pair modelPair) (SessionAgent, fakeEnv) {
-	r := vcr.NewRecorder(t)
-	large, small := getModels(t, r, pair)
 	env := testEnv(t)
+	// The recorder replays cassettes recorded against a fixed fixture root;
+	// the replayer points those recorded paths at this test's own root.
+	r := vcr.NewRecorder(t)
+	rt := newFixturePathReplayer(t, r, env.workingDir)
+	large, small := getModels(t, rt, pair)
 
 	createSimpleGoProject(t, env.workingDir)
-	agent, err := coderAgent(r, env, large, small)
+	agent, err := coderAgent(rt, env, large, small)
 	require.NoError(t, err)
 	return agent, env
 }
