@@ -466,6 +466,10 @@ func (c *Commands) defaultCommands() []*CommandItem {
 			WithDescription("Run prompts on a cloud machine"),
 		NewCommandItem(c.com.Styles, "handoff_cloud", "Hand Off to Cloud", "", ActionHandoffToCloud{}).
 			WithDescription("Move this session's uncommitted work to a cloud machine"),
+		NewCommandItem(c.com.Styles, "handoff_local", "Bring Back to Laptop", "", ActionHandoffToLocal{}).
+			WithDescription("Apply the cloud machine's working tree here, never over your own edits"),
+		NewCommandItem(c.com.Styles, "handoff_reclaim", "Reclaim Working Tree", "", ActionReclaimHandoff{}).
+			WithDescription("Keep editing here; refuse any cloud handoff still in flight"),
 		NewCommandItem(c.com.Styles, "push_cloud_work", "Push Cloud Work", "", ActionPushCloudWork{}).
 			WithDescription("Commit and push this session's cloud changes"),
 		NewCommandItem(c.com.Styles, "open_preview", "Open Preview", "", ActionOpenPreview{}).

@@ -53,6 +53,69 @@ type handoffDoneMsg struct {
 	err       error
 }
 
+// handoffReturner is the optional workspace capability behind "bring this
+// back" and "reclaim". A remote workspace does not implement it.
+type handoffReturner interface {
+	AgentHandoffToLocal(ctx context.Context, sessionID string) (handoff.ReturnSummary, error)
+	AgentReclaimHandoff(ctx context.Context, sessionID string) error
+}
+
+// handoffReturnDoneMsg reports a finished return trip.
+type handoffReturnDoneMsg struct {
+	sessionID string
+	summary   handoff.ReturnSummary
+	err       error
+}
+
+// handoffReclaimDoneMsg reports that the local machine took the tree back.
+type handoffReclaimDoneMsg struct {
+	sessionID string
+	err       error
+}
+
+// handoffToLocal wakes the cloud machine so its resume step snapshots the
+// tree, then applies that tree here. Diverged local edits are never
+// overwritten: the cloud copy lands in a side worktree instead.
+func (m *UI) handoffToLocal() tea.Cmd {
+	loadCmd, err := m.ensureSession()
+	if err != nil {
+		return util.ReportError(err)
+	}
+	if m.com == nil || m.com.Workspace == nil {
+		return util.ReportError(errors.New("Handoff needs a local workspace (unavailable in client/server mode)"))
+	}
+	runner, _ := m.com.Workspace.(handoffReturner)
+	if runner == nil {
+		return util.ReportError(errors.New("Handoff needs a local workspace (unavailable in client/server mode)"))
+	}
+	sessionID := m.currentSessionID()
+	cmds := []tea.Cmd{util.ReportInfo("Bringing this session's working tree back from the cloud…")}
+	if loadCmd != nil {
+		cmds = append(cmds, loadCmd)
+	}
+	cmds = append(cmds, func() tea.Msg {
+		summary, herr := runner.AgentHandoffToLocal(context.Background(), sessionID)
+		return handoffReturnDoneMsg{sessionID: sessionID, summary: summary, err: herr}
+	})
+	return tea.Batch(cmds...)
+}
+
+// reclaimHandoff keeps local editing as the authoritative copy and bumps
+// the lease epoch so a cloud bundle still in flight is refused.
+func (m *UI) reclaimHandoff() tea.Cmd {
+	sessionID := m.currentSessionID()
+	cmd := func() tea.Msg {
+		var rerr error
+		if m.com != nil && m.com.Workspace != nil {
+			if runner, ok := m.com.Workspace.(handoffReturner); ok {
+				rerr = runner.AgentReclaimHandoff(context.Background(), sessionID)
+			}
+		}
+		return handoffReclaimDoneMsg{sessionID: sessionID, err: rerr}
+	}
+	return cmd
+}
+
 // handoffToCloud publishes the current session's dirty tree and flips the
 // session to cloud mode. The next prompt runs on the cloud machine from the
 // published tree; nothing about the local checkout changes.
@@ -315,6 +378,10 @@ func (m *UI) toggleCloudMode(arg string) tea.Cmd {
 		cmds = append(cmds, util.ReportInfo("Cloud mode on — prompts run on a cloud machine"))
 		cmds = append(cmds, m.startPreviewWatch())
 	} else {
+		// Switching back to local while the cloud machine holds the tree
+		// must not silently create a second writer. Reclaim bumps the
+		// epoch, which refuses any bundle still in flight.
+		cmds = append(cmds, m.reclaimHandoff())
 		cmds = append(cmds, util.ReportInfo("Cloud mode off — prompts run locally"))
 	}
 	return tea.Batch(cmds...)
