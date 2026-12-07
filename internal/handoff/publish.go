@@ -100,16 +100,9 @@ func Publish(ctx context.Context, worktree string, m *Manifest, bundlePath strin
 	// captured it while it was reading that tree, and the stability check
 	// proved nothing had moved since, so the applier compares its result
 	// with the state the bundle describes instead of whatever the source
-	// looks like now. A manifest from before that field existed has no
-	// status; read it here rather than ship an empty expectation.
+	// looks like now. An empty value is legitimate (a clean tree); reading
+	// git again here would reintroduce the window this field closes.
 	status := m.Status
-	if strings.TrimSpace(status) == "" {
-		// Same text form Create captures, which is what apply.sh parses.
-		status, err = r.git(ctx, nil, "status", "--porcelain=v1", "--untracked-files=all")
-		if err != nil {
-			return nil, fmt.Errorf("handoff: read status: %w", err)
-		}
-	}
 	repoURL := strings.TrimSpace(opts.RemoteURL)
 	if repoURL == "" {
 		repoURL, _ = r.git(ctx, nil, "remote", "get-url", "origin")
