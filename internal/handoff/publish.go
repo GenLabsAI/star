@@ -57,6 +57,11 @@ type PublishOptions struct {
 	// Token is a GitHub credential. It is passed to git through the
 	// environment and never appears in argv, a file or a log.
 	Token string
+	// Lease is the ownership record that travels with the branch, out of
+	// band from the bundle. The far side echoes it in its return snapshot,
+	// and the laptop refuses a snapshot whose epoch it has superseded. A
+	// zero Lease omits the sidecar.
+	Lease LeaseRecord
 }
 
 // Published is the branch a bundle now lives on.
@@ -118,6 +123,7 @@ func Publish(ctx context.Context, worktree string, m *Manifest, bundlePath strin
 	files := map[string][]byte{
 		".star/handoff/bundle.tar":    bundleBytes,
 		".star/handoff/apply.sh":      applyScript,
+		".star/handoff/return.sh":     returnScript,
 		".star/handoff/sections.tsv":  sectionLines(m),
 		".star/handoff/tracked.tsv":   entryLines(m.Tracked, true),
 		".star/handoff/untracked.tsv": entryLines(m.Untracked, false),
@@ -128,6 +134,9 @@ func Publish(ctx context.Context, worktree string, m *Manifest, bundlePath strin
 		".star/handoff/handoff_id":    []byte(m.HandoffID + "\n"),
 		".star/handoff/status.txt":    []byte(status),
 		".star/handoff/README.md":     []byte(publishReadme(ref, m)),
+	}
+	if opts.Lease.HandoffID != "" {
+		files[".star/handoff/lease"] = []byte(opts.Lease.String())
 	}
 
 	indexPath := filepath.Join(scratch, "index")
@@ -272,6 +281,9 @@ func publishReadme(ref CloudRef, m *Manifest) string {
 	fmt.Fprintf(&b, "- gitignored paths left behind: %d\n", len(m.IgnoredSkipped))
 	b.WriteString("\nApply with `sh .star/handoff/apply.sh .star/handoff/bundle.tar <repo>`\n")
 	b.WriteString("on a clean checkout at the base commit. Delete the branch when done.\n")
+	b.WriteString("\nThe setup step also copies this directory into the checkout's\n")
+	b.WriteString("`.git/star-handoff/`, where `return.sh` snapshots the tree back for the\n")
+	b.WriteString("laptop. That directory is inside `.git`, so it never shows in status.\n")
 	return b.String()
 }
 
@@ -322,18 +334,56 @@ star_handoff_apply() {
   fi
   cd "$repo_dir"
   git fetch --quiet origin "refs/heads/` + ref.Branch + `:refs/remotes/origin/` + ref.Branch + `"
+  star_handoff_tmp=$(mktemp -d)
+  git archive --format=tar refs/remotes/origin/` + ref.Branch + ` .star/handoff | tar -x -C "$star_handoff_tmp"
+  # The return snapshotters live inside .git so they never pollute status.
+  mkdir -p "$repo_dir/.git/star-handoff"
+  cp -R "$star_handoff_tmp/.star/handoff/." "$repo_dir/.git/star-handoff/"
   if [ -f .git/star-handoff-applied ] && [ "$(cat .git/star-handoff-applied)" = ` + quote(ref.HandoffID) + ` ]; then
     echo "Star handoff ` + ref.HandoffID + ` already applied at $repo_dir"
+    rm -rf "$star_handoff_tmp"
     return 0
   fi
   ` + checkout + `
-  star_handoff_tmp=$(mktemp -d)
-  git archive --format=tar refs/remotes/origin/` + ref.Branch + ` .star/handoff | tar -x -C "$star_handoff_tmp"
   sh "$star_handoff_tmp/.star/handoff/apply.sh" "$star_handoff_tmp/.star/handoff/bundle.tar" "$repo_dir"
   rm -rf "$star_handoff_tmp"
   echo "Star handoff ` + ref.HandoffID + ` applied at $repo_dir"
 }
 star_handoff_apply
+`
+}
+
+// SnapshotBlock is the shell that refreshes the return snapshot. It runs
+// from the resume hook, which every wake-up runs before the model step, so
+// the tree the previous turn left is captured without asking the model to
+// run anything. It is best-effort: a snapshot failure must not fail the
+// turn, because the tree itself is still correct and the user can retry.
+func SnapshotBlock(ref CloudRef, repoName string) string {
+	if repoName == "" {
+		repoName = "workspace"
+	}
+	return `
+# --- Star handoff ` + ref.HandoffID + `: snapshot this tree before the next step.
+star_handoff_snapshot() {
+  set -eu
+  start_dir=${star_handoff_start:-$PWD}
+  repo_dir=
+  for candidate in "$start_dir/` + repoName + `" "${STAR_WORKSPACE:-$HOME/work}/` + repoName + `" "$start_dir"; do
+    if [ -d "$candidate/.git" ]; then repo_dir=$candidate; break; fi
+  done
+  if [ -z "$repo_dir" ] || [ ! -f "$repo_dir/.git/star-handoff/return.sh" ]; then
+    return 0
+  fi
+  if sh "$repo_dir/.git/star-handoff/return.sh" "$repo_dir" >/dev/null 2>&1; then
+    if [ -f "$repo_dir/.git/star-handoff/return-commit" ]; then
+      echo "Star handoff ` + ref.HandoffID + ` return snapshot $(cat "$repo_dir/.git/star-handoff/return-commit")"
+    fi
+  else
+    echo "Star handoff: return snapshot failed; the working tree is unchanged" >&2
+  fi
+  return 0
+}
+star_handoff_snapshot || true
 `
 }
 

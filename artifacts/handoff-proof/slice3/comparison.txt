@@ -1,0 +1,56 @@
+handoff id (outbound): ho_1263ba5a331675243f441f83cf7b009b
+return snapshot commit: e8220fffdab0d1bcb55661784fb58665355d620f
+return bundle id: ho_59602606ac2ab0e0cf4f80be5b6d18c8
+return mode: side (the laptop tree diverged during the hold)
+
+=== cloud machine status (from the snapshot sidecar, captured at export) ===
+ D CLA.md
+ M NOTES.md
+AD docs/design/slice3-laptop-note.md
+?? cloud-handoff/note.txt
+?? scripts/slice3-exec.sh
+?? slice3-laptop.txt
+?? slice3-secret.txt
+
+=== side worktree status (the returned tree) ===
+ D CLA.md
+ M NOTES.md
+AD docs/design/slice3-laptop-note.md
+?? cloud-handoff/note.txt
+?? scripts/slice3-exec.sh
+?? slice3-laptop.txt
+?? slice3-secret.txt
+
+=== diff of the two status lists ===
+(no difference)
+
+=== laptop status AFTER the return (byte-identical to the during-hold status) ===
+ D CLA.md
+ M NOTES.md
+ M README.md
+A  docs/design/slice3-laptop-note.md
+?? scripts/slice3-exec.sh
+?? slice3-laptop.txt
+?? slice3-local-during-hold.txt (still here)
+?? slice3-secret.txt
+
+=== carried file hashes ===
+-- cloud machine (reported by sha256sum in the turn):
+591d502388d5c4316d0d827c8b2bb07dd4dceb63c2fffd71133040e0a7e14725  NOTES.md
+6949acf3ff3ef3d642c341262175ff0518f5cd8971c9f921037c4ee0440bdf8c  cloud-handoff/note.txt
+-- laptop side worktree:
+591d502388d5c4316d0d827c8b2bb07dd4dceb63c2fffd71133040e0a7e14725  NOTES.md
+6949acf3ff3ef3d642c341262175ff0518f5cd8971c9f921037c4ee0440bdf8c  cloud-handoff/note.txt
+
+=== session record ===
+[proof]  session_runtime where=local state=idle handoff=ho_59602606ac2ab0e0cf4f80be5b6d18c8 (same session 10980856-aee9-4390-b554-c38c447efeb7)
+
+=== verdict lines ===
+[proof]  wake turn ok: true; resume hook published the snapshot: true
+[proof]  laptop tree untouched by the return: true
+[proof]  side worktree status matches the cloud: true
+[proof]  carried file hashes identical: true
+[proof]  second handoff refused while the cloud held the tree: true
+[proof]  resume-hook snapshot path exercised: true
+[proof]  lease released after the return: true (epoch 1)
+[proof]  session_runtime where=local state=idle handoff=ho_59602606ac2ab0e0cf4f80be5b6d18c8 (same session 10980856-aee9-4390-b554-c38c447efeb7)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/envreport"
+	"github.com/charmbracelet/crush/internal/handoff"
 	"github.com/charmbracelet/crush/internal/memory"
 	"github.com/charmbracelet/crush/internal/message"
 )
@@ -77,9 +78,10 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 	// was left behind.
 	handoffPending := false
 	if w.app.Handoffs != nil {
-		if prepared, ok := w.app.Handoffs.Pending(sessionID); ok {
+		// The durable lease record rebuilds the reference after a restart;
+		// the in-memory pending bundle is only an optimization.
+		if ref, ok := w.app.Handoffs.CloudRef(ctx, sessionID); ok {
 			handoffPending = true
-			ref := prepared.Ref
 			opts.Handoff = &ref
 			opts.SetupScript = cloud.WithHandoff(ref, opts.SetupScript, cloud.RepoDirName(opts.Repo), opts.Repo.Branch)
 			opts.SetupHash = cloud.SetupHash(opts.SetupScript)
@@ -155,6 +157,11 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 	// says which machine the session is attached to. Once the cloud runner
 	// owns this session's history, the whole thread is never sent again.
 	opts.OnCloudSession = func(cloudSessionID string) {
+		// A runner naming itself is proof the holder is alive, so the
+		// lease is renewed rather than left to expire mid-session.
+		if w.app.Handoffs != nil {
+			w.app.Handoffs.RenewLease(context.Background(), sessionID)
+		}
 		if w.app.SessionRuntime != nil {
 			if err := w.app.SessionRuntime.SetCloudSession(context.Background(), sessionID, cloudSessionID); err != nil {
 				slog.Warn("Failed to record cloud session id", "error", err, "session", sessionID)
@@ -193,6 +200,51 @@ func (w *AppWorkspace) CloudTranscriptCheck(ctx context.Context, sessionID strin
 	}
 	_, _, err := cloud.TranscriptSeed(ctx, w.app.Messages, sessionID)
 	return err
+}
+
+// handbackRunOptions builds the cloud turn that wakes a session so its
+// resume hook can snapshot the working tree for the return trip. The model
+// does no work: the snapshot happens before the first model step.
+func (w *AppWorkspace) handbackRunOptions(ctx context.Context, sessionID string) (cloud.RunOptions, error) {
+	model := w.AgentSessionModel(sessionID)
+	opts, err := cloud.RunOptionsFromEnv(model.ModelCfg.Model, string(model.ModelCfg.Provider))
+	if err != nil {
+		return cloud.RunOptions{}, err
+	}
+	opts.Repo = cloud.ResolveRepo(ctx, w.WorkingDir(), handoff.WakePrompt)
+	opts.MCPServers = w.cloudMCPServers()
+	if opts.GitToken == "" {
+		opts.GitToken = w.cloudGitToken(sessionID)
+	}
+	if mid, baseURL, apiKey, ok := w.cloudModelCredentials(model); ok {
+		opts.Model, opts.ModelBaseURL, opts.ModelAPIKey = mid, baseURL, apiKey
+	}
+	if opts.NeedsModel() {
+		return cloud.RunOptions{}, fmt.Errorf("Handoff needs DECA_MODEL, DECA_MODEL_BASE_URL and DECA_MODEL_API_KEY, or a selected model whose provider has a base URL and API key")
+	}
+	opts.SetupScript, opts.SetupHash, opts.ResumeScript = cloud.AgentHookScripts(w.WorkingDir())
+	if opts.SetupScript == "" {
+		opts.SetupScript = cloud.GeneratedSetupScript(opts.Repo, w.cloudStackPlans())
+		opts.SetupHash = cloud.SetupHash(opts.SetupScript)
+	}
+	if ref, ok := w.app.Handoffs.CloudRef(ctx, sessionID); ok {
+		opts.Handoff = &ref
+		opts.SetupScript = cloud.WithHandoff(ref, opts.SetupScript, cloud.RepoDirName(opts.Repo), opts.Repo.Branch)
+		opts.SetupHash = cloud.SetupHash(opts.SetupScript)
+		opts.ResumeScript = cloud.WithHandoffResume(ref, opts.ResumeScript, cloud.RepoDirName(opts.Repo))
+	}
+	opts.OnCloudSession = func(cloudSessionID string) {
+		if w.app.Handoffs != nil {
+			w.app.Handoffs.RenewLease(context.Background(), sessionID)
+		}
+		if w.app.SessionRuntime == nil {
+			return
+		}
+		if err := w.app.SessionRuntime.SetCloudSession(context.Background(), sessionID, cloudSessionID); err != nil {
+			slog.Warn("Failed to record cloud session id", "error", err, "session", sessionID)
+		}
+	}
+	return opts, nil
 }
 
 // cloudModelCredentials resolves the selected session model's inference

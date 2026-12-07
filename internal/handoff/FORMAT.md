@@ -149,6 +149,56 @@ between hashing and staging is not detected by the stability check; it is
 still detected if it happened before git wrote the blob, because the blob is
 hashed against the earlier disk hash.
 
+## Return snapshots
+
+The other direction uses the same bundle and the same verifier, but the far
+side has no Go binary, so it publishes a *snapshot* instead of a bundle:
+
+```
+refs/heads/star/return/<handoff_id>   (one commit; .star/handoff/*)
+  tree.pack        thin pack of the index tree and worktree tree vs base
+  untracked.tar    untracked files and symlinks
+  base, index_tree, worktree_tree
+  modes.tsv        path <TAB> disk mode for every tracked/untracked path
+  dirs.tsv         path <TAB> mode for every non-ignored directory
+  deleted.txt, status.txt, untracked.list
+  lease            handoff_id / holder / epoch / expires_at
+```
+
+`internal/handoff/return.sh` writes it with git plumbing only. On the laptop,
+`BuildReturnBundle` imports the pack, hashes every blob and untracked entry,
+and writes a normal v1 container, so `Apply` verifies it exactly like an
+outbound bundle. The handoff id of the return bundle is computed on the
+laptop from the rebuilt payload; the out-of-band anchor is the snapshot
+commit plus the lease sidecar, whose epoch must match the local lease row.
+
+Why a snapshot and not a shell-written manifest: the id is a sha256 over a
+canonical JSON view of the manifest, and reproducing Go's JSON byte-for-byte
+in POSIX sh is a bug waiting to happen. Keeping the framing in Go means the
+format still has one writer and one verifier.
+
+A return bundle is applied **directly** only when the laptop's HEAD, index
+tree and worktree tree still equal the outbound ones. Otherwise it is
+checked out in `<repo>/.crush/handoffs/<session>/<id>` and the local edits
+are left exactly as they were; `.git/info/exclude` keeps that scratch tree
+out of `git status`.
+
+## The lease
+
+`handoff_lease` (SQLite) holds one row per session: holder, monotonic epoch,
+handoff id, the outbound trees, acquisition and expiry. The holder is a
+machine plus a process instance. Every publish takes it before hashing and
+transfers it to `cloud/<handoff_id>` at the same epoch; every return apply
+checks the snapshot's epoch against it and refuses a superseded or expired
+lease. Reclaim bumps the epoch, which invalidates anything in flight. The
+same record travels on the branch as the `lease` sidecar, so the far side
+echoes the ownership it was given rather than choosing its own.
+
+Return snapshots are pushed by the cloud machine, so that turn needs a
+write-capable git credential. Star sends its own token in the session
+config; without one the runner falls back to a read-only CI token and the
+push is refused with 403 (observed live in `artifacts/handoff-proof/slice3`).
+
 ## Possible next steps (not done here)
 
 - A handoff record that carries the `handoff_id` out of band (the transport's
