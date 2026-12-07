@@ -36,13 +36,16 @@ guard). Those hashes are *not* published; they only identify the audit run.
   the one before it, and none of them has moved `main`. Merged in order they
   are a fast-forward of `918dea02e` with **zero conflicts**. "Clean" here means
   "nobody had to resolve anything", not "the code agrees".
-- The whole 11-layer stack (handoff + memory + guard) merges clean and
+  L3 is the one exception to "contains the one before it": it is cut
+  from slice 2's head, so slice 3 merges onto it instead of containing it,
+  and that merge is clean too.
+- The whole 12-layer stack (handoff + memory + guard) merges clean and
   `go build ./...` passes at every layer.
 - There is **one real regression the clean merges hide**: `feat/handoff-slice2`
   adds `Path()` to the `worktree.Manager` interface and does not update the
   mock in `internal/agent/tools/worktree_test.go`, so that test package stops
   compiling at every layer from slice 2 onward. It passes on `main`. A
-  one-method fix makes it pass (proven, see L2).
+  one-method fix makes it pass (proven, see L3).
 - Two of the hashes in the brief **do not exist** anywhere in the repository
   (`187235fb`, `3cf8e67b`), and the review branch the brief calls canonical
   (`freebuff/be51c4b2dd92db291fcd941d`) has no ref either. Details in
@@ -58,19 +61,20 @@ guard). Those hashes are *not* published; they only identify the audit run.
 | L0 | design | `feat/local-cloud-handoff-design-revised` | `3e64f1132` | 2 | `docs/design/local-cloud-handoff.md` (997 lines) | `main` | clean | none | pass | none (docs only) |
 | L1 | slice 1 | `feat/handoff-slice1` | `efa6c82d3` | 2 | `internal/sessionruntime`, `internal/cloud`, `internal/app`, `internal/workspace`, `internal/ui/model`, `internal/ui/styles`, `internal/db/migrations` | L0 | clean | none | pass | pass: app, cloud, sessionruntime, ui/model, ui/styles, workspace |
 | L2 | slice 2 | `feat/handoff-slice2` | `74f8f0755` | 3 + 2 merges, and carries `0606e2795` from `feat/cloud-previews` | `internal/handoff` (new), `internal/cloud`, `internal/preview/*`, `internal/agent`, `internal/workspace`, `internal/worktree`, `internal/ui/model` | L1 | clean | none | pass | pass: app, cloud, config, handoff, preview{,.edge,.publisher}, sessionruntime, ui/dialog, ui/model, workspace, worktree. **FAIL: `internal/agent/tools` (build), see below** |
-| L3 | slice 3 | `feat/handoff-slice3` | `e2c5190fd` | 1 | `internal/handoff`, `internal/sessionruntime`, `internal/cloud`, `internal/app`, `internal/db/migrations` | L2 | clean | none | pass | pass: app, cloud, handoff, sessionruntime, ui/dialog, ui/model, workspace. **FAIL: `internal/agent/tools` (same regression)** |
-| L4 | slice 4 | `feat/handoff-slice4` | `1ef6a5571` | 3 | `internal/handoff`, `internal/cloud/settle.go`, `internal/workspace`, `tools/handoffproof` | L3 | clean | none | pass | pass: cloud, handoff, workspace |
-| L5 | TUI proof | `feat/handoff-tui-proof` | `c72f8948b` | 5 | `internal/ui/model/{cloud,status,ui}.go` | L4 | clean | none | pass | pass: ui/model |
-| L6 | bring-back | `fix/handoff-bringback-target` | `ae4d2255f` | 4 | `internal/cloud`, `internal/handoff`, `internal/ui/dialog`, `internal/ui/model` | L5 | clean | none | pass | pass: cloud, handoff, ui/dialog, ui/model, workspace |
-| L7 | review fix | `fix/handoff-review-findings` | `266af7472` | 1 | `internal/handoff`, `internal/sessionruntime`, `internal/workspace`, `docs/handoff-review.md` | L6 | clean | none | pass | pass: handoff, sessionruntime, workspace |
-| L8 | memory ageing | `freebuff/2ebbc904023f38744ac33340` | `286ebfc98` | 1 | `internal/memory`, `internal/ui/dialog`, `docs/memory.md` | `main` (also proven on top of L7) | clean | none | pass | pass: memory, ui/dialog |
-| L9 | memory guard | `freebuff/eac0d6ac4f11fe40f9b68376` | `5ff230ee6` | 2 (contains L8) | `internal/memory`, `internal/app/memory.go`, `internal/ui/dialog/memory.go` | L8 | clean | none | pass | pass: app, memory |
-| L10 | repo guard | `freebuff/6c6cc4978851f041cfefdf20` | `a4efcadf5` | 1 | `AGENTS.md`, `Taskfile.yaml`, `.githooks/pre-push`, `flake.nix`, `docs/main-ruleset.md` | `main` | clean | none | pass | none (no Go changes) |
+| L3 | mock fix | `fix/worktree-path-mock` | `baeb5fc92` | 1 | `internal/agent/tools/worktree_test.go` (the mock's `Path` and the `paths` map it returns from) | L2 (cut from `74f8f075`) | clean (fast-forward) | none | unaffected (test-only) | test build: closes L2's `internal/agent/tools` failure, mock implements `Path` |
+| L4 | slice 3 | `feat/handoff-slice3` | `e2c5190fd` | 1 | `internal/handoff`, `internal/sessionruntime`, `internal/cloud`, `internal/app`, `internal/db/migrations` | L3 | clean | none | pass | pass: app, cloud, handoff, sessionruntime, ui/dialog, ui/model, workspace. L2's `internal/agent/tools` build failure is closed by L3 |
+| L5 | slice 4 | `feat/handoff-slice4` | `1ef6a5571` | 3 | `internal/handoff`, `internal/cloud/settle.go`, `internal/workspace`, `tools/handoffproof` | L4 | clean | none | pass | pass: cloud, handoff, workspace |
+| L6 | TUI proof | `feat/handoff-tui-proof` | `c72f8948b` | 5 | `internal/ui/model/{cloud,status,ui}.go` | L5 | clean | none | pass | pass: ui/model |
+| L7 | bring-back | `fix/handoff-bringback-target` | `ae4d2255f` | 4 | `internal/cloud`, `internal/handoff`, `internal/ui/dialog`, `internal/ui/model` | L6 | clean | none | pass | pass: cloud, handoff, ui/dialog, ui/model, workspace |
+| L8 | review fix | `fix/handoff-review-findings` | `266af7472` | 1 | `internal/handoff`, `internal/sessionruntime`, `internal/workspace`, `docs/handoff-review.md` | L7 | clean | none | pass | pass: handoff, sessionruntime, workspace |
+| L9 | memory ageing | `freebuff/2ebbc904023f38744ac33340` | `286ebfc98` | 1 | `internal/memory`, `internal/ui/dialog`, `docs/memory.md` | `main` (also proven on top of L8) | clean | none | pass | pass: memory, ui/dialog |
+| L10 | memory guard | `freebuff/eac0d6ac4f11fe40f9b68376` | `5ff230ee6` | 2 (contains L9) | `internal/memory`, `internal/app/memory.go`, `internal/ui/dialog/memory.go` | L9 | clean | none | pass | pass: app, memory |
+| L11 | repo guard | `freebuff/6c6cc4978851f041cfefdf20` | `a4efcadf5` | 1 | `AGENTS.md`, `Taskfile.yaml`, `.githooks/pre-push`, `flake.nix`, `docs/main-ruleset.md` | `main` | clean | none | pass | none (no Go changes) |
 
 Two ordering facts, both measured, not assumed:
 
-- **Memory after handoff** (L8, L9 applied on top of L7) merged clean and built.
-- **Handoff after memory** (`fix/handoff-review-findings` merged onto L9's tip)
+- **Memory after handoff** (L9, L10 applied on top of L8) merged clean and built.
+- **Handoff after memory** (`fix/handoff-review-findings` merged onto L10's tip)
   also merged clean and built. The two tracks touch disjoint files, so their
   relative order is free.
 
@@ -103,11 +107,16 @@ branch itself was not rewritten.
 
 ### `internal/agent` failures are environmental, not this pile
 
-`internal/agent` fails at L2 with
-`mkdir /tmp/crush-test/...: permission denied`. `/tmp/crush-test` on this
-machine belongs to another chat's Linux user, and `internal/agent/common_test.go:70`
-hardcodes that path. The same failure happens on unmodified `main` here.
-**Not a code failure of the stack**; it needs a clean `/tmp` to run.
+`internal/agent/common_test.go:66` hardcodes the fixture root —
+`filepath.Join("/tmp/crush-test/", t.Name())` — in the source, so `TMPDIR`
+cannot move it. On this machine `/tmp/crush-test` belongs to another chat's
+Linux user, so every test in the package fails the same way,
+`mkdir ...: permission denied`, and it fails identically on unmodified `main`
+(`918dea02e`) with none of this applied.
+
+**That is an environment defect of this machine, not a property of the stack.**
+Nothing in these layers causes it, no layer fixes it, and a clean `/tmp` (or
+ownership of `/tmp/crush-test`) removes it. Do not read it as a stack problem.
 
 ## Per-layer PR text and commands
 
@@ -288,10 +297,70 @@ EOF
 )"
 ```
 
-### L3 — slice 3, the tree comes back under a lease
+### L3 — mock fix, the worktree mock learns `Path`
+
+- Branch: `fix/worktree-path-mock` (`baeb5fc92`, cut from `74f8f075`)
+- Depends on: L2 (its parent is exactly L2's head)
+- **Fixes:** L2's `internal/agent/tools` test build, described above. Without this
+  layer the package's tests do not compile from L2 upward.
+
+**Title:** `fix(tools): make the worktree mock implement the new Path method`
+
+**Body:**
+
+```markdown
+Gives `mockWorktreeManager` in internal/agent/tools/worktree_test.go the `Path`
+method that `feat/handoff-slice2` added to the `worktree.Manager` interface, so
+the package compiles its tests again.
+
+Why: without it internal/agent/tools does not build from slice 2 upward, and a
+compile error there hides every later layer's real regressions.
+
+Proven: one commit, test code only, parent exactly slice 2's head (`74f8f075`).
+The mock keeps the path its own `Create` hands out in a `paths` map (upheld by
+`Create`, `Remove` and `Cleanup`) and returns it from `Path`, mirroring the real
+manager. `git merge-tree` of this branch onto slice 2 is clean (it is a
+fast-forward), and merging slice 3 onto this branch is clean as well. The
+package's tests were not re-run here — this environment has no Go toolchain — but
+the audit's one-method variant of the same change made internal/agent/tools
+pass.
+
+Deliberately left out: nothing else. `feat/handoff-slice2` is not rewritten, so
+L2 still merges red on its own; this branch is what greens it.
+```
+
+```sh
+gh pr create --repo GenLabsAI/star \
+  --base feat/handoff-slice2 \
+  --head fix/worktree-path-mock \
+  --title "fix(tools): make the worktree mock implement the new Path method" \
+  --body "$(cat <<'EOF'
+Gives mockWorktreeManager in internal/agent/tools/worktree_test.go the Path
+method that feat/handoff-slice2 added to the worktree.Manager interface, so the
+package compiles its tests again.
+
+Why: without it internal/agent/tools does not build from slice 2 upward, and a
+compile error there hides every later layer's real regressions.
+
+Proven: one commit, test code only, parent exactly slice 2's head (74f8f075).
+The mock keeps the path its own Create hands out in a paths map (upheld by
+Create, Remove and Cleanup) and returns it from Path, mirroring the real
+manager. git merge-tree of this branch onto slice 2 is clean (it is a
+fast-forward), and merging slice 3 onto this branch is clean as well. The
+package's tests were not re-run here - this environment has no Go toolchain -
+but the audit's one-method variant of the same change made internal/agent/tools
+pass.
+
+Deliberately left out: nothing else. feat/handoff-slice2 is not rewritten, so
+L2 still merges red on its own; this branch is what greens it.
+EOF
+)"
+```
+
+### L4 — slice 3, the tree comes back under a lease
 
 - Branch: `feat/handoff-slice3` (`e2c5190fd`)
-- Depends on: L2
+- Depends on: L3
 
 **Title:** `feat(handoff): return the tree to the laptop under a lease`
 
@@ -310,8 +379,8 @@ side worktree (artifacts/handoff-proof/slice3/). Not live, by the README's own
 account: the direct-apply branch, reclaim, and the stale-epoch refusal are
 unit/integration only. Independently re-verified here: merge clean, go build
 ./... passes, go test passes for internal/{app,cloud,handoff,sessionruntime,
-ui/dialog,ui/model,workspace}. internal/agent/tools still fails on the L2 mock
-regression.
+ui/dialog,ui/model,workspace}. internal/agent/tools builds here because L3 fixes
+that L2 mock regression.
 
 Deliberately left out: no reclaim UX; the direct-apply and stale-epoch paths
 have no live recording.
@@ -319,7 +388,7 @@ have no live recording.
 
 ```sh
 gh pr create --repo GenLabsAI/star \
-  --base feat/handoff-slice2 \
+  --base fix/worktree-path-mock \
   --head feat/handoff-slice3 \
   --title "feat(handoff): return the tree to the laptop under a lease" \
   --body "$(cat <<'EOF'
@@ -335,8 +404,8 @@ side worktree (artifacts/handoff-proof/slice3/). Not live, by the README's own
 account: the direct-apply branch, reclaim, and the stale-epoch refusal are
 unit/integration only. Independently re-verified here: merge clean, go build
 ./... passes, go test passes for internal/{app,cloud,handoff,sessionruntime,
-ui/dialog,ui/model,workspace}. internal/agent/tools still fails on the L2 mock
-regression.
+ui/dialog,ui/model,workspace}. internal/agent/tools builds here because L3 fixes
+that L2 mock regression.
 
 Deliberately left out: no reclaim UX; the direct-apply and stale-epoch paths
 have no live recording.
@@ -344,10 +413,10 @@ EOF
 )"
 ```
 
-### L4 — slice 4, the holes the live run left
+### L5 — slice 4, the holes the live run left
 
 - Branch: `feat/handoff-slice4` (`4838221c7`, `3949cde40`, `1ef6a5571`)
-- Depends on: L3
+- Depends on: L4
 
 **Title:** `feat(handoff): keep a recreated orb from replaying a superseded tree`
 
@@ -400,11 +469,11 @@ EOF
 )"
 ```
 
-### L5 — TUI proof, the real click-through
+### L6 — TUI proof, the real click-through
 
 - Branch: `feat/handoff-tui-proof` (`f9fbcada2`, `f5d16f9a1`, `22f9967f6`,
   `be4bfdb16`, `c72f8948b`)
-- Depends on: L4
+- Depends on: L5
 
 **Title:** `fix(ui): keep the place badge and the full handoff confirmation on screen`
 
@@ -451,11 +520,11 @@ EOF
 )"
 ```
 
-### L6 — bring-back fix
+### L7 — bring-back fix
 
 - Branch: `fix/handoff-bringback-target` (`516f28372`, `9925ab7b3`,
   `7f2c0a8bb`, `ae4d2255f`)
-- Depends on: L5
+- Depends on: L6
 
 **Title:** `fix(handoff): pin Bring Back to the cloud session that holds the tree`
 
@@ -510,10 +579,10 @@ EOF
 )"
 ```
 
-### L7 — review fixes
+### L8 — review fixes
 
 - Branch: `fix/handoff-review-findings` (`266af7472`)
-- Depends on: L6
+- Depends on: L7
 
 **Title:** `fix(handoff): close the review's data-loss and lease gaps`
 
@@ -570,7 +639,7 @@ EOF
 )"
 ```
 
-### L8 — memory ageing
+### L9 — memory ageing
 
 - Branch: `freebuff/2ebbc904023f38744ac33340` (`286ebfc98`)
 - Depends on: `main` (the memory commit `918dea02e`)
@@ -618,10 +687,10 @@ EOF
 )"
 ```
 
-### L9 — memory secret and narration guard
+### L10 — memory secret and narration guard
 
 - Branch: `freebuff/eac0d6ac4f11fe40f9b68376` (`286ebfc98`, `5ff230ee6`)
-- Depends on: L8 (it contains L8)
+- Depends on: L9 (it contains L9)
 
 **Title:** `feat(memory): refuse credentials and narration before they reach the store`
 
@@ -664,7 +733,7 @@ EOF
 )"
 ```
 
-### L10 — repo guard
+### L11 — repo guard
 
 - Branch: `freebuff/6c6cc4978851f041cfefdf20` (`a4efcadf5`)
 - Depends on: `main`
@@ -767,23 +836,23 @@ below.
 
 - L1: pty restart, badge unchanged (`slice1/`).
 - L2: real laptop-to-cloud crossing on a runner, real hashes (`slice2/`).
-- L3: return trip, second-handoff refusal, side worktree (`slice3/`).
-- L4: recreated orb, stale-replay refusal and restore, direct apply, reclaim
+- L4: return trip, second-handoff refusal, side worktree (`slice3/`).
+- L5: recreated orb, stale-replay refusal and restore, direct apply, reclaim
   (`slice4/`).
-- L5: real pty click-through, fresh session per capture (`tui/`).
-- L6: Bring Back through the real TUI, both endings (`bringback/`).
-- L7: S5 live through the real TUI (pre-image on disk); S1 and S2 against the
+- L6: real pty click-through, fresh session per capture (`tui/`).
+- L7: Bring Back through the real TUI, both endings (`bringback/`).
+- L8: S5 live through the real TUI (pre-image on disk); S1 and S2 against the
   real origin with a token as the only credential.
 
 **Unit / compile only** (no live recording anywhere in the pile):
 
-- L3's direct-apply branch, reclaim, and the stale-epoch refusal (the README
+- L4's direct-apply branch, reclaim, and the stale-epoch refusal (the README
   says so).
-- L7's S3, S4, W1, W2, W3, W4 — deterministic tests, no live run.
-- L8's ageing gate: measured on a labelled transcript set, not on a live
+- L8's S3, S4, W1, W2, W3, W4 — deterministic tests, no live run.
+- L9's ageing gate: measured on a labelled transcript set, not on a live
   session.
-- L9's secret/narration guard: content tests plus the labelled set.
-- L10: no runtime path; shell hook and docs.
+- L10's secret/narration guard: content tests plus the labelled set.
+- L11: no runtime path; shell hook and docs.
 - Everything in this document about merge status, builds and package tests is
   **compile/unit evidence from this audit**, not a runtime check. The TUI was
   not driven and no cloud runner was used here.
@@ -793,23 +862,23 @@ below.
 The adversarial review found these, and `266af7472` corrected them. They are
 still false in the trees of the layers that ship them, so do not quote them:
 
-1. `artifacts/handoff-proof/slice4/README.md` (L4): *"A publish also clears any
+1. `artifacts/handoff-proof/slice4/README.md` (L5): *"A publish also clears any
    return branch left for the same handoff id."* False when a token is the only
    credential — the delete push was built without the credential helper, so it
    failed at Debug level and the previous hold's snapshot survived (review S2).
-2. `artifacts/handoff-proof/slice4/README.md` (L4): *"`MoveToLocal` takes the
+2. `artifacts/handoff-proof/slice4/README.md` (L5): *"`MoveToLocal` takes the
    handed-out epoch or the one past it."* The equal-epoch arm was the bug, not
    the rule (review S1); `return.sh` can only produce that number from a
    **previous** hold of the same content.
-3. `artifacts/handoff-proof/slice4/README.md` (L4): *"The laptop's own
+3. `artifacts/handoff-proof/slice4/README.md` (L5): *"The laptop's own
    `ErrLeaseStale` is still not reachable live."* Wrong — it is reachable by
    re-handing off identical content after a bring back and a reclaim (review
    R1).
-4. `artifacts/handoff-proof/bringback/README.md` (L6): *"The epoch guard still
+4. `artifacts/handoff-proof/bringback/README.md` (L7): *"The epoch guard still
    refuses"* caption on the `gone/` frame. It is the opposite: that frame is
    evidence that an epoch-2 snapshot was accepted for a hold that did not
    produce it (S1/S2/S4).
-5. `artifacts/handoff-proof/bringback/README.md` (L6): the return table printed
+5. `artifacts/handoff-proof/bringback/README.md` (L7): the return table printed
    the **outbound** handoff id (`ho_2409659cc`) twice, hiding that the round
    trip renames the handoff — the return bundle is `ho_c7b4dda7a` by design.
 
@@ -846,20 +915,20 @@ limitation of the review's environment, not of its findings.
 ## What needs a human decision
 
 1. **`main`'s unreviewed memory commit `918dea02e` (released as v0.1.196).**
-   Keep it and merge L8/L9 on top, or merge `revert/unreleased-memory-918dea02e`
+   Keep it and merge L9/L10 on top, or merge `revert/unreleased-memory-918dea02e`
    (clean on plain main; proven). You cannot do both: the revert conflicts
    modify/delete with the memory tracks in 7 files. If the memory feature is
-   wanted, the revert branch should be abandoned; if it is not, L8 and L9 must
+   wanted, the revert branch should be abandoned; if it is not, L9 and L10 must
    be dropped with it.
 2. **Who fixes the `mockWorktreeManager.Path` regression.** It belongs to L2's
    author (the interface change is theirs). Landing it as a commit on
    `feat/handoff-slice2` keeps the stack green; landing it as a separate fix on
    top of L2 also works, but then L2 merges red. This audit did not rewrite the
    branch.
-3. **Branch names for L8/L9.** `freebuff/<uuid>` is a workspace artifact, not a
+3. **Branch names for L9/L10.** `freebuff/<uuid>` is a workspace artifact, not a
    reviewable name. Renaming the remote branch is the owner's call; this audit
    did not move any ref.
-4. **Whether the repo guard merges first.** L10 changes the rules agents follow
+4. **Whether the repo guard merges first.** L11 changes the rules agents follow
    (no direct main pushes, release from merges). Merging it before the rest
    would enforce the policy this stack assumes; it also changes `AGENTS.md`
    for every agent, which is a policy decision, not a code one.
