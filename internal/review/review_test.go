@@ -168,6 +168,61 @@ func TestReviewerUnhappyPaths(t *testing.T) {
 	})
 }
 
+func TestReviewerRepairsOneUnparseableReply(t *testing.T) {
+	t.Parallel()
+
+	calls := 0
+	var repairPrompt string
+	complete := func(_ context.Context, _, prompt string) (string, error) {
+		calls++
+		if calls == 1 {
+			// The live failure this guards against: a bare word where a
+			// JSON value belongs.
+			return `{"findings":[{"file":"a.go","line":unknown,"severity":"error","message":"m"}]}`, nil
+		}
+		repairPrompt = prompt
+		return `{"findings":[{"file":"a.go","line":3,"severity":"error","message":"m"}]}`, nil
+	}
+
+	reviewer := &Reviewer{
+		Source:   fakeSource{input: Input{Text: "code"}},
+		Complete: complete,
+	}
+	result, err := reviewer.Run(context.Background(), Request{Target: Uncommitted()})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("model calls = %d, want 2", calls)
+	}
+	if len(result.Findings) != 1 || result.Findings[0].Line != 3 {
+		t.Fatalf("findings = %+v, want the repaired finding", result.Findings)
+	}
+	if !strings.Contains(repairPrompt, "could not be read") {
+		t.Fatal("repair prompt does not tell the model what failed")
+	}
+}
+
+func TestReviewerRepairAttemptsOnce(t *testing.T) {
+	t.Parallel()
+
+	calls := 0
+	reviewer := &Reviewer{
+		Source: fakeSource{input: Input{Text: "code"}},
+		Complete: func(context.Context, string, string) (string, error) {
+			calls++
+			return "still not JSON", nil
+		},
+	}
+	_, err := reviewer.Run(context.Background(), Request{Target: Uncommitted()})
+	if !errors.Is(err, ErrUnparseable) {
+		t.Fatalf("error = %v, want ErrUnparseable", err)
+	}
+	if calls != 2 {
+		t.Fatalf("model calls = %d, want 2 (one repair, then report)", calls)
+	}
+}
+
 func TestReviewerCapsFindings(t *testing.T) {
 	t.Parallel()
 

@@ -41,6 +41,57 @@ func TestCompareResolvedNewRemaining(t *testing.T) {
 	}
 }
 
+func TestCompareMatchesRewordedFinding(t *testing.T) {
+	t.Parallel()
+
+	previous := []Finding{
+		finding("store.go", 40, SeverityError, "Load discards the error from os.ReadFile"),
+	}
+	current := []Finding{
+		// Same defect, same place, worded differently by the model.
+		finding("store.go", 42, SeverityError, "The error returned by os.ReadFile is dropped, so a missing file looks empty"),
+	}
+
+	cmp := Compare(previous, current)
+	if len(cmp.Remaining) != 1 || len(cmp.New) != 0 || len(cmp.Resolved) != 0 {
+		t.Fatalf("comparison = %+v, want the reworded finding remaining", cmp)
+	}
+}
+
+func TestCompareMatchesRegradedFinding(t *testing.T) {
+	t.Parallel()
+
+	previous := []Finding{
+		finding("store.go", 17, SeverityWarning, "Store methods access the items map without holding the mutex, causing a data race."),
+	}
+	current := []Finding{
+		// The second pass calls the same defect an error and rewords it.
+		finding("store.go", 41, SeverityError, "Data race: Range and Get access shared items map without holding s.mu"),
+	}
+
+	cmp := Compare(previous, current)
+	if len(cmp.Remaining) != 1 || len(cmp.New) != 0 || len(cmp.Resolved) != 0 {
+		t.Fatalf("comparison = %+v, want the re-graded finding remaining", cmp)
+	}
+}
+
+func TestCompareKeepsNearbyDistinctFindingsSeparate(t *testing.T) {
+	t.Parallel()
+
+	previous := []Finding{
+		finding("a.go", 5, SeverityWarning, "missing lock"),
+	}
+	current := []Finding{
+		// One line away, same severity, but a different defect and no shared words.
+		finding("a.go", 6, SeverityWarning, "logged secret"),
+	}
+
+	cmp := Compare(previous, current)
+	if len(cmp.New) != 1 || len(cmp.Resolved) != 1 || len(cmp.Remaining) != 0 {
+		t.Fatalf("comparison = %+v, want one new and one resolved", cmp)
+	}
+}
+
 func TestCompareStableOnNoChange(t *testing.T) {
 	t.Parallel()
 

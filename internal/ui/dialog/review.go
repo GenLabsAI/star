@@ -26,6 +26,10 @@ const (
 	// reviewExcerptContext is how many lines surround a finding in the
 	// owned excerpt view.
 	reviewExcerptContext = 4
+	// reviewDialogMaxWidth is wider than the default dialog: a finding
+	// row carries a severity tag, file:line and a message, and 70 columns
+	// truncates the message to uselessness.
+	reviewDialogMaxWidth = 100
 )
 
 // Review shows the findings of one completed review, and how they differ
@@ -248,7 +252,7 @@ func ReadExcerpt(dir, file string, line, context int) ([]string, int, error) {
 // Draw implements Dialog.
 func (r *Review) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := r.com.Styles
-	r.width = max(30, min(defaultDialogMaxWidth, area.Dx()-t.Dialog.View.GetHorizontalFrameSize()))
+	r.width = max(30, min(reviewDialogMaxWidth, area.Dx()-t.Dialog.View.GetHorizontalFrameSize()))
 	DrawCenter(scr, area, r.dialogContent())
 	return nil
 }

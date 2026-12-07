@@ -52,6 +52,13 @@ func systemPrompt(mode Mode) string {
 	return reviewSystem
 }
 
+// repairPrompt re-asks after a reply that did not parse, quoting the error so
+// the model can see what was wrong with its JSON.
+func repairPrompt(original string, parseErr error) string {
+	return original + "\n\nYour previous reply could not be read: " + parseErr.Error() +
+		"\nReply again with one JSON object in exactly the shape above, no prose and no code fence."
+}
+
 // userPrompt wraps the collected target with the task and a reminder of the
 // output format, so a model that lost the system prompt still answers in the
 // shape Parse expects.

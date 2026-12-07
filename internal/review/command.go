@@ -66,6 +66,6 @@ func FixPrompt(f Finding) string {
 		b.WriteString("\nSuggested fix: ")
 		b.WriteString(strings.TrimSpace(f.Fix))
 	}
-	b.WriteString("\n\nRead the code at that location first. The reviewer can be wrong: if the finding does not hold, say so and explain why instead of changing the code. If it does hold, make the smallest fix and run the nearest test that covers it.")
+	b.WriteString("\n\nRead the code at that location first. The reviewer can be wrong: if the finding does not hold, say so and explain why instead of changing the code. If it does hold, make the smallest fix and run the nearest test or build that covers it.")
 	return b.String()
 }

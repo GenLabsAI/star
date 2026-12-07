@@ -261,11 +261,25 @@ func (r *Reviewer) Run(ctx context.Context, req Request) (Result, error) {
 		return Result{}, fmt.Errorf("%w: %s", ErrNoChanges, req.Target.Label())
 	}
 
-	raw, err := r.Complete(ctx, systemPrompt(req.Mode), userPrompt(req.Mode, input))
+	system := systemPrompt(req.Mode)
+	prompt := userPrompt(req.Mode, input)
+	raw, err := r.Complete(ctx, system, prompt)
 	if err != nil {
 		return Result{}, err
 	}
 	findings, err := Parse(raw)
+	if errors.Is(err, ErrUnparseable) {
+		// One repair attempt. Models occasionally write a bare word where a
+		// JSON value belongs ("line": unknown); re-asking with the parse
+		// error usually returns valid findings. A refusal is not retried,
+		// and a second failure is reported as-is: the UI still never shows
+		// unvalidated findings.
+		raw, err = r.Complete(ctx, system, repairPrompt(prompt, err))
+		if err != nil {
+			return Result{}, err
+		}
+		findings, err = Parse(raw)
+	}
 	if err != nil {
 		return Result{}, err
 	}

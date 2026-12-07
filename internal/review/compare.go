@@ -1,6 +1,7 @@
 package review
 
 import (
+	"strings"
 	"sync"
 )
 
@@ -37,29 +38,130 @@ func (c Comparison) Summary() string {
 		itoa(len(c.Remaining)) + " remaining"
 }
 
-// Compare matches two finding lists by key.
+// Compare matches two finding lists. A finding is the same when it is on the
+// same file with the same severity and either sits within a few lines or is
+// worded similarly. Exact message matching is not enough: the model rewords
+// the same defect between runs, and every rewording being "new" would make
+// the rerun useless. Greedy best-match keeps a moved finding remaining and a
+// fixed one resolved.
 func Compare(previous, current []Finding) Comparison {
-	before := make(map[string]Finding, len(previous))
-	for _, f := range previous {
-		before[f.Key()] = f
-	}
-	after := make(map[string]bool, len(current))
+	used := make([]bool, len(previous))
 	cmp := Comparison{}
 	for _, f := range current {
-		key := f.Key()
-		after[key] = true
-		if _, ok := before[key]; ok {
+		best, bestScore := -1, -1.0
+		for i, p := range previous {
+			if used[i] {
+				continue
+			}
+			score, ok := matchScore(p, f)
+			if ok && score > bestScore {
+				best, bestScore = i, score
+			}
+		}
+		if best >= 0 {
+			used[best] = true
 			cmp.Remaining = append(cmp.Remaining, f)
 			continue
 		}
 		cmp.New = append(cmp.New, f)
 	}
-	for _, f := range previous {
-		if !after[f.Key()] {
+	for i, f := range previous {
+		if !used[i] {
 			cmp.Resolved = append(cmp.Resolved, f)
 		}
 	}
 	return cmp
+}
+
+// matchScore reports whether two findings describe the same defect, and how
+// strongly. The file must agree. Severity only adds confidence: a model that
+// re-grades the same defect (warning on the first pass, error on the second)
+// is still reporting one finding, not resolving it and inventing another.
+func matchScore(a, b Finding) (float64, bool) {
+	if a.File != b.File {
+		return 0, false
+	}
+
+	similarity := jaccard(tokens(a.Message), tokens(b.Message))
+	near := false
+	if a.Line > 0 && b.Line > 0 {
+		delta := a.Line - b.Line
+		if delta < 0 {
+			delta = -delta
+		}
+		near = delta <= 5
+	}
+	// A line on its own is not evidence: two different defects can sit a few
+	// lines apart. A shared vocabulary is the evidence; nearness weakens the
+	// bar because the model's rewording is less drastic for the same spot.
+	// Containment (not just Jaccard) so a terse message is not punished for
+	// the model's new verbosity.
+	containment := sharedRatio(tokens(a.Message), tokens(b.Message))
+	if similarity < 0.30 && !(near && containment >= 0.35) {
+		return 0, false
+	}
+	score := 0.7*similarity + 0.3*containment
+	if a.Severity == b.Severity {
+		score += 0.1
+	}
+	return score, true
+}
+
+// tokens lowercases a message and splits it into meaningful words.
+func tokens(message string) map[string]bool {
+	set := make(map[string]bool)
+	for _, word := range strings.FieldsFunc(strings.ToLower(message), func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
+	}) {
+		if len(word) < 3 || stopWords[word] {
+			continue
+		}
+		set[word] = true
+	}
+	return set
+}
+
+// sharedRatio is how much of the shorter message's vocabulary appears in the
+// longer one.
+func sharedRatio(a, b map[string]bool) float64 {
+	if len(a) == 0 || len(b) == 0 {
+		return 0
+	}
+	shared := 0
+	for word := range a {
+		if b[word] {
+			shared++
+		}
+	}
+	return float64(shared) / float64(min(len(a), len(b)))
+}
+
+func jaccard(a, b map[string]bool) float64 {
+	if len(a) == 0 || len(b) == 0 {
+		return 0
+	}
+	shared := 0
+	for word := range a {
+		if b[word] {
+			shared++
+		}
+	}
+	union := len(a) + len(b) - shared
+	if union == 0 {
+		return 0
+	}
+	return float64(shared) / float64(union)
+}
+
+// stopWords are the glue words that say nothing about which defect this is.
+var stopWords = map[string]bool{
+	"the": true, "and": true, "for": true, "that": true, "this": true,
+	"with": true, "from": true, "are": true, "was": true, "not": true,
+	"has": true, "have": true, "but": true, "its": true, "can": true,
+	"when": true, "which": true, "then": true, "than": true, "into": true,
+	"out": true, "use": true, "uses": true, "using": true, "code": true,
+	"allows": true, "allow": true, "causing": true, "because": true,
+	"should": true, "would": true, "could": true, "does": true, "will": true,
 }
 
 // History remembers the last review of each target so a rerun can be diffed
