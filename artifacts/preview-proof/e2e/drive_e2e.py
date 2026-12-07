@@ -177,6 +177,14 @@ model small deca/deca-2.6-mini
     def text(self) -> str:
         return "\n".join(line.rstrip() for line in self.screen.display)
 
+    def flat(self) -> str:
+        """The screen with its rows glued back together.
+
+        A long URL wraps at the pane width, so the rows have to be joined
+        before it can be matched as one string.
+        """
+        return "".join(line.rstrip() for line in self.screen.display)
+
     def wait_screen(self, needle: str, timeout: float) -> bool:
         return self.pump(timeout, until=lambda: needle in self.text())
 
@@ -255,13 +263,26 @@ model small deca/deca-2.6-mini
         )
         self.submit(bootstrap, 2.0)
         self.still("03-bootstrap-ask")
-        ok = self.wait_screen("EDGE=", 480)
+        # Not "EDGE=": the prompt above says that too, so it is already on
+        # screen before the machine has done anything. Wait for the log
+        # lines the script prints once the edge answers through the tunnel.
+        ok = self.pump(
+            480,
+            until=lambda: "previewedge: built" in self.flat()
+            and "edge: answering" in self.flat(),
+        )
         print(f"edge up: {ok}", file=sys.stderr)
         self.still("04-edge-up")
 
         # The TUI cannot resolve a hostname that only exists now, so it
         # polls a loopback forwarder; point that at this tunnel.
-        hosts = re.findall(r"https://([a-z0-9-]+\.trycloudflare\.com)", self.text())
+        hosts = re.findall(r"https://([a-z0-9-]+\.trycloudflare\.com)", self.flat())
+        if not hosts:
+            # The turn may have ended before the log showed the tunnel;
+            # ask for the line itself rather than guessing.
+            self.submit("grep -E 'tunnel:|EDGE=' /tmp/e2e.log", 1.0)
+            self.pump(20)
+            hosts = re.findall(r"https://([a-z0-9-]+\.trycloudflare\.com)", self.flat())
         if not hosts:
             print("no tunnel host in the transcript", file=sys.stderr)
         else:
@@ -289,7 +310,7 @@ model small deca/deca-2.6-mini
             self.url = found.group(0)
             self.write("url.txt", self.url + "\n")
         with open(ANNOUNCED_FILE, "w", encoding="utf-8") as fh:
-            fh.write("1\n")
+            fh.write(f"{self.frames}\n")
 
         # Keep recording while the URL is opened and the session ends, so
         # the video shows the last polls and the teardown, not a freeze.
