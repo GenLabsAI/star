@@ -91,7 +91,9 @@ the message, and the dialog is clamped to the drawable area instead of a
 | `run5/stills/11-rereview-diff.png` | `2 resolved · 1 new · 3 remaining` with NEW / STILL OPEN / RESOLVED, same wrapping |
 
 These two supersede the same-labelled stills in `stills/` (from `run4`), which
-show the old wrapping; the other `run4` stills and the video are unaffected.
+show the old wrapping. The rest of `run4` — the other stills and
+`review-deca.mp4`/`.gif` — is the pre-fix recording and still shows the old
+rows; `run5/capture.cast` is the fixed run.
 
 The same pass fixed the recorder: it decoded each 64 KiB pty read on its own,
 so a UTF-8 glyph split across two reads became replacement characters in the
