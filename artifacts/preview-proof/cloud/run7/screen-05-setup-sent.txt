@@ -1,0 +1,44 @@
+
+ │ hello                                                                                                    ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   Hello! How can I help you today?                                                                         de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+   ◇ Deca 2.6 Mini via Deca in 21s ──────────────────────────────────────────────────────────────────────   ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+ │ Run exactly this in bash, then paste its printed output: git clone --depth 1 -b feat/cloud-previews      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ https://github.com/GenLabsAI/star.git star-repo && cd star-repo && setsid nohup env
+ │ SESSION_ID=<session-id> EDGE_TOKEN=proof-edge-64acf26a9b53941d bash              New Session
+ │ artifacts/preview-proof/cloud/orb-preview.sh > /tmp/orb-preview.log 2>&1 & sleep 100 && cat /tmp/orb-
+ │ preview.log                                                                                              /tmp/preview-proof-work
+
+   0D€b*@0$3C£#7!D 1s                                                                                       ◇ Deca 2.6 Mini via Deca
+                                                                                                              0% (967) $0.00
+
+                                                                                                            Modified Files ──────────────
+
+                                                                                                            None
+
+                                                                                                            LSPs ────────────────────────
+
+                                                                                                            None
+
+                                                                                                            MCPs ────────────────────────
+
+                                                                                                            None
+
+                                                                                                            Skills ──────────────────────
+
+                                                                                                            ● crush-config
+                                                                                                            ● crush-hooks
+                                                                                                            ● jq
+
+
+
+
+
+
+   > Brrrrr...
+ :::
+ :::
+
+  CLOUD   esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …

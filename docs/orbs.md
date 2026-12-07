@@ -49,14 +49,18 @@ proof. Everything else is ours to finish.
    gone. `GenLabsAI/GenlabsAPI` also clones with this token, so relay
    changes can be prepared there. Harness-side work (items 4, 7, 9, 22) is
    no longer blocked on access.
-3. **Live previews (item 8). — ANSWERED and in progress.** One URL per
-   port, many at once, published automatically when a process listens.
-   The URL is the credential: a 256-bit capability token scoped to that
-   port and session, revoked when the listener exits, when the session
-   ends or when the environment is disposed. The Star side is built and
-   proven locally (`artifacts/preview-proof/`); deploying the edge route
-   and the harness publisher is still to do, and a live cloud recording
-   needs the credentials in blocker 1.
+3. **Live previews (item 8). — ANSWERED, recorded end to end on a cloud
+   machine.** One URL per port, many at once, published automatically when
+   a process listens. The URL is the credential: a 256-bit capability token
+   scoped to that port and session, revoked when the listener exits, when
+   the session ends or when the environment is disposed. A real run on
+   2026-12-07 — cloud session, the agent starting a listener inside the
+   machine, a minted URL serving the app in a browser, then dispose and the
+   same URL dead in 16s — is recorded in `artifacts/preview-proof/cloud/`
+   (gif, captures, and a list of exactly which hop was substituted). The
+   route is ported to GenlabsAPI on branch `feat/preview-edge`
+   (`88bbbc9f`, 11 tests, not deployed). Still to do: the publisher in the
+   harness image, and a data path from the API host to the machine's port.
 4. **Prod access policy for item 19.** Whether agents get read-only prod
    logs and monitoring, or may also deploy/rollback, and which changes
    require a human approval gate.
@@ -126,8 +130,8 @@ proof. Everything else is ours to finish.
    harness, and crash supervision with a restart policy.
 8. **Live application previews** exposed as URLs, interactive in the
    browser, shareable, several at once without access to the environment.
-   — **WIP → Star side done, not deployed**. Every listener in the
-   workspace is published automatically: one URL per port, a 256-bit
+   — **Star side done and recorded on a cloud machine; not deployed**.
+   Every listener in the workspace is published automatically: one URL per port, a 256-bit
    capability token scoped to that port and session, control routes behind
    the platform bearer token, the public path proxying only to
    `127.0.0.1:<port>` and stripping `Authorization`. Teardown has three
@@ -136,10 +140,14 @@ proof. Everything else is ours to finish.
    edge; a 12h TTL is the backstop. TUI: "Open Preview" / "Stop Previews"
    in the palette, a preview count beside the CLOUD badge, a status line
    when a URL appears. Reference edge and publisher:
-   `internal/preview/{edge,publisher}`, `tools/previewedge`. Proof (local,
-   not a cloud machine): `artifacts/preview-proof/`. Still missing: the
-   `/deca/v1/preview/session` route in GenlabsAPI, the publisher in the
-   harness image, and a live cloud recording (blocker 1).
+   `internal/preview/{edge,publisher}`, `tools/previewedge`. Proof: a local
+   run in `artifacts/preview-proof/` and a real cloud-machine run — turn,
+   listener, URL, browser, dispose, dead URL — in
+   `artifacts/preview-proof/cloud/` (see its README for the two
+   substitutions the recording needed). The `/deca/v1/preview/session`
+   route is written in GenlabsAPI on a branch; still missing is the
+   publisher in the harness image and a data path from that API host to the
+   machine's port (blocker 3).
 9. **Full browser automation**: navigate, click, type, submit forms, upload
    files, test authenticated flows, inspect output, capture screenshots and
    record demos. — **WIP**. Headless browsers exist in the orb image and

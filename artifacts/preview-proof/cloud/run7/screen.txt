@@ -1,0 +1,44 @@
+
+   Hello! How can I help you today?                                                                         ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   ◇ Deca 2.6 Mini via Deca in 21s ──────────────────────────────────────────────────────────────────────   de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+ │ Run exactly this in bash, then paste its printed output: git clone --depth 1 -b feat/cloud-previews      ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+ │ https://github.com/GenLabsAI/star.git star-repo && cd star-repo && setsid nohup env                      ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+ │ SESSION_ID=<session-id> EDGE_TOKEN=proof-edge-64acf26a9b53941d bash              ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ artifacts/preview-proof/cloud/orb-preview.sh > /tmp/orb-preview.log 2>&1 & sleep 100 && cat /tmp/orb-
+ │ preview.log                                                                                              New Session
+
+   ✓ Ran 1 command (double-click to expand)                                                                 /tmp/preview-proof-work
+
+   Here's the printed output of the command:                                                                ◇ Deca 2.6 Mini via Deca
+                                                                                                              1% (2K) $0.00
+     listener: python3 -m http.server 18411 in /tmp/preview-proof/site
+     go: downloading go1.27.4 (linux/amd64)                                                                 Modified Files ──────────────
+     go: go version go1.27.4 linux/amd64
+     Cloning into '/tmp/preview-proof/star'...                                                              None
+     previewedge: built /tmp/preview-proof/previewedge
+     tunnel: https://graphic-loop-sql-calling.trycloudflare.com                                             LSPs ────────────────────────
+     TUNNEL=https://graphic-loop-sql-calling.trycloudflare.com
+     PREVIEW port=18411 url=https://graphic-loop-sql-calling.trycloudflare.                                 None
+   com/p/Av_L8k2hocOqHXO01o5z9gclwGkBZ_az3C3Z9Xe4iHU/
+     Cloning into 'star-repo'...                                                                            MCPs ────────────────────────
+
+   Notes:                                                                                                   None
+
+   • The script started a local site on port 18411 and a cloudflare tunnel, then built a Go binary.         Skills ──────────────────────
+   •   and   were passed to the script as environment variables, but the script
+   didn't print them.                                                                                       ● crush-config
+   • No files were changed in the repo.                                                                     ● crush-hooks
+                                                                                                            ● jq
+   Cloud work is ready on the cloud machine. Use the Push Cloud Work command ( ) to commit and push
+   it, or tell me the branch you want.
+
+   ◇ Deca 2.6 Mini via Deca in 1m56s ────────────────────────────────────────────────────────────────────
+
+
+   > Ready!
+ :::
+ :::
+
+  CLOUD  1  tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar

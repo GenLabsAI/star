@@ -43,7 +43,10 @@ class Rig:
         self.outdir = outdir
         self.budget = budget
         self.script = script
-        self.home = os.path.join(outdir, "home")
+        # Outside the repository on purpose: a project crush.json in an
+        # ancestor directory outranks the global config, and running this
+        # rig inside the Star checkout picked up the repo's own config.
+        self.home = "/tmp/preview-proof-home"
         self.chunks: list[bytes] = []
         self.frames = 0
         self.session_id = ""
@@ -51,38 +54,27 @@ class Rig:
         self.setup_home()
 
     def setup_home(self) -> None:
+        shutil.rmtree(self.home, ignore_errors=True)
         config_dir = os.path.join(self.home, ".config", "crush")
         data_dir = os.path.join(self.home, ".local", "share", "crush")
-        work = os.path.join(self.home, "work")
+        work = "/tmp/preview-proof-work"
+        shutil.rmtree(work, ignore_errors=True)
         for d in (config_dir, data_dir, work):
             os.makedirs(d, exist_ok=True)
-        cfg = {
-            "options": {
-                "disable_default_providers": True,
-                "disable_notifications": True,
-            },
-            "providers": {
-                "deca": {
-                    "name": "Deca",
-                    "type": "openai",
-                    "base_url": "https://api.genlabs.dev/deca/v1",
-                    "api_key": "$DECA_API_KEY",
-                    "models": [
-                        {
-                            "id": "deca-2.6-mini",
-                            "name": "Deca 2.6 Mini",
-                            "context_window": 200000,
-                        }
-                    ],
-                }
-            },
-            "models": {
-                "large": {"provider": "deca", "model": "deca-2.6-mini"},
-                "small": {"provider": "deca", "model": "deca-2.6-mini"},
-            },
-        }
-        with open(os.path.join(config_dir, "crush.json"), "w", encoding="utf-8") as fh:
-            json.dump(cfg, fh)
+        # crushrc is bash: the loader expands $DECA_API_KEY in memory, so
+        # the key never lands in a file while the provider still has it.
+        crushrc = """provider add deca --name Deca --type openai \\
+    --api-key "$DECA_API_KEY" --base-url "https://api.genlabs.dev/deca/v1"
+model add deca/deca-2.6-mini --name "Deca 2.6 Mini" --context-window 200000
+model large deca/deca-2.6-mini
+model small deca/deca-2.6-mini
+"""
+        for path in (
+            os.path.join(config_dir, "crushrc"),
+            os.path.join(data_dir, "crushrc"),
+        ):
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(crushrc)
         self.work = work
         self.env = {
             **os.environ,
@@ -133,6 +125,34 @@ class Rig:
     def send_line(self, text: str, pause: float = 1.5) -> None:
         self.send(text + "\r", pause)
 
+    def paste(self, text: str) -> None:
+        """Insert text through bracketed paste.
+
+        Typed keystrokes are the wrong channel here: a "/" is a key the
+        composer consumes to open its command palette, so a shell command
+        with any path in it cannot be typed. Bubble Tea inserts a paste
+        verbatim, which is also what a person pasting a command gets.
+        """
+        os.write(self.fd, b"\x1b[200~" + text.encode() + b"\x1b[201~")
+        time.sleep(0.9)
+        self.drain(0.5)
+
+    def submit(self, text: str, settle: float = 1.2) -> None:
+        self.paste(text)
+        time.sleep(settle)
+        self.drain(0.4)
+        os.write(self.fd, b"\r")
+        self.drain(1.5)
+
+    def wait_screen(self, needle: str, timeout: float) -> bool:
+        end = time.time() + timeout
+        while time.time() < end:
+            if needle in self.screen_text():
+                return True
+            if not self.drain(0.5):
+                return False
+        return needle in self.screen_text()
+
     def text(self) -> str:
         return strip_ansi(b"".join(self.chunks))
 
@@ -146,15 +166,29 @@ class Rig:
                 return False
         return needle in self.text()
 
-    def snapshot(self, tag: str) -> str:
+    def screen_text(self) -> str:
         try:
             import pyte
         except ImportError:
             return ""
-        screen = pyte.Screen(COLS, ROWS)
+        # Feed the raw stream: the terminal escapes are what position the
+        # cursor, so a stripped transcript renders every frame stacked.
+        # Bubble Tea emits private SGR sequences (\x1b[>4;2m) that pyte's
+        # screen rejects, so ignore those instead of dying on them.
+        class Screen(pyte.Screen):
+            def select_graphic_rendition(self, *args, **kwargs):
+                try:
+                    return super().select_graphic_rendition(*args)
+                except Exception:  # noqa: BLE001 - cosmetic sequence
+                    return None
+
+        screen = Screen(COLS, ROWS)
         stream = pyte.Stream(screen)
-        stream.feed(self.text())
-        lines = [line.rstrip() for line in screen.display]
+        stream.feed(b"".join(self.chunks).decode("utf-8", errors="replace"))
+        return "\n".join(line.rstrip() for line in screen.display)
+
+    def snapshot(self, tag: str) -> str:
+        lines = self.screen_text().split("\n")
         while lines and not lines[-1]:
             lines.pop()
         self.frames += 1
@@ -199,13 +233,41 @@ class Rig:
         self.drain(12)
         self.snapshot("boot")
 
-        self.send_line("/cloud", 2.0)
+        # The picker decides what the cloud runner calls, so pick the one
+        # model this run is allowed to use rather than relying on the
+        # seeded config being accepted.
+        if "choose a provider and model" in self.screen_text():
+            self.send("deca", 1.2)
+            self.snapshot("picker-search")
+            self.send_line("", 1.5)
+            self.snapshot("picker-model")
+            self.send_line("", 2.0)
+            self.snapshot("picker-done")
+        else:
+            print("no picker at boot", file=sys.stderr)
+        if os.environ.get("PREVIEW_DRIVER_DRY"):
+            self.write("transcript.txt", self.text())
+            os.kill(self.pid, 2)
+            return
+
+        self.submit("/cloud", 1.8)
+        if not self.wait_screen("CLOUD", 12):
+            print("cloud mode did not turn on; retrying", file=sys.stderr)
+            self.submit("/cloud", 1.8)
         self.snapshot("cloud-mode")
 
-        self.send_line("hello", 2.0)
-        ok = self.wait_text("hello", 30)
-        print(f"first cloud turn sent: {ok}", file=sys.stderr)
+        self.submit("hello", 1.0)
+        ok = self.wait_screen("hello", 20)
+        print(f"first cloud turn submitted: {ok}", file=sys.stderr)
         self.snapshot("turn-started")
+
+        # The bridge serves one prompt at a time on a connection, so let
+        # the first turn finish (the composer shows its idle placeholder
+        # again) before queueing the setup command.
+        time.sleep(4)  # let the running state replace the idle placeholder
+        idle = self.wait_screen("Ready", 240)
+        print(f"first turn finished: {idle}", file=sys.stderr)
+        self.snapshot("first-turn-done")
 
         # Wait for the session to exist, then hand the environment its
         # script with the real chat session id baked in.
@@ -219,20 +281,31 @@ class Rig:
         self.write("session-id.txt", self.session_id + "\n")
 
         edge_token = os.environ.get("PREVIEW_EDGE_TOKEN", "")
-        script_b64 = base64.b64encode(self.script.encode()).decode()
+        # One short line: the TUI's composer chokes on a multi-kilobyte
+        # paste, and this is the command a person would type anyway. The
+        # script it runs is the versioned one from the branch.
         command = (
-            "Set up the preview on this machine. Run exactly this command and then "
-            "paste its complete output verbatim:\n"
-            f"printf %s '{script_b64}' | base64 -d > /tmp/preview-setup.sh && "
-            f"SESSION_ID={self.session_id} EDGE_TOKEN={edge_token} "
-            "bash /tmp/preview-setup.sh"
+            "Run exactly this in bash, then paste its printed output: "
+            "git clone --depth 1 -b feat/cloud-previews "
+            "https://github.com/GenLabsAI/star.git star-repo && cd star-repo && "
+            f"setsid nohup env SESSION_ID={self.session_id} EDGE_TOKEN={edge_token} "
+            "bash artifacts/preview-proof/cloud/orb-preview.sh "
+            "> /tmp/orb-preview.log 2>&1 & sleep 100 && cat /tmp/orb-preview.log"
         )
-        self.send_line(command, 3.0)
+        self.submit(command, 2.0)
         self.snapshot("setup-sent")
 
         deadline = time.time() + self.budget
         minted = False
+        setup_at = time.time()
+        retried = False
         while time.time() < deadline:
+            if not minted and not retried and time.time() - setup_at > 200:
+                # The first tool call can return before the script has
+                # finished its build and tunnel. Ask once more, cheaply.
+                retried = True
+                print("no url yet; re-reading the log", file=sys.stderr)
+                self.submit("cat /tmp/orb-preview.log", 1.0)
             if os.path.exists(self.stop_file):
                 print("stop file seen", file=sys.stderr)
                 break
@@ -257,7 +330,6 @@ class Rig:
             self.drain(2)
         except OSError:
             pass
-        shutil.rmtree(os.path.join(self.outdir, "home", "work"), ignore_errors=True)
 
 
 def main() -> None:
