@@ -89,7 +89,18 @@ func (w *AppWorkspace) SaveSession(ctx context.Context, sess session.Session) (s
 }
 
 func (w *AppWorkspace) DeleteSession(ctx context.Context, sessionID string) error {
-	return w.app.Sessions.Delete(ctx, sessionID)
+	if err := w.app.Sessions.Delete(ctx, sessionID); err != nil {
+		return err
+	}
+	// The location record is keyed by session id and has no foreign key
+	// cascade (SQLite enforcement is off by default), so drop it here
+	// rather than leaving a row for a session that no longer exists.
+	if w.app.SessionRuntime != nil {
+		if err := w.app.SessionRuntime.Delete(ctx, sessionID); err != nil {
+			slog.Warn("Failed to delete session runtime", "error", err, "session", sessionID)
+		}
+	}
+	return nil
 }
 
 func (w *AppWorkspace) CreateAgentToolSessionID(messageID, toolCallID string) string {

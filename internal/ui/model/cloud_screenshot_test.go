@@ -94,14 +94,14 @@ func TestCloudScreenshots(t *testing.T) {
 
 	cloudEditor := TUIShotSetup(func(u *UI) {
 		u.setCloudMode("sess-1", true)
-		u.status.SetCloudMode(true)
+		u.status.SetSessionPlace(PlaceCloud, "3f2a1b9c")
 		u.textarea.SetValue("/cloud")
 		u.updateLayoutAndSize()
 	})
 
 	cloudRunning := TUIShotSetup(func(u *UI) {
 		u.setCloudMode("sess-1", true)
-		u.status.SetCloudMode(true)
+		u.status.SetSessionPlace(PlaceCloud, "3f2a1b9c")
 		u.textarea.SetValue("")
 		seedCloudTurn(u)
 	})

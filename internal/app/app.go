@@ -40,6 +40,7 @@ import (
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/session"
+	"github.com/charmbracelet/crush/internal/sessionruntime"
 	"github.com/charmbracelet/crush/internal/shell"
 	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/charmbracelet/crush/internal/sshaskpass"
@@ -69,6 +70,11 @@ type App struct {
 	Questions   question.Service
 	FileTracker filetracker.Service
 	Pinentry    *pinentry.Service
+
+	// SessionRuntime records where each session runs (local or a cloud
+	// machine). It survives restarts; the TUI reads it so a cloud
+	// session does not silently become a local one.
+	SessionRuntime *sessionruntime.Store
 
 	AgentCoordinator agent.Coordinator
 
@@ -160,6 +166,8 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		Pinentry:    pinentry.DefaultService(),
 		LSPManager:  lsp.NewManager(store),
 		Skills:      skillsMgr,
+
+		SessionRuntime: sessionruntime.NewStore(conn),
 
 		globalCtx:  ctx,
 		hookRunner: hookRunner,
