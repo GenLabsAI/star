@@ -44,6 +44,23 @@ const relayReadLimit = 16 << 20
 // socket is dead even if the server believed it live.
 const initTimeout = 45 * time.Second
 
+// coldInitTimeout bounds the first answer from a runner this turn just
+// created. A cold orb boots, clones the repository and runs the setup hook
+// (which for a handoff applies the whole bundle) before it answers
+// initialize, and on a real job that took longer than 45s. Timing out there
+// ended the very first cloud turn of a handoff before any frame arrived, so
+// the user saw a turn that produced nothing at all.
+const coldInitTimeout = 4 * time.Minute
+
+// initWait is the initialize bound for a turn: a runner we resumed should
+// answer at once, a freshly created one gets the cold-start budget.
+func initWait(cold bool) time.Duration {
+	if cold {
+		return coldInitTimeout
+	}
+	return initTimeout
+}
+
 // errInitTimeout marks a runner that never answered initialize, so
 // the caller can cancel it and recreate the session once.
 var errInitTimeout = errors.New("Cloud runner did not answer initialize")
@@ -245,6 +262,7 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 
 	blocks := PromptBlocks(WirePrompt(prompt, opts), attachments)
 	turn := newCloudTurn(msgs, starSessionID, opts)
+	turn.cold = !reused
 	turnErr := c.relayTurn(ctx, turn, relayURL, blocks)
 	if errors.Is(turnErr, errInitTimeout) && reused {
 		// The server believed a runner was live, but it never answered:
@@ -259,6 +277,7 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 			turnErr = err
 		} else {
 			slog.Info("Cloud session recreated", "cloudSession", cloudSessionID, "reused", reused)
+			turn.cold = !reused
 			if opts.OnCloudSession != nil {
 				opts.OnCloudSession(cloudSessionID)
 			}
@@ -306,6 +325,9 @@ type cloudTurn struct {
 	msgs      message.Service
 	sessionID string
 	opts      RunOptions
+	// cold marks a turn on a freshly created runner, which has to boot
+	// and run setup before it answers initialize.
+	cold      bool
 	assistant *message.Message
 	// images saves the pictures the cloud agent sends and pairs them with
 	// the Markdown references in its prose.
@@ -517,7 +539,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 				backoff = nextBackoff(backoff)
 				continue
 			}
-			if _, err := waitResponse(1, initTimeout); err != nil {
+			if _, err := waitResponse(1, initWait(turn.cold)); err != nil {
 				stream.close()
 				return fmt.Errorf("Cloud ACP initialize failed: %w", err)
 			}
