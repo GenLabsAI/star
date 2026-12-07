@@ -36,6 +36,7 @@ import (
 	"github.com/charmbracelet/crush/internal/hooks"
 	"github.com/charmbracelet/crush/internal/log"
 	"github.com/charmbracelet/crush/internal/lsp"
+	"github.com/charmbracelet/crush/internal/memory"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/oauth"
 	"github.com/charmbracelet/crush/internal/oauth/copilot"
@@ -137,6 +138,9 @@ type Coordinator interface {
 	AddNote(sessionID, text string)
 	Summarize(context.Context, string) error
 	Model() Model
+	// SmallModel is the configured small model, for work that is not a
+	// turn: titles, summaries and post-turn memory extraction.
+	SmallModel() Model
 	SessionModel(sessionID string) Model
 	SetSessionModels(ctx context.Context, sessionID string, models map[config.SelectedModelType]config.SelectedModel) error
 	UpdateModels(ctx context.Context) error
@@ -353,7 +357,7 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, 
 		config.AgentCoder: coderPrompt,
 		config.AgentPlan:  planSystemPrompt,
 	}
-	key := c.skillToggleKey(ctx)
+	key := c.promptKey(ctx)
 	c.skillKeys = map[string]string{
 		config.AgentCoder: key,
 		config.AgentPlan:  key,
@@ -459,8 +463,8 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *mess
 	if err := c.updateAgentModels(ctx, agent, agentName); err != nil {
 		return nil, fmt.Errorf("failed to update models: %w", err)
 	}
-	if err := c.refreshSkillPrompt(ctx, agent, agentName); err != nil {
-		slog.Error("Failed to rebuild system prompt after skill toggle", "error", err)
+	if err := c.refreshPrompt(ctx, agent, agentName); err != nil {
+		slog.Error("Failed to rebuild system prompt", "error", err)
 	}
 
 	var sessionLarge, sessionSmall *Model
@@ -963,7 +967,7 @@ func mergeCallOptions(model Model, cfg config.ProviderConfig) (fantasy.ProviderO
 // skillOverrideOptions returns the prompt options carrying the
 // repository-scoped skill toggle overrides. They read the DB at Build
 // time, the same point where the config's disabled list is applied;
-// refreshSkillPrompt rebuilds on the next turn after a toggle.
+// refreshPrompt rebuilds on the next turn after a toggle or a new note.
 func (c *coordinator) skillOverrideOptions() []prompt.Option {
 	disabled := func(ctx context.Context) []string {
 		names, err := c.sessions.SkillsDisabled(ctx)
@@ -984,32 +988,40 @@ func (c *coordinator) skillOverrideOptions() []prompt.Option {
 	return []prompt.Option{
 		prompt.WithWorkingDir(c.cfg.WorkingDir()),
 		prompt.WithSkillOverrides(disabled, enabled),
+		prompt.WithMemory(func(context.Context) string { return c.memoryIndex() }),
 	}
 }
 
-// skillToggleKey fingerprints everything that decides which skills the
-// system prompt lists: the config's disabled list and the repository
-// overrides.
-func (c *coordinator) skillToggleKey(ctx context.Context) string {
+// promptKey fingerprints everything outside the config that the system
+// prompt renders: the skill toggles that decide which skills are listed,
+// and the memory index that decides what the agent already knows.
+func (c *coordinator) promptKey(ctx context.Context) string {
 	var configDisabled []string
 	if opts := c.cfg.Config().Options; opts != nil {
 		configDisabled = opts.DisabledSkills
 	}
 	repoDisabled, _ := c.sessions.SkillsDisabled(ctx)
 	repoEnabled, _ := c.sessions.SkillsEnabled(ctx)
-	return fmt.Sprint(configDisabled, repoDisabled, repoEnabled)
+	return fmt.Sprint(configDisabled, repoDisabled, repoEnabled, c.memoryIndex())
 }
 
-// refreshSkillPrompt rebuilds the agent's system prompt when the skill
-// toggles changed since it was last built, so a toggle applies from the
-// next turn. Otherwise the prompt is left alone, keeping the provider's
-// prompt cache warm.
-func (c *coordinator) refreshSkillPrompt(ctx context.Context, agent SessionAgent, name string) error {
+// memoryIndex renders the notes a session starts with.
+func (c *coordinator) memoryIndex() string {
+	stores := memory.NewStores(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory)
+	return stores.Index(16, 2500)
+}
+
+// refreshPrompt rebuilds the agent's system prompt when the prompt key
+// moved since it was last built, so a skill toggle or a note the agent
+// saved applies from the next turn, and a new session starts with it.
+// Otherwise the prompt is left alone, keeping the provider's prompt cache
+// warm.
+func (c *coordinator) refreshPrompt(ctx context.Context, agent SessionAgent, name string) error {
 	p, ok := c.prompts[name]
 	if !ok {
 		return nil
 	}
-	key := c.skillToggleKey(ctx)
+	key := c.promptKey(ctx)
 
 	c.skillKeysMu.Lock()
 	defer c.skillKeysMu.Unlock()
@@ -1199,6 +1211,11 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
 		tools.NewViewTool(c.lspManager, c.permissions, c.filetracker, c.skillTracker, c.cfg.WorkingDir(), c.cfg.Config().Options.SkillsPaths...),
 		tools.NewWriteTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir()),
 	)
+
+	// Memory is attached like the rest of the built-ins and filtered by
+	// `allowed` below, so the coder gets it and the read-only agents do
+	// not: planning must not rewrite what the project knows.
+	allTools = append(allTools, memory.NewTool(memory.NewStores(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory)))
 
 	// Interactive-only, and never given to subagents; effectiveToolNames
 	// is what decides both.
@@ -1889,6 +1906,10 @@ func (c *coordinator) Summarize(ctx context.Context, sessionID string) error {
 }
 
 // GenerateTitle generates a session title using the current agent.
+func (c *coordinator) SmallModel() Model {
+	return c.mainModels().Small
+}
+
 func (c *coordinator) GenerateTitle(ctx context.Context, sessionID, prompt string) {
 	agent := c.currentAgent()
 	if agent == nil {

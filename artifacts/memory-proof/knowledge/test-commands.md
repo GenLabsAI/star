@@ -1,0 +1,1 @@
+Never run `go test ./...` on this machine. The Go linker starts one process per package, each about 1 GB, and it freezes the box. Run one package at a time instead: `go test ./internal/ui/model -count=1`. CI uses `-count=1` too, so a cached pass never hides a failure.

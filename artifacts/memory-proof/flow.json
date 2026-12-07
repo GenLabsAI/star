@@ -1,0 +1,47 @@
+{
+  "output": "memory-proof/memory-proof",
+  "width": 1120,
+  "duration_ms": 2600,
+  "frames": [
+    {
+      "image": "frames/01-session-one-prompt.png",
+      "caption": "Session one. The user states a fact worth keeping: how tests must run on this machine."
+    },
+    {
+      "image": "frames/02-memory-tool-called.png",
+      "caption": "The agent called its memory tool. The note is on disk at .crush/knowledge/test-commands.md."
+    },
+    {
+      "image": "frames/03-memory-dialog.png",
+      "caption": "/memory: what the agent remembers, for this repository and for the user."
+    },
+    {
+      "image": "frames/04-memory-entry.png",
+      "caption": "The note itself, read back verbatim. Edit and forget are here too."
+    },
+    {
+      "image": "frames/05-new-session.png",
+      "caption": "Session two. A new session (ctrl+n), with an empty transcript."
+    },
+    {
+      "image": "frames/06-session-two-question.png",
+      "caption": "A question that never mentions the note, and never asks to recall anything."
+    },
+    {
+      "image": "frames/07-recalled-from-memory.png",
+      "caption": "Answered from memory: the note arrived in the system prompt at session start."
+    },
+    {
+      "image": "frames/08-turn-that-will-be-captured.png",
+      "caption": "Post-turn capture: a turn that runs three commands and finishes, with no memory tool call."
+    },
+    {
+      "image": "frames/09-extraction-finished.png",
+      "caption": "The turn ends. Extraction runs once, on the small model, and stores what was learned."
+    },
+    {
+      "image": "frames/10-memory-after-turn.png",
+      "caption": "The same /memory dialog now holds a second note nobody asked for: workspace-layout."
+    }
+  ]
+}
