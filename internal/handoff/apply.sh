@@ -30,10 +30,15 @@ index_tree=$(cat "$here/index_tree")
 TAB=$(printf '\t')
 fail() { echo "star-handoff: $*" >&2; exit 1; }
 
-if [ -f "$repo/.git/star-handoff-applied" ] && [ "$(cat "$repo/.git/star-handoff-applied")" = "$id" ]; then
-  echo "star-handoff: $id is already applied"
-  exit 0
-fi
+# A marker of "<id>" is this bundle; "<id>@<snapshot>" means a newer
+# return snapshot was restored over it, which is also already applied.
+applied=$(cat "$repo/.git/star-handoff-applied" 2>/dev/null || true)
+case "$applied" in
+  "$id"|"$id@"*)
+    echo "star-handoff: $id is already applied"
+    exit 0
+    ;;
+esac
 
 # ---------------------------------------------------------------- envelope
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/star-handoff.XXXXXX")

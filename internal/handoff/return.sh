@@ -42,7 +42,20 @@ if [ "$head" != "$base" ]; then
   echo "star-handoff: HEAD is $head but the handoff base is $base. Reset the commits (git reset --soft $base) before handing back; a handoff moves a dirty tree, not history." >&2
   exit 1
 fi
-lease=$(cat "$meta/lease" 2>/dev/null || printf '%s\ncloud/unknown\n0\n0\n' "$id")
+# The snapshot is the tree after the hold began, so it names the next
+# epoch: a side that only has the outbound bundle (a recreated orb) can
+# then tell that its bundle is an older tree, and the laptop can accept
+# either the epoch it handed out or the one snapshot past it.
+if [ -f "$meta/lease" ]; then
+  lease_id=$(sed -n 1p "$meta/lease")
+  lease_holder=$(sed -n 2p "$meta/lease")
+  lease_epoch=$(sed -n 3p "$meta/lease")
+  lease_expires=$(sed -n 4p "$meta/lease")
+  case "$lease_epoch" in ''|*[!0-9]*) lease_epoch=0;; esac
+  lease=$(printf '%s\n%s\n%s\n%s\n' "$lease_id" "$lease_holder" "$((lease_epoch + 1))" "$lease_expires")
+else
+  lease=$(printf '%s\ncloud/unknown\n1\n0\n' "$id")
+fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/star-return.XXXXXX")
 trap 'rm -rf "$work"' EXIT INT TERM
