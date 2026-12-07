@@ -1106,10 +1106,55 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setCloudMode(msg.sessionID, true)
 			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
 		}
+		until := ""
+		if msg.summary.ExpiresAt > 0 {
+			until = fmt.Sprintf(" The cloud machine holds the tree until %s.", time.Unix(msg.summary.ExpiresAt, 0).Format(time.RFC3339))
+		}
 		cmds = append(cmds, util.ReportInfo(fmt.Sprintf(
-			"Working tree published (handoff %s): %d tracked, %d untracked, %d deleted. The next prompt runs on the cloud machine from that tree.",
-			msg.summary.HandoffID, msg.summary.Tracked, msg.summary.Untracked, msg.summary.Deleted,
+			"Working tree published (handoff %s): %d tracked, %d untracked, %d deleted. The next prompt runs on the cloud machine from that tree.%s A second handoff is refused until it comes back or is reclaimed.",
+			msg.summary.HandoffID, msg.summary.Tracked, msg.summary.Untracked, msg.summary.Deleted, until,
 		)))
+		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case handoffReturnDoneMsg:
+		if msg.err != nil {
+			cmds = append(cmds, util.ReportError(msg.err))
+			break
+		}
+		if msg.sessionID == m.currentSessionID() {
+			m.setCloudMode(msg.sessionID, false)
+			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
+		}
+		text := fmt.Sprintf(
+			"Working tree brought back (handoff %s): %d tracked, %d untracked, %d deleted.",
+			msg.summary.HandoffID, msg.summary.Files, msg.summary.Untracked, msg.summary.Deletions,
+		)
+		if msg.summary.Mode == "side" {
+			text += fmt.Sprintf(
+				" The local tree had diverged, so the cloud tree is in %s and your edits were left alone.",
+				msg.summary.SideWorktree,
+			)
+			if msg.summary.DiffPath != "" {
+				text += " Diff: " + msg.summary.DiffPath
+			}
+		} else {
+			text += " Applied directly: this tree was still exactly the exported one."
+		}
+		cmds = append(cmds, util.ReportInfo(text))
+		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case handoffReclaimDoneMsg:
+		if msg.err != nil {
+			cmds = append(cmds, util.ReportError(msg.err))
+			break
+		}
+		if msg.sessionID == m.currentSessionID() {
+			m.setCloudMode(msg.sessionID, false)
+			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
+		}
+		cmds = append(cmds, util.ReportInfo("Reclaimed this session's working tree. Any cloud copy of it is now stale and will be refused."))
 		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
@@ -2683,6 +2728,12 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
 	case dialog.ActionHandoffToCloud:
 		m.dialog.CloseDialog(dialog.CommandsID)
 		cmds = append(cmds, m.handoffToCloud())
+	case dialog.ActionHandoffToLocal:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		cmds = append(cmds, m.handoffToLocal())
+	case dialog.ActionReclaimHandoff:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		cmds = append(cmds, m.reclaimHandoff())
 	case dialog.ActionPushCloudWork:
 		cmds = append(cmds, m.handleCloudPush(""))
 	case dialog.ActionOpenPreview:

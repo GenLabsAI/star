@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -31,14 +32,28 @@ import (
 const repoURL = "https://github.com/GenLabsAI/star"
 
 func main() {
-	if len(os.Args) < 2 || os.Args[1] != "cross" {
-		fmt.Fprintln(os.Stderr, "usage: handoffproof cross -base <commit> [-keep]")
-		os.Exit(2)
+	if len(os.Args) < 2 {
+		usage()
 	}
-	if err := cross(os.Args[2:]); err != nil {
+	var err error
+	switch os.Args[1] {
+	case "cross":
+		err = cross(os.Args[2:])
+	case "roundtrip":
+		err = roundtrip(os.Args[2:])
+	default:
+		usage()
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "\nERROR:", err)
 		os.Exit(1)
 	}
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage: handoffproof cross -base <commit> [-keep]")
+	fmt.Fprintln(os.Stderr, "       handoffproof roundtrip -base <commit> [-work dir] [-keep]")
+	os.Exit(2)
 }
 
 func cross(args []string) error {
@@ -351,5 +366,7 @@ func normalize(s string) string {
 		seen[line] = true
 		lines = append(lines, line)
 	}
+	// Porcelain order is not stable across extractors; compare the lines.
+	sort.Strings(lines)
 	return strings.Join(lines, "\n")
 }

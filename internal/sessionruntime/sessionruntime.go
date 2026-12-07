@@ -164,6 +164,35 @@ func (s *Store) SetHandoff(ctx context.Context, sessionID, handoffID, state stri
 	return nil
 }
 
+// SetLocalHandoff records that the session's working tree came back to
+// this machine. It keeps the handoff id the return bundle was built from,
+// so a reader can say which crossing the tree came home on, and it drops
+// the cloud session id because nothing is attached any more.
+func (s *Store) SetLocalHandoff(ctx context.Context, sessionID, handoffID string) error {
+	if sessionID == "" {
+		return nil
+	}
+	if s == nil || s.conn == nil {
+		return nil
+	}
+	_, err := s.conn.ExecContext(ctx, `
+		INSERT INTO session_runtime (session_id, where_, cloud_session_id, handoff_id, state, origin, updated_at)
+		VALUES (?, ?, '', ?, ?, ?, ?)
+		ON CONFLICT(session_id) DO UPDATE SET
+			where_ = excluded.where_,
+			cloud_session_id = '',
+			handoff_id = excluded.handoff_id,
+			state = excluded.state,
+			origin = excluded.origin,
+			updated_at = excluded.updated_at`,
+		sessionID, string(WhereLocal), handoffID, StateIdle, MachineLabel(), time.Now().Unix(),
+	)
+	if err != nil {
+		return fmt.Errorf("Failed to record the returned handoff: %w", err)
+	}
+	return nil
+}
+
 // SetCloudSession records that a cloud turn is running for the session,
 // and which cloud session it is attached to. An empty cloudSessionID is
 // valid: the turn has started but the runner has not named itself yet.

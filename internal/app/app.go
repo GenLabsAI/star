@@ -78,10 +78,15 @@ type App struct {
 	// session does not silently become a local one.
 	SessionRuntime *sessionruntime.Store
 
-	// Handoffs publishes a session's working tree for a cloud machine
-	// and remembers it until the next cloud turn picks it up. It is
-	// shared by the TUI action and the move_session tool.
+	// Handoffs publishes a session's working tree for a cloud machine,
+	// brings it back, and enforces the single-writer lease. It is shared
+	// by the TUI actions and the move_session tool.
 	Handoffs *handoff.Mover
+
+	// Leases is the single-writer lease for a session's working tree. The
+	// mover owns it; the UI reads it to say who holds the tree and until
+	// when.
+	Leases *sessionruntime.LeaseStore
 
 	AgentCoordinator agent.Coordinator
 
@@ -175,6 +180,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		Skills:      skillsMgr,
 
 		SessionRuntime: sessionruntime.NewStore(conn),
+		Leases:         sessionruntime.NewLeaseStore(conn),
 
 		globalCtx:  ctx,
 		hookRunner: hookRunner,
@@ -288,8 +294,24 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 			return store.WorkingDir()
 		},
 		Runtime: app.SessionRuntime,
+		Leases:  app.Leases,
 		Token: func(ctx context.Context) string {
 			return cloud.FindGitHubToken(ctx).Token
+		},
+		// A return trip is a real crossing, so it gets a line in the
+		// transcript that says where the tree came from.
+		Note: func(ctx context.Context, sessionID, text string) {
+			msg, err := app.Messages.Create(ctx, sessionID, message.CreateMessageParams{
+				Role:  message.System,
+				Parts: []message.ContentPart{message.TextContent{Text: text}},
+			})
+			if err != nil {
+				slog.Warn("Failed to note the handoff in the transcript", "error", err)
+				return
+			}
+			if err := app.Messages.Flush(ctx, msg.ID); err != nil {
+				slog.Warn("Failed to flush the handoff note", "error", err)
+			}
 		},
 	})
 	app.cleanupFuncs = append(
