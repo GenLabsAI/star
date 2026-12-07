@@ -1,0 +1,44 @@
+==============================================================================
+frame 07-review-findings  185x41  t=27.89s  the findings dialog, with severity colour and file:line
+==============================================================================
+                                                                                                                                                                                         
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱  
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱    
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱     
+                                                                                                                                                                                         
+  master /workspace/chats/4f778ae5b9a058efe731a42d/bin/proof-work                                                                                                                        
+                                                                                                                                                                                         
+  ◇ Deca 2.6 mini via Deca                                                                                                                                                               
+                                                                                                                                                                                         
+  LSPs                           MCPs                           Skills                                                                                                                   
+                                                                                                                                                                                         
+  None                           None     ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮                                           
+                                          │ Code Review ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ uncommitted changes  │                                           
+                                          │ 5 findings in uncommitted changes · 2 file(s), 2.0 KB read                                       │                                           
+                                          │                                                                                                  │                                           
+                                          │ › ERROR handler.go:14  Directory traversal vulnerability: 'name' from query is used in           │                                           
+                                          │                        filepath.Join without validation, allowing access to files outside        │                                           
+                                          │                        /srv/files.                                                               │                                           
+                                          │   ERROR store.go:33  Off-by-one error in Range allows returning n+1 items instead of at most n.  │                                           
+                                          │   ERROR store.go:39  Sensitive information leak: API key from environment is logged in plaintext │                                           
+                                          │                      during Get operations.                                                      │                                           
+                                          │   WARN  store.go:20  Store uses a shared map for items without locking, causing data races       │                                           
+                                          │                      during concurrent access.                                                   │                                           
+                                          │   WARN  store.go:27  Load ignores errors from os.ReadFile, causing missing files to be treated   │                                           
+                                          │                      as empty data.                                                              │                                           
+                                          │ ↑/k up • ↓/j down • enter jump • t hand to agent • r re-review • esc exit                        │                                           
+                                          ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯                                           
+                                                                                                                                                                                         
+                                                                                                                                                                                         
+                                                                                                                                                                                         
+                                                                                                                                                                                         
+                                                                                                                                                                                         
+                                                                                                                                                                                         
+                                                                                                                                                                                         
+  !  Go crazy                                                                                                                                                                            
+ :::                                                                                                                                                                                     
+ :::                                                                                                                                                                                     
+                                                                                                                                                                                         
+ OKAY!  5 findings in uncommitted changes                                                                                                                                                
+                                                                                                                                                                                         

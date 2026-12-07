@@ -1,0 +1,15 @@
+{
+  "run": "review",
+  "binary": "/workspace/chats/4f778ae5b9a058efe731a42d/bin/star-core",
+  "workdir": "/workspace/chats/4f778ae5b9a058efe731a42d/bin/proof-work",
+  "started_at": "2026-12-07T23:49:05Z",
+  "duration_s": 56.44,
+  "cast_bytes": 542906,
+  "env_keys_used": [
+    "DECA_API_KEY",
+    "DECA_MODEL",
+    "DECA_MODEL_BASE_URL",
+    "DECA_MODEL_API_KEY",
+    "GITHUB_TOKEN"
+  ]
+}

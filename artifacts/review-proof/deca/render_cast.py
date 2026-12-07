@@ -355,8 +355,14 @@ def render(cast, timeline, out, title, fps, max_gap, scale):
     return out
 
 
-def render_stills(cast, timeline, out_dir):
-    """Save one annotated PNG per label, at the moment it was captured."""
+def render_stills(cast, timeline, out_dir, settle=0.0):
+    """Save one annotated PNG per label, at the moment it was captured.
+
+    settle replays a little past the label before drawing. A glyph whose
+    UTF-8 bytes straddle two pty writes decodes as U+FFFD until the cell is
+    repainted; drawing immediately after the label catches that transient
+    as a stray replacement glyph on the screen.
+    """
     header, events = load_cast(cast)
     labels = load_labels(timeline)
     os.makedirs(out_dir, exist_ok=True)
@@ -376,7 +382,7 @@ def render_stills(cast, timeline, out_dir):
     stream = pyte.ByteStream(screen)
     idx = 0
     for i, (real, _, data) in enumerate(sorted(labels, key=lambda e: e[0]), 1):
-        while idx < len(events) and events[idx][0] <= real + 1e-6:
+        while idx < len(events) and events[idx][0] <= real + settle + 1e-6:
             _, kind, chunk = events[idx]
             idx += 1
             if kind == "o":
@@ -424,6 +430,8 @@ def main():
     ap.add_argument("--max-gap", type=float, default=3.0)
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--stills", default=None, help="write one PNG per label")
+    ap.add_argument("--settle", type=float, default=0.0,
+                    help="seconds to replay past each label before drawing a still")
     args = ap.parse_args()
     render(
         args.cast,
@@ -437,7 +445,7 @@ def main():
     if args.gif:
         make_gif(args.out, args.gif)
     if args.stills:
-        render_stills(args.cast, args.timeline, args.stills)
+        render_stills(args.cast, args.timeline, args.stills, args.settle)
 
 
 if __name__ == "__main__":

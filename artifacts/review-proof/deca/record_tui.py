@@ -22,6 +22,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import codecs
 import fcntl
 import json
 import os
@@ -106,6 +107,7 @@ class Recorder:
         self.events = []
         self.frame_no = 0
         self.raw = bytearray()
+        self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.screen = pyte.Screen(width, height)
         self.stream = pyte.ByteStream(self.screen)
         self.fd = None
@@ -216,7 +218,11 @@ class Recorder:
     def write_cast(self, kind, data):
         if kind == "o":
             self.raw.extend(data)
-            text = data.decode("utf-8", "replace")
+            # Decode across reads, not per read: a UTF-8 glyph can straddle
+            # the 64 KiB read boundary, and decoding each half on its own
+            # turns it into replacement characters in the cast the renderer
+            # replays (the live pyte screen, fed raw bytes, stays correct).
+            text = self._decoder.decode(data)
         else:
             text = data
         event = [round(self.now(), 4), kind, text]

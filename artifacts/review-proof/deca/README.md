@@ -11,6 +11,7 @@ the real model endpoint this repository's `internal/cloud/baseurl.go` names.
 - `run4/timeline.json` — every key sent and every frame label, with times
 - `run4/frames/` — the pyte screen text at each label
 - `run4/meta.json` — size, binary, workdir and the *names* of env vars used
+- `run5/` — the wrapping re-capture (see below), same harness at 185x41
 
 ## What the run does
 
@@ -62,6 +63,41 @@ paired as resolved+new rather than remaining — the matcher is heuristic, and t
 is the one miss in this run. Two **new** findings are real consequences of the
 agent's edit: it added a `strings` check without importing `strings`
 (`handler.go:15`, compile error) and introduced a check/use gap (`handler.go:19`).
+
+## The wrapping fix, re-captured (`run5/`)
+
+The first pass shipped a findings dialog whose rows were wider than the box. A
+row was truncated to the dialog's content width and then rendered through
+`Dialog.NormalItem` / `Dialog.SelectedItem`, which carry `Padding(0, 1)` — and
+the severity tag was spliced in by rendering three separately padded segments.
+The row came out 2–4 cells wider than the content area, so lipgloss
+hard-wrapped its tail mid-word onto a line with no tag, no indent and no
+selection background (visible in `stills/07-review-findings.png` and
+`stills/11-rereview-diff.png`).
+
+The fix sizes the text block to the content width minus the row style's own
+frame, wraps the message with `ansi.Wrap`, and hangs continuation lines from
+the tag column; a deep path is shortened from the left so it cannot squeeze
+the message, and the dialog is clamped to the drawable area instead of a
+30-column floor.
+
+`run5/` is a second real run of the same harness at 185x41 — real pty,
+`TERM=xterm-256color`, `COLORTERM=truecolor`, full TUI with the sidebar,
+1693x994 PNGs:
+
+| still | what it shows |
+|---|---|
+| `run5/stills/07-review-findings.png` | 5 findings; messages wrap under the tag column, tags aligned, selection a solid bar |
+| `run5/stills/11-rereview-diff.png` | `2 resolved · 1 new · 3 remaining` with NEW / STILL OPEN / RESOLVED, same wrapping |
+
+These two supersede the same-labelled stills in `stills/` (from `run4`), which
+show the old wrapping; the other `run4` stills and the video are unaffected.
+
+The same pass fixed the recorder: it decoded each 64 KiB pty read on its own,
+so a UTF-8 glyph split across two reads became replacement characters in the
+cast (and a stray glyph in a rendered still). The decoder is incremental now,
+and `render_cast.py --stills` takes a `--settle` option for the rare screen
+that is still mid-repaint at the label instant.
 
 ## How it was produced
 
