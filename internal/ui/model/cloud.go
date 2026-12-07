@@ -143,6 +143,15 @@ func (m *UI) handoffToCloud() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// shortHandoffID trims a handoff id for the one-line status row. The
+// full id is still in the handoff branch, the log and the transcript note.
+func shortHandoffID(id string) string {
+	if len(id) <= 12 {
+		return id
+	}
+	return id[:12]
+}
+
 // sessionLocation is the UI's cached view of a session's persisted
 // runtime record: which machine its turns run on, and, for a cloud
 // session, the machine it is attached to. A missing entry means the

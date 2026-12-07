@@ -305,6 +305,7 @@ def render(cast, timeline, out, title, fps, max_gap, scale):
 
     idx = 0
     label, note, label_real = "start", "", 0.0
+    note_expires = 0.0
     cut_note = ""
     frames = int(total * fps) + 1
     for n in range(frames):
@@ -325,12 +326,13 @@ def render(cast, timeline, out, title, fps, max_gap, scale):
                 label = data.get("label", label)
                 note = data.get("note", "")
                 label_real = real
+                note_expires = t + 5.0
             elif kind == "i":
                 label_real = real
         raw = painter.frame_bytes(
             screen,
             label,
-            note,
+            note if t < note_expires else "",
             label_real,
             "" if not cut else f"cut {int(cut // 60)}:{int(cut % 60):02d} idle",
         )
@@ -347,6 +349,52 @@ def render(cast, timeline, out, title, fps, max_gap, scale):
         raise SystemExit(f"ffmpeg exited {rc}")
     print(f"{out}: {total:.1f}s ({frames} frames, {cut:.1f}s idle cut)")
     return out
+
+
+def render_stills(cast, timeline, out_dir):
+    """Save one annotated PNG per label, at the moment it was captured."""
+    header, events = load_cast(cast)
+    labels = load_labels(timeline)
+    os.makedirs(out_dir, exist_ok=True)
+    cols = int(header.get("width", 140))
+    rows = int(header.get("height", 45))
+    max_cols, max_rows = cols, rows
+    for _, kind, data in events:
+        if kind == "r":
+            try:
+                c, r = data.split("x")
+                max_cols, max_rows = max(max_cols, int(c)), max(max_rows, int(r))
+            except ValueError:
+                pass
+    font_path = resolve_font(None, ARTIFACTS)
+    painter = Painter(font_path, max_cols, max_rows)
+    screen = pyte.Screen(cols, rows)
+    stream = pyte.ByteStream(screen)
+    idx = 0
+    for i, (real, _, data) in enumerate(sorted(labels, key=lambda e: e[0]), 1):
+        while idx < len(events) and events[idx][0] <= real + 1e-6:
+            _, kind, chunk = events[idx]
+            idx += 1
+            if kind == "o":
+                stream.feed(chunk.encode("utf-8", "replace"))
+            elif kind == "r":
+                try:
+                    c, r = chunk.split("x")
+                    screen.resize(lines=int(r), columns=int(c))
+                except ValueError:
+                    pass
+        raw = painter.frame_bytes(
+            screen,
+            data.get("label", "frame"),
+            data.get("note", ""),
+            real,
+            "",
+        )
+        name = f"{i:02d}-{data.get('label','frame')}.png"
+        Image.frombytes("RGB", (painter.width, painter.height), raw).save(
+            os.path.join(out_dir, name)
+        )
+    print(f"{out_dir}: {len(labels)} stills")
 
 
 def make_gif(mp4, gif, width=960, gif_fps=10):
@@ -371,6 +419,7 @@ def main():
     ap.add_argument("--fps", type=int, default=8)
     ap.add_argument("--max-gap", type=float, default=3.0)
     ap.add_argument("--scale", type=float, default=1.0)
+    ap.add_argument("--stills", default=None, help="write one PNG per label")
     args = ap.parse_args()
     render(
         args.cast,
@@ -383,6 +432,8 @@ def main():
     )
     if args.gif:
         make_gif(args.out, args.gif)
+    if args.stills:
+        render_stills(args.cast, args.timeline, args.stills)
 
 
 if __name__ == "__main__":
