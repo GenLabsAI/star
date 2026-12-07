@@ -91,6 +91,7 @@ class Recorder:
         self.stream = pyte.ByteStream(self.screen)
         self.fd = None
         self.pid = None
+        self.castfh = None
 
     # ------------------------------------------------------------ setup
     def prepare(self):
@@ -142,6 +143,23 @@ class Recorder:
         # The launcher normally does this; running the core directly is the
         # same Bubble Tea program without the splash binary in front of it.
         self.env.pop("STAR_LAUNCHER_ALT_SCREEN", None)
+        # Open the cast up front and append every event as it happens, so a
+        # machine that dies mid-run still leaves a playable recording.
+        self.castfh = open(os.path.join(self.out_dir, "capture.cast"), "w")
+        self.castfh.write(
+            json.dumps(
+                {
+                    "version": 2,
+                    "width": self.width,
+                    "height": self.height,
+                    "timestamp": int(self.start),
+                    "env": {"TERM": "xterm-256color", "SHELL": "/bin/bash"},
+                    "title": f"star handoff tui ({self.run})",
+                }
+            )
+            + "\n"
+        )
+        self.castfh.flush()
 
     # ------------------------------------------------------------ pty
     def spawn(self):
@@ -181,7 +199,11 @@ class Recorder:
             text = data.decode("utf-8", "replace")
         else:
             text = data
-        self.events.append([round(self.now(), 4), kind, text])
+        event = [round(self.now(), 4), kind, text]
+        if self.castfh is not None:
+            self.castfh.write(json.dumps(event) + "\n")
+            self.castfh.flush()
+        self.events.append(event)
 
     def drain(self, seconds):
         """Read for a bounded time; feed pyte; return False if the child is gone."""
@@ -252,6 +274,7 @@ class Recorder:
                 "last_line": self.last_line(),
             }
         )
+        self.write_timeline()
         return text
 
     def wait_for(self, needle, timeout, poll=0.2):
@@ -322,22 +345,9 @@ class Recorder:
             pass
 
     def write_outputs(self):
-        cast_path = os.path.join(self.out_dir, "capture.cast")
-        header = {
-            "version": 2,
-            "width": self.width,
-            "height": self.height,
-            "timestamp": int(self.start),
-            "env": {"TERM": "xterm-256color", "SHELL": "/bin/bash"},
-            "title": f"star handoff tui ({self.run})",
-        }
-        with open(cast_path, "w") as fh:
-            fh.write(json.dumps(header) + "\n")
-            for ev in self.events:
-                # Frame labels live in timeline.json; an asciicast holds
-                # only real pty events so any player can read it.
-                if isinstance(ev, list):
-                    fh.write(json.dumps(ev) + "\n")
+        if self.castfh is not None:
+            self.castfh.close()
+            self.castfh = None
         meta = {
             "run": self.run,
             "binary": self.binary,
@@ -483,8 +493,14 @@ def run_roundtrip(rec):
         rec.drain(12)
         view = rec.view()
         # The prompt itself mentions sleep 20; a second occurrence means a
-        # tool call is showing the same command, which is the live call.
-        if not tool_seen and view.count("sleep 20") >= 2:
+        # tool call is showing the same command. A collapsed "Ran 1 command"
+        # row is the same signal, and the badge must be on screen too.
+        live = (
+            view.count("sleep 20") >= 2
+            or "Running" in view
+            or "Ran " in view
+        )
+        if not tool_seen and live and "CLOUD" in view:
             rec.frame("cloud-tool-running", "CLOUD badge while a cloud tool call runs")
             rec.setsize(100, 24)
             rec.drain(2)
@@ -497,21 +513,44 @@ def run_roundtrip(rec):
         if tool_seen and i >= 6:
             break
 
-    # Bring Back is the user's next action. While the cloud turn is still
-    # streaming the product refuses it; retrying after a pause is exactly
-    # what a person does, and the refusal is part of the recording.
+    # Bring Back wakes the cloud machine so its resume hook can publish the
+    # return snapshot. A turn that is still streaming is refused, so wait
+    # for the input row to say Ready! before asking again. A wake that is
+    # accepted can take minutes on a cold machine; wait it out rather than
+    # firing a second prompt at the same session.
     returned = False
-    for attempt in range(1, 7):
+    for attempt in range(1, 3):
         open_palette(rec)
         choose(rec, "bring back", f"bring-back-{attempt}")
         found, _ = rec.wait_for_any(
-            ["Working tree brought back", "cloud turn is already running"], 45
+            [
+                "Working tree brought back",
+                "already running",
+                "Bringing this session's working tree back",
+            ],
+            60,
         )
         if found == "Working tree brought back":
             returned = True
             break
-        rec.frame(f"bring-back-busy-{attempt}", "the UI refuses while the turn streams")
-        rec.drain(15)
+        if found == "already running":
+            rec.frame(f"bring-back-busy-{attempt}", "the UI refuses while the turn streams")
+            for wait_n in range(1, 31):
+                rec.drain(20)
+                rec.frame(f"wait-turn-{attempt}-{wait_n:02d}", "waiting for the turn to finish")
+                view = rec.view()
+                if "> Ready!" in view or "Ready?" in view:
+                    break
+            continue
+        # Accepted (or no toast): wait for the snapshot to land.
+        for wait_n in range(1, 41):
+            rec.drain(25)
+            rec.frame(f"bring-back-wait-{attempt}-{wait_n:02d}", "waiting for the return snapshot")
+            if "Working tree brought back" in rec.view():
+                returned = True
+                break
+        if returned:
+            break
 
     rec.frame(
         "brought-back" if returned else "bring-back-timeout",

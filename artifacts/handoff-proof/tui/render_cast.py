@@ -106,7 +106,11 @@ def load_cast(path):
             line = line.strip()
             if not line:
                 continue
-            obj = json.loads(line)
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                # A machine that died mid-write leaves one partial event.
+                continue
             if isinstance(obj, dict):
                 if header is None:
                     header = obj

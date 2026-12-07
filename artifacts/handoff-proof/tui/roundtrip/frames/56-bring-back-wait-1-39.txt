@@ -1,0 +1,48 @@
+==============================================================================
+frame 56-bring-back-wait-1-39  140x45  t=1080.11s  waiting for the return snapshot
+==============================================================================
+                                                                                                                                            
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                 ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            New Session                     
+   DONE                                                                                                                                     
+                                                                                                            feat/handoff-tui-proof          
+   Cloud work is ready on the cloud machine. Use  /cloud push  to commit and push it, or tell me the        /workspace/chats/91655dc6900c   
+   branch you want.                                                                                         7bed8caffe34/tui-laptop         
+                                                                                                                                            
+   ◇ Deca 2.6 mini via Deca in 1m3s ─────────────────────────────────────────────────────────────────────   ◇ Deca 2.6 mini via Deca        
+                                                                                                              1% (2.3K) $0.00               
+ │ Hand this session's working tree back to the laptop. Reply with OK; do not change any files.                                             
+                                                                                                            Modified Files ──────────────   
+   [orb] resume check ok                                                                                                                    
+                                                                                                            None                            
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            LSPs ────────────────────────   
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            ● gopls unstarted               
+   × Ran 1 command · 1 failed (double-click to expand)                                                                                      
+                                                                                                            MCPs ────────────────────────   
+   OK                                                                                                                                       
+                                                                                                            None                            
+   The session's working tree in  /tmp/agent-workspace/star  (branch  feat/handoff-tui-proof , commit                                       
+   22f9967) is clean —  git status --porcelain=v1  reports no staged, unstaged, or untracked changes. I     Skills ──────────────────────   
+   did not modify any files.                                                                                                                
+                                                                                                            ● builtin-skills                
+   Cloud work is ready on the cloud machine. Use  /cloud push  to commit and push it, or tell me the        ● crush-config                  
+   branch you want.                                                                                         ● crush-hooks                   
+                                                                                                            ● jq                            
+   ◇ Deca 2.6 mini via Deca in 24s ──────────────────────────────────────────────────────────────────────   ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Ready...                                                                                                                               
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+  CLOUD · 92c39a8b   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …                                               
+                                                                                                                                            

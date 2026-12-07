@@ -1,0 +1,48 @@
+==============================================================================
+frame 12-palette-open  140x45  t=27.86s  Ctrl+P opened the command palette
+==============================================================================
+                                                                                                                                            
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+                                                                                                            New Session                     
+                                                                                                                                            
+                                   ╭────────────────────────────────────────────────────────────────────╮   feat/handoff-tui-proof          
+                                   │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │   /workspace/chats/91655dc6900c   
+                                   │                                                                    │   7bed8caffe34/tui-laptop         
+                                   │ > Type to filter                                                   │                                   
+                                   │                                                                    │   ◇ Deca 2.6 mini via Deca        
+                                   │ New Session                                                ctrl+n  │     0% (0) $0.00                  
+                                   │ Sessions                                                   ctrl+s  │                                   
+                                   │ Search                                               ctrl+shift+f  │   Modified Files ──────────────   
+                                   │ Memory                                                             │                                   
+                                   │ What the agent remembers about this project                        │   None                            
+                                   │ Switch Model                                               ctrl+l  │                                   
+                                   │ Cloud Mode                                                         │   LSPs ────────────────────────   
+                                   │ Run prompts on a cloud machine                                     │                                   
+                                   │ Hand Off to Cloud                                                  │   ● gopls unstarted               
+                                   │ Move this session's uncommitted work to a cloud machine            │                                   
+                                   │ Bring Back to Laptop                                               │   MCPs ────────────────────────   
+                                   │ Apply the cloud machine's working tree here, never over your own...│                                   
+                                   │ Reclaim Working Tree                                               │   None                            
+                                   │ Keep editing here; refuse any cloud handoff still in flight        │                                   
+                                   │                                                                    │   Skills ──────────────────────   
+                                   │ tab switch selection • ↑/↓ choose • enter confirm • esc cancel     │                                   
+                                   ╰────────────────────────────────────────────────────────────────────╯   ● builtin-skills                
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                            ● shell-builtins                
+                                                                                                            ● tui-walkthrough               
+                                                                                                                                            
+   > Ready?                                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+  LOCAL   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar •                                  
+                                                                                                                                            
