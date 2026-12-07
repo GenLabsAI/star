@@ -308,7 +308,7 @@ func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummar
 	if err != nil {
 		return ReturnSummary{}, err
 	}
-	if snap.Lease.Epoch != lease.Epoch {
+	if !returnEpochCurrent(lease.Epoch, snap.Lease.Epoch) {
 		return ReturnSummary{}, fmt.Errorf("%w: snapshot epoch %d, session epoch %d", sessionruntime.ErrLeaseStale, snap.Lease.Epoch, lease.Epoch)
 	}
 	if snap.Lease.Holder != lease.Holder {
@@ -385,6 +385,39 @@ func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummar
 		m.opts.Note(ctx, sessionID, fmt.Sprintf("Picked up work from the cloud machine (handoff `%s`) %s.", summary.HandoffID, where))
 	}
 	return summary, nil
+}
+
+// returnEpochCurrent reports whether a snapshot's lease epoch still
+// describes the hold this machine granted. The far side snapshots one
+// epoch past the handoff it was given (the tree it saw is the one after
+// the hold began), so both the handed-out epoch and the one past it are
+// current; anything else is a superseded or foreign hold and is refused.
+func returnEpochCurrent(sessionEpoch, snapshotEpoch int64) bool {
+	return snapshotEpoch == sessionEpoch || snapshotEpoch == sessionEpoch+1
+}
+
+// ReturnCommit returns the newest return snapshot commit for the session's
+// handoff, or "" when there is none. It never applies anything. A caller
+// that is about to ask the cloud side to snapshot compares the commit
+// before and after: an unchanged commit means no snapshot was taken, and a
+// snapshot from an earlier wake is never mistaken for a fresh one.
+func (m *Mover) ReturnCommit(ctx context.Context, sessionID string) string {
+	if m == nil || m.opts.Leases == nil || m.opts.WorkingDir == nil {
+		return ""
+	}
+	lease, err := m.opts.Leases.Get(ctx, sessionID)
+	if err != nil || lease.HandoffID == "" {
+		return ""
+	}
+	dir := strings.TrimSpace(m.opts.WorkingDir(sessionID))
+	if dir == "" {
+		return ""
+	}
+	commit, err := FetchReturn(ctx, dir, lease.HandoffID)
+	if err != nil {
+		return ""
+	}
+	return commit
 }
 
 // Reclaim takes the working tree back on this machine without importing
