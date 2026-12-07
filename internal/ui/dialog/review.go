@@ -3,6 +3,7 @@ package dialog
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -30,6 +31,18 @@ const (
 	// row carries a severity tag, file:line and a message, and 70 columns
 	// truncates the message to uselessness.
 	reviewDialogMaxWidth = 100
+	// reviewMinMessageWidth is the narrowest message column worth keeping
+	// beside a file:line. Below it the message moves to its own lines
+	// under the tag column instead of being squeezed into a sliver.
+	reviewMinMessageWidth = 20
+)
+
+// reviewLocationShareNum/Den bound how much of a finding row the file:line
+// may take before it is shortened: two fifths. A deep path then loses its
+// leading directories rather than the message losing its room.
+const (
+	reviewLocationShareNum = 2
+	reviewLocationShareDen = 5
 )
 
 // Review shows the findings of one completed review, and how they differ
@@ -252,7 +265,9 @@ func ReadExcerpt(dir, file string, line, context int) ([]string, int, error) {
 // Draw implements Dialog.
 func (r *Review) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := r.com.Styles
-	r.width = max(30, min(reviewDialogMaxWidth, area.Dx()-t.Dialog.View.GetHorizontalFrameSize()))
+	// Clamp to the drawable area: a floor above area.Dx() spills the frame
+	// off a small terminal instead of shrinking the text.
+	r.width = max(0, min(reviewDialogMaxWidth, area.Dx()-t.Dialog.View.GetHorizontalFrameSize()))
 	DrawCenter(scr, area, r.dialogContent())
 	return nil
 }
@@ -317,29 +332,115 @@ func (r *Review) innerContent(innerWidth int) string {
 	return strings.Join(lines, "\n")
 }
 
-// renderFinding colours the severity tag and keeps file:line and the message
-// on one row, so a long list stays scannable.
+// renderFinding draws one finding as a word-wrapped block. The severity tag
+// and file:line stay on the first line and the message hangs from the tag
+// column, so a continuation line never falls back to the dialog border.
+//
+// Every line is built to the content area minus the row style's own padding.
+// Truncating to the content width and then wrapping the row in a padded style
+// makes the row wider than the box, and lipgloss re-wraps its tail mid-word
+// onto an unindented second line - the review dialog's wrapping glitch.
 func (r *Review) renderFinding(f review.Finding, selected bool, width int) string {
 	t := r.com.Styles
-	tag := severityTag(f.Severity)
-	prefix := "  "
 	base := t.Dialog.NormalItem
+	marker := "  "
 	if selected {
-		prefix = "› "
+		marker = "› "
 		base = t.Dialog.SelectedItem
 	}
-	plain := prefix + tag + " " + f.String() + "  " + f.Message
-	plain = ansi.Truncate(plain, width, "…")
 
-	// Recolour only the tag: wrapping the whole row in the severity colour
-	// would lose the selection background.
-	idx := strings.Index(plain, tag)
-	if idx < 0 {
-		return base.Render(plain)
+	tag := severityTag(f.Severity)
+	// The tag keeps its severity colour and picks up the row's selection
+	// background, without inheriting the row's padding.
+	tagStyle := r.severityStyle(f.Severity).Inherit(base)
+	body := base.Padding(0)
+
+	padLeft, padRight := base.GetPaddingLeft(), base.GetPaddingRight()
+	textWidth := max(1, width-padLeft-padRight)
+
+	gutter := lipgloss.Width(marker) + lipgloss.Width(tag) + 1
+	locBudget := max(0, textWidth*reviewLocationShareNum/reviewLocationShareDen-gutter)
+	loc := shortenLocation(f.String(), locBudget)
+	locWidth := lipgloss.Width(loc)
+
+	const gap = "  "
+	msgWidth := textWidth - gutter - locWidth - lipgloss.Width(gap)
+	first := strings.Repeat(" ", padLeft) + marker + tag + " " + loc
+	var rest []string
+	hanging := 0
+	if msgWidth >= reviewMinMessageWidth || msgWidth >= textWidth-gutter {
+		if wrapped := wrapReviewText(f.Message, msgWidth); len(wrapped) > 0 {
+			first += gap + wrapped[0]
+			rest = wrapped[1:]
+		}
+		hanging = gutter + locWidth + lipgloss.Width(gap)
+	} else {
+		// A long path leaves too little room beside it; put the whole
+		// message under the tag column rather than in a sliver, and drop
+		// to the margin on a terminal too narrow for that indent.
+		hanging = gutter
+		if textWidth-gutter < reviewMinMessageWidth {
+			hanging = 0
+		}
+		rest = wrapReviewText(f.Message, textWidth-hanging)
 	}
-	return base.Render(plain[:idx]) +
-		r.severityStyle(f.Severity).Render(tag) +
-		base.Render(plain[idx+len(tag):])
+	lines := append([]string{first}, indentReviewLines(rest, padLeft+hanging)...)
+
+	// Fill each line to the dialog's content width so the row background is
+	// a solid bar, then render padding-free so the tag splice adds no cells.
+	tagAt := padLeft + len(marker)
+	var b strings.Builder
+	for i, line := range lines {
+		line += strings.Repeat(" ", max(0, width-lipgloss.Width(line)))
+		if i == 0 {
+			b.WriteString(body.Render(line[:tagAt]))
+			b.WriteString(tagStyle.Render(tag))
+			b.WriteString(body.Render(line[tagAt+len(tag):]))
+		} else {
+			b.WriteString(body.Render(line))
+		}
+		if i < len(lines)-1 {
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+// wrapReviewText word-wraps text to width. A word longer than the width is
+// broken rather than allowed to overflow, so a path or URL cannot spill past
+// the dialog border.
+func wrapReviewText(text string, width int) []string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	return strings.Split(ansi.Wrap(text, max(1, width), ""), "\n")
+}
+
+// indentReviewLines prefixes every line with pad spaces.
+func indentReviewLines(lines []string, pad int) []string {
+	pad = max(0, pad)
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		out = append(out, strings.Repeat(" ", pad)+line)
+	}
+	return out
+}
+
+// shortenLocation trims a file:line to width, keeping the file name and line
+// number: a deep path loses its leading directories instead of its identity.
+// A location that already fits is returned unchanged.
+func shortenLocation(loc string, width int) string {
+	if lipgloss.Width(loc) <= width {
+		return loc
+	}
+	if width <= 0 {
+		return "…"
+	}
+	if base := path.Base(loc); width > 1 && lipgloss.Width(base)+2 <= width {
+		return "…/" + base
+	}
+	return ansi.TruncateLeft(loc, lipgloss.Width(loc)-width+1, "…")
 }
 
 func (r *Review) severityStyle(severity review.Severity) lipgloss.Style {
@@ -367,7 +468,11 @@ func (r *Review) excerptView(innerWidth int) string {
 		if i == r.excerptLine {
 			style = t.Dialog.SelectedItem
 		}
-		lines = append(lines, style.Render(ansi.Truncate(r.excerpt[i], innerWidth, "…")))
+		// The row style pads inside the content area, so the text is
+		// truncated to what is left of it; truncating to innerWidth and
+		// then padding pushes the tail past the border.
+		lineWidth := max(1, innerWidth-style.GetHorizontalFrameSize())
+		lines = append(lines, style.Render(ansi.Truncate(r.excerpt[i], lineWidth, "…")))
 	}
 	return strings.Join(lines, "\n")
 }
