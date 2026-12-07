@@ -1,0 +1,48 @@
+==============================================================================
+frame 04-palette-open  140x45  t=20.25s  Ctrl+P opens the command palette
+==============================================================================
+                                                                                                                                            
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱  
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱    
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱     
+                                                                                                                                            
+  master /workspace/chats/4f778ae5b9a058efe731a42d/bin/proof-work                                                                           
+                                                                                                                                            
+  ◇ Deca 2.6 mini via Deca                                                                                                                  
+                                                                                                                                            
+  LSPs                           MCPs                           Skills                                                                      
+                                   ╭────────────────────────────────────────────────────────────────────╮                                   
+  None                           No│ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │                                   
+                                   │                                                                    │                                   
+                                   │ > Type to filter                                                   │                                   
+                                   │                                                                    │                                   
+                                   │ New Session                                                ctrl+n  │                                   
+                                   │ Sessions                                                   ctrl+s  │                                   
+                                   │ Search                                               ctrl+shift+f  │                                   
+                                   │ Memory                                                             │                                   
+                                   │ What the agent remembers about this project                        │                                   
+                                   │ Switch Model                                               ctrl+l  │                                   
+                                   │ Cloud Mode                                                         │                                   
+                                   │ Run prompts on a cloud machine                                     │                                   
+                                   │ Push Cloud Work                                                    │                                   
+                                   │ Commit and push this session's cloud changes                       │                                   
+                                   │ Review Changes                                                     │                                   
+                                   │ Read the uncommitted diff and report findings                      │                                   
+                                   │ Security Review                                                    │                                   
+                                   │ Review the uncommitted diff for injection, secrets, authz, deser...│                                   
+                                   │                                                                    │                                   
+                                   │ tab switch selection • ↑/↓ choose • enter confirm • esc cancel     │                                   
+                                   ╰────────────────────────────────────────────────────────────────────╯                                   
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+  !  Go crazy                                                                                                                               
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+  YOLO MODE   tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more         
+                                                                                                                                            

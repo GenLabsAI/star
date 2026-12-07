@@ -1,0 +1,48 @@
+==============================================================================
+frame 07-review-findings  140x45  t=27.90s  the findings dialog, with severity colour and file:line
+==============================================================================
+                                                                                                                                            
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱  
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱    
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱     
+                                                                                                                                            
+  master /workspace/chats/4f778ae5b9a058efe731a42d/bin/proof-work                                                                           
+                                                                                                                                            
+  ◇ Deca 2.6 mini via Deca                                                                                                                  
+                                                                                                                                            
+  LSPs                           MCPs                           Skills                                                                      
+                                                                                                                                            
+  None                           None                           ● crush-config                                                              
+                    ╭──────────────────────────────────────────────────────────────────────────────────────────────────╮                    
+                    │ Code Review ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ uncommitted changes  │                    
+                    │ 6 findings in uncommitted changes · 2 file(s), 2.0 KB read                                       │                    
+                    │                                                                                                  │                    
+                    │ ›  ERROR  handler.go:14  Path traversal vulnerability allows reading files outside /srv/files    │                    
+                    │using…                                                                                            │                    
+                    │    ERROR  store.go:22  Unchecked error from os.ReadFile: a missing or unreadable file silently   │                    
+                    │retu…                                                                                             │                    
+                    │    ERROR  store.go:29  Off-by-one in Range(n): the loop breaks when len(out) > n, allowing it to │                    
+                    │re…                                                                                               │                    
+                    │    WARN   store.go:38  Concurrency bug: the mutex is declared but never locked when accessing    │                    
+                    │s.ite…                                                                                            │                    
+                    │    WARN   store.go:44  Sensitivity leak: Get logs the API key to the log, risking exposure of    │                    
+                    │crede…                                                                                            │                    
+                    │    NOTE   store.go:12  Unused import 'log' is not present in this version, but the package       │                    
+                    │document…                                                                                         │                    
+                    │ ↑/k up • ↓/j down • enter jump • t hand to agent • r re-review • esc exit                        │                    
+                    ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯                    
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+  !  Go crazy                                                                                                                               
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ OKAY!  6 findings in uncommitted changes                                                                                                   
+                                                                                                                                            
