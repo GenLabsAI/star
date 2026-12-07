@@ -13,6 +13,7 @@ import (
 type mockWorktreeManager struct {
 	createCalls []createCall
 	removeCalls []string
+	paths       map[string]string
 	err         error
 }
 
@@ -26,15 +27,26 @@ func (m *mockWorktreeManager) Create(ctx context.Context, sessionID, branch stri
 	if m.err != nil {
 		return "", m.err
 	}
-	return "/fake/" + sessionID, nil
+	if m.paths == nil {
+		m.paths = make(map[string]string)
+	}
+	path := "/fake/" + sessionID
+	m.paths[sessionID] = path
+	return path, nil
+}
+
+func (m *mockWorktreeManager) Path(sessionID string) string {
+	return m.paths[sessionID]
 }
 
 func (m *mockWorktreeManager) Remove(ctx context.Context, sessionID string) error {
 	m.removeCalls = append(m.removeCalls, sessionID)
+	delete(m.paths, sessionID)
 	return m.err
 }
 
 func (m *mockWorktreeManager) Cleanup(ctx context.Context) error {
+	m.paths = nil
 	return nil
 }
 
