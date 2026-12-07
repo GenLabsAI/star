@@ -38,6 +38,10 @@ func (m *mockWorktreeManager) Cleanup(ctx context.Context) error {
 	return nil
 }
 
+func (m *mockWorktreeManager) Path(sessionID string) string {
+	return ""
+}
+
 func TestEnterWorktreeTool(t *testing.T) {
 	t.Parallel()
 

@@ -24,11 +24,13 @@ import (
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/clipboard"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/db"
 	"github.com/charmbracelet/crush/internal/event"
 	"github.com/charmbracelet/crush/internal/filetracker"
 	"github.com/charmbracelet/crush/internal/format"
+	"github.com/charmbracelet/crush/internal/handoff"
 	"github.com/charmbracelet/crush/internal/herdr"
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/hooks"
@@ -89,6 +91,11 @@ type App struct {
 	// machine). It survives restarts; the TUI reads it so a cloud
 	// session does not silently become a local one.
 	SessionRuntime *sessionruntime.Store
+
+	// Handoffs publishes a session's working tree for a cloud machine
+	// and remembers it until the next cloud turn picks it up. It is
+	// shared by the TUI action and the move_session tool.
+	Handoffs *handoff.Mover
 
 	AgentCoordinator agent.Coordinator
 
@@ -320,6 +327,18 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 	// closes the underlying *sql.DB when the last reference is released.
 	dataDir := cfg.Options.DataDirectory
 	app.worktreeManager = worktree.NewManager(store.WorkingDir(), filepath.Join(dataDir, "worktrees"))
+	app.Handoffs = handoff.NewMover(handoff.MoverOptions{
+		WorkingDir: func(sessionID string) string {
+			if path := app.worktreeManager.Path(sessionID); path != "" {
+				return path
+			}
+			return store.WorkingDir()
+		},
+		Runtime: app.SessionRuntime,
+		Token: func(ctx context.Context) string {
+			return cloud.FindGitHubToken(ctx).Token
+		},
+	})
 	app.cleanupFuncs = append(
 		app.cleanupFuncs,
 		func(context.Context) error { return db.Release(dataDir) },
@@ -1036,6 +1055,7 @@ func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
 		WakeupsCanceled:  app.wakeupsCanceled,
 		Skills:           app.Skills,
 		WorktreeManager:  app.worktreeManager,
+		Handoffs:         app.Handoffs,
 		Search:           app.Search,
 		Ledger:           app.Ledger,
 		HookRunner:       app.hookRunner,

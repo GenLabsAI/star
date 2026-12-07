@@ -71,6 +71,20 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 		opts.SetupScript = cloud.GeneratedSetupScript(opts.Repo, w.cloudStackPlans())
 		opts.SetupHash = cloud.SetupHash(opts.SetupScript)
 	}
+	// A handoff published for this session travels with the turn. The
+	// setup step fetches the bundle branch and applies it before the
+	// first model step, and the prompt brief stops claiming the tree
+	// was left behind.
+	handoffPending := false
+	if w.app.Handoffs != nil {
+		if prepared, ok := w.app.Handoffs.Pending(sessionID); ok {
+			handoffPending = true
+			ref := prepared.Ref
+			opts.Handoff = &ref
+			opts.SetupScript = cloud.WithHandoff(ref, opts.SetupScript, cloud.RepoDirName(opts.Repo), opts.Repo.Branch)
+			opts.SetupHash = cloud.SetupHash(opts.SetupScript)
+		}
+	}
 	// The conversation travels with the one turn that has no cloud history
 	// yet. Once a runner owns the session, later turns send only the new
 	// request. A thread too large to carry refuses the move instead of
@@ -113,7 +127,10 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 	// what the TUI reads after a restart, so a cloud session cannot
 	// silently continue locally: /cloud wrote the mode, this writes the
 	// fact of a turn actually running there.
-	if w.app.SessionRuntime != nil {
+	// A pending handoff has already recorded where=cloud,state=moving; the
+	// runner naming itself is what moves the record to idle. Writing the
+	// empty session here would erase "moving" before anything was applied.
+	if w.app.SessionRuntime != nil && !handoffPending {
 		if err := w.app.SessionRuntime.SetCloudSession(ctx, sessionID, ""); err != nil {
 			slog.Warn("Failed to record cloud session location", "error", err, "session", sessionID)
 		}

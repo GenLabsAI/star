@@ -82,6 +82,7 @@ type (
 	ActionTogglePills             struct{}
 	ActionExternalEditor          struct{}
 	ActionToggleCloudMode         struct{}
+	ActionHandoffToCloud          struct{}
 	ActionPushCloudWork           struct{}
 	ActionOpenPreview             struct{}
 	ActionRevokePreviews          struct{}

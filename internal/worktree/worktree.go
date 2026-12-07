@@ -15,6 +15,9 @@ type Manager interface {
 	Create(ctx context.Context, sessionID, branch string) (string, error)
 	Remove(ctx context.Context, sessionID string) error
 	Cleanup(ctx context.Context) error
+	// Path returns the session's worktree when this process created one.
+	// An empty string means the session runs in the main checkout.
+	Path(sessionID string) string
 }
 
 type manager struct {
@@ -50,6 +53,12 @@ func (m *manager) Create(ctx context.Context, sessionID, branch string) (string,
 	}
 	m.paths[sessionID] = path
 	return path, nil
+}
+
+func (m *manager) Path(sessionID string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.paths[sessionID]
 }
 
 func (m *manager) Remove(ctx context.Context, sessionID string) error {

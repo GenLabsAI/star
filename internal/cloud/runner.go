@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/crush/internal/agent/notify"
+	"github.com/charmbracelet/crush/internal/handoff"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/coder/acp-go-sdk"
@@ -134,6 +135,10 @@ type RunOptions struct {
 	// moved thread. It rides ahead of the brief on the first cloud turn
 	// after /cloud, and is empty on every turn after that.
 	Transcript string
+	// Handoff, when set, names a published working-tree bundle that the
+	// cloud machine applies before the first model step. It also changes
+	// the repo brief: the local changes were not dropped, they travelled.
+	Handoff *handoff.CloudRef
 	// Pricing is the selected model's price per million tokens, when the
 	// local config carries it. Empty means the gateway is asked instead.
 	Pricing Pricing
