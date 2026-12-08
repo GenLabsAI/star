@@ -70,6 +70,13 @@ func (app *App) startMemoryExtractor(ctx context.Context) {
 					slog.Debug("Skipped memory extraction", "session", run.SessionID, "error", err)
 					continue
 				}
+				// A refused credential is never silent: it is logged at
+				// warning level with the note name and the kind of secret,
+				// never the value, even when nothing else was saved.
+				if len(result.Refused) > 0 {
+					slog.Warn("Memory refused notes that looked like credentials",
+						"session", run.SessionID, "notes", strings.Join(result.Refused, ", "))
+				}
 				if len(result.Saved) > 0 {
 					slog.Info("Memory extraction finished", "session", run.SessionID, "saved", len(result.Saved), "dropped", len(result.Dropped))
 				}

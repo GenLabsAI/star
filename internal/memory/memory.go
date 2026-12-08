@@ -39,7 +39,9 @@ const (
 // and decide to supersede it, rather than write over a better note.
 var ErrExists = errors.New("entry already exists; read it first, then save with replace set")
 
-// Item is one memory entry as the tool and the dialog list it.
+// Item is one memory entry as the tool and the dialog list it. A note has
+// no age or usage state: it stays exactly as written until someone edits,
+// replaces or forgets it.
 type Item struct {
 	Name    string    `json:"name"`
 	Scope   Scope     `json:"scope"`
@@ -54,6 +56,11 @@ type Item struct {
 type Stores struct {
 	repo   *knowledge.Store
 	global *knowledge.Store
+
+	// allowSecrets disables the credential guard on the write path. It
+	// exists only for the evaluation harness, which measures the store
+	// before the guard existed; production never sets it.
+	allowSecrets bool
 }
 
 // NewStores resolves the repo and global stores for a project. dataDir is
@@ -102,6 +109,13 @@ func (s *Stores) Replace(scope Scope, name, body string) (knowledge.Entry, error
 }
 
 func (s *Stores) write(scope Scope, name, body string, replace bool) (knowledge.Entry, error) {
+	// Every write path goes through here, the tool and extraction
+	// alike, so the credential guard cannot be forgotten by a caller.
+	if !s.allowSecrets {
+		if kind, found := DetectSecret(body); found {
+			return knowledge.Entry{}, &SecretError{Kind: kind}
+		}
+	}
 	store, err := s.store(scope)
 	if err != nil {
 		return knowledge.Entry{}, err
@@ -111,7 +125,11 @@ func (s *Stores) write(scope Scope, name, body string, replace bool) (knowledge.
 			return knowledge.Entry{}, fmt.Errorf("%s: %w", name, ErrExists)
 		}
 	}
-	return store.Add(name, body)
+	entry, err := store.Add(name, body)
+	if err != nil {
+		return knowledge.Entry{}, err
+	}
+	return entry, nil
 }
 
 // Get returns an entry's body from one scope.
@@ -129,7 +147,10 @@ func (s *Stores) Forget(scope Scope, name string) error {
 	if err != nil {
 		return err
 	}
-	return store.Remove(name)
+	if err := store.Remove(name); err != nil {
+		return err
+	}
+	return nil
 }
 
 // List returns both scopes, repo entries first, newest first inside each
@@ -229,43 +250,54 @@ func (s *Stores) Has(scope Scope, name string) bool {
 // of a session. It is deliberately small: names and first lines only, so
 // a large store costs a few hundred tokens and the agent calls the memory
 // tool for the rest.
+//
+// The order is the listing order: repo first, newest first. Nothing about
+// a read changes it, so the block stays byte-identical between sessions
+// and the provider's prompt cache stays warm.
 func (s *Stores) Index(maxEntries int, maxBytes int) string {
 	items, err := s.List()
 	if err != nil || len(items) == 0 {
 		return ""
 	}
-	// Name order, not recency: the block a session starts with should be
-	// stable between sessions, so a change in it means a change in what
-	// is known rather than in what was touched last.
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Scope != items[j].Scope {
-			return items[i].Scope == ScopeRepo
-		}
-		return items[i].Name < items[j].Name
-	})
 	var b strings.Builder
-	shown := 0
+	bytesUsed := 0
+	listed := 0
 	for _, item := range items {
-		line := fmt.Sprintf("- %s [%s]: %s\n", item.Name, item.Scope, item.Summary)
-		if maxBytes > 0 && b.Len()+len(line) > maxBytes {
+		if maxEntries > 0 && listed >= maxEntries {
 			break
 		}
-		if maxEntries > 0 && shown >= maxEntries {
-			fmt.Fprintf(&b, "- and %d more\n", len(items)-shown)
+		line := fmt.Sprintf("- %s [%s]: %s\n", item.Name, item.Scope, item.Summary)
+		if maxBytes > 0 && bytesUsed+len(line) > maxBytes {
 			break
 		}
 		b.WriteString(line)
-		shown++
+		bytesUsed += len(line)
+		listed++
+	}
+	if omitted := len(items) - listed; omitted > 0 {
+		fmt.Fprintf(&b, "- and %d more\n", omitted)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// Similar reports whether two bodies say the same thing, measured as how
-// much of the smaller note's vocabulary the other one shares. It is how a
-// fresh capture is dropped instead of stored twice under a different name.
-// Containment, not Jaccard: a short note that restates the substance of a
-// longer one is still a restatement, and paraphrasing loses words.
+// SimilarThreshold is the measured point at which two bodies count as the
+// same note. It is the dedupe gate's one number; artifacts/memory-eval
+// records how it was chosen.
+const SimilarThreshold = 0.6
+
+// Similar reports whether two bodies say the same thing at the shipped
+// threshold.
 func Similar(a, b string) bool {
+	return SimilarAt(a, b, SimilarThreshold)
+}
+
+// SimilarAt reports whether two bodies say the same thing, measured as
+// how much of the smaller note's vocabulary the other one shares. It is
+// how a fresh capture is dropped instead of stored twice under a
+// different name. Containment, not Jaccard: a short note that restates
+// the substance of a longer one is still a restatement, and paraphrasing
+// loses words.
+func SimilarAt(a, b string, threshold float64) bool {
 	ta, tb := tokens(a), tokens(b)
 	if len(ta) == 0 || len(tb) == 0 {
 		return false
@@ -277,7 +309,7 @@ func Similar(a, b string) bool {
 		}
 	}
 	smallest := min(len(ta), len(tb))
-	return float64(shared)/float64(smallest) >= 0.6
+	return float64(shared)/float64(smallest) >= threshold
 }
 
 // Slug turns a note title into a valid entry name.

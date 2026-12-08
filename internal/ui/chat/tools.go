@@ -404,6 +404,9 @@ func (t *baseToolMessageItem) renderTool(width int) string {
 		if t.isCompact {
 			return header
 		}
+		if t.expandedContent {
+			return joinToolParts(header, toolErrorContentWrapped(t.sty, t.result, width))
+		}
 		return joinToolParts(header, toolErrorContent(t.sty, t.result, width))
 	}
 	return t.toolRenderer.RenderTool(t.sty, width, &ToolRenderOpts{
@@ -761,6 +764,12 @@ func toolEarlyStateContent(sty *styles.Styles, opts *ToolRenderOpts, width int) 
 	switch opts.Status {
 	case ToolStatusError:
 		msg = toolErrorContent(sty, opts.Result, width)
+		// Expanding a failed call reveals the whole message. The collapsed
+		// row keeps the one-line form, because a chat log is read by
+		// scanning it and a wall of error text would drown the calls.
+		if opts.ExpandedContent && !opts.Compact {
+			msg = toolErrorContentWrapped(sty, opts.Result, width)
+		}
 	case ToolStatusCanceled:
 		msg = sty.Tool.StateCancelled.Render("Canceled.")
 	case ToolStatusAwaitingPermission:
@@ -801,6 +810,35 @@ func toolErrorContent(sty *styles.Styles, result *message.ToolResult, width int)
 	tagWidth := lipgloss.Width(errTag)
 	errContent = ansi.Truncate(errContent, width-tagWidth-3, "…")
 	return fmt.Sprintf("%s %s", errTag, sty.Tool.ErrorMessage.Render(errContent))
+}
+
+// toolErrorContentWrapped renders a failed call's whole message, wrapped to
+// the width, with the tag as a margin. Only an expanded call uses it: the
+// collapsed row keeps [toolErrorContent]'s single truncated line.
+func toolErrorContentWrapped(sty *styles.Styles, result *message.ToolResult, width int) string {
+	if result == nil {
+		return ""
+	}
+	content := strings.Join(strings.Fields(result.Content), " ")
+	tag, messageStyle := sty.Tool.ErrorTag.Render("ERROR"), sty.Tool.ErrorMessage
+	if strings.Contains(content, "User denied permission") ||
+		strings.Contains(content, "User cancelled") {
+		tag, messageStyle = sty.Tool.WarnTag.Render("WARN"), sty.Tool.WarnMessage
+	}
+	tagWidth := lipgloss.Width(tag)
+	lines := strings.Split(ansi.Wrap(content, max(1, width-tagWidth-1), ""), "\n")
+	var b strings.Builder
+	for i, line := range lines {
+		if i == 0 {
+			b.WriteString(tag)
+			b.WriteString(" ")
+		} else {
+			b.WriteString("\n")
+			b.WriteString(strings.Repeat(" ", tagWidth+1))
+		}
+		b.WriteString(messageStyle.Render(line))
+	}
+	return b.String()
 }
 
 // toolIcon returns the status icon for a tool call.

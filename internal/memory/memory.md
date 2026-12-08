@@ -24,4 +24,6 @@ Good notes: how to build, test and lint this repo when it is not obvious; enviro
 
 Do not save: what you did this session ("fixed the parser"), todo lists, restated file contents, secrets, anything you have not verified, or a second copy of a note that already exists. If a note exists and is mostly right, update it instead of adding another.
 
+A save that contains a credential is refused and nothing is stored. Record where the credential lives instead ("the staging deploy key is in 1Password"), never the value.
+
 One note is one fact. Prefer `db-port` ("local Postgres listens on 5433 because 5432 is taken") over `database-notes` holding five unrelated lines.
