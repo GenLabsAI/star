@@ -1,0 +1,44 @@
+
+                                                                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   https://scratch-dropped-adopt-town.trycloudflare.com/p/zUNo1NczAO_2S4qzspcaNRHJ0bUk_TCF5x6ujR30pWc/                                    ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   Verified through the tunnel: the page serves   and   returns  .                                                                        ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+   ## What I did                                                                                                                          ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   1.   — dark page (background  ), shows "Hello from my cloud machine", the hostname, and
+   the current time.                                                                                                                      New Session
+   2.   — a small Python static server (plus a   JSON endpoint for the hostname) that
+   serves   on port 18411, running in the background under  . It's started with CWD                                                       /tmp/e2e-work
+   app  — that mattered, because the publisher only publishes listeners whose process working directory is inside the
+   watched root.                                                                                                                          ◇ Deca 2.6 Mini via Deca
+   3. The p
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

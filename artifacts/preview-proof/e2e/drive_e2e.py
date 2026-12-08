@@ -160,6 +160,9 @@ model small deca/deca-2.6-mini
         self.frame()
         path = os.path.join(self.outdir, "stills", f"{tag}.png")
         self.still_renderer.image(self.screen).save(path)
+        # The frame index lets the video cut at this moment exactly.
+        with open(os.path.join(self.outdir, "stills", f"{tag}.index"), "w") as fh:
+            fh.write(f"{self.frames}\n")
         return path
 
     # ── input ───────────────────────────────────────────────────────
