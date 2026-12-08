@@ -3,6 +3,7 @@ package model
 import (
 	"strings"
 
+	"github.com/charmbracelet/crush/internal/ui/styles"
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
@@ -81,23 +82,20 @@ func (c *frameRowCache) renderRow(canvas uv.ScreenBuffer, y int) string {
 	return strings.TrimRight(stableRowText(c.scratch.Render()), " ")
 }
 
-// frameRowMarks maps the code points whose width a terminal can read
-// differently from the cell model onto text it reads the same way.
+// stableRowText hands the terminal a plain space where the cell buffer holds
+// the inline-code sentinel (styles.CodespanPadding, U+00A0 U+FE0E).
 //
-// Icons with an emoji presentation selector (U+FE0F) are the obvious case, and
-// so is styles.CodespanPadding (U+00A0 U+FE0E), the sentinel that marks inline
-// code padding in the cell buffer. The cell keeps the sentinel so a selection
-// copy can turn it back into backticks; the terminal gets a plain space. A
-// terminal that takes the selector for something else can rewind its cursor
-// over the row, which drops the cells that follow: the frame then stops
-// matching the screen it descends from, the next incremental repaint skips the
-// cells it believes are already right, and the old text stays visible until a
-// full redraw (a resize, or the heal repaint).
-var frameRowMarks = strings.NewReplacer(
-	"\u00a0", " ", // no-break space, including the codespan sentinel
-	"\ufe0e", "", // text presentation selector
-	"\ufe0f", "", // emoji presentation selector
-	"\ufeff", "", // zero-width no-break space
-)
-
-func stableRowText(s string) string { return frameRowMarks.Replace(s) }
+// The cell keeps the sentinel so a selection copy can turn it back into
+// backticks, but a terminal can take its variation selector for something else
+// and rewind its cursor over the row, dropping the cells that follow. The frame
+// then stops matching the screen it descends from, the next incremental repaint
+// skips the cells it believes are already right, and the old text stays visible
+// until a full redraw (a resize, or the heal repaint). Only the sentinel is
+// rewritten: no-break spaces and emoji selectors in the message itself are the
+// user's text and go through untouched.
+func stableRowText(s string) string {
+	if !strings.Contains(s, styles.CodespanPadding) {
+		return s
+	}
+	return strings.ReplaceAll(s, styles.CodespanPadding, " ")
+}
