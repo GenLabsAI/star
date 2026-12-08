@@ -60,6 +60,7 @@ func (c *errorCoordinator) SetMainAgent(string) error                     { retu
 func (c *errorCoordinator) GenerateTitle(context.Context, string, string) {}
 func (c *errorCoordinator) SetHostContext(proto.HostContext)              {}
 func (c *errorCoordinator) HostContext() proto.HostContext                { return proto.HostContext{} }
+func (c *errorCoordinator) SmallModel() agent.Model                       { return agent.Model{} }
 
 // insertRunCompleteWorkspace installs a workspace backed by a real
 // app.App (so the runCompletions broker exists) with the given

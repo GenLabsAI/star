@@ -182,6 +182,7 @@ func (c *recordingCoordinator) SetMainAgent(string) error                     { 
 func (c *recordingCoordinator) GenerateTitle(context.Context, string, string) {}
 func (c *recordingCoordinator) SetHostContext(proto.HostContext)              {}
 func (c *recordingCoordinator) HostContext() proto.HostContext                { return proto.HostContext{} }
+func (c *recordingCoordinator) SmallModel() agent.Model                       { return agent.Model{} }
 
 // fullFakeSessions adapts fakeChannelSessions to the full session.Service
 // interface by embedding it; only the channelSessionStore subset is
