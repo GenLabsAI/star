@@ -74,6 +74,15 @@ type RunOptions struct {
 	// holds (see FindGitHubToken). It travels Star -> relay -> runner over
 	// WSS and is never written to files or logs.
 	GitToken string
+	// MemoryToken is the short-lived credential minted when the cloud
+	// session was created. It is bound to this user and this project, and
+	// only the three memory routes accept it. It travels to the runner
+	// next to GitToken and is never written to files or logs.
+	MemoryToken string
+	// MemoryProjectKey is the project the memory token may touch.
+	MemoryProjectKey string
+	// MemoryExpiresAt is when the memory token dies on its own.
+	MemoryExpiresAt string
 	// Repo is the repository this turn works on: the workspace's origin,
 	// or a repository the task names explicitly. Its brief travels with
 	// the prompt so the cloud agent clones the right code.
@@ -190,11 +199,20 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 	// Star's own chat session id travels as the cloud chat id (the same
 	// chat_session_id the jobs API uses on the classic runner path), so
 	// the runner's stashed state is keyed by chat, not by turn.
-	cloudSessionID, relayURL, reused, err := c.CreateACPSession(ctx, starSessionID)
+	// The project key is the git remote, so the memory token the server
+	// mints is bound to the same project the laptop writes to.
+	session, err := c.CreateACPSession(ctx, starSessionID, opts.Repo.ProjectKey())
 	if err != nil {
 		return err
 	}
-	slog.Info("Cloud session created", "cloudSession", cloudSessionID)
+	cloudSessionID, relayURL, reused := session.ID, session.RelayURL, session.Reused
+	opts.MemoryToken = session.MemoryToken
+	opts.MemoryProjectKey = session.MemoryProjectKey
+	opts.MemoryExpiresAt = session.MemoryExpiresAt
+	slog.Info("Cloud session created", "cloudSession", cloudSessionID, "memoryProject", opts.MemoryProjectKey)
+	if opts.MemoryToken == "" {
+		slog.Warn("Cloud session has no memory token; the cloud run cannot read account memory", "cloudSession", cloudSessionID)
+	}
 
 	blocks := PromptBlocks(WirePrompt(prompt, opts), attachments)
 	turn := newCloudTurn(msgs, starSessionID, opts)
@@ -206,9 +224,18 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 		// chat stash, so no history is lost.
 		slog.Warn("Cloud reused runner did not answer; replacing it", "cloudSession", cloudSessionID)
 		_ = c.DeleteSession(ctx, cloudSessionID)
-		if cloudSessionID, relayURL, reused, err = c.CreateACPSession(ctx, starSessionID); err != nil {
+		if session, err = c.CreateACPSession(ctx, starSessionID, opts.Repo.ProjectKey()); err != nil {
 			turnErr = err
 		} else {
+			cloudSessionID, relayURL, reused = session.ID, session.RelayURL, session.Reused
+			opts.MemoryToken = session.MemoryToken
+			opts.MemoryProjectKey = session.MemoryProjectKey
+			opts.MemoryExpiresAt = session.MemoryExpiresAt
+			// The turn carries its own options copy; the new session minted
+			// a new token, so it must travel with the new runner.
+			turn.opts.MemoryToken = session.MemoryToken
+			turn.opts.MemoryProjectKey = session.MemoryProjectKey
+			turn.opts.MemoryExpiresAt = session.MemoryExpiresAt
 			slog.Info("Cloud session recreated", "cloudSession", cloudSessionID, "reused", reused)
 			turnErr = c.relayTurn(ctx, turn, relayURL, blocks)
 		}
@@ -428,22 +455,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 				continue
 			}
 
-			if err := stream.write(map[string]any{
-				"type":        "acp_init",
-				"model":       turn.opts.Model,
-				"base_url":    turn.opts.ModelBaseURL,
-				"api_key":     turn.opts.ModelAPIKey,
-				"git_token":   turn.opts.GitToken,
-				"repo_url":    turn.opts.Repo.URL,
-				"repo_branch": turn.opts.Repo.Branch,
-				"repo_commit": turn.opts.Repo.Commit,
-				// Same id as the chat_session_id above: the bridge persists and
-				// resumes its conversation under this key.
-				"resume_key":    turn.sessionID,
-				"setup_script":  turn.opts.SetupScript,
-				"setup_hash":    turn.opts.SetupHash,
-				"resume_script": turn.opts.ResumeScript,
-			}); err != nil {
+			if err := stream.write(turn.initFrame()); err != nil {
 				stream.close()
 				if ctx.Err() != nil {
 					return ctx.Err()
@@ -586,6 +598,32 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 			return ctx.Err()
 		}
 		backoff = nextBackoff(backoff)
+	}
+}
+
+// initFrame is the relay config frame for this turn: model access, the git
+// credential, and the per-session memory credential next to it. The
+// runner sends the memory token as `Authorization: Bearer` to the three
+// memory routes only.
+func (t *cloudTurn) initFrame() map[string]any {
+	return map[string]any{
+		"type":        "acp_init",
+		"model":       t.opts.Model,
+		"base_url":    t.opts.ModelBaseURL,
+		"api_key":     t.opts.ModelAPIKey,
+		"git_token":   t.opts.GitToken,
+		"repo_url":    t.opts.Repo.URL,
+		"repo_branch": t.opts.Repo.Branch,
+		"repo_commit": t.opts.Repo.Commit,
+		// Same id as the chat_session_id above: the bridge persists and
+		// resumes its conversation under this key.
+		"resume_key":         t.sessionID,
+		"setup_script":       t.opts.SetupScript,
+		"setup_hash":         t.opts.SetupHash,
+		"resume_script":      t.opts.ResumeScript,
+		"memory_token":       t.opts.MemoryToken,
+		"memory_project_key": t.opts.MemoryProjectKey,
+		"memory_expires_at":  t.opts.MemoryExpiresAt,
 	}
 }
 

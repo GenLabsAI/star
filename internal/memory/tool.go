@@ -106,7 +106,12 @@ func save(stores *Stores, scope Scope, params ToolParams) (fantasy.ToolResponse,
 	if params.Replace {
 		verb = "Replaced"
 	}
-	return fantasy.NewTextResponse(fmt.Sprintf("%s %s note %q (%d bytes). It will be listed for you at the start of your next session.", verb, scope, entry.Name, entry.Size)), nil
+	message := fmt.Sprintf("%s %s note %q (%d bytes). It will be listed for you at the start of your next session.", verb, scope, entry.Name, entry.Size)
+	// Say plainly where the note went, or why it stayed on this machine.
+	if summary := stores.AccountSummary(); summary != "" {
+		message += " " + summary
+	}
+	return fantasy.NewTextResponse(message), nil
 }
 
 func search(stores *Stores, scope Scope, query string) (fantasy.ToolResponse, error) {
@@ -181,7 +186,11 @@ func forget(stores *Stores, scope Scope, name string) (fantasy.ToolResponse, err
 			return fantasy.NewTextResponse(fmt.Sprintf("No note named %q to forget.", name)), nil
 		}
 	}
-	return fantasy.NewTextResponse(fmt.Sprintf("Forgot %q.", name)), nil
+	message := fmt.Sprintf("Forgot %q.", name)
+	if summary := stores.AccountSummary(); summary != "" {
+		message += " " + summary
+	}
+	return fantasy.NewTextResponse(message), nil
 }
 
 func truncate(text string, max int) string {

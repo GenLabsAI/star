@@ -25,6 +25,28 @@ const agentSessionSeparator = "$$"
 func (app *App) startMemoryExtractor(ctx context.Context) {
 	stores := memory.NewStores(app.config.WorkingDir(), app.config.Config().Options.DataDirectory)
 
+	// Resolve the account once at start. Signed out, the local files stay
+	// the only store. Signed in, refresh the cache from the account before
+	// the first prompt is built, so a note a cloud run wrote is already
+	// here. A failure never blocks the app: the cache is still complete.
+	if err := stores.AttachAccount(ctx); err != nil {
+		slog.Info("Memory stays on this machine", "reason", err)
+	} else if stores.AccountSignedIn() {
+		go func() {
+			result, err := stores.Sync(ctx)
+			if err != nil {
+				slog.Warn("Account memory sync failed; local notes are unchanged", "error", err)
+				return
+			}
+			slog.Info("Account memory sync finished",
+				"uploaded", result.Uploaded,
+				"downloaded", result.Downloaded,
+				"keptLocal", result.KeptLocal,
+				"removed", result.Removed,
+				"pending", len(result.Pending))
+		}()
+	}
+
 	// The small model is resolved per extraction rather than captured:
 	// credentials and model selection can change while the app runs.
 	resolve := func(context.Context) (fantasy.LanguageModel, string, error) {

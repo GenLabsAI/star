@@ -10,9 +10,11 @@ package memory
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -61,6 +63,20 @@ type Stores struct {
 	// exists only for the evaluation harness, which measures the store
 	// before the guard existed; production never sets it.
 	allowSecrets bool
+
+	// projectDir is the workspace the stores were opened for. It resolves
+	// the account's project key from the git remote.
+	projectDir string
+
+	// account is nil when signed out: the local files are then the only
+	// store and no network call is made. accountErr says why a signed-in
+	// workspace has no account, e.g. a folder with no git remote.
+	account    *account
+	accountErr error
+	// accountLastErr is the last failed account write, so a reply says the
+	// note stayed here instead of pretending it reached the account.
+	accountLastErr error
+	accountMu      sync.Mutex
 }
 
 // NewStores resolves the repo and global stores for a project. dataDir is
@@ -75,8 +91,9 @@ func NewStores(projectDir, dataDir string) *Stores {
 	// store sits beside it, next to the config it belongs to.
 	globalDir := filepath.Join(filepath.Dir(config.GlobalConfigData()), knowledge.DirName)
 	return &Stores{
-		repo:   knowledge.NewStoreAt(repoDir),
-		global: knowledge.NewStoreAt(globalDir),
+		repo:       knowledge.NewStoreAt(repoDir),
+		global:     knowledge.NewStoreAt(globalDir),
+		projectDir: projectDir,
 	}
 }
 
@@ -129,6 +146,12 @@ func (s *Stores) write(scope Scope, name, body string, replace bool) (knowledge.
 	if err != nil {
 		return knowledge.Entry{}, err
 	}
+	// The file is safe before anything touches the network, so a signed-in
+	// save never blocks a turn on the account and never loses the note.
+	if err := s.pushNote(scope, name, body); err != nil {
+		slog.Warn("Memory note stayed on this machine; the account copy will be retried",
+			"scope", scope, "name", name, "error", err)
+	}
 	return entry, nil
 }
 
@@ -149,6 +172,10 @@ func (s *Stores) Forget(scope Scope, name string) error {
 	}
 	if err := store.Remove(name); err != nil {
 		return err
+	}
+	if err := s.deleteNote(scope, name); err != nil {
+		slog.Warn("Memory note is gone here but still on the account",
+			"scope", scope, "name", name, "error", err)
 	}
 	return nil
 }
