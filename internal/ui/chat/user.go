@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/list"
 	"github.com/charmbracelet/crush/internal/ui/styles"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // skillInvocation represents the XML structure for a loaded skill.
@@ -20,6 +21,10 @@ type skillInvocation struct {
 	Location     string `xml:"location"`
 	Instructions string `xml:"instructions"`
 }
+
+// AutomatedBadgeLabel is the badge drawn on prompts an automated system sent,
+// so the sender still shows with no colour at all.
+const AutomatedBadgeLabel = "Automated"
 
 // UserMessageItem represents a user message in the chat UI.
 type UserMessageItem struct {
@@ -100,6 +105,10 @@ func (m *UserMessageItem) RawRender(width int) string {
 		}
 	}
 
+	if m.message.IsAutomated() {
+		content = m.renderAutomated(content, cappedWidth)
+	}
+
 	height = lipgloss.Height(content)
 	m.setCachedRender(content, cappedWidth, height)
 	return m.renderHighlighted(content, cappedWidth, height)
@@ -143,9 +152,14 @@ func (m *UserMessageItem) Render(width int) string {
 		}
 	}
 	var prefix string
-	if m.focused {
+	switch {
+	case m.focused && m.message.IsAutomated():
+		prefix = m.sty.Messages.AutomatedFocused.Render()
+	case m.focused:
 		prefix = m.sty.Messages.UserFocused.Render()
-	} else {
+	case m.message.IsAutomated():
+		prefix = m.sty.Messages.AutomatedBlurred.Render()
+	default:
 		prefix = m.sty.Messages.UserBlurred.Render()
 	}
 	lines := strings.Split(m.RawRender(width), "\n")
@@ -167,6 +181,33 @@ func (m *UserMessageItem) ID() string {
 // ForkMessageID implements [MessageItem] for the fork affordance.
 func (m *UserMessageItem) ForkMessageID() string {
 	return m.message.ID
+}
+
+// renderAutomated draws a prompt an automated system sent: muted, with the
+// badge on its first line so the sender survives a screenshot and a
+// colour-blind reading.
+func (m *UserMessageItem) renderAutomated(content string, width int) string {
+	body := m.sty.Messages.AutomatedText.Render(ansi.Strip(content))
+	badge := automatedBadge(m.sty, width)
+	if badge == "" {
+		return body
+	}
+	return badge + "\n" + body
+}
+
+// automatedBadge draws the badge right-aligned inside width. It never takes
+// more columns than width, so on a narrow terminal it truncates instead of
+// pushing the prompt text off the block.
+func automatedBadge(sty *styles.Styles, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	tag := sty.Messages.AutomatedBadge.Render(AutomatedBadgeLabel)
+	tagWidth := ansi.StringWidth(tag)
+	if tagWidth > width {
+		return ansi.Truncate(tag, width, "")
+	}
+	return strings.Repeat(" ", width-tagWidth) + tag
 }
 
 // renderAttachments renders attachments.

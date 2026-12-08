@@ -539,6 +539,7 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *mess
 			LargeModel:        sessionLarge,
 			SmallModel:        sessionSmall,
 			HiddenUserMessage: message.HiddenUserMessage(ctx),
+			Automated:         message.AutomatedPrompt(ctx),
 			Attachments:       attachments,
 			MaxOutputTokens:   maxTokens,
 			ProviderOptions:   mergedOptions,
