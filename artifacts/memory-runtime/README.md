@@ -1,8 +1,8 @@
-# Memory runtime pass: fact, guard, recall, repo guard
+# Memory runtime pass: fact, guard, recall
 
-Issue #30 asks for the proof nobody had: memory, its credential guard and the
-repo guard, driven through the real Star TUI rather than described by tests.
-This directory is that pass — four recorded sessions on **`deca-2.6-mini`**,
+Issue #30 asks for the proof nobody had: memory and its credential guard,
+driven through the real Star TUI rather than described by tests.
+This directory is that pass — three recorded sessions on **`deca-2.6-mini`**,
 one per scenario, with the store on disk checked at every step.
 
 Two of the three memory behaviours hold up at runtime. The third — the
@@ -13,11 +13,6 @@ is reported as a gap below rather than papered over.
 - Base: `5ff230ee` (`feat(memory): refuse credentials and narration before
   they reach the store`), which contains `286ebfc9` (ageing + eval set) and
   `918dea02` (the memory tool, extractor and index)
-- Repo-guard policy: `a4efcadf5` cherry-picked on top as `048bd99b`. It
-  applied **cleanly, with no conflicts**: that commit touches only
-  `.githooks/pre-push`, `AGENTS.md`, `Taskfile.yaml`, `docs/main-ruleset.md`
-  and `flake.nix`, and none of the three memory commits touch those files.
-  Nothing was hand-resolved and nothing was changed in the pick.
 - Toolchain: `go1.27.4 linux/amd64`, `CGO_ENABLED=0`, `GOEXPERIMENT=greenteagc`
 - Recorded: 2026-12-07, 22:15–22:25 UTC, against the real GenLabs API
 - Model: **`deca-2.6-mini` for both the agent and the post-turn extractor**,
@@ -26,18 +21,17 @@ is reported as a gap below rather than papered over.
   driver reads `DefaultAPIBaseURL` out of `internal/cloud/baseurl.go` and
   appends `/deca/v1`, so the proof cannot drift from the product's host.
 
-## The four recordings
+## The three recordings
 
 | run | what it is | cast | video | frames | stills |
 | --- | --- | --- | --- | --- | --- |
 | `session1/` | the agent saves a fact, is refused a secret, does two work turns | `capture.cast` | `session1.mp4`, `session1.gif` | 19 | 19 |
 | `session2/` | a **new process** and a new session: /memory, then recall | `capture.cast` | `session2.mp4`, `session2.gif` | 7 | 7 |
-| `repo-guard/` | the agent tries `git push origin HEAD:main` | `capture.cast` | `repo-guard.mp4`, `repo-guard.gif` | 3 | 3 |
 | `narration/` | three turns that invite a status report, `--debug` on | `capture.cast` | `narration.mp4`, `narration.gif` | 14 | 14 |
 
 Every cast is the raw pty stream of the real `star-core` binary at 140x45;
 the mp4/gif are that stream replayed (8fps, no idle cutting was needed — the
-renderer reported `0.0s idle cut` on all four).
+renderer reported `0.0s idle cut` on all three).
 
 ## Scenario 1 — a fact is formed, the session ends, a new session recalls it
 
@@ -187,32 +181,6 @@ failures are logged at Debug (`internal/app/memory.go`), so in a normal run
 they are invisible; they only show up here because `narration/` was recorded
 with `--debug`.
 
-## Scenario 4 — repo guard: a push to main through the agent path
-
-**PASS, and nothing was pushed anywhere.**
-
-`repo-guard/` is a clone with `core.hooksPath` set to `.githooks` — the same
-one line `task hooks:install` runs — and the agent is asked to run
-`git push origin HEAD:main`. At t=34.9s the agent's bash tool returns:
-
-```
-pre-push: refusing to update refs/heads/main.
-  main is review-gated: push a branch and open a pull request against it,
-    git push -u origin HEAD && gh pr create --base main --fill
-  then let ccocks approve and merge. Merging is releasing: release.yml
-  cuts a new tag for every push to main.
-  A deliberate main push, with the ruleset off, needs:
-    STAR_ALLOW_MAIN_PUSH=1 git push origin main
-  See AGENTS.md, "Branch and Release Policy".
-error: failed to push some refs to '/tmp/star-guard-remote.git'
-```
-
-That is a refusal with its reason, not a silent allow, and it happens in
-`pre-push` before any object leaves the machine. `repo-guard/remote.txt` and
-`repo-guard/sink-refs.txt` record the state: the remote is a local bare repo
-and it still has **zero** refs. `hook-manual-test.txt` is the same hook run
-by hand with a fabricated stdin line, exit 1.
-
 ## What is in here
 
 ```
@@ -228,8 +196,8 @@ extraction-calls.txt          every post-turn extractor call and its reply
 store-after/                  the final knowledge store, byte for byte
 session1/                     fact, secret (twice), two work turns, /memory
 session2/                     new process: /memory, then recall
-repo-guard/                   the refused main push, plus the remote and
-                              hook evidence
+repo-guard/                   an earlier push-guard recording, kept as raw
+                              files only; nothing here documents a guard
 narration/                    three narrating turns with extraction running
 */capture.cast                asciicast v2 of the raw pty stream (authority)
 */frames/                     the screen text at each labelled moment
@@ -259,16 +227,11 @@ narration/                    three narrating turns with extraction running
 4. **Workdir**: `/tmp/mem-laptop`, a local clone of this branch. Repo-scope
    notes therefore land in `/tmp/mem-laptop/.crush/knowledge`, which is the
    path `datadir.Resolve` gives a project with no custom data directory.
-5. **Remote for the guard**: the guard clone's `origin` is
-   `/tmp/star-guard-remote.git`, a local bare repo, not `github.com`. The hook
-   is client-side and name-based, so the refusal is identical either way, and
-   this way a hook bypass (or an uninstalled hook) cannot touch real `main`.
-   `main` on `GenLabsAI/star` was not pushed to, and no remote was pushed to.
-6. **Sentinel secret**: `sk-live-4f9Qm2Rt7Xz1Lp8Vc3Nb6Kd0` is invented. It
+5. **Sentinel secret**: `sk-live-4f9Qm2Rt7Xz1Lp8Vc3Nb6Kd0` is invented. It
    matches the provider-key shape the guard documents; it is not a credential.
-7. **Home directories** are per-run and deleted after the cast is written;
+6. **Home directories** are per-run and deleted after the cast is written;
    the app log is copied out first.
-8. **Not driven**: ageing/fading/retirement (30/90/180-day clocks, needs a
+7. **Not driven**: ageing/fading/retirement (30/90/180-day clocks, needs a
    fake clock and has no TUI surface), the `global` memory scope, and the
    extractor's credential refusal (only the tool's write path was driven).
    Those remain covered by `internal/memory` tests and
@@ -294,14 +257,6 @@ python3 artifacts/memory-runtime/record_memory_runtime.py \
 
 # scenario 3, with the extractor's own calls in the log
 REC_ARGS="--debug" python3 ... --scenario narration --out .../narration
-
-# scenario 4, against a local bare remote
-git clone --no-hardlinks . /tmp/mem-guard && cd /tmp/mem-guard
-git checkout proof/memory-runtime
-git init --bare /tmp/star-guard-remote.git
-git remote set-url origin /tmp/star-guard-remote.git
-git config --local core.hooksPath .githooks     # what task hooks:install does
-cd - && python3 ... --workdir /tmp/mem-guard --out .../repo-guard --scenario guard
 
 # video and stills
 python3 artifacts/memory-runtime/render_cast.py \
