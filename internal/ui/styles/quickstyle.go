@@ -897,6 +897,14 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.Tool.MediaType = base
 	s.Tool.ResourceSize = base.Foreground(o.fgMoreSubtle)
 
+	// Image blocks in the transcript. The header reads like a tool header,
+	// the pixel size and key hints stay muted, and the browser notice is
+	// quiet enough not to compete with the picture.
+	s.Tool.ImageHeader = base.Foreground(o.fgBase)
+	s.Tool.ImageMeta = base.Foreground(o.fgMoreSubtle)
+	s.Tool.ImageHint = muted
+	s.Tool.ImageNotice = muted
+
 	// Hook styles
 	s.Tool.HookLabel = base.Foreground(o.successMoreSubtle)
 	s.Tool.HookName = base
