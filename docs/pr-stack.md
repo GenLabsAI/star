@@ -72,7 +72,6 @@ in a second pass on the same toolchain.
 | L9 | rough edges | `fix/handoff-rough-edges` | `16119a531` | 2 | `internal/handoff`, `internal/cloud/bootstrap.go`, `internal/agent/tools/move_session.go`, `internal/ui/model`, `docs/handoff-review.md` | L8 | clean | none | pass | pass: handoff, cloud, ui/model |
 | L10 | memory ageing | `freebuff/2ebbc904023f38744ac33340` | `286ebfc98` | 1 | `internal/memory`, `internal/ui/dialog`, `docs/memory.md` | `main` (also proven on top of L8) | clean | none | pass | pass: memory, ui/dialog |
 | L11 | memory guard | `freebuff/eac0d6ac4f11fe40f9b68376` | `5ff230ee6` | 2 (contains L10) | `internal/memory`, `internal/app/memory.go`, `internal/ui/dialog/memory.go` | L10 | clean | none | pass | pass: app, memory |
-| L12 | repo guard | `freebuff/6c6cc4978851f041cfefdf20` | `a4efcadf5` | 1 | `AGENTS.md`, `Taskfile.yaml`, `.githooks/pre-push`, `flake.nix`, `docs/main-ruleset.md` | `main` | clean | none | pass | none (no Go changes) |
 
 Two ordering facts, both measured, not assumed:
 
@@ -850,60 +849,6 @@ EOF
 )"
 ```
 
-### L12 — repo guard
-
-- Branch: `freebuff/6c6cc4978851f041cfefdf20` (`a4efcadf5`)
-- Depends on: `main`
-
-**Title:** `docs: make main review-gated and release only from approved merges`
-
-**Body:**
-
-```markdown
-Rewrites the AGENTS.md policy (main is review-gated, release only from an
-approved merge), adds a local pre-push speed bump, a clickable ruleset runbook,
-and changes `task release` to re-dispatch the pipeline for merged main instead
-of pushing main.
-
-Why: AGENTS.md still told agents to push straight to main and mislabelled the
-remote, and the release loop required a main push. That is how v0.1.196 shipped
-from an unreviewed commit.
-
-Proven: no runtime path; the hook is shell, the doc is a runbook. Independently
-re-verified here: merge clean (on main and on top of the full stack),
-go build ./... unaffected. The server-side ruleset itself is NOT enabled by
-this branch.
-
-Deliberately left out: the actual GitHub ruleset; it needs an admin to apply
-the runbook.
-```
-
-```sh
-gh pr create --repo GenLabsAI/star \
-  --base main \
-  --head freebuff/6c6cc4978851f041cfefdf20 \
-  --title "docs: make main review-gated and release only from approved merges" \
-  --body "$(cat <<'EOF'
-Rewrites the AGENTS.md policy (main is review-gated, release only from an
-approved merge), adds a local pre-push speed bump, a clickable ruleset runbook,
-and changes `task release` to re-dispatch the pipeline for merged main instead
-of pushing main.
-
-Why: AGENTS.md still told agents to push straight to main and mislabelled the
-remote, and the release loop required a main push. That is how v0.1.196 shipped
-from an unreviewed commit.
-
-Proven: no runtime path; the hook is shell, the doc is a runbook. Independently
-re-verified here: merge clean (on main and on top of the full stack),
-go build ./... unaffected. The server-side ruleset itself is NOT enabled by
-this branch.
-
-Deliberately left out: the actual GitHub ruleset; it needs an admin to apply
-the runbook.
-EOF
-)"
-```
-
 ## Parallel tracks (not part of the ordered stack)
 
 These merge clean onto the stack tip and build, but nothing else depends on
@@ -972,7 +917,6 @@ below.
 - L10's ageing gate: measured on a labelled transcript set, not on a live
   session.
 - L11's secret/narration guard: content tests plus the labelled set.
-- L12: no runtime path; shell hook and docs.
 - Everything in this document about merge status, builds and package tests is
   **compile/unit evidence from this audit**, not a runtime check. The TUI was
   not driven and no cloud runner was used here.
@@ -1027,8 +971,8 @@ limitation of the review's environment, not of its findings.
   gif) and touches no `docs/` file. It changes nothing a PR review needs to
   read.
 - **The review/guard/memory refs are split across two places.** Ageing
-  (`286ebfc98`), guard (`5ff230ee6`), repo guard (`a4efcadf5`) and the
-  artifacts commit (`dbbc92e4c`) are on the remote. The six `freebuff/*` hash
+  (`286ebfc98`), guard (`5ff230ee6`) and the artifacts commit (`dbbc92e4c`)
+  are on the remote. The six `freebuff/*` hash
   branches the brief lists for chats 38-44 all resolve to `918dea02e` locally
   and carry nothing.
 
@@ -1048,15 +992,11 @@ limitation of the review's environment, not of its findings.
 3. **Branch names for L10/L11.** `freebuff/<uuid>` is a workspace artifact, not a
    reviewable name. Renaming the remote branch is the owner's call; this audit
    did not move any ref.
-4. **Whether the repo guard merges first.** L12 changes the rules agents follow
-   (no direct main pushes, release from merges). Merging it before the rest
-   would enforce the policy this stack assumes; it also changes `AGENTS.md`
-   for every agent, which is a policy decision, not a code one.
-5. **Where the parallel tracks land.** `feat/cloud-previews` shares its first
+4. **Where the parallel tracks land.** `feat/cloud-previews` shares its first
    commit with L2; `feat/cloud-browser-acp` contains
    `feat/cloud-browser-tool`. Merging them in the wrong pair order produces
    empty diffs or duplicate review.
-6. **Side-mode returns keep the cloud hold (L9).** A side-mode return now keeps
+5. **Side-mode returns keep the cloud hold (L9).** A side-mode return now keeps
    the cloud hold, so the session stays CLOUD until the user reconciles the side
    worktree or reclaims; a second Bring Back to the same side worktree path is
    refused rather than silently replaced. Whether side mode should be its own
