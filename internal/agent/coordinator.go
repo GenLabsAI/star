@@ -164,6 +164,7 @@ type coordinator struct {
 	runComplete     pubsub.Publisher[notify.RunComplete]
 	wakeupScheduler *WakeupScheduler
 	wakeups         pubsub.Publisher[pubsub.WakeupEvent]
+	monitors        pubsub.Publisher[pubsub.MonitorEvent]
 	worktreeMgr     worktree.Manager
 	interactive     bool
 	shellOwner      any
@@ -256,6 +257,7 @@ type CoordinatorOptions struct {
 	RunComplete      pubsub.Publisher[notify.RunComplete]
 	Wakeups          pubsub.Publisher[pubsub.WakeupEvent]
 	WakeupsScheduled pubsub.Publisher[pubsub.WakeupScheduledEvent]
+	Monitors         pubsub.Publisher[pubsub.MonitorEvent]
 	WakeupsCanceled  pubsub.Publisher[pubsub.WakeupCanceledEvent]
 	Skills           *skills.Manager
 	HookRunner       *hooks.Runner
@@ -306,6 +308,7 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, 
 		allSkills:       allSkills,
 		wakeupScheduler: wakeupScheduler,
 		wakeups:         opts.Wakeups,
+		monitors:        opts.Monitors,
 		teamStore:       teams.NewStore(opts.Config.WorkingDir()),
 		searchSvc:       opts.Search,
 		worktreeMgr:     opts.WorktreeManager,
@@ -1203,7 +1206,7 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
 		tools.NewSourcegraphTool(nil),
 		tools.NewTodosTool(c.sessions),
 		tools.NewScheduleWakeupTool(wakeupToolAdapter{scheduler: c.wakeupScheduler}),
-		tools.NewMonitorTool(c.wakeups),
+		tools.NewMonitorTool(c.wakeups, c.monitors),
 		tools.NewTeamTool(c.teamStore),
 		tools.NewEnterWorktreeTool(c.worktreeMgr),
 		tools.NewExitWorktreeTool(c.worktreeMgr),

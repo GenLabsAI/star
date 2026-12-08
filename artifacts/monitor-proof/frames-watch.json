@@ -1,7 +1,0 @@
-[
-  {
-    "name": "02-watching-the-server",
-    "required": ["Started monitor", "double-click to collapse", "The dev server is up"],
-    "forbidden": ["monitor_exited"]
-  }
-]

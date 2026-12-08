@@ -23,8 +23,10 @@ worktree; nothing in Star is mocked.
 | Frame | Caption |
 | --- | --- |
 | `01-failing-test-before-fix` | Before the fix, in the real TUI: the regression test fails with "monitor is in the coder's configured set but not in its effective set". The request Star sent to the model lists 36 tools and `monitor` is not one of them. |
-| `02-watching-the-server` | After the fix: the agent calls `monitor`, the dev server starts in a background shell, and the monitor's first output line comes back as a `<monitor_output>` wakeup the agent answers. |
-| `03-exit-reported` | The server process is killed from outside Star. The monitor wakes the agent with `<monitor_exited>`, and the agent reports that the process it was watching is gone. |
+| `02-monitor-dialog` | The agent calls `monitor` and a dialog in the schedule-wakeup style appears at the bottom right: "Star is monitoring a command", the command, and "Running for 5s". No output line has become a message. |
+| `03-question-while-monitoring` | While the toast still says "Running for 7s", a question typed into the composer ("Which port is it on?") reaches the agent as a normal user message and is answered. The toast kept running. |
+| `04-exit-wake` | The server is killed from outside Star; the toast turns to "Star watched a command · Finished after 7s · exit status 143" with the output tail, and the agent, woken once on exit, reports what happened. There is no user message between. |
+| `05-clean-transcript` | The whole exchange after the toast is dismissed with Esc: the question, its answer and the exit report. No `<monitor_output>`, no `<monitor_exited>`, no message in the user's voice that the user did not write. |
 
 ## The recordings
 
@@ -39,16 +41,16 @@ a terminal emulator, and paints the named screen with JetBrains Mono at
 truecolor sequences.
 
 `record.sh failure` records the failing test on the tree without the fix.
-`record.sh watch` and `record.sh exit` record the watch on the tree with it,
-each in its own cast so a later screen can never be mistaken for an earlier
-frame. In the exit stage the kill is a `pkill` on the fixture process from
-outside the agent, so the exit report can only come from the wakeup the
-monitor publishes.
+`record.sh dialog`, `question`, `exit` and `transcript` record the UI on the
+tree with it, each in its own cast so a later screen can never be mistaken for
+an earlier frame. In the exit stage the kill is a `pkill` on the fixture
+process from outside the agent, so the exit report can only come from the
+wakeup the monitor publishes.
 
 `stub-requests-*.jsonl` is the stub's audit log of every request. In
-`stub-requests-failure.jsonl` the `tools` array has no `monitor`; in
-`stub-requests-watch.jsonl` it does, and the last request is the one carrying
-the `<monitor_exited>` prompt.
+`stub-requests-failure.jsonl` the `tools` array has no `monitor`; in the UI
+recordings it does, and the request after the kill carries the hidden exit
+prompt as the last user-role message. That prompt never appears on screen.
 
 ## What it does not prove
 
@@ -58,8 +60,12 @@ the `<monitor_exited>` prompt.
 - **Permissions.** The fixture allows the tools it needs; the proof does not
   exercise the permission dialog for `monitor`, which starts a background
   shell without a permission check.
-- **Several monitors at once,** or output arriving while a turn is running
-  (a busy session skips the wakeup, as all wakeups do).
+- **Model judgement.** The stub answers the mid-run question; it does not
+  show that a real model gives a good answer.
+- **Several monitors at once.** The toast is a single dialog, so a second
+  monitor updates the same toast.
+- **Output arriving while a turn is running** (a busy session skips the
+  wakeup, as all wakeups do).
 
 ## Re-running it
 
@@ -69,8 +75,10 @@ mkdir -p .prooftools/fonts   # JetBrainsMono-Regular.ttf and -Bold.ttf
 git stash push internal/config/config.go   # stage 1 only
 bash artifacts/monitor-proof/record.sh failure
 git stash pop
-bash artifacts/monitor-proof/record.sh watch
+bash artifacts/monitor-proof/record.sh dialog
+bash artifacts/monitor-proof/record.sh question
 bash artifacts/monitor-proof/record.sh exit
+bash artifacts/monitor-proof/record.sh transcript
 ```
 
 `frames/*.cast` is the colour recording each still was cut from;

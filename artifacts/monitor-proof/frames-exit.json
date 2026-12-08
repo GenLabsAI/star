@@ -1,7 +1,7 @@
 [
   {
-    "name": "03-exit-reported",
-    "required": ["<monitor_exited", "The dev server exited", "double-click to collapse"],
-    "forbidden": []
+    "name": "04-exit-wake",
+    "required": ["Star watched a command", "Finished after", "The dev server exited"],
+    "forbidden": ["<monitor_"]
   }
 ]

@@ -6,16 +6,18 @@
 # built from this worktree, so the effective tool list, the monitor tool, the
 # background shell, the wakeups and the TUI are production code.
 #
-#   record.sh failure   # run on the tree WITHOUT the fix; the test must fail
-#   record.sh watch     # run on the tree WITH the fix: the watch working
-#   record.sh exit      # run on the tree WITH the fix: the watched process
-#                       # is killed and the agent reports the exit
+#   record.sh failure     # run on the tree WITHOUT the fix; the test must fail
+#   record.sh dialog      # the monitor toast just after the tool starts
+#   record.sh question    # a question typed and answered while it runs
+#   record.sh exit        # the process is killed; the agent is woken with the
+#                         # result in a hidden message
+#   record.sh transcript  # the whole exchange with the toast dismissed
 #
 # Each run writes frames/<stage>.cast (the colour recording) and the stills
 # named in frames-<stage>.json. A cast without SGR colour is refused.
 set -euo pipefail
 
-stage="${1:?usage: record.sh failure|watch|exit}"
+stage="${1:?usage: record.sh failure|dialog|question|exit|transcript}"
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 run="$repo/.proofwork/monitor-$stage"

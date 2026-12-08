@@ -9,10 +9,13 @@ carries the SGR colour Star emits. render_cast.py replays it and paints the
 stills.
 
 Two stages:
-  failure  - the monitor regression test, run by the agent as a bash tool
-             call, on the tree without the fix. It fails.
-  watch    - the agent watches a long-running process with the monitor tool,
-             the process is killed, and the agent reports the exit.
+  failure     - the monitor regression test, run by the agent as a bash tool
+                call, on the tree without the fix. It fails.
+  dialog      - the monitor toast just after the tool starts.
+  question    - a question typed and answered while the monitor runs.
+  exit        - the watched process is killed and Star wakes the agent with
+                the result in a hidden message.
+  transcript  - the whole exchange with the toast dismissed.
 
 Usage: cast.py <star-binary> <workspace> <out.cast> <stage> [repo-root]
 """
@@ -227,7 +230,7 @@ def kill_dev_server():
 
 
 def start_watch(rec):
-    """Ask for the watch and open the monitor call in the transcript."""
+    """Ask for the watch and wait for the monitor toast."""
     landing(rec)
     rec.type_text(
         "Start the dev server in the background and watch it. Tell me if it "
@@ -235,39 +238,61 @@ def start_watch(rec):
     )
     time.sleep(0.5)
     rec.send("\r")
-    # The monitor tool call is attached and the server starts.
     rec.wait_for("Watching job", timeout=120)
     settle(rec)
-    # Expand the call so its command and the monitor's reply are visible.
-    rec.double_click_text("Monitor (double-click to expand)")
-    rec.wait_for("double-click to collapse", timeout=20)
-    rec.wait_for("Started monitor", timeout=20)
-    # Park the pointer at the top-left so no hover button ("Fork") lands in
-    # the still, and let the first output turn finish printing.
+    # Park the pointer top-left so no hover button lands in the still.
     rec.send("\x1b[<35;1;1M")
-    rec.wait_for("The dev server is up", timeout=60)
+    rec.wait_for("Star is monitoring a command", timeout=30)
+    time.sleep(0.5)
+
+
+def ask_question(rec):
+    """Type a question while the monitor runs and wait for the answer."""
+    rec.type_text("Which port is it on?")
+    time.sleep(0.4)
+    rec.send("\r")
+    rec.wait_for("It listens on :3000", timeout=120)
     settle(rec)
 
 
-def drive_watch(rec, repo):
-    """The working watch, recorded in its own cast so no later screen can
-    be mistaken for this frame."""
+def drive_dialog(rec, repo):
+    """The monitor toast just after the tool starts."""
     start_watch(rec)
-    frame(rec, "02-watching-the-server")
+    frame(rec, "02-monitor-dialog")
+
+
+def drive_question(rec, repo):
+    """A question typed and answered while the monitor still runs."""
+    start_watch(rec)
+    ask_question(rec)
+    frame(rec, "03-question-while-monitoring")
 
 
 def drive_exit(rec, repo):
-    """The watched process is killed from outside Star; the monitor's exit
-    wakeup is the only way the agent can learn about it."""
+    """The watched process is killed; Star wakes the agent with the result."""
     start_watch(rec)
     kill_dev_server()
     rec.wait_for("The dev server exited", timeout=120)
     settle(rec)
-    # Park the pointer top-left again: the transcript grew, so the message
-    # under the old position now shows its hover button.
     rec.send("\x1b[<35;1;1M")
     time.sleep(0.4)
-    frame(rec, "03-exit-reported")
+    frame(rec, "04-exit-wake")
+
+
+def drive_transcript(rec, repo):
+    """The whole exchange, toast dismissed: no XML, no fake user message."""
+    start_watch(rec)
+    ask_question(rec)
+    kill_dev_server()
+    rec.wait_for("The dev server exited", timeout=120)
+    settle(rec)
+    # Hide the toast so the transcript is unobstructed.
+    rec.send("\x1b")
+    time.sleep(0.8)
+    rec.wait_for("Star is monitoring a command", timeout=5, absent=True)
+    rec.send("\x1b[<35;1;1M")
+    time.sleep(0.4)
+    frame(rec, "05-clean-transcript")
 
 
 def main():
@@ -295,10 +320,14 @@ def main():
     try:
         if stage == "failure":
             drive_failure(rec, repo)
-        elif stage == "watch":
-            drive_watch(rec, repo)
+        elif stage == "dialog":
+            drive_dialog(rec, repo)
+        elif stage == "question":
+            drive_question(rec, repo)
         elif stage == "exit":
             drive_exit(rec, repo)
+        elif stage == "transcript":
+            drive_transcript(rec, repo)
         else:
             raise SystemExit(f"unknown stage {stage!r}")
     finally:

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/charmbracelet/crush/internal/agent"
+	"github.com/charmbracelet/crush/internal/message"
 )
 
 // wakeupDispatcherProvider is implemented by coordinators exposing
@@ -45,11 +46,11 @@ func (w *AppWorkspace) ArmWakeupTimers(ctx context.Context) error {
 // shortly after.
 //
 // It also dispatches the wakeups tools publish straight to the broker with no
-// schedule behind them. The monitor tool is the one that does this, once per
-// line of output and once when the watched process exits. Scheduled wakeups
-// carry a ScheduleID and the scheduler runs them itself, so only scheduleless
-// wakeups are picked up here; without this a monitor's output and exit reach
-// the TUI but never the model.
+// schedule behind them, which is how the monitor reports that a watched
+// command exited. Scheduled wakeups carry a ScheduleID and the scheduler runs
+// them itself, so only scheduleless wakeups are picked up here. A wakeup
+// marked hidden runs its prompt as a hidden user message: the model reads the
+// result, and the transcript does not show it as something the user wrote.
 func (w *AppWorkspace) StartWakeupDispatch(ctx context.Context) {
 	if w.app == nil || w.app.AgentCoordinator == nil {
 		return
@@ -58,7 +59,7 @@ func (w *AppWorkspace) StartWakeupDispatch(ctx context.Context) {
 	if !ok {
 		return
 	}
-	run := func(runCtx context.Context, sched agent.WakeupSchedule) error {
+	run := func(runCtx context.Context, sched agent.WakeupSchedule, hidden bool) error {
 		if sched.SessionID == "" {
 			return fmt.Errorf("Wakeup has no session")
 		}
@@ -68,12 +69,17 @@ func (w *AppWorkspace) StartWakeupDispatch(ctx context.Context) {
 		if w.AgentIsSessionBusy(sched.SessionID) {
 			return agent.ErrWakeupBusy
 		}
+		if hidden {
+			runCtx = message.WithHiddenUserMessage(runCtx)
+		}
 		if sched.Cloud {
 			return w.AgentRunCloud(runCtx, sched.SessionID, sched.Prompt)
 		}
 		return w.AgentRun(runCtx, sched.SessionID, sched.Prompt)
 	}
-	setter.SetWakeupExecutor(run)
+	setter.SetWakeupExecutor(func(runCtx context.Context, sched agent.WakeupSchedule) error {
+		return run(runCtx, sched, false)
+	})
 
 	go func() {
 		events := w.app.Wakeups().Subscribe(ctx)
@@ -94,7 +100,7 @@ func (w *AppWorkspace) StartWakeupDispatch(ctx context.Context) {
 					Reason:    wakeup.Reason,
 					Prompt:    wakeup.Prompt,
 					Cloud:     wakeup.Cloud,
-				})
+				}, wakeup.Hidden)
 				if err != nil {
 					slog.Warn("Tool wakeup failed", "reason", wakeup.Reason, "error", err)
 				}
