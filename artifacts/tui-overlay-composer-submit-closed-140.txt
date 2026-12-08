@@ -6,17 +6,17 @@
                                                                                                             ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
  │ The duplicate charges all share the same idempotency key prefix. Check the queue consumer too.           ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
                                                                                                             ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
-   Found it: the consumer re-enqueues on any timeout, including attempts that already committed. I'll add 
-   an idempotency guard keyed by the charge ID.                                                           
+   Found it: the consumer re-enqueues on any timeout, including attempts that already committed. I'll add
+   an idempotency guard keyed by the charge ID.                                                          
 
  │ Good. Add a regression test with a simulated timeout after commit.                                       /tmp/crush-test
                                                                                                     Fork 
- ▌ Added the guard and a test that forces the post-commit timeout. The charging path now sees the recorded  ◇
- ▌ charge and skips the retry. All checkout tests pass.                                                   
+ ▌ Added the guard and a test that forces the post-commit timeout. The charging path now sees the           ◇
+ ▌ recorded charge and skips the retry. All checkout tests pass.                                         
                                                                                                             Modified Files ──────────────
- │ SUBMITTED_LINE_ONE: investigate the double charge                                                      
+ │ SUBMITTED_LINE_ONE: investigate the double charge                                                     
  │ SUBMITTED_LINE_TWO: trace the retry scheduler                                                            None
- │ SUBMITTED_LINE_THREE: check the consumer guard                                                         
+ │ SUBMITTED_LINE_THREE: check the consumer guard                                                        
  │ SUBMITTED_LINE_FOUR: write the regression test                                                           LSPs ────────────────────────
 
    ............... 0s                                                                                       None
@@ -37,8 +37,8 @@
 
 
 
- ┃ Processing...                                                                                           
+ ┃ Prrrrrrrr...                                                                                            
  ┃  
  ┃  
 
- esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar • ctrl+j newline • ctrl+c quit 
+ esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …

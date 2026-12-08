@@ -81,33 +81,23 @@ func (c *frameRowCache) renderRow(canvas uv.ScreenBuffer, y int) string {
 	return strings.TrimRight(stableRowText(c.scratch.Render()), " ")
 }
 
-// stableRowText replaces the code points that terminals do not agree on with
-// equivalents that occupy the same cell and have one possible width.
+// frameRowMarks maps the code points whose width a terminal can read
+// differently from the cell model onto text it reads the same way.
 //
-// Glamour pads inline code with a no-break space and a variation selector
-// (U+00A0 U+FE0E). The app counts that cluster as one cell, but a terminal can
-// take the selector for something else and move its cursor back over the row,
-// dropping the cells that follow. The frame then no longer matches the screen
-// it descends from, so the next incremental repaint skips the cells it thinks
-// are already right and the old text stays visible until a full redraw.
-// Dropping the selectors and using a plain space keeps the text looking the
-// same and makes the row mean the same thing in every terminal.
-func stableRowText(s string) string {
-	if !strings.ContainsAny(s, "\u00a0\ufe0e\ufe0f\ufeff") {
-		return s
-	}
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		switch r {
-		case '\u00a0':
-			b.WriteByte(' ')
-		case '\ufe0e', '\ufe0f', '\ufeff':
-			// Presentation selectors and the zero-width no-break space own no
-			// cell; the base glyph already stands for itself.
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
+// Icons with an emoji presentation selector (U+FE0F) are the obvious case, and
+// so is styles.CodespanPadding (U+00A0 U+FE0E), the sentinel that marks inline
+// code padding in the cell buffer. The cell keeps the sentinel so a selection
+// copy can turn it back into backticks; the terminal gets a plain space. A
+// terminal that takes the selector for something else can rewind its cursor
+// over the row, which drops the cells that follow: the frame then stops
+// matching the screen it descends from, the next incremental repaint skips the
+// cells it believes are already right, and the old text stays visible until a
+// full redraw (a resize, or the heal repaint).
+var frameRowMarks = strings.NewReplacer(
+	"\u00a0", " ", // no-break space, including the codespan sentinel
+	"\ufe0e", "", // text presentation selector
+	"\ufe0f", "", // emoji presentation selector
+	"\ufeff", "", // zero-width no-break space
+)
+
+func stableRowText(s string) string { return frameRowMarks.Replace(s) }
