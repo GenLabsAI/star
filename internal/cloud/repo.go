@@ -157,7 +157,7 @@ func RepoBrief(r Repo) string {
 	if r.Dirty {
 		sb.WriteString("- The user has uncommitted local changes that were not transferred here. Work from the committed state and do not assume those edits exist.\n")
 	}
-	sb.WriteString("- When the work is done, report the files you changed. Do not push or open a pull request unless the user asks.\n")
+	sb.WriteString("- When the work is done, report the files you changed. Push or open a pull request when the user asks for it.\n")
 	return sb.String()
 }
 

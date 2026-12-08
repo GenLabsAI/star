@@ -112,7 +112,7 @@ EOF
 
 7. Run git status to verify.
 
-Notes: Use "git commit -am" when possible, don't stage unrelated files, NEVER update config, don't push, no -i flags, no empty commits, return empty response, when rebasing always use -m.
+Notes: Use "git commit -am" when possible, don't stage unrelated files, NEVER update config, push only when asked, no -i flags, no empty commits, return empty response, when rebasing always use -m.
 </git_commits>
 
 <pull_requests>
