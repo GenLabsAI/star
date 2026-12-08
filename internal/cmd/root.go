@@ -455,7 +455,7 @@ func setupLocalWorkspace(cmd *cobra.Command) (workspace.Workspace, func(), error
 	ws := workspace.NewAppWorkspace(appInstance, store)
 	// Fired wakeup schedules execute through the workspace (local or
 	// cloud) in every host: TUI, server-backed runs, and headless CLIs.
-	ws.StartWakeupDispatch()
+	ws.StartWakeupDispatch(ctx)
 	cleanup := func() { appInstance.Shutdown() }
 	return ws, cleanup, nil
 }

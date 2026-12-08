@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/charmbracelet/crush/internal/agent"
 )
@@ -37,12 +38,19 @@ func (w *AppWorkspace) ArmWakeupTimers(ctx context.Context) error {
 	return provider.WakeupDispatcher().ArmStored(ctx)
 }
 
-// StartWakeupDispatch routes fired wakeup schedules through this
-// workspace: cloud schedules run on the cloud machine, everything
-// else runs as a normal local turn. A session that is already busy
-// is left alone so a wakeup never cancels or interleaves with an
-// in-flight turn; one-shot wakeups re-arm shortly after.
-func (w *AppWorkspace) StartWakeupDispatch() {
+// StartWakeupDispatch routes fired wakeups through this workspace: cloud
+// schedules run on the cloud machine, everything else runs as a normal local
+// turn. A session that is already busy is left alone so a wakeup never
+// cancels or interleaves with an in-flight turn; one-shot wakeups re-arm
+// shortly after.
+//
+// It also dispatches the wakeups tools publish straight to the broker with no
+// schedule behind them. The monitor tool is the one that does this, once per
+// line of output and once when the watched process exits. Scheduled wakeups
+// carry a ScheduleID and the scheduler runs them itself, so only scheduleless
+// wakeups are picked up here; without this a monitor's output and exit reach
+// the TUI but never the model.
+func (w *AppWorkspace) StartWakeupDispatch(ctx context.Context) {
 	if w.app == nil || w.app.AgentCoordinator == nil {
 		return
 	}
@@ -50,7 +58,7 @@ func (w *AppWorkspace) StartWakeupDispatch() {
 	if !ok {
 		return
 	}
-	setter.SetWakeupExecutor(func(ctx context.Context, sched agent.WakeupSchedule) error {
+	run := func(runCtx context.Context, sched agent.WakeupSchedule) error {
 		if sched.SessionID == "" {
 			return fmt.Errorf("Wakeup has no session")
 		}
@@ -61,8 +69,36 @@ func (w *AppWorkspace) StartWakeupDispatch() {
 			return agent.ErrWakeupBusy
 		}
 		if sched.Cloud {
-			return w.AgentRunCloud(ctx, sched.SessionID, sched.Prompt)
+			return w.AgentRunCloud(runCtx, sched.SessionID, sched.Prompt)
 		}
-		return w.AgentRun(ctx, sched.SessionID, sched.Prompt)
-	})
+		return w.AgentRun(runCtx, sched.SessionID, sched.Prompt)
+	}
+	setter.SetWakeupExecutor(run)
+
+	go func() {
+		events := w.app.Wakeups().Subscribe(ctx)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case event, ok := <-events:
+				if !ok {
+					return
+				}
+				wakeup := event.Payload
+				if wakeup.ScheduleID != "" || wakeup.Prompt == "" {
+					continue
+				}
+				err := run(ctx, agent.WakeupSchedule{
+					SessionID: wakeup.SessionID,
+					Reason:    wakeup.Reason,
+					Prompt:    wakeup.Prompt,
+					Cloud:     wakeup.Cloud,
+				})
+				if err != nil {
+					slog.Warn("Tool wakeup failed", "reason", wakeup.Reason, "error", err)
+				}
+			}
+		}
+	}()
 }

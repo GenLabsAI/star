@@ -353,6 +353,12 @@ func (app *App) AgentNotifications() *pubsub.Broker[notify.Notification] {
 	return app.agentNotifications
 }
 
+// Wakeups returns the broker for wakeup events, the channel tools such as
+// monitor publish on and the one wakeup schedules publish to.
+func (app *App) Wakeups() *pubsub.Broker[pubsub.WakeupEvent] {
+	return app.wakeups
+}
+
 // RunCompletions returns the broker for the authoritative per-run
 // terminal RunComplete events. The dispatcher (backend.runAgent) uses
 // it to emit a reliable terminal event when a run fails before the

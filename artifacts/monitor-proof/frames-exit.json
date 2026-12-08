@@ -1,0 +1,7 @@
+[
+  {
+    "name": "03-exit-reported",
+    "required": ["<monitor_exited", "The dev server exited", "double-click to collapse"],
+    "forbidden": []
+  }
+]
