@@ -36,9 +36,9 @@ records every byte the TUI writes to an asciinema v2 cast. There is no tmux in
 the path and no plain-text capture, so the SGR colour Star emits survives.
 
 `render_cast.py` refuses a cast that carries no SGR colour, replays it through
-a terminal emulator, and paints the named screen with JetBrains Mono at
-1734x999. The sidebar is the TUI's own. Both recordings report about 1400
-truecolor sequences.
+a terminal emulator, and paints the named screen with JetBrains Mono on the
+170x45 grid, then scales the bitmap to exactly 1700x1000. The sidebar is the
+TUI's own. The recordings report 1,100 to 1,700 truecolor sequences.
 
 `record.sh failure` records the failing test on the tree without the fix.
 `record.sh dialog`, `question`, `exit` and `transcript` record the UI on the

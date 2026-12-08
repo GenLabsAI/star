@@ -3,8 +3,9 @@
 
 The cast is the real TUI's byte stream (see cast.py), so this replays it
 through a terminal emulator and paints the resulting screen buffer with
-JetBrains Mono at 1734x999, the same 1700x1000 shape as the issue frames. A
-cast without SGR colour is refused rather than rendered.
+JetBrains Mono on a 170x45 grid, then scales the bitmap to exactly 1700x1000
+so the still matches the issue's size. A cast without SGR colour is refused
+rather than rendered.
 
 Usage: render_cast.py <cast> <frames.json> <out-dir>
 """
@@ -136,6 +137,7 @@ def font(bold=False):
 def paint(screen, path):
     width = round(screen.columns * CELL_W)
     height = round(screen.lines * CELL_H)
+    target = (1700, 1000)
     image = Image.new("RGB", (width, height), BG)
     draw = ImageDraw.Draw(image)
     regular, bold = font(), font(True)
@@ -167,6 +169,10 @@ def paint(screen, path):
                     [left, round(top + CELL_H - 2), round(left + CELL_W), round(top + CELL_H - 2)],
                     fill=fg,
                 )
+    if (width, height) != target:
+        # The font grid is 1734x999 at 17px; the issue asks for exactly
+        # 1700x1000, so scale the whole bitmap rather than stretch cells.
+        image = image.resize(target, Image.LANCZOS)
     image.save(path)
 
 
