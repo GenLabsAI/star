@@ -73,15 +73,14 @@ def _tolerant_sgr(self, *args, **kwargs):
 pyte.Screen.select_graphic_rendition = _tolerant_sgr
 
 CLOUD_PROMPT = (
-    "The session's checkout on this machine is /tmp/agent-workspace/star. "
-    "Run exactly this one shell command: cd /tmp/agent-workspace/star && "
-    "printf '\\ncloud edit: this line was written on the cloud machine after "
-    "the one-way handoff.\\n' >> NOTES.md && "
-    "printf 'written on the cloud machine after the one-way handoff\\n' > "
-    "cloud-note.txt && "
-    "git status --porcelain=v1 --untracked-files=all | head -8 . "
-    "Then reply exactly DONE. Do not commit, do not push, do not change "
-    "anything else."
+    "Work in the git checkout this session uses: the `star/` directory here "
+    "if it exists, otherwise the current directory. In that checkout: append "
+    "the line `cloud edit: this line was written on the cloud machine after "
+    "the one-way handoff.` to NOTES.md, create cloud-note.txt containing "
+    "`written on the cloud machine after the one-way handoff`, then run "
+    "`tail -2 NOTES.md && cat cloud-note.txt`. In your reply, quote that "
+    "command's exact output, then write DONE on its own line. Do not commit, "
+    "do not push, do not change anything else."
 )
 
 FOLLOWUP = (
@@ -179,7 +178,7 @@ class Recorder:
             try:
                 os.chdir(self.workdir)
                 # -y: skip permission prompts, still block dangerous ones.
-                os.execve(self.binary, [self.binary, "-y"], self.env)
+                os.execve(self.binary, [self.binary, "-y", "--debug"], self.env)
             finally:
                 os._exit(127)
         self.pid, self.fd = pid, fd
@@ -537,7 +536,8 @@ def main():
     finally:
         rec.close()
         rec.write_outputs()
-        shutil.rmtree(home, ignore_errors=True)
+        # Keep the home directory: its logs/ and database are how a failed
+        # proof run is diagnosed. It is under --out and never committed.
     print(f"oneway: {rec.frame_no} frames, {len(rec.raw)} bytes, {rec.now():.1f}s")
     print(os.path.join(args.out, "capture.cast"))
     return 0

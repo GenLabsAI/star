@@ -47,6 +47,9 @@ func cross(args []string) error {
 	work := fs.String("work", "", "work directory (default: a temp dir)")
 	keep := fs.Bool("keep", false, "keep the work directory")
 	prompt := fs.String("prompt", "", "prompt for the cloud turn")
+	branch := fs.String("branch", "main", "branch the TUI would resolve for the repo")
+	gitToken := fs.Bool("git-token", false, "pass GITHUB_TOKEN to the runner like the TUI does")
+	noopSetup := fs.Bool("noop-setup", false, "wrap the handoff in a project setup script, like the TUI")
 	_ = fs.Parse(args)
 	if *base == "" {
 		return errors.New("-base is required")
@@ -137,6 +140,10 @@ func cross(args []string) error {
 	if !ok {
 		return errors.New("no prepared handoff")
 	}
+	setup := ""
+	if *noopSetup {
+		setup = "#!/bin/sh\n# Proof project: no install steps. The handoff applies the session's tree.\nset -eu\necho \"one-way proof: project setup is a no-op\"\n"
+	}
 	opts := cloud.RunOptions{
 		BaseURL:         "https://api.genlabs.dev",
 		UserToken:       key,
@@ -145,8 +152,16 @@ func cross(args []string) error {
 		Model:           "deca-2.6-mini",
 		ModelBaseURL:    "https://api.genlabs.dev/deca/v1",
 		ModelAPIKey:     key,
-		Repo:            cloud.Repo{URL: repoURL, Host: "github.com", Owner: "GenLabsAI", Name: "star", Branch: "main", Commit: short(*base), Dirty: true},
-		SetupScript:     cloud.WithHandoff(prepared.Ref, "", "star", "main"),
+		Repo:            cloud.Repo{URL: repoURL, Host: "github.com", Owner: "GenLabsAI", Name: "star", Branch: *branch, Commit: short(*base), Dirty: true},
+		SetupScript:     cloud.WithHandoff(prepared.Ref, setup, "star", *branch),
+	}
+	if *gitToken {
+		// PROOF_GIT_TOKEN lets a probe hand the runner a token other than
+		// the one that published, to tell a bad token from any token.
+		opts.GitToken = os.Getenv("PROOF_GIT_TOKEN")
+		if opts.GitToken == "" {
+			opts.GitToken = os.Getenv("GITHUB_TOKEN")
+		}
 	}
 	opts.SetupHash = cloud.SetupHash(opts.SetupScript)
 

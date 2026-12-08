@@ -229,6 +229,27 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 		}
 	}
 
+	if errors.Is(turnErr, errRunnerNotReady) && opts.GitToken != "" && ctx.Err() == nil {
+		// Some runners refuse to boot while they are handed a git
+		// credential: the initialize handshake never completes, though
+		// the same turn starts fine without one. The credential only
+		// enables a later push, so drop it and run the work rather than
+		// leaving a one-way handoff stuck on a turn that never starts.
+		slog.Warn("Cloud runner did not start with a git token; retrying without one", "cloudSession", cloudSessionID)
+		_ = c.DeleteSession(ctx, cloudSessionID)
+		opts.GitToken = ""
+		if cloudSessionID, relayURL, reused, err = c.CreateACPSession(ctx, starSessionID); err != nil {
+			turnErr = err
+		} else {
+			slog.Info("Cloud session recreated without a git token", "cloudSession", cloudSessionID, "reused", reused)
+			if opts.OnCloudSession != nil {
+				opts.OnCloudSession(cloudSessionID)
+			}
+			turn = newCloudTurn(msgs, starSessionID, opts)
+			turnErr = c.relayTurn(ctx, turn, relayURL, blocks)
+		}
+	}
+
 	// A picture the agent sent but never referenced still belongs in the
 	// transcript, so link it before the turn closes.
 	turn.showUnlinkedImages()
