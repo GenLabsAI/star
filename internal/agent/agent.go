@@ -97,7 +97,12 @@ type SessionAgentCall struct {
 	// QueueOnly delivers the call only into an active turn; on an idle
 	// session Run returns ErrSessionIdle instead of starting one.
 	QueueOnly bool
-	Prompt    string
+	// Delivery says how this call reaches the model when it arrives while
+	// the session is busy. The zero value steers: the prompt is folded
+	// into the active turn at its next tool boundary. DeliveryQueue holds
+	// it until the turn ends and runs it as its own turn.
+	Delivery Delivery
+	Prompt   string
 	// Report is a subagent report this call delivers. It is written to
 	// the transcript only when delivered, so it lands where the model
 	// reads it. Prompt is still what the model reads for it.
@@ -491,12 +496,13 @@ func insertQueued(queue []SessionAgentCall, call SessionAgentCall) []SessionAgen
 // Calls covered by a pending cancel are dropped and returned in canceled
 // for the caller to settle (see settleDroppedCalls). Uncanceled calls without
 // a RunID are returned in fold to be folded into the active turn,
-// preserving the existing follow-up behavior. Uncanceled calls that carry
-// a RunID are left in the queue so each runs as its own turn via the
-// recursive run path and publishes its own RunComplete, giving every
-// RunID-bearing prompt an explicit lifecycle instead of being silently
-// absorbed into another turn. fold is processed by the caller without the
-// lock held.
+// preserving the existing follow-up behavior, unless they asked to queue:
+// an explicit queue request waits for the turn to end instead of steering
+// it. Uncanceled calls that carry a RunID are left in the queue so each
+// runs as its own turn via the recursive run path and publishes its own
+// RunComplete, giving every RunID-bearing prompt an explicit lifecycle
+// instead of being silently absorbed into another turn. fold is processed
+// by the caller without the lock held.
 func (a *sessionAgent) drainQueueForStep(sessionID string) (fold, canceled []SessionAgentCall) {
 	dispatchLock := a.sessionMu(sessionID)
 	dispatchLock.Lock()
@@ -508,7 +514,7 @@ func (a *sessionAgent) drainQueueForStep(sessionID string) (fold, canceled []Ses
 			canceled = append(canceled, queued)
 			continue
 		}
-		if queued.RunID != "" {
+		if queued.RunID != "" || queued.Delivery == DeliveryQueue {
 			keep = append(keep, queued)
 			continue
 		}
@@ -964,6 +970,15 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	a.fireTurnHook(genCtx, call, hooks.Event{Name: hooks.EventTurnStart})
 
 	var stepMessages []fantasy.Message
+	// steered holds the prompts folded into this turn from the message
+	// queue, and foldAt is where they sit in the conversation. Fantasy
+	// rebuilds every step from the turn's own history, so they are put
+	// back at that same spot on each step: a steering instruction must
+	// stay in the conversation, in the position the user typed it, for the
+	// rest of the turn instead of being forgotten after the next tool
+	// call.
+	var steered []fantasy.Message
+	foldAt := -1
 	var shouldSummarize bool
 	// Written from OnToolCall and read from OnToolResult, which fantasy
 	// invokes concurrently for parallel tool calls.
@@ -1025,7 +1040,14 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				if createErr != nil {
 					return callContext, prepared, createErr
 				}
-				prepared.Messages = append(prepared.Messages, userMessage.ToAIMessage()...)
+				steered = append(steered, userMessage.ToAIMessage()...)
+			}
+			if len(fold) > 0 && foldAt < 0 {
+				foldAt = len(prepared.Messages)
+			}
+			if foldAt >= 0 {
+				foldAt = min(foldAt, len(prepared.Messages))
+				prepared.Messages = slices.Insert(prepared.Messages, foldAt, steered...)
 			}
 
 			prepared.Messages = dropEmptyToolMedia(prepared.Messages)

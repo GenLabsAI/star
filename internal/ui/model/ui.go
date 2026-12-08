@@ -3717,7 +3717,9 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			case key.Matches(msg, m.keyMap.Editor.PasteText):
 				cmds = append(cmds, m.pasteTextFromClipboard)
 
-			case key.Matches(msg, m.keyMap.Editor.SendMessage):
+			case key.Matches(msg, m.keyMap.Editor.SendMessage),
+				key.Matches(msg, m.keyMap.Editor.QueueMessage):
+				queue := key.Matches(msg, m.keyMap.Editor.QueueMessage)
 				if m.modeSwitching {
 					cmds = append(cmds, util.ReportInfo("Switching input mode, one moment..."))
 					break
@@ -3770,7 +3772,11 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				m.randomizePlaceholders()
 				m.historyReset()
 
-				return tea.Batch(m.sendMessage(value, attachments...), m.loadPromptHistory())
+				submit := m.sendMessage
+				if queue {
+					submit = m.queueMessage
+				}
+				return tea.Batch(submit(value, attachments...), m.loadPromptHistory())
 			case key.Matches(msg, m.keyMap.Chat.NewSession):
 				if !m.hasSession() {
 					break
@@ -4170,6 +4176,7 @@ func (m *UI) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	m.status.SetMode(m.mode, m.permModeCached())
 	m.status.SetYeehaw(m.yeehawActive)
 	m.status.SetCloudMode(m.cloudModeFor(m.currentSessionID()))
+	m.status.SetSubmitHint(m.submitHintText())
 	m.status.Draw(scr, layout.status)
 
 	// Draw completions popup if open
@@ -5460,7 +5467,7 @@ func (m *UI) applyModeSwitch(msg modeSwitchedMsg) []tea.Cmd {
 	m.setEditorPrompt(m.permModeCached())
 	var cmds []tea.Cmd
 	if msg.continueSessionID != "" && m.session != nil && m.session.ID == msg.continueSessionID {
-		cmds = append(cmds, m.sendMessageInternal("Implement the plan.", true))
+		cmds = append(cmds, m.sendMessageInternal("Implement the plan.", true, false))
 	}
 	switch {
 	case msg.mode == uiInputModePlan:
@@ -5660,6 +5667,30 @@ func (m *UI) textareaWord() string {
 // isWhitespace returns true if the byte is a whitespace character.
 func isWhitespace(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+// submitHintText names what the two submit keys will do with the next
+// prompt. While a turn runs they mean different things, so the composer
+// foot says which one is which before the user types.
+func (m *UI) submitHintText() string {
+	if m.state != uiChat || !m.hasSession() {
+		return ""
+	}
+	sessionID := m.currentSessionID()
+	busy := m.turnInFlight(sessionID) || m.cloudActiveFor(sessionID)
+	if m.cloudModeFor(sessionID) {
+		// A cloud turn streams from a remote runner with no channel back
+		// into it, so a prompt cannot steer it. Say that instead of
+		// offering a key that would be ignored.
+		if busy {
+			return "cloud turn running: cannot steer, esc cancels"
+		}
+		return ""
+	}
+	if !busy {
+		return ""
+	}
+	return "enter steers · alt+enter queues"
 }
 
 // isAgentBusy returns true if the agent coordinator exists and is currently
@@ -5912,13 +5943,25 @@ func (m *UI) ensureSession() (tea.Cmd, error) {
 	return cmd, nil
 }
 
-// sendMessage sends a message with the given content and attachments.
+// sendMessage sends a message with the given content and attachments. A
+// message typed while a turn is running steers that turn: the agent folds
+// it in at its next tool boundary, so it lands while the agent can still
+// change course instead of after the work is done.
 func (m *UI) sendMessage(content string, attachments ...message.Attachment) tea.Cmd {
-	return m.sendMessageInternal(content, false, attachments...)
+	return m.sendMessageInternal(content, false, false, attachments...)
 }
 
-// sendMessageInternal can hide a generated continuation from the chat.
-func (m *UI) sendMessageInternal(content string, hidden bool, attachments ...message.Attachment) tea.Cmd {
+// queueMessage submits a message that waits for the running turn to end
+// instead of steering it. On an idle session it starts a turn, like
+// sendMessage.
+func (m *UI) queueMessage(content string, attachments ...message.Attachment) tea.Cmd {
+	return m.sendMessageInternal(content, false, true, attachments...)
+}
+
+// sendMessageInternal submits content. hidden keeps a generated
+// continuation out of the chat; queue holds the prompt until the running
+// turn ends instead of steering it.
+func (m *UI) sendMessageInternal(content string, hidden, queue bool, attachments ...message.Attachment) tea.Cmd {
 	if err := m.com.Workspace.AgentReadyErr(); err != nil {
 		return util.ReportError(err)
 	}
@@ -5936,10 +5979,12 @@ func (m *UI) sendMessageInternal(content string, hidden bool, attachments ...mes
 		cmds = append(cmds, loadCmd)
 	}
 
-	// A queued prompt belongs in the queue pill and keeps the running
-	// turn's spinner and clock. A fresh turn gets its own, from now.
+	// A prompt sent behind a running turn steers it, so it keeps that
+	// turn's spinner and clock and is never listed as queued. A fresh turn
+	// gets its own, from now.
 	sessionID := m.currentSessionID()
 	queued := m.turnInFlight(sessionID)
+	steering := queued && !queue
 	// Loading an idle session freezes ghost spinners; sending unfreezes.
 	m.chat.SetAnimationsAllowed(true)
 	if !queued {
@@ -5977,8 +6022,16 @@ func (m *UI) sendMessageInternal(content string, hidden bool, attachments ...mes
 	// A prompt sent behind a busy turn shows in the queue pill right away
 	// rather than once the agent has built its run and enqueued it. Hidden
 	// prompts never show, matching the server's list.
+	if steering && !hidden {
+		// The agent has not read it yet. Say when it will, so a steered
+		// prompt is never mistaken for a prompt that was lost.
+		cmds = append(cmds, util.ReportInfo("Steering the running turn: the agent reads this at its next tool call"))
+	}
+	// Only an explicitly queued prompt belongs in the queue pill; a
+	// steered one is part of the turn now. Hidden prompts never show,
+	// matching the server's list.
 	var pendingID uint64
-	if queued && !hidden {
+	if queued && queue && !hidden {
 		pendingID = m.promptQueue.Add(content)
 		m.updateLayoutAndSize()
 	}
@@ -5991,7 +6044,12 @@ func (m *UI) sendMessageInternal(content string, hidden bool, attachments ...mes
 		if hidden {
 			runCtx = message.WithHiddenUserMessage(runCtx)
 		}
-		err := m.com.Workspace.AgentRun(runCtx, sessionID, content, attachments...)
+		var err error
+		if queue {
+			err = m.com.Workspace.AgentRunQueued(runCtx, sessionID, content, attachments...)
+		} else {
+			err = m.com.Workspace.AgentRun(runCtx, sessionID, content, attachments...)
+		}
 		if errors.Is(err, context.Canceled) {
 			err = nil
 		}

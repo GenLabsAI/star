@@ -148,6 +148,14 @@ func (w *AppWorkspace) AgentRun(ctx context.Context, sessionID, prompt string, a
 	return err
 }
 
+func (w *AppWorkspace) AgentRunQueued(ctx context.Context, sessionID, prompt string, attachments ...message.Attachment) error {
+	if w.app.AgentCoordinator == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	_, err := w.app.AgentCoordinator.Run(agent.WithDelivery(ctx, agent.DeliveryQueue), sessionID, prompt, attachments...)
+	return err
+}
+
 func (w *AppWorkspace) AgentRunChannel(ctx context.Context, channel, sessionID, prompt string, attachments ...message.Attachment) error {
 	if w.app.AgentCoordinator == nil {
 		return errors.New("agent coordinator not initialized")

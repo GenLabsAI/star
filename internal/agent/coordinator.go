@@ -549,6 +549,7 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *mess
 			PresencePenalty:   presPenalty,
 			OnComplete:        onComplete,
 			Accepted:          accept,
+			Delivery:          DeliveryFromContext(ctx),
 			OnAuthRefresh:     c.makeAuthRefreshCallback(providerCfg),
 		})
 	}

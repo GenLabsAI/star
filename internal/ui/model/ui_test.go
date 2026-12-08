@@ -977,7 +977,7 @@ func TestGeneratedPlanContinuationIsHidden(t *testing.T) {
 	u, ws := newPlanUI(t, "sess-1")
 	ws.agentReady = true
 	for _, hidden := range []bool{true, false} {
-		batch := u.sendMessageInternal("Implement the plan.", hidden)().(tea.BatchMsg)
+		batch := u.sendMessageInternal("Implement the plan.", hidden, false)().(tea.BatchMsg)
 		for _, cmd := range batch {
 			if cmd != nil {
 				cmd()

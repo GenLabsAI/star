@@ -34,6 +34,11 @@ type Status struct {
 	// msgSeq identifies the message on screen; expiry timers carry it.
 	msgSeq uint64
 
+	// submitHint names what the submit keys do with the next prompt while
+	// a turn is running, so the composer says whether a message will steer
+	// the turn or wait behind it. It sits where the badge does.
+	submitHint string
+
 	// inputMode, yolo and yeehaw drive the mode badge shown before the help
 	// hints. Yeehaw is a distinct badge from YOLO so an unattended yeehaw
 	// run is visually obvious when you return, and the upstream three-mode
@@ -83,6 +88,12 @@ func (s *Status) SetMode(mode uiInputMode, permMode permission.Mode) {
 	s.permMode = permMode
 	s.yolo = permMode == permission.ModeYolo && !s.yeehaw
 	s.yeehaw = permMode == permission.ModeYeehaw
+}
+
+// SetSubmitHint sets the steer/queue hint shown before the help hints.
+// Empty hides it.
+func (s *Status) SetSubmitHint(hint string) {
+	s.submitHint = hint
 }
 
 // SetCloudMode reports whether the current session's prompts run on a
@@ -154,19 +165,31 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 		helpStyle := s.com.Styles.Status.Help
 		helpWidth := area.Dx() - helpStyle.GetPaddingLeft() - helpStyle.GetPaddingRight()
 		badge := s.modeBadge()
-		if badge != "" {
-			// Shrink the hints so the badge does not push them past the
+		// The submit hint shares the badge's slot: while a turn runs it
+		// answers the one question the composer leaves open, whether the
+		// next message steers the turn or waits behind it.
+		lead := badge
+		if s.submitHint != "" {
+			hint := s.com.Styles.Help.ShortKey.Render(s.submitHint)
+			if lead != "" {
+				lead = hint + " " + lead
+			} else {
+				lead = hint
+			}
+		}
+		if lead != "" {
+			// Shrink the hints so the lead does not push them past the
 			// status area.
-			helpWidth -= lipgloss.Width(badge) + 1 + badgeLeftInset
+			helpWidth -= lipgloss.Width(lead) + 1 + badgeLeftInset
 		}
 		s.help.SetWidth(max(0, helpWidth))
 		helpView := helpStyle.Render(s.help.View(s.helpKm))
-		if badge != "" {
+		if lead != "" {
 			// Indent the rows after the first so the expanded help lines up
-			// with the hints on the badge row.
-			indent := strings.Repeat(" ", badgeLeftInset+lipgloss.Width(badge)+1)
+			// with the hints on the lead row.
+			indent := strings.Repeat(" ", badgeLeftInset+lipgloss.Width(lead)+1)
 			helpView = strings.ReplaceAll(helpView, "\n", "\n"+indent)
-			helpView = strings.Repeat(" ", badgeLeftInset) + badge + " " + helpView
+			helpView = strings.Repeat(" ", badgeLeftInset) + lead + " " + helpView
 		}
 		s.helpBlit.draw(scr, area, helpView)
 	}

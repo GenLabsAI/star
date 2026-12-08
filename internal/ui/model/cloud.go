@@ -236,7 +236,11 @@ func (m *UI) startCloudSend(content string, attachments []message.Attachment) te
 
 	sessionID := m.currentSessionID()
 	if m.cloudActiveFor(sessionID) || m.turnInFlight(sessionID) {
-		return util.ReportWarn("A cloud turn is already running — esc cancels it")
+		// A cloud turn streams from a remote runner that takes one prompt
+		// per turn: there is no channel to fold a message into a turn
+		// already running. Say so, and keep the text in the editor so
+		// nothing is dropped.
+		return util.ReportWarn("Cloud turns can't be steered: a cloud session runs one prompt at a time. esc cancels it, then send this.")
 	}
 	m.chat.SetAnimationsAllowed(true)
 	common.StartTurn(sessionID)

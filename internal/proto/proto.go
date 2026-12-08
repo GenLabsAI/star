@@ -177,12 +177,16 @@ func (a AgentInfo) IsZero() bool {
 // remains correct only when no other turns are in flight for the
 // same session.
 type AgentMessage struct {
-	HiddenUserMessage bool         `json:"hidden_user_message,omitempty"`
-	SessionID         string       `json:"session_id"`
-	RunID             string       `json:"run_id,omitempty"`
-	Channel           string       `json:"channel,omitempty"`
-	Prompt            string       `json:"prompt"`
-	Attachments       []Attachment `json:"attachments,omitempty"`
+	HiddenUserMessage bool   `json:"hidden_user_message,omitempty"`
+	SessionID         string `json:"session_id"`
+	RunID             string `json:"run_id,omitempty"`
+	Channel           string `json:"channel,omitempty"`
+	// Delivery is "queue" for a prompt that must wait for the running
+	// turn to end. Empty means steer: fold it into the running turn at
+	// its next tool boundary, or start a turn when the session is idle.
+	Delivery    string       `json:"delivery,omitempty"`
+	Prompt      string       `json:"prompt"`
+	Attachments []Attachment `json:"attachments,omitempty"`
 }
 
 // SessionNote is something the host application tells a session's agent,
