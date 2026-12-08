@@ -5,13 +5,13 @@ Star is a terminal AI coding assistant — a rebranded fork of Crush (by Charm),
 - **star.exe** (Rust launcher, ~200KB) — the fast-start splash + splash banner + self-update.
 - **star-core.exe** (Go core) — the agent, TUI, LSP, MCP, hooks, and all the real work.
 
-The launcher prints a gold breathing-star splash on the alt screen, hands the terminal to the Go core once it's ready, and keeps itself in sync with every other running instance during in-place self-updates.
+The launcher prints a gold breathing-star splash on the alt screen, hands the terminal to the Go core once it's ready, and keeps itself in sync with every other running instance during in-place updates.
 
 ## Quick start
 
-1. Get `star.exe` and `star-core.exe` for your platform (see Releases below).
-2. Put them side by side in one folder.
-3. Run `star.exe`. It shows the splash, then starts `star-core.exe` and hands over the terminal.
+1. Get `star` / `star.exe` and `star-core` / `star-core.exe` for your platform (see Releases below).
+2. Put them in `~/bin` (`%USERPROFILE%\bin` on Windows). The launcher runs the core from there and keeps downloaded versions in `~/bin/versions`.
+3. Run `star` / `star.exe`. It shows the splash, then starts the core and hands over the terminal.
 
 ## Updating
 

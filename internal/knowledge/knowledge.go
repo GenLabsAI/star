@@ -52,6 +52,13 @@ func NewStore(projectDir string) *Store {
 	return &Store{dir: filepath.Join(datadir.Resolve(projectDir), DirName)}
 }
 
+// NewStoreAt returns the store backed by an explicit directory. It is how a
+// store lives outside a project's data directory, such as the user-wide
+// memory both agents and people read across repositories.
+func NewStoreAt(dir string) *Store {
+	return &Store{dir: dir}
+}
+
 // Dir returns the knowledge directory. It may not exist yet.
 func (s *Store) Dir() string {
 	return s.dir
@@ -142,6 +149,123 @@ func (s *Store) List() ([]Entry, error) {
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
 	return entries, nil
+}
+
+// Document is one entry together with the body it holds.
+type Document struct {
+	Entry
+	Body string `json:"body"`
+}
+
+// All returns every entry with its body, ordered by name. It is the read a
+// searcher needs: one pass over the store instead of a stat per entry.
+func (s *Store) All() ([]Document, error) {
+	dirEntries, err := os.ReadDir(s.dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("Failed to read knowledge directory: %w", err)
+	}
+	var docs []Document
+	for _, dirEntry := range dirEntries {
+		if dirEntry.IsDir() || !strings.HasSuffix(dirEntry.Name(), ".md") {
+			continue
+		}
+		name := strings.TrimSuffix(dirEntry.Name(), ".md")
+		entry, err := s.entry(name)
+		if err != nil {
+			continue
+		}
+		data, err := os.ReadFile(s.Path(name))
+		if err != nil {
+			continue
+		}
+		docs = append(docs, Document{Entry: entry, Body: string(data)})
+	}
+	sort.Slice(docs, func(i, j int) bool { return docs[i].Name < docs[j].Name })
+	return docs, nil
+}
+
+// Match is one search result: the entry, a readable excerpt around the
+// first body hit, and the score that ranked it.
+type Match struct {
+	Entry
+	Excerpt string `json:"excerpt"`
+	Score   int    `json:"score"`
+	// Body is the full stored text, so a caller can compare what a new
+	// note says against what is already there without a second read.
+	Body string `json:"-"`
+}
+
+// Search ranks entries against a query. Terms are matched case-
+// insensitively; a name hit outranks a body hit, and an entry must match
+// every term to be returned, so a two-word query narrows instead of
+// widening. The excerpt keeps a match readable without opening the file.
+func (s *Store) Search(query string, limit int) ([]Match, error) {
+	terms := strings.Fields(strings.ToLower(query))
+	if len(terms) == 0 {
+		return nil, nil
+	}
+	docs, err := s.All()
+	if err != nil {
+		return nil, err
+	}
+	var matches []Match
+	for _, doc := range docs {
+		name := strings.ToLower(doc.Name)
+		body := strings.ToLower(doc.Body)
+		score := 0
+		matched := true
+		for _, term := range terms {
+			inName := strings.Contains(name, term)
+			inBody := strings.Contains(body, term)
+			if !inName && !inBody {
+				matched = false
+				break
+			}
+			if inName {
+				score += 3
+			}
+			if inBody {
+				score++
+			}
+		}
+		if !matched {
+			continue
+		}
+		if strings.Contains(name, strings.ToLower(strings.TrimSpace(query))) {
+			score += 4
+		}
+		matches = append(matches, Match{Entry: doc.Entry, Excerpt: excerpt(doc.Body, terms), Score: score, Body: doc.Body})
+	}
+	sort.SliceStable(matches, func(i, j int) bool {
+		if matches[i].Score != matches[j].Score {
+			return matches[i].Score > matches[j].Score
+		}
+		return matches[i].Name < matches[j].Name
+	})
+	if limit > 0 && len(matches) > limit {
+		matches = matches[:limit]
+	}
+	return matches, nil
+}
+
+// excerpt returns the line holding the first query term, trimmed for a
+// listing, or the entry's summary when no line matches.
+func excerpt(body string, terms []string) string {
+	for _, line := range strings.Split(body, "\n") {
+		lower := strings.ToLower(line)
+		for _, term := range terms {
+			if text := strings.TrimSpace(line); text != "" && strings.Contains(lower, term) {
+				if len(text) > 160 {
+					text = text[:157] + "..."
+				}
+				return text
+			}
+		}
+	}
+	return summary(body)
 }
 
 func (s *Store) entry(name string) (Entry, error) {

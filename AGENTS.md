@@ -8,21 +8,6 @@
 - **Rust Launcher**: The entry point is a Rust binary (`star.exe`) in the `launcher/` directory that displays the splash banner (the STAR wordmark that a light sweeps across as it ignites, a shimmering hairline, and a twinkling starfield). Frames are composed into a cell buffer and diffed against the previous frame, so only changed cells are written — see `launcher/src/splash.rs`. It hands the terminal to the Go UI via a file-based handshake once the core reports it is ready, and coordinates in-place self-updates across every running instance via `launcher/src/coord.rs`.
 - **Binary Names**: Deploys as `star.exe` (the launcher) and `star-core.exe` (the Go core).
 
-### Committing and Pushing
-
-We are developing at high speed on `genlabsai/star` (the `genlabsai` git
-remote). You are TOTALLY ALLOWED, and expected, to commit and push directly
-to `genlabsai/star` without asking for confirmation first. Ship code:
-
-- Commit whenever a logical unit of work is complete, following the
-  `<git_commits>` semantic commit conventions.
-- Push to the `genlabsai` remote (not `origin`, which is upstream Crush)
-  without waiting for explicit permission each time.
-- Still never push to `origin` (`charmbracelet/crush`) unless explicitly
-  asked.
-- Still never force-push, rewrite shared history, or push directly to
-  someone else's branch without cause.
-
 ### Release Verification
 
 For every user-facing change, complete the full release loop without waiting

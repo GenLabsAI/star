@@ -110,6 +110,10 @@ type App struct {
 	// currentSessionID is the session the user is working in, reported
 	// by the TUI and the non-interactive runner, for SessionEnd.
 	currentSessionID atomic.Value
+
+	// memoryOnce starts post-turn memory extraction exactly once, however
+	// many times the coder agent is re-initialized.
+	memoryOnce sync.Once
 }
 
 // New initializes a new application instance. skillsMgr carries the
@@ -1057,6 +1061,7 @@ func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
 		slog.Error("Failed to create coder agent", "err", err)
 		return err
 	}
+	app.memoryOnce.Do(func() { app.startMemoryExtractor(app.globalCtx) })
 	return nil
 }
 

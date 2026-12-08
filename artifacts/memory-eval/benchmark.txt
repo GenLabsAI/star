@@ -1,0 +1,24 @@
+# TestMemoryKeepGateEval — shipped gate over 37 labelled transcripts
+# go test ./internal/memory -run TestMemoryKeepGateEval -v
+
+shipped gate: MinSteps=3 MaxNotes=3 Similar=0.60
+notes:  recall 0.84 (16/19)  dedupe precision 1.00  end-to-end precision 1.00  F1(gate) 0.91
+junk:   0 of 16 stored notes were junk a human labelled non-knowledge (see the content rows below)
+turns:  precision 0.56 recall 0.82 (11 quiet turn(s) bought a model call, 3 keepable turn(s) skipped)
+content [all      ] before: stored 32  narration 9 (28%)  secrets 7  refused 0  facts-lost 0
+content [all      ] after:  stored 16  narration 0 (0%)  secrets 0  refused 16  facts-lost 0
+content [core     ] before: stored 17  narration 6 (35%)  secrets 1  refused 0  facts-lost 0
+content [core     ] after:  stored 10  narration 0 (0%)  secrets 0  refused 7  facts-lost 0
+content [secret   ] before: stored 9  narration 0 (0%)  secrets 6  refused 0  facts-lost 0
+content [secret   ] after:  stored 3  narration 0 (0%)  secrets 0  refused 6  facts-lost 0
+content [narration] before: stored 6  narration 3 (50%)  secrets 0  refused 0  facts-lost 0
+content [narration] after:  stored 3  narration 0 (0%)  secrets 0  refused 3  facts-lost 0
+reference points:
+  before tuning (3/2/0.60) R 0.79  dedupeP 1.00  gateF1 0.88 | endP 1.00 junk 0 | turnP 0.56 turnR 0.82
+  after tuning  (3/3/0.60) R 0.84  dedupeP 1.00  gateF1 0.91 | endP 1.00 junk 0 | turnP 0.56 turnR 0.82
+  MinSteps 2    (2/3/0.60) R 0.89  dedupeP 1.00  gateF1 0.94 | endP 1.00 junk 0 | turnP 0.52 turnR 0.88
+  MinSteps 1    (1/3/0.60) R 0.95  dedupeP 1.00  gateF1 0.97 | endP 1.00 junk 0 | turnP 0.50 turnR 0.94
+  Similar 0.45  (3/3/0.45) R 0.79  dedupeP 1.00  gateF1 0.88 | endP 1.00 junk 0 | turnP 0.56 turnR 0.82
+  Similar 0.50  (3/3/0.50) R 0.79  dedupeP 1.00  gateF1 0.88 | endP 1.00 junk 0 | turnP 0.56 turnR 0.82
+  Similar 0.55  (3/3/0.55) R 0.84  dedupeP 1.00  gateF1 0.91 | endP 1.00 junk 0 | turnP 0.56 turnR 0.82
+  Similar 0.80  (3/3/0.80) R 0.84  dedupeP 0.94  gateF1 0.89 | endP 0.94 junk 0 | turnP 0.56 turnR 0.82
