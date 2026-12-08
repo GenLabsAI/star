@@ -38,14 +38,38 @@ const promptResultID = 3
 // a picture the transcript should swallow whole.
 const relayReadLimit = 16 << 20
 
-// initTimeout bounds the wait for the runner's initialize reply. A
-// healthy runner answers instantly (no model call); silence means its
-// socket is dead even if the server believed it live.
-const initTimeout = 45 * time.Second
+// The wait for a cold runner is governed by the relay connection, not by a
+// fixed clock from the dial. A cold GitHub runner takes 25-50 seconds just to
+// attach, and its setup (snapshot restore, git clone, installs) runs after
+// that, so a deadline measured from the dial spends most of its budget before
+// the runner exists. The wait therefore lasts as long as the relay keeps
+// accepting keepalives; initCap is only a backstop for a relay that stays up
+// while its runner never arrives.
+var (
+	// initCap bounds the whole initialize wait, however healthy the relay.
+	// It is generous on purpose: a credentialed first turn can spend a
+	// minute cold-starting and another minute provisioning.
+	initCap = 10 * time.Minute
+	// initPoll is how often the wait re-checks that the relay is alive.
+	initPoll = 2 * time.Second
+	// readyGrace is how long to wait for the runner's readiness frame before
+	// configuring it anyway. Older runners never send one, so waiting longer
+	// would stall every turn on them; a runner that attaches after the grace
+	// is configured again when its attach frame arrives.
+	readyGrace = 3 * time.Second
+)
 
 // errInitTimeout marks a runner that never answered initialize, so
-// the caller can cancel it and recreate the session once.
+// the caller can cancel it and recreate the session once. The wrapped
+// detail says whether the runner never attached or attached and then
+// stalled in its handshake, which is what separates a cold start from
+// broken setup.
 var errInitTimeout = errors.New("Cloud runner did not answer initialize")
+
+// errRelayLost means the relay connection died while the runner was still
+// starting. No further waiting can fix that, so it fails at once instead of
+// burning the backstop.
+var errRelayLost = errors.New("Cloud relay connection was lost while waiting for the runner")
 
 // errRunnerNotReady means no readiness frame arrived in time; the caller
 // proceeds anyway so a runner without the handshake still works.
@@ -329,6 +353,10 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 		cloudAgentSession = "cloud-1"
 	)
 	failures := 0
+	// attached records that the runner itself is on the relay: its readiness
+	// frame, or any frame the bridge sequenced, can only come from a runner
+	// that has connected. A quiet relay on its own proves nothing.
+	attached := false
 
 	for {
 		if ctx.Err() != nil {
@@ -365,6 +393,9 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 				}
 				return false
 			}
+			if msg.Type == "acp_ready" || msg.Seq != 0 {
+				attached = true
+			}
 			if msg.Seq == 0 {
 				return true
 			}
@@ -385,26 +416,41 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 			return true
 		}
 
+		// handleFrame consumes one frame while waiting for the reply to id.
+		// It reports whether that reply arrived; everything else (a status
+		// frame, a replayed frame, a streamed update) is applied on the way
+		// past, exactly as the live loop does.
+		handleFrame := func(msg *rpcMsg, id int) (bool, error) {
+			if !process(msg) {
+				if msg.Epoch != "" && msg.Epoch != epoch {
+					return false, fmt.Errorf("Cloud runner restarted mid-turn; the turn was lost")
+				}
+				return false, nil
+			}
+			switch {
+			case msg.Method == "exit":
+				return false, fmt.Errorf("Cloud runner exited before responding")
+			case msg.Method == "session/update":
+				if uerr := turn.apply(*msg); uerr != nil {
+					slog.Error("Failed to apply cloud update", "error", uerr)
+				}
+			case msg.Method == "" && fmt.Sprint(msg.ID) == fmt.Sprint(id):
+				return true, nil
+			}
+			return false, nil
+		}
+
 		waitResponse := func(id int, timeout time.Duration) (rpcMsg, error) {
 			for {
 				msg, rerr := stream.next(timeout)
 				if rerr != nil {
 					return rpcMsg{}, rerr
 				}
-				if !process(&msg) {
-					if msg.Epoch != "" && msg.Epoch != epoch {
-						return rpcMsg{}, fmt.Errorf("Cloud runner restarted mid-turn; the turn was lost")
-					}
-					continue
+				matched, herr := handleFrame(&msg, id)
+				if herr != nil {
+					return rpcMsg{}, herr
 				}
-				switch {
-				case msg.Method == "exit":
-					return rpcMsg{}, fmt.Errorf("Cloud runner exited before responding")
-				case msg.Method == "session/update":
-					if uerr := turn.apply(msg); uerr != nil {
-						slog.Error("Failed to apply cloud update", "error", uerr)
-					}
-				case msg.Method == "" && fmt.Sprint(msg.ID) == fmt.Sprint(id):
+				if matched {
 					return msg, nil
 				}
 			}
@@ -414,7 +460,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 			// The relay drops frames sent before the runner attaches, so
 			// wait for its readiness frame before configuring it. Older
 			// runners never send one; fall back after a short grace.
-			if msg, rerr := stream.next(3 * time.Second); rerr == nil {
+			if msg, rerr := stream.next(readyGrace); rerr == nil {
 				process(&msg)
 			} else if !errors.Is(rerr, errRunnerNotReady) && !errors.Is(rerr, context.DeadlineExceeded) {
 				stream.close()
@@ -427,23 +473,39 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 				backoff = nextBackoff(backoff)
 				continue
 			}
+			// Whether the runner was already on the relay when the handshake
+			// went out decides whether a later attach frame means the
+			// handshake never reached it.
+			attachedAtHandshake := attached
 
-			if err := stream.write(map[string]any{
-				"type":        "acp_init",
-				"model":       turn.opts.Model,
-				"base_url":    turn.opts.ModelBaseURL,
-				"api_key":     turn.opts.ModelAPIKey,
-				"git_token":   turn.opts.GitToken,
-				"repo_url":    turn.opts.Repo.URL,
-				"repo_branch": turn.opts.Repo.Branch,
-				"repo_commit": turn.opts.Repo.Commit,
-				// Same id as the chat_session_id above: the bridge persists and
-				// resumes its conversation under this key.
-				"resume_key":    turn.sessionID,
-				"setup_script":  turn.opts.SetupScript,
-				"setup_hash":    turn.opts.SetupHash,
-				"resume_script": turn.opts.ResumeScript,
-			}); err != nil {
+			// sendHandshake configures the runner and asks it to initialize.
+			// It runs a second time, once, when a late attach proves the first
+			// copy never arrived.
+			sendHandshake := func() error {
+				if err := stream.write(map[string]any{
+					"type":        "acp_init",
+					"model":       turn.opts.Model,
+					"base_url":    turn.opts.ModelBaseURL,
+					"api_key":     turn.opts.ModelAPIKey,
+					"git_token":   turn.opts.GitToken,
+					"repo_url":    turn.opts.Repo.URL,
+					"repo_branch": turn.opts.Repo.Branch,
+					"repo_commit": turn.opts.Repo.Commit,
+					// Same id as the chat_session_id above: the bridge persists and
+					// resumes its conversation under this key.
+					"resume_key":    turn.sessionID,
+					"setup_script":  turn.opts.SetupScript,
+					"setup_hash":    turn.opts.SetupHash,
+					"resume_script": turn.opts.ResumeScript,
+				}); err != nil {
+					return err
+				}
+				return stream.write(rpcMsg{
+					JSONRPC: "2.0", ID: 1, Method: "initialize",
+					Params: map[string]any{"protocolVersion": 1},
+				})
+			}
+			if err := sendHandshake(); err != nil {
 				stream.close()
 				if ctx.Err() != nil {
 					return ctx.Err()
@@ -454,19 +516,61 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 				backoff = nextBackoff(backoff)
 				continue
 			}
-			if err := stream.write(rpcMsg{
-				JSONRPC: "2.0", ID: 1, Method: "initialize",
-				Params: map[string]any{"protocolVersion": 1},
-			}); err != nil {
-				stream.close()
-				if !sleepCtx(ctx, backoff) {
-					return ctx.Err()
+
+			// waitInitialize waits for the initialize reply for as long as the
+			// relay connection is healthy: a cold runner may take most of a
+			// minute to attach and longer still to finish its setup. Only a
+			// dead relay or the initCap backstop ends the wait.
+			waitInitialize := func() (rpcMsg, error) {
+				deadline := time.Now().Add(initCap)
+				resent := false
+				for {
+					msg, rerr := stream.next(initPoll)
+					if rerr == nil {
+						matched, herr := handleFrame(&msg, 1)
+						if herr != nil {
+							return rpcMsg{}, herr
+						}
+						if matched {
+							return msg, nil
+						}
+						if !attachedAtHandshake && !resent && attached {
+							// The runner attached after the handshake went out, so
+							// the relay dropped it. The runner is here now.
+							resent = true
+							slog.Info("Cloud runner attached after the handshake; configuring it now")
+							if werr := sendHandshake(); werr != nil {
+								return rpcMsg{}, fmt.Errorf("%w: %v", errRelayLost, werr)
+							}
+						}
+						continue
+					}
+					if !errors.Is(rerr, errRunnerNotReady) {
+						if ctx.Err() != nil {
+							return rpcMsg{}, ctx.Err()
+						}
+						// The stream failed: the relay is gone, not slow.
+						return rpcMsg{}, fmt.Errorf("%w: %v", errRelayLost, rerr)
+					}
+					// The poll elapsed with no frame. That is normal while a cold
+					// runner boots, so ask the connection whether it is still
+					// there instead of assuming silence means death.
+					if aerr := stream.alive(); aerr != nil {
+						return rpcMsg{}, fmt.Errorf("%w: %v", errRelayLost, aerr)
+					}
+					if time.Now().After(deadline) {
+						if !attached {
+							return rpcMsg{}, fmt.Errorf("%w: it never attached to the relay within %s", errInitTimeout, initCap)
+						}
+						return rpcMsg{}, fmt.Errorf("%w: it attached, but its handshake did not finish within %s (setup failed or the runner hung)", errInitTimeout, initCap)
+					}
 				}
-				backoff = nextBackoff(backoff)
-				continue
 			}
-			if _, err := waitResponse(1, initTimeout); err != nil {
+			if _, err := waitInitialize(); err != nil {
 				stream.close()
+				if errors.Is(err, errRelayLost) || ctx.Err() != nil {
+					return err
+				}
 				return fmt.Errorf("Cloud ACP initialize failed: %w", err)
 			}
 			if err := stream.write(rpcMsg{

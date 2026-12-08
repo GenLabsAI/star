@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -14,6 +16,16 @@ import (
 // errStreamClosed reports a stream whose socket is gone but whose turn
 // context is still alive, the case a reconnect is meant to handle.
 var errStreamClosed = errors.New("relay stream closed")
+
+// keepaliveInterval is how often the browser direction pings the relay. The
+// relay drops a direction that goes quiet (see the _pump idle handling
+// server-side), so this must stay short.
+const keepaliveInterval = 500 * time.Millisecond
+
+// keepaliveDeadAfter is how long keepalives may fail before the connection
+// counts as dead. A socket that vanished without a close frame only surfaces
+// here, so a wait that trusts the relay must consult it.
+var keepaliveDeadAfter = 6 * time.Second
 
 // relayStream is one connection to the cloud relay plus the goroutines
 // that frame it. A turn builds a fresh one after every drop; the bridge
@@ -28,6 +40,13 @@ type relayStream struct {
 	errs      chan error
 	done      chan struct{}
 	closeOnce sync.Once
+
+	// lastKeepalive is when the socket last accepted a keepalive write, in
+	// unix nanoseconds. It is what tells a quiet relay from a dead one.
+	lastKeepalive atomic.Int64
+	// dead is set once the reader hits a socket error. The error itself
+	// travels through errs so a waiter can report why.
+	dead atomic.Bool
 }
 
 func newRelayStream(ctx context.Context, conn *websocket.Conn) *relayStream {
@@ -38,6 +57,7 @@ func newRelayStream(ctx context.Context, conn *websocket.Conn) *relayStream {
 		errs:   make(chan error, 1),
 		done:   make(chan struct{}),
 	}
+	s.lastKeepalive.Store(time.Now().UnixNano())
 	conn.SetReadLimit(relayReadLimit)
 	go s.readLoop()
 	go s.pingLoop()
@@ -87,6 +107,7 @@ func (s *relayStream) deliver(msg rpcMsg) {
 }
 
 func (s *relayStream) fail(err error) {
+	s.dead.Store(true)
 	select {
 	case s.errs <- err:
 	default:
@@ -94,9 +115,11 @@ func (s *relayStream) fail(err error) {
 }
 
 // pingLoop keeps the relay's browser direction from timing out while the
-// model thinks. It stops with the stream.
+// model thinks. It stops with the stream. A keepalive the socket accepts is
+// also the only proof the connection still carries bytes, which is what alive
+// reads.
 func (s *relayStream) pingLoop() {
-	t := time.NewTicker(500 * time.Millisecond)
+	t := time.NewTicker(keepaliveInterval)
 	defer t.Stop()
 	for {
 		select {
@@ -107,11 +130,31 @@ func (s *relayStream) pingLoop() {
 		case <-t.C:
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			s.mu.Lock()
-			_ = s.conn.Write(ctx, websocket.MessageBinary, []byte{0x03})
+			err := s.conn.Write(ctx, websocket.MessageBinary, []byte{0x03})
 			s.mu.Unlock()
 			cancel()
+			if err == nil {
+				s.lastKeepalive.Store(time.Now().UnixNano())
+			}
 		}
 	}
+}
+
+// alive reports why the relay connection can no longer carry the turn, or nil
+// while it is healthy. A relay that is merely quiet — a cold runner that has
+// not attached yet — is alive: keepalives still land and the reader has not
+// failed. Only a failed socket, or keepalives that stopped landing, count as
+// death, which is what lets a wait for a runner last as long as the
+// connection does instead of expiring on a clock.
+func (s *relayStream) alive() error {
+	if s.dead.Load() {
+		return errors.New("the relay connection failed")
+	}
+	quiet := time.Since(time.Unix(0, s.lastKeepalive.Load()))
+	if quiet > keepaliveDeadAfter {
+		return fmt.Errorf("the relay stopped accepting keepalives %s ago", quiet.Round(time.Second))
+	}
+	return nil
 }
 
 // next returns the next frame, an error, or errRunnerNotReady when the

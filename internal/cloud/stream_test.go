@@ -49,6 +49,10 @@ func (f *fakeMessages) Update(_ context.Context, msg message.Message) error {
 	return nil
 }
 
+func (f *fakeMessages) Flush(_ context.Context, _ string) error {
+	return nil
+}
+
 func (f *fakeMessages) assistantText() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
