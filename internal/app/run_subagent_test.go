@@ -75,7 +75,7 @@ func TestRunNonInteractiveApprovesSubAgentTools(t *testing.T) {
 	requests := app.Permissions.Subscribe(ctx)
 	done := make(chan error, 1)
 	go func() {
-		done <- app.RunNonInteractive(ctx, io.Discard, "go", "", "", "", true, "", false)
+		done <- app.RunNonInteractive(ctx, io.Discard, "go", "", "", "", true, "", false, nil)
 	}()
 
 	select {

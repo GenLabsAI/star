@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/pubsub"
+	"github.com/charmbracelet/crush/internal/runjson"
 	"github.com/stretchr/testify/require"
 )
 
@@ -90,7 +92,7 @@ func newRunServer(t *testing.T, holdSend bool, stream func(http.ResponseWriter, 
 
 func runAgainst(ctx context.Context, c *client.Client) error {
 	ws := &proto.Workspace{ID: "w", Config: &config.Config{Options: &config.Options{}}}
-	return runNonInteractive(ctx, c, ws, "hi", "", "", "", true, "", false)
+	return runNonInteractive(ctx, c, ws, "hi", "", "", "", true, "", false, runjson.New(io.Discard, runjson.Options{}))
 }
 
 // runComplete writes rc as the run's RunComplete event.
