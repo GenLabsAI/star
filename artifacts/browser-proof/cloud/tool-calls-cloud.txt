@@ -1,0 +1,28 @@
+SAY I'll start by getting the current UTC date, then build the HTML file around it.
+CALL bash {"command":"date -u"}
+  RESULT (ok) Tue Dec  8 23:50:02 UTC 2026
+    
+CALL write {"content":"\u003c!DOCTYPE html\u003e\n\u003chtml\u003e\n\u003chead\u003e\u003ctitle\u003eSTAR CLOUD BROWSER\u003c/title\u003e\n\u003cstyle\u003e\nbody { font-family: sans-serif; background:#101418; color:#fff; margin:0; padding:24px; }\nh1 { font-size:3.2em; }\n.date { color:#9fc; font-size:1.4em; }\n.box { width:140px; height:140px; display:inline-block; margin:8px;\n       border-radius:12px; box-shadow:0 4px 14px rgba(0,0,0,.4); }\n.b1 { background:#e63946; }\n.b2 { background:#f4a259; }\n.b3 { background:#2a9d8f; }\n\u003c/style\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n\u003ch1\u003eSTAR CLOUD BROWSER\u003c/h1\u003e\n\u003cdiv class=\"date\"\u003eTue Dec  8 23:50:02 UTC 2026\u003c/div\u003e\n\u003cdiv class=\"box b1\"\u003e\u003c/div\u003e\n\u003cdiv class=\"box b2\"\u003e\u003c/div\u003e\n\u003cdiv class=\"box b3\"\u003e\u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n","path":"/tmp/cloud-demo.html"}
+  RESULT (ok) Wrote /tmp/cloud-demo.html
+CALL bash {"command":"cd /tmp \u0026\u0026 nohup python3 -m http.server 8000 \u003e/dev/null 2\u003e\u00261 \u0026 sleep 1; curl -sI http://127.0.0.1:8000/cloud-demo.html"}
+  RESULT (ok) HTTP/1.0 200 OK
+    Server: SimpleHTTP/0.6 Python/3.11.18
+    Date: Tue, 08 Dec 2026 23:50:17 GMT
+    Content-type: text/html
+    Content-Length: 645
+    Last-Modified: Tue, 08 Dec 2026 23:50:08 GMT
+    
+    
+SAY The server is running. Now navigating with the browser tool.
+CALL browser {"action":"navigate","url":"http://127.0.0.1:8000/cloud-demo.html"}
+  RESULT (ok) at http://127.0.0.1:8000/cloud-demo.html
+    
+    ✓ STAR CLOUD BROWSER
+      http://127.0.0.1:8000/cloud-demo.html
+CALL browser {"action":"screenshot"}
+  RESULT (ok) Screenshot saved: /tmp/agent-workspace/screenshots/shot-20261208-235023-474.png (23628 bytes)
+    
+    ✓ Screenshot saved to /tmp/agent-workspace/screenshots/shot-20261208-235023-474.png
+  IMAGE image/png 31504 base64 chars (bytes on the tool result)
+SAY The screenshot shows the "STAR CLOUD BROWSER" heading, the UTC date line "Tue Dec 8 23:50:02 UTC 2026", and three coloured boxes (red, orange, teal) on a dark background.
+CLOUD-SHOT-DONE
