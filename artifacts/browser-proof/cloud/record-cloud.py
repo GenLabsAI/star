@@ -77,23 +77,23 @@ def store_state():
     except sqlite3.Error:
         return False, False
     image = finished = False
+    image_row = 0
     try:
-        for (parts,) in con.execute(
-            "select parts from messages where role = 'tool' order by rowid desc limit 20"
-        ):
-            if '"mime_type":"image/' in (parts or "").replace(" ", ""):
-                image = True
-                break
-        for (parts,) in con.execute(
-            "select parts from messages where role = 'assistant' order by rowid desc limit 10"
+        # The turn is over only at a terminal assistant frame recorded after
+        # the tool message that carries the picture. An earlier step finishes
+        # with tool_use, which means the model is still working.
+        for rowid, role, parts in con.execute(
+            "select rowid, role, parts from messages order by rowid"
         ):
             compact = (parts or "").replace(" ", "")
-            for reason in ('"reason":"end_turn"', '"reason":"tool_use"', '"reason":"error"'):
-                if reason in compact:
-                    finished = True
-                    break
-            if finished:
-                break
+            if role == "tool" and '"mime_type":"image/' in compact:
+                image = True
+                image_row = rowid
+            elif image and role == "assistant" and rowid > image_row:
+                for reason in ('"reason":"end_turn"', '"reason":"error"'):
+                    if reason in compact:
+                        finished = True
+                        break
     except sqlite3.Error:
         return image, finished
     finally:
@@ -144,6 +144,27 @@ def main():
         emit("i", data.decode("utf-8", "replace"))
         moments[label] = round(time.time() - started, 6)
 
+    def pump(seconds):
+        """Keep reading the TUI while a key sequence waits.
+
+        Without this, output produced during a sleep is read later, so the
+        cast timestamps the screen after the keys, not each step between them.
+        """
+        nonlocal text
+        end = time.time() + seconds
+        while time.time() < end:
+            r, _, _ = select.select([master], [], [], 0.1)
+            if not r:
+                continue
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:
+                return
+            if not chunk:
+                return
+            text = (text + chunk)[-400_000:]
+            emit("o", decoder.decode(chunk))
+
     while proc.poll() is None:
         r, _, _ = select.select([master], [], [], 0.2)
         if r:
@@ -182,22 +203,24 @@ def main():
             if image and finished:
                 print(f"turn finished at {time.time() - started:.1f}s", file=sys.stderr)
                 moments["finished_at"] = round(time.time() - started, 6)
-                time.sleep(3)  # let the last frame settle
-                # Focus the transcript, step up to the screenshot's row and
-                # expand it, so the picture the cloud agent took is drawn in
-                # the recording instead of a "double-click to expand" row.
+                pump(3)  # let the last frame settle
+                # Focus the transcript and step up to the screenshot's row.
+                # The block is already collapsed there: header, thumbnail and
+                # keys. Then press o (open the full file) and space (expand).
                 send(b"\t", "focus_chat_at")
-                time.sleep(1.0)
+                pump(1.0)
                 send(b"K", "select_row_at")
-                time.sleep(1.0)
+                pump(1.5)
+                send(b"o", "open_at")
+                pump(2.5)
                 send(b" ", "expand_at")
-                time.sleep(4.0)
+                pump(4.0)
                 # One row further up and back down: the viewport follows the
                 # selection, so the picture stays in view while it is filmed.
                 send(b"K", "scroll_at")
-                time.sleep(2.0)
+                pump(2.0)
                 send(b"J", "scroll_back_at")
-                time.sleep(3.0)
+                pump(3.0)
                 expanded_at = time.time() - started
                 moments["expanded_at"] = expanded_at
         if expanded_at is not None and time.time() - started - expanded_at > 8:
