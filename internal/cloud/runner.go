@@ -690,11 +690,12 @@ func (t *cloudTurn) applyImage(img *acp.ContentBlockImage) error {
 	return t.msgs.Update(context.Background(), *assistant)
 }
 
-// saveToolImages stores image blocks a tool call returned. They stay
-// unclaimed on purpose: the agent usually names the picture in the prose of a
-// later step, and that reference is where the link belongs. Anything still
-// unclaimed when the turn ends is shown by showUnlinkedImages.
-func (t *cloudTurn) saveToolImages(content []acp.ToolCallContent) []string {
+// toolCallImage returns the first image block a tool call returned, after
+// saving it under the session's image directory and marking it shown. It is
+// drawn on the tool result in the transcript, so it must not also come back as
+// a stray link at the end of the turn (showUnlinkedImages only collects images
+// nothing has claimed).
+func (t *cloudTurn) toolCallImage(content []acp.ToolCallContent) *acp.ContentBlockImage {
 	if t.images == nil || len(content) == 0 {
 		return nil
 	}
@@ -702,9 +703,14 @@ func (t *cloudTurn) saveToolImages(content []acp.ToolCallContent) []string {
 		if c.Content == nil || c.Content.Content.Image == nil {
 			continue
 		}
-		if _, err := t.images.save(c.Content.Content.Image); err != nil {
+		img := c.Content.Content.Image
+		saved, err := t.images.save(img)
+		if err != nil {
 			slog.Warn("Failed to save cloud tool image", "error", err)
+			continue
 		}
+		t.images.claim([]cloudImage{saved})
+		return img
 	}
 	return nil
 }
@@ -851,7 +857,11 @@ func (t *cloudTurn) applyToolCallUpdate(tu *acp.SessionToolCallUpdate) error {
 
 	call.Finished = true
 	text, _ := toolCallContentText(tu.Content)
-	t.saveToolImages(tu.Content)
+	// A screenshot travels as an image block beside the text. It is kept on
+	// the tool result, which is what the transcript draws as a picture on
+	// the user's machine, and on disk under the session's image directory so
+	// the reference the agent wrote keeps working later.
+	image := t.toolCallImage(tu.Content)
 	if text == "" {
 		text = string(*tu.Status)
 	}
@@ -860,9 +870,14 @@ func (t *cloudTurn) applyToolCallUpdate(tu *acp.SessionToolCallUpdate) error {
 	if call.Name == "" {
 		call.Name = toolCallName(strOrEmpty(tu.Title), tu.Meta)
 	}
+	result := message.ToolResult{ToolCallID: callID, Name: call.Name, Content: text, IsError: isErr}
+	if image != nil {
+		result.Data = image.Data
+		result.MIMEType = image.MimeType
+	}
 	if _, err := t.msgs.Create(ctx, t.sessionID, message.CreateMessageParams{
 		Role:  message.Tool,
-		Parts: []message.ContentPart{message.ToolResult{ToolCallID: callID, Name: call.Name, Content: text, IsError: isErr}},
+		Parts: []message.ContentPart{result},
 	}); err != nil {
 		return err
 	}
