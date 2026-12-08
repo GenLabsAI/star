@@ -78,5 +78,36 @@ func (c *frameRowCache) renderRow(canvas uv.ScreenBuffer, y int) string {
 	}
 	c.rendered++
 	copy(c.scratch.Lines[0], canvas.Lines[y])
-	return strings.TrimRight(c.scratch.Render(), " ")
+	return strings.TrimRight(stableRowText(c.scratch.Render()), " ")
+}
+
+// stableRowText replaces the code points that terminals do not agree on with
+// equivalents that occupy the same cell and have one possible width.
+//
+// Glamour pads inline code with a no-break space and a variation selector
+// (U+00A0 U+FE0E). The app counts that cluster as one cell, but a terminal can
+// take the selector for something else and move its cursor back over the row,
+// dropping the cells that follow. The frame then no longer matches the screen
+// it descends from, so the next incremental repaint skips the cells it thinks
+// are already right and the old text stays visible until a full redraw.
+// Dropping the selectors and using a plain space keeps the text looking the
+// same and makes the row mean the same thing in every terminal.
+func stableRowText(s string) string {
+	if !strings.ContainsAny(s, "\u00a0\ufe0e\ufe0f\ufeff") {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		switch r {
+		case '\u00a0':
+			b.WriteByte(' ')
+		case '\ufe0e', '\ufe0f', '\ufeff':
+			// Presentation selectors and the zero-width no-break space own no
+			// cell; the base glyph already stands for itself.
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
