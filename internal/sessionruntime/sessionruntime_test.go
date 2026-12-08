@@ -46,40 +46,32 @@ func TestLocationSurvivesAFreshStore(t *testing.T) {
 	require.Equal(t, sessionruntime.WhereCloud, got.Where)
 	require.Equal(t, "cloud-abc123", got.CloudSessionID)
 	require.Equal(t, sessionruntime.StateIdle, got.State)
-	require.NotEmpty(t, got.Origin)
 	require.NotZero(t, got.UpdatedAt)
 }
 
-func TestSetWhereTogglesAndForgetsCloudSession(t *testing.T) {
+func TestSetHandoffMovesTheSessionForGood(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	ctx := context.Background()
 	store := newStore(t, dir)
 
+	// A cloud turn names the machine, then a later handoff (a newer tree
+	// from the same session) must move the row and keep that machine.
 	require.NoError(t, store.SetCloudSession(ctx, "sess-1", "cloud-abc123"))
-
-	// /cloud on keeps the known cloud session: nothing is lost by
-	// re-stating the mode.
-	require.NoError(t, store.SetWhere(ctx, "sess-1", sessionruntime.WhereCloud))
+	require.NoError(t, store.SetHandoff(ctx, "sess-1", "ho_abc", sessionruntime.StateMoving))
 	got, err := store.Get(ctx, "sess-1")
 	require.NoError(t, err)
 	require.Equal(t, sessionruntime.WhereCloud, got.Where)
 	require.Equal(t, "cloud-abc123", got.CloudSessionID)
+	require.Equal(t, "ho_abc", got.HandoffID)
+	require.Equal(t, sessionruntime.StateMoving, got.State)
 
-	// /cloud off is a local session: no cloud machine is attached.
-	require.NoError(t, store.SetWhere(ctx, "sess-1", sessionruntime.WhereLocal))
-	got, err = store.Get(ctx, "sess-1")
+	// A fresh store over the same directory still says cloud: the move is
+	// the record, not a map that a restart resets.
+	again, err := newStore(t, dir).Get(ctx, "sess-1")
 	require.NoError(t, err)
-	require.Equal(t, sessionruntime.WhereLocal, got.Where)
-	require.Empty(t, got.CloudSessionID)
-}
-
-func TestSetWhereRejectsUnknownLocation(t *testing.T) {
-	t.Parallel()
-
-	store := newStore(t, t.TempDir())
-	require.Error(t, store.SetWhere(context.Background(), "sess-1", sessionruntime.Where("peer:elsewhere")))
+	require.Equal(t, sessionruntime.WhereCloud, again.Where)
 }
 
 func TestDeleteForgetsTheRecord(t *testing.T) {
@@ -87,7 +79,7 @@ func TestDeleteForgetsTheRecord(t *testing.T) {
 
 	store := newStore(t, t.TempDir())
 	ctx := context.Background()
-	require.NoError(t, store.SetWhere(ctx, "sess-1", sessionruntime.WhereCloud))
+	require.NoError(t, store.SetHandoff(ctx, "sess-1", "ho_abc", sessionruntime.StateMoving))
 	require.NoError(t, store.Delete(ctx, "sess-1"))
 	_, err := store.Get(ctx, "sess-1")
 	require.ErrorIs(t, err, sessionruntime.ErrNotFound)

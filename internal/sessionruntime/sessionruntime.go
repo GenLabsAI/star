@@ -3,10 +3,13 @@
 //
 // A session's turns either execute on the machine the user is sitting at
 // or on a cloud machine, and that answer has to outlive the process: it
-// is written when a cloud turn starts and when /cloud changes the mode,
+// is written when a session is handed off and when a cloud turn starts,
 // then read back when the session is reopened. Before this record
 // existed the answer lived only in a map on the TUI model, so restarting
 // Star silently turned a cloud session into a local one.
+//
+// The move is one way. There is no column and no method for moving a
+// session back: a session that went to the cloud keeps running there.
 //
 // The record is a table of its own rather than a column on sessions: it
 // is written on every cloud turn start and must not bump
@@ -19,8 +22,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -60,9 +61,6 @@ type Runtime struct {
 	HandoffID string
 	// State is the handoff state machine position (StateIdle today).
 	State string
-	// Origin names the machine that last recorded this row, so a later
-	// slice can say "moved here from laptop".
-	Origin string
 	// UpdatedAt is the unix time of the last write.
 	UpdatedAt int64
 }
@@ -85,12 +83,12 @@ func (s *Store) Get(ctx context.Context, sessionID string) (Runtime, error) {
 	}
 	var rt Runtime
 	err := s.conn.QueryRowContext(ctx, `
-		SELECT session_id, where_, cloud_session_id, handoff_id, state, origin, updated_at
+		SELECT session_id, where_, cloud_session_id, handoff_id, state, updated_at
 		FROM session_runtime
 		WHERE session_id = ?`, sessionID,
 	).Scan(
 		&rt.SessionID, &rt.Where, &rt.CloudSessionID, &rt.HandoffID,
-		&rt.State, &rt.Origin, &rt.UpdatedAt,
+		&rt.State, &rt.UpdatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Runtime{}, ErrNotFound
@@ -99,39 +97,6 @@ func (s *Store) Get(ctx context.Context, sessionID string) (Runtime, error) {
 		return Runtime{}, fmt.Errorf("Failed to read session runtime: %w", err)
 	}
 	return rt, nil
-}
-
-// SetWhere records where the session's turns now run. Switching to local
-// forgets the cloud session id, since nothing is attached any more;
-// switching to cloud keeps the one already known until the next turn
-// announces its own.
-func (s *Store) SetWhere(ctx context.Context, sessionID string, where Where) error {
-	if sessionID == "" {
-		return nil
-	}
-	if where != WhereLocal && where != WhereCloud {
-		return fmt.Errorf("Unknown session location %q", where)
-	}
-	if s == nil || s.conn == nil {
-		return nil
-	}
-	_, err := s.conn.ExecContext(ctx, `
-		INSERT INTO session_runtime (session_id, where_, cloud_session_id, state, origin, updated_at)
-		VALUES (?, ?, '', ?, ?, ?)
-		ON CONFLICT(session_id) DO UPDATE SET
-			where_ = excluded.where_,
-			cloud_session_id = CASE
-				WHEN excluded.where_ = 'cloud' THEN session_runtime.cloud_session_id
-				ELSE ''
-			END,
-			origin = excluded.origin,
-			updated_at = excluded.updated_at`,
-		sessionID, string(where), StateIdle, MachineLabel(), time.Now().Unix(),
-	)
-	if err != nil {
-		return fmt.Errorf("Failed to record session location: %w", err)
-	}
-	return nil
 }
 
 // SetHandoff records that the session's working tree was published as a
@@ -148,15 +113,14 @@ func (s *Store) SetHandoff(ctx context.Context, sessionID, handoffID, state stri
 		return nil
 	}
 	_, err := s.conn.ExecContext(ctx, `
-		INSERT INTO session_runtime (session_id, where_, cloud_session_id, handoff_id, state, origin, updated_at)
-		VALUES (?, ?, '', ?, ?, ?, ?)
+		INSERT INTO session_runtime (session_id, where_, cloud_session_id, handoff_id, state, updated_at)
+		VALUES (?, ?, '', ?, ?, ?)
 		ON CONFLICT(session_id) DO UPDATE SET
 			where_ = excluded.where_,
 			handoff_id = excluded.handoff_id,
 			state = excluded.state,
-			origin = excluded.origin,
 			updated_at = excluded.updated_at`,
-		sessionID, string(WhereCloud), handoffID, state, MachineLabel(), time.Now().Unix(),
+		sessionID, string(WhereCloud), handoffID, state, time.Now().Unix(),
 	)
 	if err != nil {
 		return fmt.Errorf("Failed to record handoff: %w", err)
@@ -175,14 +139,13 @@ func (s *Store) SetCloudSession(ctx context.Context, sessionID, cloudSessionID s
 		return nil
 	}
 	_, err := s.conn.ExecContext(ctx, `
-		INSERT INTO session_runtime (session_id, where_, cloud_session_id, state, origin, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO session_runtime (session_id, where_, cloud_session_id, state, updated_at)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(session_id) DO UPDATE SET
 			where_ = excluded.where_,
 			cloud_session_id = excluded.cloud_session_id,
-			origin = excluded.origin,
 			updated_at = excluded.updated_at`,
-		sessionID, string(WhereCloud), cloudSessionID, StateIdle, MachineLabel(), time.Now().Unix(),
+		sessionID, string(WhereCloud), cloudSessionID, StateIdle, time.Now().Unix(),
 	)
 	if err != nil {
 		return fmt.Errorf("Failed to record cloud session: %w", err)
@@ -201,18 +164,4 @@ func (s *Store) Delete(ctx context.Context, sessionID string) error {
 		return fmt.Errorf("Failed to delete session runtime: %w", err)
 	}
 	return nil
-}
-
-// MachineLabel names this machine in a runtime record. It is the host
-// name, so a user with a laptop and a desktop can tell the records apart;
-// an empty host name falls back to a stable phrase rather than "".
-func MachineLabel() string {
-	host, err := os.Hostname()
-	if err != nil {
-		return "this machine"
-	}
-	if host = strings.TrimSpace(host); host == "" {
-		return "this machine"
-	}
-	return host
 }

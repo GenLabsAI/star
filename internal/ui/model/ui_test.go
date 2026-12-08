@@ -287,21 +287,14 @@ func (w *testWorkspace) Config() *config.Config {
 	return w.cfg
 }
 
-// SessionRuntime and SetSessionWhere give the stub the optional persisted
-// location capability, so tests exercise the same code path as the real
+// SessionRuntime gives the stub the optional persisted location
+// capability, so tests exercise the same code path as the real
 // workspace. A nil store behaves like a session with no record yet.
 func (w *testWorkspace) SessionRuntime(ctx context.Context, sessionID string) (sessionruntime.Runtime, error) {
 	if w.runtimeStore == nil {
 		return sessionruntime.Runtime{}, sessionruntime.ErrNotFound
 	}
 	return w.runtimeStore.Get(ctx, sessionID)
-}
-
-func (w *testWorkspace) SetSessionWhere(ctx context.Context, sessionID string, where sessionruntime.Where) error {
-	if w.runtimeStore == nil {
-		return nil
-	}
-	return w.runtimeStore.SetWhere(ctx, sessionID, where)
 }
 
 func (w *testWorkspace) WorkingDir() string {

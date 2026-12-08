@@ -143,10 +143,9 @@ func (m *Mover) MoveToCloud(ctx context.Context, sessionID string) (Summary, err
 	m.mu.Unlock()
 
 	if m.opts.Runtime != nil {
+		// The handoff row is also the move: the session now runs in the
+		// cloud, and there is no write that moves it back.
 		if err := m.opts.Runtime.SetHandoff(ctx, sessionID, manifest.HandoffID, sessionruntime.StateMoving); err != nil {
-			return summary, err
-		}
-		if err := m.opts.Runtime.SetWhere(ctx, sessionID, sessionruntime.WhereCloud); err != nil {
 			return summary, err
 		}
 	}

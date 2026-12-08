@@ -15,9 +15,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/db"
+	"github.com/charmbracelet/crush/internal/handoff"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/sessionruntime"
 	"github.com/stretchr/testify/require"
@@ -42,6 +44,54 @@ func (w *cloudCapableTestWorkspace) AgentRunCloud(context.Context, string, strin
 	return nil
 }
 
+// AgentHandoffToCloud is the one action: it publishes a summary and writes
+// the durable record, exactly as the real mover does.
+func (w *cloudCapableTestWorkspace) AgentHandoffToCloud(ctx context.Context, sessionID string) (handoff.Summary, error) {
+	if err := w.runtimeStore.SetHandoff(ctx, sessionID, "ho_test0000000000", sessionruntime.StateMoving); err != nil {
+		return handoff.Summary{}, err
+	}
+	return handoff.Summary{
+		HandoffID: "ho_test0000000000",
+		Tracked:   3,
+		Untracked: 1,
+	}, nil
+}
+
+// runHandoff drives the command a handoff action returns far enough for the
+// UI to see its result: the published summary and the runtime record read
+// back. Other commands in the batch (toasts) are dropped, like a user who
+// did not read them.
+func runHandoff(t *testing.T, u *UI, cmd tea.Cmd) handoffDoneMsg {
+	t.Helper()
+	require.NotNil(t, cmd)
+	var done handoffDoneMsg
+	found := false
+	var walk func(tea.Cmd)
+	walk = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		switch msg := c().(type) {
+		case tea.BatchMsg:
+			for _, sub := range msg {
+				walk(sub)
+			}
+		case handoffDoneMsg:
+			done, found = msg, true
+		}
+	}
+	walk(cmd)
+	require.True(t, found, "the action must report a published handoff")
+	require.NoError(t, done.err)
+	_, next := u.Update(done)
+	if next != nil {
+		if runtimeMsg, ok := next().(sessionRuntimeMsg); ok {
+			_, _ = u.Update(runtimeMsg)
+		}
+	}
+	return done
+}
+
 // runtimeUI builds a harness UI whose workspace can actually persist the
 // session's location and accept a cloud mode change.
 func runtimeUI(t *testing.T, store *sessionruntime.Store) *UI {
@@ -63,10 +113,12 @@ func TestSessionPlaceSurvivesReload(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
 
-	// First process: /cloud on, then a cloud turn names its machine.
+	// First process: /cloud is the handoff, then a cloud turn names its
+	// machine.
 	first := runtimeUI(t, openRuntimeDB(t, dir))
-	runCmds(first, first.toggleCloudMode("on"))
-	require.True(t, first.cloudModeFor("sess-1"), "cloud mode is on for this process")
+	published := runHandoff(t, first, first.cloudCommand("on"))
+	require.Equal(t, "ho_test0000000000", published.summary.HandoffID)
+	require.True(t, first.cloudModeFor("sess-1"), "the session runs in the cloud for this process")
 	require.Equal(t, PlaceCloud, first.sessionPlaceFor("sess-1"))
 	require.NoError(t, openRuntimeDB(t, dir).SetCloudSession(ctx, "sess-1", "3f2a1b9c-dead-beef"))
 
@@ -81,14 +133,28 @@ func TestSessionPlaceSurvivesReload(t *testing.T) {
 	require.Equal(t, "3f2a1b9c", second.cloudMachineFor("sess-1"), "the badge names the machine")
 }
 
-// TestSessionPlaceDefaultsToLocal covers the other direction: a session
-// that has never run in the cloud is recorded, and reported, as local.
+// TestSessionPlaceDefaultsToLocal covers the resting state: a session that
+// has never been handed off is recorded, and reported, as local.
 func TestSessionPlaceDefaultsToLocal(t *testing.T) {
 	first := runtimeUI(t, openRuntimeDB(t, t.TempDir()))
-	runCmds(first, first.toggleCloudMode("on"))
-	runCmds(first, first.toggleCloudMode("off"))
 	require.Equal(t, PlaceLocal, first.sessionPlaceFor("sess-1"))
 	require.Empty(t, first.cloudMachineFor("sess-1"))
+}
+
+// TestCloudCommandOffIsRefused pins the one-way rule: there is no command
+// that moves a session back to this laptop, and asking for one leaves the
+// session where it is.
+func TestCloudCommandOffIsRefused(t *testing.T) {
+	first := runtimeUI(t, openRuntimeDB(t, t.TempDir()))
+	published := runHandoff(t, first, first.cloudCommand(""))
+	require.Equal(t, "ho_test0000000000", published.summary.HandoffID)
+	require.True(t, first.cloudModeFor("sess-1"))
+
+	cmd := first.cloudCommand("off")
+	require.NotNil(t, cmd)
+	_, _ = first.Update(cmd())
+	require.True(t, first.cloudModeFor("sess-1"), "there is no way back out")
+	require.Equal(t, PlaceCloud, first.sessionPlaceFor("sess-1"))
 }
 
 // TestCloudWorkReadyNoteNamesAHandledCommand pins the fix for the dead
@@ -158,7 +224,7 @@ func TestHandoffSlice1Screenshots(t *testing.T) {
 	// through its own connection.
 	dataDir := t.TempDir()
 	store := openRuntimeDB(t, dataDir)
-	require.NoError(t, store.SetWhere(context.Background(), "sess-1", sessionruntime.WhereCloud))
+	require.NoError(t, store.SetHandoff(context.Background(), "sess-1", "ho_shot", sessionruntime.StateMoving))
 	require.NoError(t, store.SetCloudSession(context.Background(), "sess-1", "3f2a1b9c-dead-beef"))
 
 	// A session as it looks with no cloud record: local.
@@ -167,7 +233,7 @@ func TestHandoffSlice1Screenshots(t *testing.T) {
 		seedCloudNote(u, false)
 	})
 
-	// The same session after /cloud on, with the machine it is attached
+	// The same session after a handoff, with the machine it is attached
 	// to recorded for this turn.
 	cloudSession := TUIShotSetup(func(u *UI) {
 		u.setCloudMode("sess-1", true)

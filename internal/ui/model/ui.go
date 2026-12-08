@@ -1091,7 +1091,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
 		}
 		cmds = append(cmds, util.ReportInfo(fmt.Sprintf(
-			"Working tree published (handoff %s): %d tracked, %d untracked, %d deleted. The next prompt runs on the cloud machine from that tree.",
+			"This workspace now runs in the cloud (handoff %s): %d tracked and %d untracked files are up there, %d deleted. Nothing needs to stay on this laptop — keep typing; your next prompt runs in the cloud.",
 			msg.summary.HandoffID, msg.summary.Tracked, msg.summary.Untracked, msg.summary.Deleted,
 		)))
 		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
@@ -2662,8 +2662,6 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
 			m.notifyBackend = selectNotificationBackend(m.caps, cfg)
 		}
 		m.dialog.CloseDialog(dialog.NotificationsID)
-	case dialog.ActionToggleCloudMode:
-		cmds = append(cmds, m.toggleCloudMode(""))
 	case dialog.ActionHandoffToCloud:
 		m.dialog.CloseDialog(dialog.CommandsID)
 		cmds = append(cmds, m.handoffToCloud())

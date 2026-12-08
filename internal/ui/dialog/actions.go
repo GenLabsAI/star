@@ -54,7 +54,6 @@ type (
 	ActionTogglePills             struct{}
 	ActionExternalEditor          struct{}
 	ActionToggleYoloMode          struct{}
-	ActionToggleCloudMode         struct{}
 	ActionHandoffToCloud          struct{}
 	ActionPushCloudWork           struct{}
 	ActionSetModeYeehaw           struct{}

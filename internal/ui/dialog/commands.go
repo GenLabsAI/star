@@ -462,10 +462,8 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		NewCommandItem(c.com.Styles, "memory", "Memory", "", ActionOpenDialog{MemoryID}).
 			WithDescription("What the agent remembers about this project"),
 		NewCommandItem(c.com.Styles, "switch_model", "Switch Model", "ctrl+l", ActionOpenDialog{ModelsID}),
-		NewCommandItem(c.com.Styles, "cloud", "Cloud Mode", "", ActionToggleCloudMode{}).
-			WithDescription("Run prompts on a cloud machine"),
 		NewCommandItem(c.com.Styles, "handoff_cloud", "Hand Off to Cloud", "", ActionHandoffToCloud{}).
-			WithDescription("Move this session's uncommitted work to a cloud machine"),
+			WithDescription("Move this session's workspace, unsaved work and all, to a cloud machine"),
 		NewCommandItem(c.com.Styles, "push_cloud_work", "Push Cloud Work", "", ActionPushCloudWork{}).
 			WithDescription("Commit and push this session's cloud changes"),
 	}

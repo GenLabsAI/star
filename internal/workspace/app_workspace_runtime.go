@@ -16,12 +16,3 @@ func (w *AppWorkspace) SessionRuntime(ctx context.Context, sessionID string) (se
 	}
 	return w.app.SessionRuntime.Get(ctx, sessionID)
 }
-
-// SetSessionWhere records where the session's turns now run. It is called
-// when /cloud changes the mode, so the answer outlives the process.
-func (w *AppWorkspace) SetSessionWhere(ctx context.Context, sessionID string, where sessionruntime.Where) error {
-	if w.app == nil || w.app.SessionRuntime == nil {
-		return nil
-	}
-	return w.app.SessionRuntime.SetWhere(ctx, sessionID, where)
-}

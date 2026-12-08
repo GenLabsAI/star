@@ -4,7 +4,6 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
-	"strings"
 
 	"charm.land/fantasy"
 
@@ -17,11 +16,10 @@ var moveSessionDescription string
 
 const MoveSessionToolName = "move_session"
 
-// MoveSessionParams holds the parameters for the move_session tool.
-type MoveSessionParams struct {
-	// Destination is where the session's next turns run.
-	Destination string `json:"destination" description:"Where to move the session: \\\"cloud\\\". Moving back to this laptop is not available yet."`
-}
+// MoveSessionParams holds the parameters for the move_session tool. The
+// move is one way, so there is nowhere to choose: the session goes to the
+// cloud.
+type MoveSessionParams struct{}
 
 // SessionMover publishes a session's working tree for another machine.
 type SessionMover interface {
@@ -40,13 +38,6 @@ func NewMoveSessionTool(permissions permission.Service, workingDir string, mover
 			if sessionID == "" {
 				return fantasy.NewTextErrorResponse("session ID is required for move_session"), nil
 			}
-			destination := strings.ToLower(strings.TrimSpace(params.Destination))
-			if destination == "" {
-				destination = "cloud"
-			}
-			if destination != "cloud" {
-				return fantasy.NewTextErrorResponse("move_session currently supports destination \"cloud\"; moving back to the laptop is not available yet"), nil
-			}
 			if permissions != nil {
 				allowed, err := permissions.Request(ctx, permission.CreatePermissionRequest{
 					SessionID:   sessionID,
@@ -54,7 +45,7 @@ func NewMoveSessionTool(permissions permission.Service, workingDir string, mover
 					ToolCallID:  call.ID,
 					ToolName:    MoveSessionToolName,
 					Action:      "handoff",
-					Description: "Move this session to a cloud machine (publishes its uncommitted and untracked files)",
+					Description: "Move this session and its workspace to a cloud machine (publishes its uncommitted and untracked files)",
 					Params:      params,
 				})
 				if err != nil {
@@ -72,7 +63,7 @@ func NewMoveSessionTool(permissions permission.Service, workingDir string, mover
 				return fantasy.NewTextErrorResponse(fmt.Sprintf("Failed to move the session: %v", err)), nil
 			}
 			return fantasy.NewTextResponse(fmt.Sprintf(
-				"Moved this session to the cloud. Published handoff %s on branch %s: %d tracked files, %d staged, %d untracked, %d deleted, %d gitignored paths left behind. The next prompt for this session runs on the cloud machine from exactly this working tree; the transcript stays here. The agent there is told to run `git status` before changing anything.",
+				"Moved this session to the cloud. Published handoff %s on branch %s: %d tracked files, %d staged, %d untracked, %d deleted, %d gitignored paths left behind. This workspace now runs in the cloud: the next prompt for this session runs there from exactly this working tree, and nothing needs to stay on this machine. The transcript stays here. The agent there is told to run `git status` before changing anything.",
 				summary.HandoffID, summary.Branch, summary.Tracked, summary.Staged,
 				summary.Untracked, summary.Deleted, summary.Excluded,
 			)), nil

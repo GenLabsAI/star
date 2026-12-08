@@ -95,7 +95,6 @@ type sessionLocation struct {
 // database on the server.
 type sessionRuntimeStore interface {
 	SessionRuntime(ctx context.Context, sessionID string) (sessionruntime.Runtime, error)
-	SetSessionWhere(ctx context.Context, sessionID string, where sessionruntime.Where) error
 }
 
 // sessionRuntimeStoreFor reports the workspace's location-record
@@ -165,7 +164,7 @@ func cloudMachineLabel(rt sessionruntime.Runtime) string {
 
 // setCloudMode writes the session's location in memory, allocating the
 // map on first use so a UI built without NewUI (tests, embedders) cannot
-// panic on a nil map. Persisting the change is persistSessionWhere's job.
+// panic on a nil map. The durable record is written by the handoff.
 func (m *UI) setCloudMode(sessionID string, on bool) {
 	if sessionID == "" {
 		return
@@ -179,25 +178,6 @@ func (m *UI) setCloudMode(sessionID string, on bool) {
 		loc.machine = ""
 	}
 	m.locations[sessionID] = loc
-}
-
-// persistSessionWhere writes the session's new location to the session
-// record, so a restart keeps it.
-func (m *UI) persistSessionWhere(sessionID string, cloud bool) tea.Cmd {
-	store := m.sessionRuntimeStoreFor()
-	if store == nil || sessionID == "" {
-		return nil
-	}
-	where := sessionruntime.WhereLocal
-	if cloud {
-		where = sessionruntime.WhereCloud
-	}
-	return func() tea.Msg {
-		if err := store.SetSessionWhere(context.Background(), sessionID, where); err != nil {
-			return util.NewErrorMsg(err)
-		}
-		return nil
-	}
 }
 
 // markCloudActive records that a cloud turn started for the session.
@@ -273,7 +253,7 @@ func (m *UI) handleCloudSubmit(content string, attachments []message.Attachment)
 		return true, m.handleCloudPush(strings.TrimSpace(strings.TrimPrefix(trimmed, "/cloud push")))
 	}
 	if trimmed == "/cloud" || strings.HasPrefix(trimmed, "/cloud ") {
-		return true, m.toggleCloudMode(strings.TrimSpace(strings.TrimPrefix(trimmed, "/cloud")))
+		return true, m.cloudCommand(strings.TrimSpace(strings.TrimPrefix(trimmed, "/cloud")))
 	}
 	if m.cloudModeFor(m.currentSessionID()) {
 		return true, m.sendCloudMessage(content, attachments)
@@ -281,42 +261,29 @@ func (m *UI) handleCloudSubmit(content string, attachments []message.Attachment)
 	return false, nil
 }
 
-// toggleCloudMode flips cloud mode for the current session. /cloud
-// toggles, /cloud on|off sets explicitly; anything else explains usage.
-func (m *UI) toggleCloudMode(arg string) tea.Cmd {
-	loadCmd, err := m.ensureSession()
-	if err != nil {
-		return util.ReportError(err)
-	}
-	var cmds []tea.Cmd
-	if loadCmd != nil {
-		cmds = append(cmds, loadCmd)
-	}
-	if m.cloudRunnerFor() == nil {
-		cmds = append(cmds, util.ReportError(errors.New("Cloud mode needs a local workspace (unavailable in client/server mode)")))
-		return tea.Batch(cmds...)
-	}
+// cloudCommand is the typed half of the single handoff action. `/cloud`
+// and `/cloud on` do exactly what the palette entry does: send this
+// session's workspace, unsaved work included, to the cloud. There is no
+// off switch: a session that moved there does not come back, and the
+// copy on this laptop is left untouched.
+func (m *UI) cloudCommand(arg string) tea.Cmd {
 	sessionID := m.currentSessionID()
-	switch arg {
-	case "", "toggle":
-		m.setCloudMode(sessionID, !m.cloudModeFor(sessionID))
+	switch strings.TrimSpace(arg) {
+	case "":
+		if m.cloudModeFor(sessionID) {
+			return util.ReportInfo("This session already runs in the cloud. Nothing needs to stay on this laptop — keep typing.")
+		}
+		return m.handoffToCloud()
 	case "on":
-		m.setCloudMode(sessionID, true)
+		if m.cloudModeFor(sessionID) {
+			return util.ReportInfo("This session already runs in the cloud. Nothing needs to stay on this laptop — keep typing.")
+		}
+		return m.handoffToCloud()
 	case "off":
-		m.setCloudMode(sessionID, false)
+		return util.ReportInfo("The move to the cloud is one way. This session keeps running there; nothing on this laptop was changed.")
 	default:
-		cmds = append(cmds, util.ReportInfo("Usage: /cloud [on|off]"))
-		return tea.Batch(cmds...)
+		return util.ReportInfo("Usage: /cloud sends this session's workspace to the cloud; /cloud push [branch] publishes cloud work.")
 	}
-	on := m.cloudModeFor(sessionID)
-	m.status.SetSessionPlace(m.sessionPlaceFor(sessionID), m.cloudMachineFor(sessionID))
-	cmds = append(cmds, m.persistSessionWhere(sessionID, on))
-	if on {
-		cmds = append(cmds, util.ReportInfo("Cloud mode on — prompts run on a cloud machine"))
-	} else {
-		cmds = append(cmds, util.ReportInfo("Cloud mode off — prompts run locally"))
-	}
-	return tea.Batch(cmds...)
 }
 
 // cloudTokenCheckMsg asks whether a cloud prompt needs a GitHub token
@@ -352,7 +319,7 @@ type cloudTokenStore interface {
 // per-session default so the command works without typing an argument.
 func (m *UI) handleCloudPush(branch string) tea.Cmd {
 	if !m.cloudModeFor(m.currentSessionID()) {
-		return util.ReportInfo("Turn cloud mode on with /cloud, then use /cloud push <branch> to publish the work.")
+		return util.ReportInfo("This session still runs on this laptop. Use Hand Off to Cloud (or /cloud) first, then /cloud push <branch> to publish the work.")
 	}
 	if branch == "" {
 		id := m.currentSessionID()
