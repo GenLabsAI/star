@@ -128,7 +128,9 @@ func (m *UI) announcePreview(sessionID string, p preview.Preview) {
 	if m.com == nil || m.com.Workspace == nil || sessionID != m.currentSessionID() {
 		return
 	}
-	link := fmt.Sprintf("[%s](%s)", p.URL, p.URL)
+	// The URL is plain text, not a markdown link: the renderer prints a
+	// link as its label followed by its destination, which showed the
+	// same URL twice. A bare URL is also what a person can copy.
 	msg := message.Message{
 		ID:        fmt.Sprintf("preview-%d-%d", p.Port, time.Now().UnixNano()),
 		SessionID: sessionID,
@@ -136,10 +138,11 @@ func (m *UI) announcePreview(sessionID string, p preview.Preview) {
 		CreatedAt: time.Now().Unix(),
 		Parts: []message.ContentPart{message.TextContent{
 			Text: fmt.Sprintf(
-				"**Preview is open:** %s\n\n"+
-					"That is port %d of your cloud machine, behind a capability URL. "+
+				"**Preview is open on port %d**\n\n"+
+					"%s\n\n"+
+					"Served from your cloud machine through a capability URL. "+
 					"It stays up while this session runs, and it goes away when the session ends.",
-				link, p.Port,
+				p.Port, p.URL,
 			),
 		}},
 	}
