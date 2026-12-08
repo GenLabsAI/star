@@ -117,7 +117,7 @@ type imageGeometry struct {
 	cols, rows int
 }
 
-// newImageBlock builds the block for a view result that carries image bytes.
+// newImageBlock builds the block for a tool result that carries image bytes.
 // It returns nil for anything that is not a successful image result.
 func newImageBlock(tc message.ToolCall, result *message.ToolResult) *imageBlock {
 	if result == nil || result.IsError || result.Data == "" {
@@ -126,11 +126,9 @@ func newImageBlock(tc message.ToolCall, result *message.ToolResult) *imageBlock 
 	if !strings.HasPrefix(result.MIMEType, "image/") {
 		return nil
 	}
-	var params tools.ViewParams
-	_ = json.Unmarshal([]byte(tc.Input), &params)
 	b := &imageBlock{
 		id:       tc.ID,
-		name:     filepath.Base(params.FilePath),
+		name:     imageBlockName(tc),
 		mimeType: result.MIMEType,
 		data:     result.Data,
 	}
@@ -138,6 +136,21 @@ func newImageBlock(tc message.ToolCall, result *message.ToolResult) *imageBlock 
 		b.name = "image"
 	}
 	return b
+}
+
+// imageBlockName names the picture in the header: the file a view read, the
+// screenshot a browser captured, or a plain fallback. A cloud tool call has
+// the same input shape as the local one, so both name themselves.
+func imageBlockName(tc message.ToolCall) string {
+	var view tools.ViewParams
+	if json.Unmarshal([]byte(tc.Input), &view) == nil && view.FilePath != "" {
+		return filepath.Base(view.FilePath)
+	}
+	var browserParams tools.BrowserParams
+	if json.Unmarshal([]byte(tc.Input), &browserParams) == nil && browserParams.Action == "screenshot" {
+		return "screenshot.png"
+	}
+	return "image"
 }
 
 // decode decodes the image once and remembers its pixel size.
