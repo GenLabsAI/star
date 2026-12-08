@@ -310,13 +310,25 @@ func (b *imageBlock) saveTemp() (string, error) {
 	if len(b.raw) == 0 {
 		return "", fmt.Errorf("no image data")
 	}
+	// The shared temp directory may already belong to another user on a
+	// multi-user machine, so a failure there falls back to a private one.
 	dir := filepath.Join(os.TempDir(), "star-images")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
+		dir = ""
 	}
-	f, err := os.CreateTemp(dir, "star-image-*"+imageExtension(b.mimeType))
-	if err != nil {
-		return "", err
+	var f *os.File
+	var err error
+	if dir != "" {
+		f, err = os.CreateTemp(dir, "star-image-*"+imageExtension(b.mimeType))
+	}
+	if dir == "" || err != nil {
+		if dir, err = os.MkdirTemp("", "star-images-"); err != nil {
+			return "", err
+		}
+		f, err = os.CreateTemp(dir, "star-image-*"+imageExtension(b.mimeType))
+		if err != nil {
+			return "", err
+		}
 	}
 	name := f.Name()
 	if _, err := f.Write(b.raw); err != nil {
