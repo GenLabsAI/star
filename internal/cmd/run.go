@@ -19,6 +19,7 @@ import (
 	"github.com/charmbracelet/crush/internal/herdr"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/pubsub"
+	"github.com/charmbracelet/crush/internal/runjson"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/ui/anim"
 	"github.com/charmbracelet/crush/internal/ui/common"
@@ -68,6 +69,12 @@ star run --continue "Follow up on your last response"
 # Fork a session and try another direction in the copy
 star run --fork {session-id} "Try the other approach instead"
 
+# Get the answer as one JSON object, for a script
+star run --json "Review this diff"
+
+# Stream JSON events and cap the run
+star run --json-events --max-turns 8 --max-cost 0.25 "Review this diff"
+
   `,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		var (
@@ -79,7 +86,24 @@ star run --fork {session-id} "Try the other approach instead"
 			sessionID, _       = cmd.Flags().GetString("session")
 			useLast, _         = cmd.Flags().GetBool("continue")
 			forkID, _          = cmd.Flags().GetString("fork")
+			jsonOut, _         = cmd.Flags().GetBool("json")
+			jsonEvents, _      = cmd.Flags().GetBool("json-events")
+			maxTurns, _        = cmd.Flags().GetInt("max-turns")
+			maxCost, _         = cmd.Flags().GetFloat64("max-cost")
 		)
+
+		mode := runjson.Text
+		switch {
+		case jsonEvents:
+			mode = runjson.Events
+		case jsonOut:
+			mode = runjson.Object
+		}
+		w := runjson.New(os.Stdout, runjson.Options{
+			Mode:       mode,
+			MaxTurns:   maxTurns,
+			MaxCostUSD: maxCost,
+		})
 
 		// Stop on Ctrl+C, SIGTERM and SIGHUP: Execute cancels the command's
 		// context on each of them (see terminationSignals).
@@ -161,7 +185,7 @@ star run --fork {session-id} "Try the other approach instead"
 				slog.SetDefault(slog.New(log.New(os.Stderr)))
 			}
 
-			return runNonInteractive(ctx, c, ws, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose, sessionID, useLast)
+			return runNonInteractive(ctx, c, ws, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose || w.JSON(), sessionID, useLast, w)
 		}
 
 		ws, cleanup, err := setupLocalWorkspace(cmd, store)
@@ -197,7 +221,7 @@ star run --fork {session-id} "Try the other approach instead"
 			sessionID = forked
 		}
 
-		return appWs.App().RunNonInteractive(ctx, os.Stdout, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose, sessionID, useLast)
+		return appWs.App().RunNonInteractive(ctx, os.Stdout, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose || w.JSON(), sessionID, useLast, w)
 	},
 }
 
@@ -266,7 +290,12 @@ func init() {
 	runCmd.Flags().StringP("session", "s", "", "Continue a previous session by ID")
 	runCmd.Flags().BoolP("continue", "C", false, "Continue the most recent session")
 	runCmd.Flags().String("fork", "", "Fork a session by ID and run this prompt in the copy")
+	runCmd.Flags().Bool("json", false, "Print the answer as one JSON object")
+	runCmd.Flags().Bool("json-events", false, "Print one JSON event per line as the run works")
+	runCmd.Flags().Int("max-turns", 0, "Stop the run after this many model turns (0 = no cap)")
+	runCmd.Flags().Float64("max-cost", 0, "Stop the run after this many US dollars of spend (0 = no cap)")
 	runCmd.MarkFlagsMutuallyExclusive("session", "continue", "fork")
+	runCmd.MarkFlagsMutuallyExclusive("json", "json-events")
 }
 
 // runNonInteractive executes the agent via the server and streams output
@@ -279,8 +308,13 @@ func runNonInteractive(
 	hideSpinner bool,
 	continueSessionID string,
 	useLast bool,
-) error {
+	w *runjson.Writer,
+) (retErr error) {
 	slog.Info("Running in non-interactive mode")
+
+	if w == nil {
+		w = runjson.New(os.Stdout, runjson.Options{})
+	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -368,6 +402,29 @@ func runNonInteractive(
 		}
 	}
 
+	// Report the session ID, the spend before this run and the live spend
+	// of the session, so the caps and the JSON output are accurate.
+	w.Start(sess.ID)
+	w.SetCostBaseline(sess.Cost)
+	defer func() {
+		if _, err := w.Finish(retErr); err != nil {
+			retErr = err
+		}
+	}()
+
+	// Automatically approve all permission requests for this
+	// non-interactive session, as local mode does: nothing here answers a
+	// prompt, so the run would wait on the first one forever. A server
+	// that predates the endpoint answers 404; carry on regardless, since
+	// runs that need no permission still work there.
+			if err := c.AutoApproveSession(ctx, ws.ID, sess.ID); err != nil {
+			if !errors.Is(err, client.ErrNotFound) {
+				return err
+			}
+			slog.Warn("Server cannot auto-approve permissions; tool calls that need permission will wait for approval",
+				"session_id", sess.ID, "error", err)
+		}
+
 	events, err := c.SubscribeEvents(ctx, ws.ID)
 	if err != nil {
 		return fmt.Errorf("failed to subscribe to events: %w", err)
@@ -410,6 +467,7 @@ func runNonInteractive(
 		runID:     runID,
 		out:       os.Stdout,
 		seen:      make(map[string]string),
+		w:         w,
 	}
 
 	// Start herdr integration when running inside a herdr pane.
@@ -421,8 +479,12 @@ func runNonInteractive(
 		if progress && stderrTTY {
 			_, _ = fmt.Fprintf(os.Stderr, ansi.ResetProgressBar)
 		}
-		_, _ = fmt.Fprintln(os.Stdout)
+		if !w.JSON() {
+			_, _ = fmt.Fprintln(os.Stdout)
+		}
 	}()
+
+	capHit := false
 
 	for {
 		if progress && stderrTTY {
@@ -454,12 +516,21 @@ func runNonInteractive(
 			if err != nil {
 				return err
 			}
+			// Stop the run at the next boundary when a cap is reached.
+			// The terminal RunComplete still arrives, now cancelled.
+			if stream.w != nil && stream.w.Limit() != nil && !capHit {
+				capHit = true
+				if err := c.CancelAgentSession(ctx, ws.ID, sess.ID); err != nil {
+					slog.Warn("Failed to stop the run at its cap", "session_id", sess.ID, "error", err)
+				}
+			}
 			if done {
 				// With ctx still live the cancel did not come from us
 				// but from the server shutting down, the workspace
 				// being torn down or another client, and the output is
-				// cut short.
-				if stream.cancelled && ctx.Err() == nil {
+				// cut short. A cap stops the run ourselves, so it is
+				// not that case.
+				if stream.cancelled && ctx.Err() == nil && !capHit {
 					return fmt.Errorf("agent run was cancelled on the server before it completed")
 				}
 				return nil
@@ -510,6 +581,7 @@ type runStream struct {
 	seen      map[string]string // text of each message as last seen, by ID
 	printed   bool
 	cancelled bool // the terminal RunComplete reported a cancelled run
+	w         *runjson.Writer
 }
 
 // handle processes one SSE event. Returns done=true when the run
@@ -531,7 +603,11 @@ func (s *runStream) handle(ev any, stopSpinner func()) (done bool, err error) {
 	switch e := ev.(type) {
 	case pubsub.Event[proto.Message]:
 		msg := e.Payload
-		if msg.SessionID != s.sessionID || msg.Role != proto.Assistant || len(msg.Parts) == 0 {
+		if msg.SessionID != s.sessionID {
+			return false, nil
+		}
+		s.observe(msg)
+		if msg.Role != proto.Assistant || len(msg.Parts) == 0 {
 			return false, nil
 		}
 		// A compaction summary is not part of the answer.
@@ -543,6 +619,12 @@ func (s *runStream) handle(ev any, stopSpinner func()) (done bool, err error) {
 		}
 		stop()
 		s.write(msg.ID, msg.Content().String())
+		return false, nil
+
+	case pubsub.Event[proto.Session]:
+		if s.w != nil && e.Payload.ID == s.sessionID {
+			s.w.SetCostUSD(e.Payload.Cost)
+		}
 		return false, nil
 
 	case pubsub.Event[proto.RunComplete]:
@@ -629,7 +711,7 @@ func (s *runStream) write(id, content string) {
 	default:
 		// Non-blank old text was printed, so start a new line.
 		if strings.TrimSpace(old) != "" {
-			fmt.Fprintln(s.out)
+			s.text("\n")
 		}
 		part, old = content, ""
 	}
@@ -646,9 +728,38 @@ func (s *runStream) write(id, content string) {
 	// Ignore initial whitespace-only messages.
 	if s.printed || strings.TrimSpace(part) != "" {
 		s.printed = true
-		fmt.Fprint(s.out, part)
+		s.text(part)
 	}
 	s.seen[id] = content
+}
+
+// text sends answer text to the run's writer, or straight to stdout when
+// no writer is set.
+func (s *runStream) text(text string) {
+	if s.w != nil {
+		s.w.Text(text)
+		return
+	}
+	fmt.Fprint(s.out, text)
+}
+
+// observe records the turns, refusals and tool failures of a message, so
+// the writer can report them and enforce the caps.
+func (s *runStream) observe(msg proto.Message) {
+	if s.w == nil {
+		return
+	}
+	switch msg.Role {
+	case proto.Assistant:
+		if len(msg.Parts) > 0 && !msg.IsSummaryMessage {
+			s.w.Turn(msg.ID, msg.FinishReason() == proto.FinishReasonToolUse)
+		}
+	case proto.Tool:
+		for _, tr := range msg.ToolResults() {
+			refused := tr.IsError && runjson.IsRefusal(tr.Content)
+			s.w.ToolResult(msg.ID, tr.ToolCallID, tr.Name, tr.IsError, refused)
+		}
+	}
 }
 
 // waitForAgent polls GetAgentInfo until the agent is ready, with a

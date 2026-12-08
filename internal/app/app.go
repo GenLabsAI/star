@@ -41,6 +41,7 @@ import (
 	"github.com/charmbracelet/crush/internal/pinentry"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/question"
+	"github.com/charmbracelet/crush/internal/runjson"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/shell"
@@ -413,9 +414,14 @@ func (app *App) ReportCurrentSession(sessionID string) {
 }
 
 // RunNonInteractive runs the application in non-interactive mode with the
-// given prompt, printing to stdout.
-func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt, largeModel, smallModel, reasoningEffort string, hideSpinner bool, continueSessionID string, useLast bool) error {
+// given prompt. w owns the output: plain text, one JSON object or a
+// JSON event stream. A nil w keeps the plain-text behaviour.
+func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt, largeModel, smallModel, reasoningEffort string, hideSpinner bool, continueSessionID string, useLast bool, w *runjson.Writer) error {
 	slog.Info("Running in non-interactive mode")
+
+	if w == nil {
+		w = runjson.New(output, runjson.Options{})
+	}
 
 	// No dialog can answer an integrated pinentry prompt here, so GPG
 	// would wait forever: let the agent's own pinentry ask instead.
@@ -517,25 +523,35 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 	// Report session identity to herdr.
 	app.ReportCurrentSession(sess.ID)
 
-	answer, err := newAnswerPrinter(ctx, output, sess.ID, app.Messages, continueSessionID != "" || useLast)
-	if err != nil {
-		return err
+		answer, err := newAnswerPrinter(ctx, runWriter{w}, sess.ID, app.Messages, continueSessionID != "" || useLast)
+		if err != nil {
+			return err
+		}
+
+		// Report the session ID, the spend before this run and the live spend
+		// of the session, so the caps and the JSON output are accurate.
+		w.Start(sess.ID)
+		w.SetCostBaseline(sess.Cost)
+		sessionEvents := app.Sessions.Subscribe(ctx)
+
+		// Subscribe before the run starts so no message update is missed. The
+		// broker drops events for a subscriber that does not exist yet.
+		messageEvents := app.Messages.Subscribe(ctx)
+
+		type response struct {
+			result *fantasy.AgentResult
+			err    error
 	}
 
-	// Subscribe before the agent starts, so no update is published before
-	// anyone listens.
-	subCtx, cancelSub := context.WithCancel(ctx)
-	defer cancelSub()
-	messageEvents := app.Messages.Subscribe(subCtx)
-
-	done := make(chan error, 1)
+	done := make(chan response, 1)
 	coord := app.Agent()
 	go func(ctx context.Context, sessionID, prompt string) {
-		if _, err := coord.Run(ctx, sessionID, prompt); err != nil {
-			done <- fmt.Errorf("failed to start agent processing stream: %w", err)
+		result, err := coord.Run(ctx, sessionID, prompt)
+		if err != nil {
+			done <- response{err: fmt.Errorf("failed to start agent processing stream: %w", err)}
 			return
 		}
-		done <- nil
+		done <- response{result: result}
 	}(ctx, sess.ID, prompt)
 
 	defer func() {
@@ -544,8 +560,11 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 		}
 
 		// Always print a newline at the end. If output is a TTY this will
-		// prevent the prompt from overwriting the last line of output.
-		_, _ = fmt.Fprintln(output)
+		// prevent the prompt from overwriting the last line of output. In
+		// JSON mode the document must stay parseable, so it is skipped.
+		if !w.JSON() {
+			_, _ = fmt.Fprintln(output)
+		}
 	}()
 
 	beforeWait := func() {
@@ -554,9 +573,115 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 			// so it doesn't get hidden by the terminal due to inactivity.
 			_, _ = fmt.Fprintf(os.Stderr, ansi.SetIndeterminateProgressBar)
 		}
+
+			select {
+		case result := <-done:
+			stopSpinner()
+							answer.flush(ctx, app.Messages)
+				if result.result != nil {
+				// The agent reports every step it ran, which is the exact
+				// turn count even when no message event was seen.
+				w.SetTurns(len(result.result.Steps))
+			}
+			if result.err != nil {
+				if errors.Is(result.err, context.Canceled) || errors.Is(result.err, agent.ErrRequestCancelled) {
+					slog.Debug("Non-interactive: agent processing cancelled", "session_id", sess.ID)
+					// A cap stops the run through the context, so report it
+					// as a cap; a real interrupt stays an error.
+					if w.Limit() == nil && ctx.Err() != nil {
+						return finishRun(w, ctx.Err())
+					}
+					return finishRun(w, nil)
+				}
+				return finishRun(w, fmt.Errorf("agent processing failed: %w", result.err))
+			}
+			return finishRun(w, nil)
+
+		case event := <-sessionEvents:
+			if event.Payload.ID == sess.ID {
+				w.SetCostUSD(event.Payload.Cost)
+			}
+
+		case event := <-messageEvents:
+			msg := event.Payload
+			if msg.SessionID == sess.ID && msg.Role == message.Tool {
+				observeToolResults(w, msg)
+			}
+							if answer.isReply(msg) {
+					stopSpinner()
+					w.Turn(msg.ID, msg.FinishReason() == message.FinishReasonToolUse)
+					answer.write(msg)
+				}
+
+		case <-ctx.Done():
+			stopSpinner()
+			answer.flush(ctx, app.Messages)
+			return finishRun(w, ctx.Err())
+		}
+
+		// A cap stops the run at the next boundary, after the event that
+		// crossed it has been written.
+		if w.Limit() != nil {
+			cancel()
+		}
 	}
-	return answer.printUntilDone(ctx, messageEvents, done, app.Messages, beforeWait, stopSpinner)
 }
+
+// runWriter sends text from the answer printer to the run's writer.
+type runWriter struct{ w *runjson.Writer }
+
+func (r runWriter) Write(p []byte) (int, error) {
+	r.w.Text(string(p))
+	return len(p), nil
+}
+
+// finishRun writes the final output of the run and maps it to an exit
+// error.
+func finishRun(w *runjson.Writer, runErr error) error {
+	_, err := w.Finish(runErr)
+	return err
+}
+
+// reconcileFinalAnswer appends the tail of the last assistant message that
+// the event stream did not deliver, so the answer is complete in the JSON
+// output and in plain text even when the run ended before its last message
+// update was seen.
+func reconcileFinalAnswer(ctx context.Context, app *App, w *runjson.Writer, sessionID string, read map[string]int, printed *bool) {
+	msgs, err := app.Messages.List(context.WithoutCancel(ctx), sessionID)
+	if err != nil {
+		slog.Warn("Non-interactive: failed to read the final answer", "session_id", sessionID, "error", err)
+		return
+	}
+	for i := len(msgs) - 1; i >= 0; i-- {
+		msg := msgs[i]
+		if msg.Role != message.Assistant || msg.IsSummaryMessage {
+			continue
+		}
+		content := msg.Content().String()
+		readBytes := read[msg.ID]
+		if len(content) <= readBytes {
+			return
+		}
+		tail := content[readBytes:]
+		if readBytes == 0 {
+			tail = strings.TrimLeft(tail, " \t")
+		}
+		if *printed || strings.TrimSpace(tail) != "" {
+			*printed = true
+			w.Text(tail)
+		}
+		return
+	}
+}
+
+// observeToolResults records the tool results of one tool message, so the
+// writer can report refusals and tool failures.
+func observeToolResults(w *runjson.Writer, msg message.Message) {
+	for _, tr := range msg.ToolResults() {
+		refused := tr.IsError && runjson.IsRefusal(tr.Content)
+					w.ToolResult(msg.ID, tr.ToolCallID, tr.Name, tr.IsError, refused)
+		}
+	}
 
 func (app *App) UpdateAgentModel(ctx context.Context) error {
 	coord := app.Agent()
