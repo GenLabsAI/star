@@ -24,8 +24,10 @@
 //!   directory (electron-builder's per-user default is
 //!   `%LOCALAPPDATA%\Programs\<productName>`), so the result is found by
 //!   probing for the executable rather than assumed. The launcher also owns the
-//!   Start Menu shortcut itself, since silent installs do not reliably leave one
-//!   behind.
+//!   Start Menu shortcuts itself, since silent installs do not reliably leave
+//!   one behind: Paseo's own entry, plus the `Star Desktop` entry users click.
+//!   A `Star Desktop` link left by an older install that pointed at the acp-ui
+//!   build is repaired in place.
 //! - macOS: `.dmg` mounted and copied straight into `~/Applications` (Paseo
 //!   publishes no `.app.tar.gz`).
 //! - Linux: `.AppImage` saved executable into `~/bin` plus a best-effort
@@ -45,6 +47,15 @@ const LOG_FILE: &str = "desktop.log";
 /// rather than Star's own (which only carry `star` and `star-core`).
 const DESKTOP_RELEASE_LATEST: &str = "https://api.github.com/repos/getpaseo/paseo/releases/latest";
 const APP_NAME: &str = "Paseo";
+/// The Start Menu name users know. Star used to ship the acp-ui app under
+/// this name, so an old install's link carries it too.
+const SHORTCUT_NAME: &str = "Star Desktop";
+/// Path fragments that prove a shortcut points at the old acp-ui build Star
+/// used to install as "Star Desktop".
+const OLD_DESKTOP_TOKENS: &[&str] = &["acp-ui", "acp_ui", "acpui"];
+/// The old build's product name. Star's app is Paseo, so a binary called this
+/// is never the app the launcher installs.
+const OLD_DESKTOP_EXE: &str = "star desktop";
 
 /// Kick off the desktop ensure on a background thread. Never blocks.
 pub fn ensure_desktop_async() {
@@ -95,10 +106,10 @@ fn ensure_desktop() -> Result<(), String> {
         );
     }
     // The silent NSIS install does not reliably leave a Start Menu entry,
-    // so the launcher owns the shortcut itself. Cheap once it exists: a
-    // single file-exists check on the background thread.
+    // so the launcher owns the shortcuts itself. Cheap once they exist: a
+    // file-exists check plus a read of the link target per launch.
     #[cfg(target_os = "windows")]
-    ensure_windows_shortcut()?;
+    ensure_windows_shortcut(&install_dir)?;
     Ok(())
 }
 
@@ -491,47 +502,234 @@ fn install_msi(msi_bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Make sure the desktop app is in the Start Menu.
+/// Make sure the desktop app is in the Start Menu under both names.
 ///
 /// The silent NSIS install does not reliably create a Start Menu entry, so
-/// the launcher owns the shortcut itself:
+/// the launcher owns Paseo's own entry:
 /// `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Paseo\Paseo.lnk`.
-/// Creating it is idempotent and also repairs installs from before this
-/// step existed. An MSI install that already left its own shortcut behind
-/// is left alone.
+/// Creating it is idempotent. An MSI install that already left its own
+/// shortcut behind is left alone.
+///
+/// The entry users click is `Star Desktop`. An install from before Star
+/// switched to Paseo left that link pointing at the old acp-ui app, so this
+/// repairs it in place: only a link that proves to be the old app, or that
+/// points at a path that no longer exists, is rewritten. A link the user
+/// aimed at something else is never touched.
 #[cfg(target_os = "windows")]
-fn ensure_windows_shortcut() -> Result<(), String> {
+fn ensure_windows_shortcut(install_dir: &Path) -> Result<(), String> {
     let appdata = std::env::var_os("APPDATA")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .ok_or_else(|| "could not locate the app-data directory".to_string())?;
-    let link = start_menu_link_in(&appdata);
-    if link.is_file() {
-        return Ok(());
-    }
     let dir = find_desktop_dir()
         .ok_or_else(|| "desktop app folder has no executable to link".to_string())?;
     let target = pick_main_exe(&dir, APP_NAME)
         .ok_or_else(|| "desktop app folder has no executable to link".to_string())?;
+
+    let paseo_link = start_menu_link_in(&appdata);
+    if !paseo_link.is_file() {
+        create_link_parent(&paseo_link)?;
+        create_shortcut(&paseo_link, &target, &dir)?;
+    }
+
+    let programs = start_menu_programs_in(&appdata);
+    let mut links = star_desktop_links_in(&programs);
+    if links.is_empty() {
+        let link = star_desktop_link_in(&appdata);
+        create_link_parent(&link)?;
+        create_shortcut(&link, &target, &dir)?;
+        log_line(
+            install_dir,
+            &format!(
+                "Star Desktop: created the Start Menu shortcut at {}",
+                link.display()
+            ),
+        );
+        links.push(link);
+    }
+    for link in links {
+        let existing = read_shortcut_target(&link).map(|path| path.to_string_lossy().to_string());
+        let exists = existing
+            .as_deref()
+            .is_some_and(|path| Path::new(path).is_file());
+        match shortcut_action(existing.as_deref(), exists, &target) {
+            ShortcutAction::Keep => {}
+            ShortcutAction::Leave => log_line(
+                install_dir,
+                &format!(
+                    "Star Desktop: left {} alone, its target is not the old app",
+                    link.display()
+                ),
+            ),
+            ShortcutAction::Repair => {
+                create_shortcut(&link, &target, &dir)?;
+                log_line(
+                    install_dir,
+                    &format!(
+                        "Star Desktop: repaired {} to point at {}",
+                        link.display(),
+                        target.display()
+                    ),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Make the folder a link lives in.
+#[cfg(target_os = "windows")]
+fn create_link_parent(link: &Path) -> Result<(), String> {
     if let Some(parent) = link.parent() {
         fs::create_dir_all(parent)
             .map_err(|e| format!("could not create the Start Menu folder: {e}"))?;
     }
-    create_shortcut(&link, &target, &dir)
+    Ok(())
 }
 
-/// Join the Start Menu link path under an app-data dir. Pure for tests;
-/// the only caller fills in `%APPDATA%`.
+/// Read the target of an existing `.lnk` through the Windows shell object.
+/// Returns `None` for a link that cannot be read, which is never rewritten.
+#[cfg(target_os = "windows")]
+fn read_shortcut_target(link: &Path) -> Option<PathBuf> {
+    let script = format!(
+        "$ws = New-Object -ComObject WScript.Shell; \
+         $sc = $ws.CreateShortcut('{}'); $sc.TargetPath",
+        ps_quote(&link.to_string_lossy()),
+    );
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let raw = String::from_utf8_lossy(&output.stdout);
+    let target = raw.trim();
+    if target.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(target))
+    }
+}
+
+/// The Start Menu `Programs` folder under an app-data dir.
 /// Compiled out of non-Windows builds except under test.
 #[cfg(any(target_os = "windows", test))]
-fn start_menu_link_in(appdata: &Path) -> PathBuf {
+fn start_menu_programs_in(appdata: &Path) -> PathBuf {
     appdata
         .join("Microsoft")
         .join("Windows")
         .join("Start Menu")
         .join("Programs")
+}
+
+/// Join Paseo's own Start Menu link path under an app-data dir. Pure for
+/// tests; the only caller fills in `%APPDATA%`.
+/// Compiled out of non-Windows builds except under test.
+#[cfg(any(target_os = "windows", test))]
+fn start_menu_link_in(appdata: &Path) -> PathBuf {
+    start_menu_programs_in(appdata)
         .join(APP_NAME)
         .join(format!("{APP_NAME}.lnk"))
+}
+
+/// Join the `Star Desktop` link path under an app-data dir: at the top of the
+/// Start Menu `Programs` folder, where the old acp-ui install put it.
+/// Compiled out of non-Windows builds except under test.
+#[cfg(any(target_os = "windows", test))]
+fn star_desktop_link_in(appdata: &Path) -> PathBuf {
+    start_menu_programs_in(appdata).join(format!("{SHORTCUT_NAME}.lnk"))
+}
+
+/// Every existing `Star Desktop.lnk` in the Start Menu: at the top of
+/// `Programs` or one folder down, both of which the old installers used.
+/// Found links are repaired in place rather than duplicated.
+/// Compiled out of non-Windows builds except under test.
+#[cfg(any(target_os = "windows", test))]
+fn star_desktop_links_in(programs: &Path) -> Vec<PathBuf> {
+    let file = format!("{SHORTCUT_NAME}.lnk");
+    let mut found = Vec::new();
+    let Ok(entries) = fs::read_dir(programs) else {
+        return found;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() {
+            let is_link = path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(&file));
+            if is_link {
+                found.push(path);
+            }
+            continue;
+        }
+        let nested = path.join(&file);
+        if nested.is_file() {
+            found.push(nested);
+        }
+    }
+    found
+}
+
+/// Does this shortcut target prove it is the old acp-ui build? The old app
+/// was upstream `formulahendry/acp-ui` rebranded to product name
+/// "Star Desktop", so its path names acp-ui or its binary is
+/// `Star Desktop.exe`. The app Star installs now is Paseo, so none of these
+/// can match it.
+/// Compiled out of non-Windows builds except under test.
+#[cfg(any(target_os = "windows", test))]
+fn is_old_acp_ui_target(target: &str) -> bool {
+    let lowered = target.to_lowercase().replace('/', "\\");
+    if OLD_DESKTOP_TOKENS
+        .iter()
+        .any(|token| lowered.contains(token))
+    {
+        return true;
+    }
+    // Normalize separators first: the host running this test is not always
+    // Windows, and `Path` only splits on the host's separator.
+    let normalized = target.replace('\\', "/");
+    Path::new(&normalized)
+        .file_stem()
+        .is_some_and(|stem| stem.to_string_lossy().to_lowercase() == OLD_DESKTOP_EXE)
+}
+
+/// What to do with a `Star Desktop` link that already exists.
+#[cfg(any(target_os = "windows", test))]
+#[derive(Debug, PartialEq, Eq)]
+enum ShortcutAction {
+    /// It already points at the installed app.
+    Keep,
+    /// It points at the old acp-ui app, or at a path that is gone.
+    Repair,
+    /// It points at something else, which is the user's choice.
+    Leave,
+}
+
+/// Decide from the link's current target. An unreadable link is left alone:
+/// nothing proves it is ours. A readable link is repaired only when it is the
+/// old app or its target no longer exists.
+/// Compiled out of non-Windows builds except under test.
+#[cfg(any(target_os = "windows", test))]
+fn shortcut_action(existing: Option<&str>, existing_exists: bool, wanted: &Path) -> ShortcutAction {
+    let Some(existing) = existing else {
+        return ShortcutAction::Leave;
+    };
+    if same_target(existing, wanted) {
+        return ShortcutAction::Keep;
+    }
+    if is_old_acp_ui_target(existing) || !existing_exists {
+        return ShortcutAction::Repair;
+    }
+    ShortcutAction::Leave
+}
+
+/// Windows paths are case- and separator-insensitive.
+/// Compiled out of non-Windows builds except under test.
+#[cfg(any(target_os = "windows", test))]
+fn same_target(existing: &str, wanted: &Path) -> bool {
+    let normalize = |value: &str| value.replace('/', "\\").to_lowercase();
+    normalize(existing) == normalize(&wanted.to_string_lossy())
 }
 
 /// Pick the executable a shortcut should point at: `<App>.exe` when it is
@@ -975,6 +1173,119 @@ mod tests {
                 .join("Paseo")
                 .join("Paseo.lnk")
         );
+    }
+
+    /// The link users click must be called "Star Desktop", at the top of the
+    /// Start Menu `Programs` folder where the old acp-ui install put it.
+    #[test]
+    fn star_desktop_link_is_named_and_placed_for_users() {
+        let base = Path::new("AppData");
+        let link = star_desktop_link_in(base);
+        assert_eq!(link.file_name().unwrap(), "Star Desktop.lnk");
+        assert_eq!(link, start_menu_programs_in(base).join("Star Desktop.lnk"));
+    }
+
+    /// An old install's link is found wherever it sits, so it is repaired
+    /// instead of duplicated. Unrelated links and folders are ignored.
+    #[test]
+    fn finds_existing_star_desktop_links_in_both_layouts() {
+        let base = temp_base("links");
+        let programs = start_menu_programs_in(&base);
+        let top = programs.join("Star Desktop.lnk");
+        fs::create_dir_all(&programs).expect("create programs");
+        fs::write(&top, b"x").expect("write top-level link");
+        assert_eq!(star_desktop_links_in(&programs), vec![top.clone()]);
+
+        let nested_dir = programs.join("Star Desktop");
+        fs::create_dir_all(&nested_dir).expect("create folder");
+        let nested = nested_dir.join("Star Desktop.lnk");
+        fs::write(&nested, b"x").expect("write nested link");
+        let found = star_desktop_links_in(&programs);
+        assert!(
+            found.contains(&top) && found.contains(&nested),
+            "found {found:?}"
+        );
+
+        fs::write(programs.join("Paseo.lnk"), b"x").expect("write other link");
+        assert_eq!(star_desktop_links_in(&programs).len(), 2);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// The old app is provably identified, and the installed app never is.
+    #[test]
+    fn recognises_only_the_old_acp_ui_target() {
+        assert!(is_old_acp_ui_target(
+            r"C:\Users\me\AppData\Local\Programs\acp-ui\acp-ui.exe"
+        ));
+        assert!(is_old_acp_ui_target(
+            r"C:\Users\me\AppData\Local\Programs\Star Desktop\Star Desktop.exe"
+        ));
+        assert!(is_old_acp_ui_target(
+            r"C:\Users\me\AppData\Local\acp_ui\app.exe"
+        ));
+        assert!(!is_old_acp_ui_target(
+            r"C:\Users\me\AppData\Local\Programs\Paseo\Paseo.exe"
+        ));
+        assert!(!is_old_acp_ui_target(r"C:\Users\me\bin\star.exe"));
+        assert!(!is_old_acp_ui_target(r"C:\Program Files\Other\MyApp.exe"));
+    }
+
+    /// A link that already points at the installed app is never rewritten.
+    #[test]
+    fn keeps_a_link_that_already_points_at_the_app() {
+        let wanted = Path::new(r"C:\Users\me\AppData\Local\Programs\Paseo\Paseo.exe");
+        assert_eq!(
+            shortcut_action(Some(&wanted.to_string_lossy()), true, wanted),
+            ShortcutAction::Keep
+        );
+        assert_eq!(
+            shortcut_action(
+                Some(r"c:/users/me/appdata/local/programs/paseo/paseo.exe"),
+                true,
+                wanted
+            ),
+            ShortcutAction::Keep
+        );
+    }
+
+    /// Only a proven old target, a vanished target, or an empty link is
+    /// rewritten; a link the user aimed at a working program is not.
+    #[test]
+    fn repairs_old_or_missing_targets_but_never_a_users_choice() {
+        let wanted = Path::new(r"C:\Users\me\AppData\Local\Programs\Paseo\Paseo.exe");
+        assert_eq!(
+            shortcut_action(
+                Some(r"C:\Users\me\AppData\Local\Programs\acp-ui\acp-ui.exe"),
+                true,
+                wanted
+            ),
+            ShortcutAction::Repair
+        );
+        assert_eq!(
+            shortcut_action(Some(r"D:\gone\Star Desktop.exe"), false, wanted),
+            ShortcutAction::Repair
+        );
+        assert_eq!(
+            shortcut_action(Some(r"C:\Tools\chosen\chosen.exe"), false, wanted),
+            ShortcutAction::Repair
+        );
+        assert_eq!(
+            shortcut_action(Some(r"C:\Tools\chosen\chosen.exe"), true, wanted),
+            ShortcutAction::Leave
+        );
+        assert_eq!(shortcut_action(None, false, wanted), ShortcutAction::Leave);
+    }
+
+    /// The `Star Desktop` target is the app Star installs, even when an old
+    /// leftover executable sits next to it.
+    #[test]
+    fn star_desktop_target_is_the_installed_app() {
+        let dir = temp_base("shortcut-target");
+        fs::write(dir.join("Star Desktop.exe"), b"x").expect("write old exe");
+        fs::write(dir.join("Uninstall Paseo.exe"), b"x").expect("write uninstaller");
+        fs::write(dir.join("Paseo.exe"), b"x").expect("write app");
+        assert_eq!(pick_main_exe(&dir, APP_NAME), Some(dir.join("Paseo.exe")));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// electron-builder's per-user install lands in

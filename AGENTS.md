@@ -354,7 +354,9 @@ the daemon serves both list it from that single entry.
 - `launcher/src/desktop.rs` — runs `star-core paseo` on every launch (before
   any network lookup, so it is local and never skipped), installs Paseo's latest
   desktop app silently per-user from Paseo's releases, and owns the Windows
-  Start Menu shortcut. Everything logs to `~/bin/desktop.log`.
+  Start Menu shortcuts: Paseo's own entry, plus **Star Desktop**, which is
+  repaired in place when it still points at the old acp-ui app. Everything
+  logs to `~/bin/desktop.log`.
 - `clients/paseo-star/README.md` — the wiring, and what both clients read.
 - `demo/paseo-star/` — a Star-scoped daemon plus its web UI.
 

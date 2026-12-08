@@ -65,7 +65,10 @@ launcher:
 1. wires Star into Paseo's config (it runs before every network step,
    and hands the core the launcher's absolute path),
 2. silently installs the latest Paseo desktop app per-user (no admin),
-3. adds a Start Menu entry on Windows (silent installs skip it).
+3. adds the **Star Desktop** Start Menu entry on Windows (silent installs
+   skip it). A `Star Desktop` entry left by the old acp-ui app, or one that
+   points at a path that no longer exists, is repaired in place to open the
+   installed app; an entry the user pointed somewhere else is left alone.
 
 Every later `star` launch repeats the wiring, so a config Paseo rewrote, or
 an install that moved, is repaired without the user doing anything.
@@ -120,3 +123,6 @@ and `star paseo` repairs.
   shared state, so the command refuses to rewrite a file it cannot read.
   Fix or move the file, then run it again.
 - **The desktop app never appears.** Check `~/bin/desktop.log`.
+- **Star Desktop opens an old app.** Run `star` once: the launcher repairs a
+  `Star Desktop` entry that still points at the old acp-ui build, and logs
+  what it did in `~/bin/desktop.log`.
