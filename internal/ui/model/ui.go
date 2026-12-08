@@ -1091,8 +1091,8 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
 		}
 		cmds = append(cmds, util.ReportInfo(fmt.Sprintf(
-			"This workspace now runs in the cloud (handoff %s): %d tracked and %d untracked files are up there, %d deleted. Nothing needs to stay on this laptop — keep typing; your next prompt runs in the cloud.",
-			msg.summary.HandoffID, msg.summary.Tracked, msg.summary.Untracked, msg.summary.Deleted,
+			"This workspace now runs in the cloud (handoff %s). %d tracked and %d untracked files went up; nothing needs to stay on the laptop.",
+			msg.summary.HandoffID, msg.summary.Tracked, msg.summary.Untracked,
 		)))
 		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
 			cmds = append(cmds, cmd)
