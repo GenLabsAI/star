@@ -412,19 +412,6 @@ func runNonInteractive(
 		}
 	}()
 
-	// Automatically approve all permission requests for this
-	// non-interactive session, as local mode does: nothing here answers a
-	// prompt, so the run would wait on the first one forever. A server
-	// that predates the endpoint answers 404; carry on regardless, since
-	// runs that need no permission still work there.
-			if err := c.AutoApproveSession(ctx, ws.ID, sess.ID); err != nil {
-			if !errors.Is(err, client.ErrNotFound) {
-				return err
-			}
-			slog.Warn("Server cannot auto-approve permissions; tool calls that need permission will wait for approval",
-				"session_id", sess.ID, "error", err)
-		}
-
 	events, err := c.SubscribeEvents(ctx, ws.ID)
 	if err != nil {
 		return fmt.Errorf("failed to subscribe to events: %w", err)

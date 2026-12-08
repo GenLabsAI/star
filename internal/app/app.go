@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -19,6 +20,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/catwalk/v3/pkg/catwalk"
+	"charm.land/fantasy"
 	"github.com/charmbracelet/crush/internal/agent"
 	"github.com/charmbracelet/crush/internal/agent/notify"
 	"github.com/charmbracelet/crush/internal/agent/tools"
@@ -523,26 +525,36 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 	// Report session identity to herdr.
 	app.ReportCurrentSession(sess.ID)
 
-		answer, err := newAnswerPrinter(ctx, runWriter{w}, sess.ID, app.Messages, continueSessionID != "" || useLast)
-		if err != nil {
-			return err
-		}
-
-		// Report the session ID, the spend before this run and the live spend
-		// of the session, so the caps and the JSON output are accurate.
-		w.Start(sess.ID)
-		w.SetCostBaseline(sess.Cost)
-		sessionEvents := app.Sessions.Subscribe(ctx)
-
-		// Subscribe before the run starts so no message update is missed. The
-		// broker drops events for a subscriber that does not exist yet.
-		messageEvents := app.Messages.Subscribe(ctx)
-
-		type response struct {
-			result *fantasy.AgentResult
-			err    error
+	answer, err := newAnswerPrinter(ctx, runWriter{w}, sess.ID, app.Messages, continueSessionID != "" || useLast)
+	if err != nil {
+		return err
 	}
 
+	// Report the session ID, the spend before this run and the live spend
+	// of the session, so the caps and the JSON output are accurate.
+	w.Start(sess.ID)
+	w.SetCostBaseline(sess.Cost)
+	sessionEvents := app.Sessions.Subscribe(ctx)
+
+	// Message IDs that already exist, so a continued session's history is
+	// not counted as this run's turns or tool results.
+	knownMessages := make(map[string]struct{})
+	if existing, err := app.Messages.List(ctx, sess.ID); err != nil {
+		slog.Warn("Non-interactive: failed to list existing messages", "session_id", sess.ID, "error", err)
+	} else {
+		for _, m := range existing {
+			knownMessages[m.ID] = struct{}{}
+		}
+	}
+
+	// Subscribe before the run starts so no message update is missed. The
+	// broker drops events for a subscriber that does not exist yet.
+	messageEvents := app.Messages.Subscribe(ctx)
+
+	type response struct {
+		result *fantasy.AgentResult
+		err    error
+	}
 	done := make(chan response, 1)
 	coord := app.Agent()
 	go func(ctx context.Context, sessionID, prompt string) {
@@ -573,12 +585,16 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 			// so it doesn't get hidden by the terminal due to inactivity.
 			_, _ = fmt.Fprintf(os.Stderr, ansi.SetIndeterminateProgressBar)
 		}
+	}
 
-			select {
+	for {
+		beforeWait()
+		select {
 		case result := <-done:
 			stopSpinner()
-							answer.flush(ctx, app.Messages)
-				if result.result != nil {
+			reconcileFinalStats(ctx, app, w, sess.ID, knownMessages)
+			answer.flush(ctx, app.Messages)
+			if result.result != nil {
 				// The agent reports every step it ran, which is the exact
 				// turn count even when no message event was seen.
 				w.SetTurns(len(result.result.Steps))
@@ -607,14 +623,15 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 			if msg.SessionID == sess.ID && msg.Role == message.Tool {
 				observeToolResults(w, msg)
 			}
-							if answer.isReply(msg) {
-					stopSpinner()
-					w.Turn(msg.ID, msg.FinishReason() == message.FinishReasonToolUse)
-					answer.write(msg)
-				}
+			if answer.isReply(msg) {
+				stopSpinner()
+				w.Turn(msg.ID, msg.FinishReason() == message.FinishReasonToolUse)
+				answer.write(msg)
+			}
 
 		case <-ctx.Done():
 			stopSpinner()
+			reconcileFinalStats(ctx, app, w, sess.ID, knownMessages)
 			answer.flush(ctx, app.Messages)
 			return finishRun(w, ctx.Err())
 		}
@@ -642,15 +659,55 @@ func finishRun(w *runjson.Writer, runErr error) error {
 	return err
 }
 
-// reconcileFinalAnswer appends the tail of the last assistant message that
-// the event stream did not deliver, so the answer is complete in the JSON
-// output and in plain text even when the run ended before its last message
-// update was seen.
-func reconcileFinalAnswer(ctx context.Context, app *App, w *runjson.Writer, sessionID string, read map[string]int, printed *bool) {
+// reconcileFinalStats counts the turns and tool results that the event
+// stream did not deliver, using the messages stored after the run. The
+// answer text is flushed separately by the answer printer.
+func reconcileFinalStats(ctx context.Context, app *App, w *runjson.Writer, sessionID string, known map[string]struct{}) {
 	msgs, err := app.Messages.List(context.WithoutCancel(ctx), sessionID)
 	if err != nil {
-		slog.Warn("Non-interactive: failed to read the final answer", "session_id", sessionID, "error", err)
+		slog.Warn("Non-interactive: failed to read the final messages", "session_id", sessionID, "error", err)
 		return
+	}
+	for i := len(msgs) - 1; i >= 0; i-- {
+		msg := msgs[i]
+		if _, ok := known[msg.ID]; ok || msg.IsSummaryMessage {
+			continue
+		}
+		switch msg.Role {
+		case message.Assistant:
+			if len(msg.Parts) > 0 {
+				w.CountTurn(msg.ID)
+			}
+		case message.Tool:
+			observeToolResults(w, msg)
+		}
+	}
+}
+
+// reconcileFinalMessages reads the session after the run and fills in what
+// the event stream did not deliver: turns, tool results (so a refusal or a
+// tool failure is never missed) and the tail of the final answer. The run
+// can finish before its last message update reaches the loop, and the JSON
+// outcome must not depend on that race.
+func reconcileFinalMessages(ctx context.Context, app *App, w *runjson.Writer, sessionID string, known map[string]struct{}, read map[string]int, printed *bool) {
+	msgs, err := app.Messages.List(context.WithoutCancel(ctx), sessionID)
+	if err != nil {
+		slog.Warn("Non-interactive: failed to read the final messages", "session_id", sessionID, "error", err)
+		return
+	}
+	for i := len(msgs) - 1; i >= 0; i-- {
+		msg := msgs[i]
+		if _, ok := known[msg.ID]; ok || msg.IsSummaryMessage {
+			continue
+		}
+		switch msg.Role {
+		case message.Assistant:
+			if len(msg.Parts) > 0 {
+				w.CountTurn(msg.ID)
+			}
+		case message.Tool:
+			observeToolResults(w, msg)
+		}
 	}
 	for i := len(msgs) - 1; i >= 0; i-- {
 		msg := msgs[i]
@@ -679,9 +736,9 @@ func reconcileFinalAnswer(ctx context.Context, app *App, w *runjson.Writer, sess
 func observeToolResults(w *runjson.Writer, msg message.Message) {
 	for _, tr := range msg.ToolResults() {
 		refused := tr.IsError && runjson.IsRefusal(tr.Content)
-					w.ToolResult(msg.ID, tr.ToolCallID, tr.Name, tr.IsError, refused)
-		}
+		w.ToolResult(msg.ID, tr.ToolCallID, tr.Name, tr.IsError, refused)
 	}
+}
 
 func (app *App) UpdateAgentModel(ctx context.Context) error {
 	coord := app.Agent()

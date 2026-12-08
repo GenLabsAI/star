@@ -218,6 +218,18 @@ func (w *Writer) SetTurns(n int) {
 	}
 }
 
+// CountTurn counts a turn read from the session after the run. It never
+// arms the turn cap: the run is over, so no further turn can start.
+func (w *Writer) CountTurn(messageID string) {
+	if messageID != "" {
+		if _, ok := w.turnIDs[messageID]; ok {
+			return
+		}
+		w.turnIDs[messageID] = struct{}{}
+	}
+	w.turns++
+}
+
 // ToolResult records one tool result. A tool result is counted once per
 // message and call.
 func (w *Writer) ToolResult(messageID, toolCallID, name string, failed, refused bool) {

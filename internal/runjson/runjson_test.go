@@ -226,6 +226,20 @@ func TestTurnMoreOnLaterUpdate(t *testing.T) {
 	require.Equal(t, 1, w.turns, "one message is one turn")
 }
 
+// TestCountTurnDoesNotArmCap covers reconciliation after the run: a turn
+// read from the session must be counted without arming a cap that could
+// no longer stop anything.
+func TestCountTurnDoesNotArmCap(t *testing.T) {
+	t.Parallel()
+
+	w := New(&bytes.Buffer{}, Options{MaxTurns: 1})
+	w.Start("s")
+	w.CountTurn("m1")
+	w.CountTurn("m1")
+	require.Equal(t, 1, w.turns)
+	require.Nil(t, w.Limit())
+}
+
 // TestMaxCostCap checks that the spend cap stops the run and reports the
 // spend of this run only.
 func TestMaxCostCap(t *testing.T) {
