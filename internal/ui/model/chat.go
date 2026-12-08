@@ -1145,13 +1145,13 @@ func (m *Chat) RegroupToolItems(msg *message.Message) bool {
 
 	grouped := make([]chat.MessageItem, 0, len(items))
 	for i := 0; i < len(items); {
-		if !chat.GroupableTool(items[i].ToolCall().Name) || !items[i].Finished() {
+		if !chat.GroupableTool(items[i].ToolCall().Name) || !items[i].Finished() || chat.OwnRowTool(items[i]) {
 			grouped = append(grouped, items[i])
 			i++
 			continue
 		}
 		j := i
-		for j < len(items) && chat.GroupableTool(items[j].ToolCall().Name) && items[j].Finished() {
+		for j < len(items) && chat.GroupableTool(items[j].ToolCall().Name) && items[j].Finished() && !chat.OwnRowTool(items[j]) {
 			j++
 		}
 		grouped = append(grouped, chat.NewToolGroupItem(m.com.Styles, items[i:j]))

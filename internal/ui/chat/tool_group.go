@@ -333,6 +333,14 @@ func groupItemStatus(item ToolMessageItem) ToolStatus {
 	return item.Status()
 }
 
+// OwnRowTool reports whether an item must not be folded into a summary row.
+// An image block keeps its own row so its picture, header and keys stay
+// visible; every other groupable call can be counted away.
+func OwnRowTool(item MessageItem) bool {
+	own, ok := item.(interface{ OwnRow() bool })
+	return ok && own.OwnRow()
+}
+
 // groupToolItems collapses runs of consecutive groupable, finished tools into
 // a single [ToolGroupItem], preserving order. Edits, writes, and subagent
 // calls flush the current run and render on their own.
@@ -362,6 +370,13 @@ func groupToolItems(sty *styles.Styles, items []MessageItem) []MessageItem {
 	}
 
 	for _, item := range items {
+		if OwnRowTool(item) {
+			// An image block keeps its own row: folding it into a group
+			// would hide the picture and its keys behind a count.
+			flush()
+			out = append(out, item)
+			continue
+		}
 		if toolItem, ok := item.(ToolMessageItem); ok && GroupableTool(toolItem.ToolCall().Name) {
 			run = append(run, toolItem)
 			continue

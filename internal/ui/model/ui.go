@@ -983,6 +983,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.beginFrameUpdate()
 	// Update terminal capabilities
 	m.caps.Update(msg)
+	// An image block draws only what the terminal can paint, so it reads the
+	// same capability record the file picker uses.
+	chat.SetImageCapabilities(&m.caps)
 	m.trackTurnOutcome(msg)
 	switch msg := msg.(type) {
 	case tea.EnvMsg:
@@ -1421,6 +1424,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case copyChatHighlightMsg:
 		cmds = append(cmds, m.copyChatHighlight())
+	case chat.ImageOpenResultMsg:
+		// The browser open ran in a cmd; store its one-line result on the
+		// image block that asked for it, so the path shows in the header.
+		if item := m.chat.MessageItem(msg.ItemID); item != nil {
+			if setter, ok := item.(interface{ SetImageNotice(string) }); ok {
+				setter.SetImageNotice(msg.Notice)
+			}
+		}
 	case chat.ForkRequestMsg:
 		if m.session == nil {
 			break

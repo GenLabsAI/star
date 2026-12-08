@@ -111,6 +111,20 @@ func fitImage(id string, img image.Image, cs CellSize, cols, rows int) image.Ima
 	return img
 }
 
+// Store caches img for a later Render at the given cell size, without
+// sending anything to the terminal. The block renderer paints cells from
+// this cache, so a transcript image needs no round-trip to show up.
+func Store(id string, img image.Image, cs CellSize, cols, rows int) {
+	if img == nil || cols <= 0 || rows <= 0 {
+		return
+	}
+	fitted := fitImage(id, img, cs, cols, rows)
+	key := imageKey{id: id, cols: cols, rows: rows}
+	cachedMutex.Lock()
+	cachedImages[key] = cachedImage{img: fitted, cols: cols, rows: rows}
+	cachedMutex.Unlock()
+}
+
 // HasTransmitted checks if the image with the given ID has already been
 // transmitted to the terminal.
 func HasTransmitted(id string, cols, rows int) bool {
