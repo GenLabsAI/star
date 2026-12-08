@@ -63,6 +63,7 @@ func (s *stubCoordinator) SetMainAgent(string) error                     { retur
 func (s *stubCoordinator) GenerateTitle(context.Context, string, string) {}
 func (s *stubCoordinator) SetHostContext(proto.HostContext)              {}
 func (s *stubCoordinator) HostContext() proto.HostContext                { return proto.HostContext{} }
+func (s *stubCoordinator) SmallModel() agent.Model                       { return agent.Model{} }
 
 // stubSessions is a minimal session.Service that returns a fixed list
 // (and supports Get by ID). All other methods return zero values; the

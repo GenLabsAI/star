@@ -74,6 +74,7 @@ func (c *blockingCoordinator) UpdateModels(context.Context) error            { r
 func (c *blockingCoordinator) GenerateTitle(context.Context, string, string) {}
 func (c *blockingCoordinator) SetHostContext(proto.HostContext)              {}
 func (c *blockingCoordinator) HostContext() proto.HostContext                { return proto.HostContext{} }
+func (c *blockingCoordinator) SmallModel() agent.Model                       { return agent.Model{} }
 
 func (c *blockingCoordinator) SetMainAgent(agentName string) error {
 	c.lastMainAgentSet.Store(agentName)

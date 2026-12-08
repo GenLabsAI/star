@@ -226,6 +226,7 @@ func (c *scriptedCoordinator) UpdateModels(context.Context) error { return nil }
 func (c *scriptedCoordinator) SetHostContext(proto.HostContext) {}
 
 func (c *scriptedCoordinator) HostContext() proto.HostContext { return proto.HostContext{} }
+func (c *scriptedCoordinator) SmallModel() agent.Model        { return agent.Model{} }
 
 func (c *scriptedCoordinator) IsBusy() bool                            { return false }
 func (c *scriptedCoordinator) IsSessionBusy(string) bool               { return false }
