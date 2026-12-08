@@ -73,29 +73,27 @@ func lineEqual(a, b uv.Line) bool {
 // renderRow renders a single buffer line in isolation. Rendering line by line
 // is what makes the cache possible: [uv.Buffer.Render] renders the whole grid,
 // changed or not.
+//
+// A cell holding the inline-code sentinel (styles.CodespanPadding, U+00A0
+// U+FE0E) renders as a plain space. The cell keeps the sentinel so a selection
+// copy can turn it back into backticks, but a terminal can take its variation
+// selector for something else and rewind its cursor over the row, which drops
+// the cells after it. The frame then stops matching the screen it descends
+// from, and later repaints skip the cells they believe are already right, so
+// the old text stays on screen. Only that one cell value is rewritten:
+// no-break spaces and emoji selectors in the message itself are the user's
+// characters and go through untouched.
 func (c *frameRowCache) renderRow(canvas uv.ScreenBuffer, y int) string {
 	if y < 0 || y >= len(canvas.Lines) || len(c.scratch.Lines) == 0 {
 		return ""
 	}
 	c.rendered++
-	copy(c.scratch.Lines[0], canvas.Lines[y])
-	return strings.TrimRight(stableRowText(c.scratch.Render()), " ")
-}
-
-// stableRowText hands the terminal a plain space where the cell buffer holds
-// the inline-code sentinel (styles.CodespanPadding, U+00A0 U+FE0E).
-//
-// The cell keeps the sentinel so a selection copy can turn it back into
-// backticks, but a terminal can take its variation selector for something else
-// and rewind its cursor over the row, dropping the cells that follow. The frame
-// then stops matching the screen it descends from, the next incremental repaint
-// skips the cells it believes are already right, and the old text stays visible
-// until a full redraw (a resize, or the heal repaint). Only the sentinel is
-// rewritten: no-break spaces and emoji selectors in the message itself are the
-// user's text and go through untouched.
-func stableRowText(s string) string {
-	if !strings.Contains(s, styles.CodespanPadding) {
-		return s
+	line := c.scratch.Lines[0]
+	copy(line, canvas.Lines[y])
+	for i := range line {
+		if line[i].Content == styles.CodespanPadding {
+			line[i].Content = " "
+		}
 	}
-	return strings.ReplaceAll(s, styles.CodespanPadding, " ")
+	return strings.TrimRight(c.scratch.Render(), " ")
 }

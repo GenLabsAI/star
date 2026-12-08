@@ -29,7 +29,6 @@ func TestFrameRowsReplaceCodespanPadding(t *testing.T) {
 
 	require.NotContains(t, got, styles.CodespanPadding, "the sentinel must not reach the terminal")
 	require.Equal(t, "run  go build  ❤\ufe0f now", got)
-	require.Equal(t, ansi.StringWidth("run  go build  ❤\ufe0f now"), ansi.StringWidth(got))
 }
 
 // The markdown path is the one that puts the sentinel on screen: an assistant
