@@ -28,6 +28,14 @@ func (m *mockWakeupPublisher) PublishMustDeliver(_ context.Context, eventType pu
 	m.Publish(eventType, payload)
 }
 
+// snapshot copies the published events under the lock: timers publish
+// from their own goroutines, so tests must not read the slice directly.
+func (m *mockWakeupPublisher) snapshot() []pubsub.Event[pubsub.WakeupEvent] {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]pubsub.Event[pubsub.WakeupEvent](nil), m.events...)
+}
+
 type mockWakeupScheduledPublisher struct {
 	events []pubsub.Event[pubsub.WakeupScheduledEvent]
 	mu     sync.Mutex
@@ -44,6 +52,14 @@ func (m *mockWakeupScheduledPublisher) Publish(eventType pubsub.EventType, paylo
 
 func (m *mockWakeupScheduledPublisher) PublishMustDeliver(_ context.Context, eventType pubsub.EventType, payload pubsub.WakeupScheduledEvent) {
 	m.Publish(eventType, payload)
+}
+
+// snapshot copies the published events under the lock; see
+// mockWakeupPublisher.snapshot.
+func (m *mockWakeupScheduledPublisher) snapshot() []pubsub.Event[pubsub.WakeupScheduledEvent] {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]pubsub.Event[pubsub.WakeupScheduledEvent](nil), m.events...)
 }
 
 type mockWakeupCanceledPublisher struct {
@@ -64,6 +80,14 @@ func (m *mockWakeupCanceledPublisher) PublishMustDeliver(_ context.Context, even
 	m.Publish(eventType, payload)
 }
 
+// snapshot copies the published events under the lock; see
+// mockWakeupPublisher.snapshot.
+func (m *mockWakeupCanceledPublisher) snapshot() []pubsub.Event[pubsub.WakeupCanceledEvent] {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]pubsub.Event[pubsub.WakeupCanceledEvent](nil), m.events...)
+}
+
 func TestWakeupScheduler(t *testing.T) {
 	t.Parallel()
 
@@ -79,36 +103,35 @@ func TestWakeupScheduler(t *testing.T) {
 	s.Schedule("sess1", delay, "reason1", "prompt1")
 
 	// Verify WakeupScheduledEvent was published
-	require.Len(t, pubWakeupScheduled.events, 1)
-	require.Equal(t, pubsub.CreatedEvent, pubWakeupScheduled.events[0].Type)
-	require.Equal(t, "sess1", pubWakeupScheduled.events[0].Payload.SessionID)
-	require.Equal(t, "reason1", pubWakeupScheduled.events[0].Payload.Reason)
-	require.Equal(t, "prompt1", pubWakeupScheduled.events[0].Payload.Prompt)
+	scheduled := pubWakeupScheduled.snapshot()
+	require.Len(t, scheduled, 1)
+	require.Equal(t, pubsub.CreatedEvent, scheduled[0].Type)
+	require.Equal(t, "sess1", scheduled[0].Payload.SessionID)
+	require.Equal(t, "reason1", scheduled[0].Payload.Reason)
+	require.Equal(t, "prompt1", scheduled[0].Payload.Prompt)
 
 	// Wait for timer to fire
 	time.Sleep(delay * 2)
 
 	// Verify WakeupEvent was published
-	pubWakeup.mu.Lock()
-	require.Len(t, pubWakeup.events, 1)
-	require.Equal(t, pubsub.UpdatedEvent, pubWakeup.events[0].Type)
-	require.Equal(t, "sess1", pubWakeup.events[0].Payload.SessionID)
-	require.Equal(t, "reason1", pubWakeup.events[0].Payload.Reason)
-	require.Equal(t, "prompt1", pubWakeup.events[0].Payload.Prompt)
-	pubWakeup.mu.Unlock()
+	fired := pubWakeup.snapshot()
+	require.Len(t, fired, 1)
+	require.Equal(t, pubsub.UpdatedEvent, fired[0].Type)
+	require.Equal(t, "sess1", fired[0].Payload.SessionID)
+	require.Equal(t, "reason1", fired[0].Payload.Reason)
+	require.Equal(t, "prompt1", fired[0].Payload.Prompt)
 
 	// Test Cancel
 	s.Schedule("sess2", delay*10, "reason2", "prompt2")
 	s.Cancel("sess2")
 
 	// Verify WakeupCanceledEvent was published
-	require.Len(t, pubWakeupCanceled.events, 1)
-	require.Equal(t, pubsub.DeletedEvent, pubWakeupCanceled.events[0].Type)
-	require.Equal(t, "sess2", pubWakeupCanceled.events[0].Payload.SessionID)
+	canceled := pubWakeupCanceled.snapshot()
+	require.Len(t, canceled, 1)
+	require.Equal(t, pubsub.DeletedEvent, canceled[0].Type)
+	require.Equal(t, "sess2", canceled[0].Payload.SessionID)
 
 	// Wait to ensure timer doesn't fire
 	time.Sleep(delay * 2)
-	pubWakeup.mu.Lock()
-	require.Len(t, pubWakeup.events, 1) // still just the first one
-	pubWakeup.mu.Unlock()
+	require.Len(t, pubWakeup.snapshot(), 1) // still just the first one
 }
