@@ -504,6 +504,17 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 	w.SetCostBaseline(sess.Cost)
 	sessionEvents := app.Sessions.Subscribe(ctx)
 
+	// Message IDs that already exist, so a continued session's history is
+	// not counted as this run's turns or tool results.
+	knownMessages := make(map[string]struct{})
+	if existing, err := app.Messages.List(ctx, sess.ID); err != nil {
+		slog.Warn("Non-interactive: failed to list existing messages", "session_id", sess.ID, "error", err)
+	} else {
+		for _, m := range existing {
+			knownMessages[m.ID] = struct{}{}
+		}
+	}
+
 	// Subscribe before the run starts so no message update is missed. The
 	// broker drops events for a subscriber that does not exist yet.
 	messageEvents := app.Messages.Subscribe(ctx)
@@ -552,7 +563,7 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 		select {
 		case result := <-done:
 			stopSpinner()
-			reconcileFinalAnswer(ctx, app, w, sess.ID, messageReadBytes, &printed)
+			reconcileFinalMessages(ctx, app, w, sess.ID, knownMessages, messageReadBytes, &printed)
 			if result.result != nil {
 				// The agent reports every step it ran, which is the exact
 				// turn count even when no message event was seen.
@@ -612,7 +623,7 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 
 		case <-ctx.Done():
 			stopSpinner()
-			reconcileFinalAnswer(ctx, app, w, sess.ID, messageReadBytes, &printed)
+			reconcileFinalMessages(ctx, app, w, sess.ID, knownMessages, messageReadBytes, &printed)
 			return finishRun(w, ctx.Err())
 		}
 
@@ -631,15 +642,30 @@ func finishRun(w *runjson.Writer, runErr error) error {
 	return err
 }
 
-// reconcileFinalAnswer appends the tail of the last assistant message that
-// the event stream did not deliver, so the answer is complete in the JSON
-// output and in plain text even when the run ended before its last message
-// update was seen.
-func reconcileFinalAnswer(ctx context.Context, app *App, w *runjson.Writer, sessionID string, read map[string]int, printed *bool) {
+// reconcileFinalMessages reads the session after the run and fills in what
+// the event stream did not deliver: turns, tool results (so a refusal or a
+// tool failure is never missed) and the tail of the final answer. The run
+// can finish before its last message update reaches the loop, and the JSON
+// outcome must not depend on that race.
+func reconcileFinalMessages(ctx context.Context, app *App, w *runjson.Writer, sessionID string, known map[string]struct{}, read map[string]int, printed *bool) {
 	msgs, err := app.Messages.List(context.WithoutCancel(ctx), sessionID)
 	if err != nil {
-		slog.Warn("Non-interactive: failed to read the final answer", "session_id", sessionID, "error", err)
+		slog.Warn("Non-interactive: failed to read the final messages", "session_id", sessionID, "error", err)
 		return
+	}
+	for i := len(msgs) - 1; i >= 0; i-- {
+		msg := msgs[i]
+		if _, ok := known[msg.ID]; ok || msg.IsSummaryMessage {
+			continue
+		}
+		switch msg.Role {
+		case message.Assistant:
+			if len(msg.Parts) > 0 {
+				w.CountTurn(msg.ID)
+			}
+		case message.Tool:
+			observeToolResults(w, msg)
+		}
 	}
 	for i := len(msgs) - 1; i >= 0; i-- {
 		msg := msgs[i]
