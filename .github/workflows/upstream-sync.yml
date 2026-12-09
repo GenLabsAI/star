@@ -60,10 +60,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          body="$(cat .sync-report.md)"
           existing="$(gh pr list --head upstream/sync --base main --state open --json number --jq '.[0].number // empty')"
+          # A run with nothing new exits before it writes a report; keep the
+          # body it already has.
+          if [ -f .sync-report.md ]; then
+            body="$(cat .sync-report.md)"
+          else
+            body=""
+          fi
           if [ -n "$existing" ]; then
-            gh pr edit "$existing" --title "chore: sync upstream charmbracelet/crush" --body "$body"
+            if [ -n "$body" ]; then
+              gh pr edit "$existing" --title "chore: sync upstream charmbracelet/crush" --body "$body"
+            fi
             echo "Updated pull request #$existing"
           else
             gh pr create --base main --head upstream/sync \
@@ -87,24 +95,10 @@ jobs:
             echo "refusing to merge $head" >&2
             exit 1
           fi
-          gh pr ready "$pr"
-
-      - name: Wait for the pull request checks
-        if: success()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          pr="$(gh pr list --head upstream/sync --base main --state open --json number --jq '.[0].number // empty')"
-          # No checks configured is not a failure; a failing check is. The
-          # merge step still fails if branch protection blocks the merge.
-          rollup="$(gh pr view "$pr" --json statusCheckRollup --jq '.statusCheckRollup | length')"
-          if [ "${rollup:-0}" = "0" ]; then
-            echo "no pull request checks to wait for"
-          else
-            gh pr checks "$pr" --watch --fail-fast || {
-              echo "a pull request check failed; not merging" >&2
-              exit 1
-            }
+          # The sync step already ran go build and go test. Only a draft PR
+          # needs the transition; gh pr ready fails on a ready PR.
+          if [ "$(gh pr view "$pr" --json isDraft --jq .isDraft)" = "true" ]; then
+            gh pr ready "$pr"
           fi
 
       - name: Merge into main and wait for the tag
