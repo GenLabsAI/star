@@ -94,6 +94,11 @@ type SessionAgentCall struct {
 	RunID             string
 	Channel           string
 	HiddenUserMessage bool
+	// Automated marks a prompt an automated system sent (a scheduled
+	// wakeup, the yeehaw autopilot) rather than one the user typed. It
+	// rides on the stored text part so the transcript can draw it muted
+	// and badged, including after a restart.
+	Automated bool
 	// QueueOnly delivers the call only into an active turn; on an idle
 	// session Run returns ErrSessionIdle instead of starting one.
 	QueueOnly bool
@@ -1464,6 +1469,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			queuedMessages = []SessionAgentCall{{
 				SessionID: call.SessionID,
 				Prompt:    promptText,
+				Automated: true,
 				Accepted:  a.BeginAccepted(call.SessionID),
 			}}
 		} else {
@@ -1899,7 +1905,12 @@ func (a *sessionAgent) createUserMessage(ctx context.Context, call SessionAgentC
 			Parts: []message.ContentPart{*call.Report},
 		})
 	}
-	parts := []message.ContentPart{message.TextContent{Text: call.Prompt, Hidden: call.HiddenUserMessage, Context: modelContext}}
+	parts := []message.ContentPart{message.TextContent{
+		Text:      call.Prompt,
+		Hidden:    call.HiddenUserMessage,
+		Automated: call.Automated,
+		Context:   modelContext,
+	}}
 	var attachmentParts []message.ContentPart
 	for _, attachment := range call.Attachments {
 		attachmentParts = append(attachmentParts, message.BinaryContent{Path: attachment.FilePath, MIMEType: attachment.MimeType, Data: attachment.Content})

@@ -337,8 +337,14 @@ type Styles struct {
 	// Chat
 	// Messages - chat message item styles
 	Messages struct {
-		UserBlurred      lipgloss.Style
-		UserFocused      lipgloss.Style
+		UserBlurred lipgloss.Style
+		UserFocused lipgloss.Style
+		// Automated prompts (scheduled wakeups, the yeehaw autopilot) draw
+		// with these, weaker than a typed message, plus a badge.
+		AutomatedBlurred lipgloss.Style
+		AutomatedFocused lipgloss.Style
+		AutomatedText    lipgloss.Style
+		AutomatedBadge   lipgloss.Style
 		AssistantBlurred lipgloss.Style
 		AssistantFocused lipgloss.Style
 		NoContent        lipgloss.Style

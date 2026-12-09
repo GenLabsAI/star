@@ -81,6 +81,10 @@ type TextContent struct {
 	Text string `json:"text"`
 	// Hidden marks generated user continuations that remain in model history.
 	Hidden bool `json:"hidden,omitempty"`
+	// Automated marks a prompt an automated system sent (a scheduled
+	// wakeup, the yeehaw autopilot) rather than one the user typed. The
+	// transcript draws these muted and badged.
+	Automated bool `json:"automated,omitempty"`
 	// Context is text sent to the model ahead of the prompt, such as host
 	// context and user notes. It is stored so the replayed history matches
 	// what the model saw, which signed thinking blocks depend on.
@@ -173,6 +177,12 @@ func (m *Message) HasShellCommand() bool {
 		}
 	}
 	return false
+}
+
+// IsAutomated reports whether the prompt was sent by an automated system
+// rather than typed by the user.
+func (m *Message) IsAutomated() bool {
+	return m.Role == User && m.Content().Automated
 }
 
 // IsPrompt reports whether the message is something the user typed.
