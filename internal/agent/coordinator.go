@@ -1216,7 +1216,14 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
 	// Memory is attached like the rest of the built-ins and filtered by
 	// `allowed` below, so the coder gets it and the read-only agents do
 	// not: planning must not rewrite what the project knows.
-	allTools = append(allTools, memory.NewTool(memory.NewStores(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory)))
+	memoryStores := memory.NewStores(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory)
+	// Resolve the account once for the tool, so a save goes to the account
+	// when the user is signed in. Signed out or with no git remote, the
+	// stores stay local and say so.
+	if err := memoryStores.AttachAccount(context.Background()); err != nil {
+		slog.Debug("Memory stays on this machine", "reason", err)
+	}
+	allTools = append(allTools, memory.NewTool(memoryStores))
 
 	// Interactive-only, and never given to subagents; effectiveToolNames
 	// is what decides both.

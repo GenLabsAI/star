@@ -244,6 +244,17 @@ var (
 	bareRepoRe = regexp.MustCompile(`(?i)\b(?:repo|repository|github|clone)\s+([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9_.-]{1,100})\b`)
 )
 
+// ProjectKey is the account memory key for this repository:
+// host/owner/name, lowercased. It is the same on a laptop and on a cloud
+// machine, which is what makes one project one memory. It is empty when no
+// repository is known.
+func (r Repo) ProjectKey() string {
+	if !r.Known() || r.Host == "" || r.Owner == "" || r.Name == "" {
+		return ""
+	}
+	return strings.ToLower(r.Host + "/" + r.Owner + "/" + strings.TrimSuffix(r.Name, ".git"))
+}
+
 // RepoSummary is a one-line description used in logs and tests.
 func (r Repo) Summary() string {
 	if !r.Known() {

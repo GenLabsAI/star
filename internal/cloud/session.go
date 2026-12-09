@@ -101,6 +101,11 @@ func ClearSessionID() error {
 	return nil
 }
 
+// SessionCredential returns the session id Star uses on user-side API
+// calls: an explicit DECA_SESSION_ID wins, then the one saved at login. It
+// is the same cookie memory sync sends.
+func SessionCredential() string { return sessionID() }
+
 // sessionID resolves the credential Star uses on user-side cloud calls: an
 // explicit DECA_SESSION_ID wins, then the one saved at login.
 func sessionID() string {

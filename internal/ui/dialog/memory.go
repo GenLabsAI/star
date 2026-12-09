@@ -1,6 +1,7 @@
 package dialog
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -50,6 +51,9 @@ type Memory struct {
 	bodyOffset int
 
 	status string
+	// account says where notes are saved: the user's account, or this
+	// machine only and why.
+	account string
 
 	width  int
 	help   help.Model
@@ -96,6 +100,10 @@ func (m *Memory) Status() string { return m.status }
 // worse than one they cannot read.
 func (m *Memory) reload() {
 	m.stores = memory.NewStores(m.com.Workspace.WorkingDir(), m.com.Config().Options.DataDirectory)
+	// The dialog reads the cache; it never waits on the network. The
+	// account line still says who owns these notes.
+	_ = m.stores.AttachAccount(context.Background())
+	m.account = m.stores.AccountSummary()
 	items, err := m.stores.List()
 	if err != nil {
 		m.status = err.Error()
@@ -182,6 +190,9 @@ func (m *Memory) dialogContent() string {
 		rc.TitleInfo = t.Dialog.SecondaryText.Render(memoryScopeLabel(m.items[m.cursor]))
 	}
 	rc.AddPart(m.innerContent(innerWidth))
+	if m.account != "" {
+		rc.AddPart(t.Dialog.SecondaryText.Width(innerWidth).Padding(0, 1).Render(m.account))
+	}
 	if m.status != "" {
 		rc.AddPart(t.Dialog.SecondaryText.Width(innerWidth).Padding(0, 1).Render(m.status))
 	}
