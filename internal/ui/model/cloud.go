@@ -165,7 +165,6 @@ func (m *UI) sendCloudMessage(content string, attachments []message.Attachment) 
 	if m.cloudActiveFor(sessionID) || m.turnInFlight(sessionID) {
 		return util.ReportWarn("A cloud turn is already running — esc cancels it")
 	}
-	m.chat.SetAnimationsAllowed(true)
 	common.StartTurn(sessionID)
 	if m.showPendingTurn(sessionID, content, attachments) {
 		m.chat.ScrollToBottom()

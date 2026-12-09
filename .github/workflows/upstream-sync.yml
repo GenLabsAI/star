@@ -1,0 +1,96 @@
+name: upstream-sync
+
+# Brings charmbracelet/crush into Star twice a week, on the long-lived
+# upstream/sync branch. This workflow never pushes main and never merges the
+# pull request: ccocks reviews the proof first.
+
+on:
+  schedule:
+    - cron: "0 6 * * 3,6" # Wednesday and Saturday, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: upstream/sync
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Configure git
+        run: |
+          git config user.name "star-upstream-sync"
+          git config user.email "upstream-sync@users.noreply.github.com"
+
+      - name: Merge, apply rules, build and test
+        id: sync
+        run: |
+          set -o pipefail
+          chmod +x scripts/sync-upstream.sh
+          scripts/sync-upstream.sh 2>&1 | tee sync.log
+
+      - name: Push upstream/sync
+        if: success()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Only this branch. main is never pushed by this workflow.
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            HEAD:refs/heads/upstream/sync
+
+      - name: Open or update the pull request
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          body="$(cat .sync-report.md)"
+          existing="$(gh pr list --head upstream/sync --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --title "chore: sync upstream charmbracelet/crush" --body "$body"
+            echo "Updated pull request #$existing"
+          else
+            gh pr create --base main --head upstream/sync \
+              --title "chore: sync upstream charmbracelet/crush" \
+              --body "$body"
+          fi
+
+      - name: Report a failed run
+        if: failure()
+        run: |
+          {
+            echo "The sync did not finish. Nothing was pushed and nothing was merged."
+            echo
+            echo '```'
+            tail -n 80 sync.log 2>/dev/null || echo "no log"
+            echo '```'
+          } > .sync-report.md
+          existing="$(gh pr list --head upstream/sync --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh pr comment "$existing" --body-file .sync-report.md
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: upstream-sync-log
+          path: |
+            sync.log
+            .sync-report.md
+          retention-days: 30

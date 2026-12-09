@@ -84,6 +84,8 @@ func (w *countingWorkspace) AgentQueuedPrompts(string) int {
 	return len(w.queued)
 }
 
+func (w *countingWorkspace) AgentRunningBackgroundJobs(string) int { return 0 }
+
 func (w *countingWorkspace) AgentQueuedPromptsList(string) []string {
 	w.queueListCalls++
 	return w.queued
@@ -130,8 +132,10 @@ func (w *countingWorkspace) AgentModel() workspace.AgentModel {
 	return w.model
 }
 
-func (w *countingWorkspace) AgentSessionModel(string) workspace.AgentModel {
-	return w.AgentModel()
+// AgentSessionStatus reports the default model, as for a session not yet
+// pinned.
+func (w *countingWorkspace) AgentSessionStatus(string) (bool, workspace.AgentModel) {
+	return w.agentBusy, w.AgentModel()
 }
 
 func (w *countingWorkspace) LSPGetStates() map[string]workspace.LSPClientInfo {
@@ -202,7 +206,7 @@ func (w *countingWorkspace) resetCounters() {
 
 // newBusyUI builds a UI wired to the stub workspace with an active session
 // "s1", enough state for Update to run end to end.
-func newBusyUI(ws *countingWorkspace) *UI {
+func newBusyUI(ws workspace.Workspace) *UI {
 	com := common.DefaultCommon(ws)
 	return &UI{
 		com:         com,
@@ -572,17 +576,17 @@ func TestSetSessionMessagesGatesAnimationsOnBusy(t *testing.T) {
 	// animation clock so the ghost spinner stays still.
 	cmd := m.setSessionMessages(msgs)
 	require.Nil(t, cmd, "setSessionMessages must not start animations when agent is idle")
-	require.False(t, m.chat.animAllowed, "an idle session reload must freeze the animation clock")
-	require.Nil(t, m.chat.EnsureAnimating(), "a frozen clock must not arm while idle")
-	require.False(t, m.chat.animRunning)
+	require.True(t, m.animClock.frozen, "an idle session reload must freeze the animation clock")
+	require.Nil(t, m.ensureAnimating(), "a frozen clock must not arm while idle")
+	require.False(t, m.animClock.running)
 
 	// When the agent is busy, the clock may run for the same message.
 	warmCaches(m, true)
 	cmd = m.setSessionMessages(msgs)
 	require.Nil(t, cmd, "setSessionMessages must not arm the clock itself")
-	require.True(t, m.chat.animAllowed, "setSessionMessages must allow animations when agent is busy")
-	require.NotNil(t, m.chat.EnsureAnimating(), "a visible spinning message must arm the clock")
-	require.True(t, m.chat.animRunning)
+	require.False(t, m.animClock.frozen, "setSessionMessages must allow animations when agent is busy")
+	require.NotNil(t, m.ensureAnimating(), "a visible spinning message must arm the clock")
+	require.True(t, m.animClock.running)
 }
 
 // TestBusyProbeReEnablesFrozenAnimationClock pins the boot race: a session
@@ -614,21 +618,21 @@ func TestBusyProbeReEnablesFrozenAnimationClock(t *testing.T) {
 	require.False(t, m.isAgentBusy(), "boot: the memoized busy state is not populated yet")
 	cmd := m.setSessionMessages(msgs)
 	require.Nil(t, cmd)
-	require.False(t, m.chat.animAllowed, "the boot reload must freeze the clock off the unpopulated cache")
-	require.Nil(t, m.chat.EnsureAnimating(), "the frozen clock must not arm")
-	require.False(t, m.chat.animRunning)
+	require.True(t, m.animClock.frozen, "the boot reload must freeze the clock off the unpopulated cache")
+	require.Nil(t, m.ensureAnimating(), "the frozen clock must not arm")
+	require.False(t, m.animClock.running)
 
 	// The authoritative probe lands: the agent is busy. The gate must
 	// re-open so the visible spinner ticks.
 	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, ready: true, agentBusy: true})
-	require.True(t, m.chat.animAllowed, "a busy probe must re-enable the animation gate")
-	require.NotNil(t, m.chat.EnsureAnimating(), "a visible spinning item must arm the clock once allowed")
-	require.True(t, m.chat.animRunning)
+	require.False(t, m.animClock.frozen, "a busy probe must re-enable the animation gate")
+	require.NotNil(t, m.ensureAnimating(), "a visible spinning item must arm the clock once allowed")
+	require.True(t, m.animClock.running)
 
 	// An idle probe must not re-freeze the clock on its own: the ghost
 	// guard belongs to the session reload, not to the probe.
 	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, ready: true, agentBusy: false})
-	require.True(t, m.chat.animAllowed, "an idle probe must leave the gate alone")
+	require.False(t, m.animClock.frozen, "an idle probe must leave the gate alone")
 }
 
 // TestStaleBusyRefreshDiscardedAndReDispatched pins the generation guard for
@@ -775,6 +779,85 @@ func TestBusyRefreshCarriesReadyAndModel(t *testing.T) {
 	sel := m.selectedLargeModel()
 	require.NotNil(t, sel)
 	require.Equal(t, "test-model", sel.ModelCfg.Model, "the probe must land the model in the cache")
+}
+
+// statusWorkspace answers the busy probe's agent questions in one call, as
+// the client/server workspace does.
+type statusWorkspace struct {
+	countingWorkspace
+	status             workspace.AgentStatus
+	statusCalls        int
+	sessionStatusCalls int
+}
+
+func (w *statusWorkspace) AgentStatus() workspace.AgentStatus {
+	w.statusCalls++
+	return w.status
+}
+
+func (w *statusWorkspace) AgentSessionStatus(string) (bool, workspace.AgentModel) {
+	w.sessionStatusCalls++
+	return w.status.Busy, w.status.Model
+}
+
+// TestBusyRefreshUsesSingleAgentStatus: a workspace that reports the
+// agent's status in one round trip is asked once per probe instead of
+// once each for readiness, busy state and model.
+func TestBusyRefreshUsesSingleAgentStatus(t *testing.T) {
+	pinTTLs(t)
+
+	ws := &statusWorkspace{status: workspace.AgentStatus{
+		Busy:  true,
+		Model: workspace.AgentModel{ModelCfg: config.SelectedModel{Model: "test-model", Provider: "prov"}},
+	}}
+	m := newBusyUI(ws)
+
+	_, cmd := m.Update(plainMsg{}) // stale caches: the backstop dispatches
+	runCmds(m, cmd)
+
+	require.Equal(t, 1, ws.statusCalls)
+	require.LessOrEqual(t, ws.sessionStatusCalls, 1)
+	require.Zero(t, ws.agentBusyCalls)
+	require.Zero(t, ws.modelCalls)
+	require.True(t, m.agentReady)
+	sel := m.selectedLargeModel()
+	require.NotNil(t, sel)
+	require.Equal(t, "test-model", sel.ModelCfg.Model)
+}
+
+// sessionModelWorkspace runs its session on a model off the default.
+type sessionModelWorkspace struct {
+	statusWorkspace
+	sessionModel workspace.AgentModel
+}
+
+func (w *sessionModelWorkspace) AgentSessionStatus(string) (bool, workspace.AgentModel) {
+	return false, w.sessionModel
+}
+
+// TestBusyRefreshShowsSessionModel: the probe reports the current session's
+// model in place of the default while keeping the workspace's agent, so
+// the input mode still follows it.
+func TestBusyRefreshShowsSessionModel(t *testing.T) {
+	pinTTLs(t)
+
+	ws := &sessionModelWorkspace{
+		statusWorkspace: statusWorkspace{status: workspace.AgentStatus{Model: workspace.AgentModel{
+			Agent:    config.AgentPlan,
+			ModelCfg: config.SelectedModel{Model: "default-model", Provider: "prov"},
+		}}},
+		sessionModel: workspace.AgentModel{ModelCfg: config.SelectedModel{Model: "session-model", Provider: "prov"}},
+	}
+	m := newBusyUI(ws)
+
+	_, cmd := m.Update(plainMsg{}) // stale caches: the backstop dispatches
+	runCmds(m, cmd)
+
+	sel := m.selectedLargeModel()
+	require.NotNil(t, sel)
+	require.Equal(t, "session-model", sel.ModelCfg.Model)
+	require.Equal(t, config.AgentPlan, sel.Agent)
+	require.Equal(t, uiInputModePlan, m.mode)
 }
 
 // TestAgentModelChangedRefreshesModel: after a model change

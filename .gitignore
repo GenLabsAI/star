@@ -75,3 +75,7 @@ demo/acp-ui-star/node_modules/
 
 # Local Go toolchain used for builds in this workspace
 .tools/
+
+# Upstream sync run output
+.sync-tmp/
+.sync-report.md

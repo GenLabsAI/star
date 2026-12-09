@@ -105,9 +105,7 @@ func (m *splashModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *splashModel) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
-	if m.model != nil {
-		return m.model.Draw(scr, area)
-	}
+	// The UI renders through View; the splash only draws its own frame.
 	return nil
 }
 

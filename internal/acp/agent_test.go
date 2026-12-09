@@ -458,8 +458,7 @@ func setupAgentTestEnv(t *testing.T) (*Agent, *app.App) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 
-	application, err := app.New(t.Context(), conn, cfgStore, skills.NewManager(nil, nil, nil))
-	require.NoError(t, err)
+	application := app.New(t.Context(), conn, cfgStore, skills.NewManager(nil, nil, nil))
 	t.Cleanup(application.Shutdown)
 
 	agent := NewAgent(application)

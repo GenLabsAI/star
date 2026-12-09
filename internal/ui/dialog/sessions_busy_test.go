@@ -16,7 +16,8 @@ import (
 func TestRenderItemBusyGlyphLeftOfTitle(t *testing.T) {
 	t.Parallel()
 
-	out := renderItem(ListItemStyles{}, "fix the parser", "2h ago", false, true, 40, nil, nil, "⠹")
+	item := &SessionItem{t: &styles.Styles{}, busy: true, busyGlyph: "⠹"}
+	out := item.renderSessionRow(ListItemStyles{}, "fix the parser", "2h ago", 40)
 	require.Contains(t, out, "⠹", "the busy spinner must render")
 	require.Less(t, strings.Index(out, "⠹"), strings.Index(out, "fix the parser"),
 		"the busy spinner belongs to the left of the session name")
@@ -28,7 +29,8 @@ func TestRenderItemBusyGlyphLeftOfTitle(t *testing.T) {
 func TestRenderItemIdleHasNoSpinner(t *testing.T) {
 	t.Parallel()
 
-	out := renderItem(ListItemStyles{}, "fix the parser", "2h ago", false, false, 40, nil, nil, "⠹")
+	item := &SessionItem{t: &styles.Styles{}, busy: false, busyGlyph: "⠹"}
+	out := item.renderSessionRow(ListItemStyles{}, "fix the parser", "2h ago", 40)
 	require.NotContains(t, out, "⠹")
 }
 

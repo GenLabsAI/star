@@ -316,7 +316,7 @@ type ForkPointItem struct {
 	*list.Versioned
 	point   ForkPoint
 	t       *styles.Styles
-	cache   map[int]string
+	cache   rowCache
 	focused bool
 	m       fuzzy.Match
 }
@@ -352,7 +352,7 @@ func (f *ForkPointItem) SetFocused(focused bool) {
 	if f.focused == focused {
 		return
 	}
-	f.cache = nil
+	f.cache = rowCache{}
 	f.focused = focused
 	if f.Versioned != nil {
 		f.Bump()
@@ -364,7 +364,7 @@ func (f *ForkPointItem) SetMatch(m fuzzy.Match) {
 	if sameFuzzyMatch(f.m, m) {
 		return
 	}
-	f.cache = nil
+	f.cache = rowCache{}
 	f.m = m
 	if f.Versioned != nil {
 		f.Bump()
@@ -388,5 +388,5 @@ func (f *ForkPointItem) Render(width int) string {
 	if f.point.Newest {
 		info = "latest"
 	}
-	return renderItem(itemStyles, title, info, f.focused, false, width, f.cache, &f.m)
+	return renderItem(itemStyles, title, info, f.focused, width, &f.cache, &f.m)
 }

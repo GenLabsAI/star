@@ -215,11 +215,11 @@ func (c *scriptedCoordinator) CancelAll() {
 	}
 }
 
-func (c *scriptedCoordinator) AddNote(string, string) {}
-
+func (c *scriptedCoordinator) AddNote(string, string)                        {}
 func (c *scriptedCoordinator) GenerateTitle(context.Context, string, string) {}
 
 func (c *scriptedCoordinator) SetMainAgent(string) error { return nil }
+func (c *scriptedCoordinator) MainAgent() string         { return "" }
 
 func (c *scriptedCoordinator) UpdateModels(context.Context) error { return nil }
 
@@ -234,8 +234,13 @@ func (c *scriptedCoordinator) QueuedPromptsList(string) []string       { return 
 func (c *scriptedCoordinator) ClearQueue(string)                       {}
 func (c *scriptedCoordinator) Summarize(context.Context, string) error { return nil }
 func (c *scriptedCoordinator) Model() agent.Model                      { return agent.Model{} }
-func (c *scriptedCoordinator) SessionModel(string) agent.Model         { return agent.Model{} }
+func (c *scriptedCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
+	return agent.Model{}, nil
+}
 func (c *scriptedCoordinator) SetSessionModels(context.Context, string, map[config.SelectedModelType]config.SelectedModel) error {
+	return nil
+}
+func (c *scriptedCoordinator) SetSessionModel(context.Context, string, config.SelectedModel) error {
 	return nil
 }
 
