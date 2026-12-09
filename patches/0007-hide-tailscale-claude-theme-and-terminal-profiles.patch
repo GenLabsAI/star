@@ -1,0 +1,512 @@
+diff --git a/packages/app/src/appearance/theme-catalog.ts b/packages/app/src/appearance/theme-catalog.ts
+index 2791df1..4140258 100644
+--- a/packages/app/src/appearance/theme-catalog.ts
++++ b/packages/app/src/appearance/theme-catalog.ts
+@@ -1,3 +1,4 @@
++import { SHOW_FEATURES } from "@/feature-flags";
+ import type { PluginThemeOption } from "@/plugins/themes";
+ import {
+   PLUGIN_THEME_PREFERENCE,
+@@ -46,7 +47,10 @@ export function resolveThemeCatalog(input: ResolveThemeCatalogInput): ThemeCatal
+   const builtInValue =
+     input.theme === PLUGIN_THEME_PREFERENCE ? FALLBACK_THEME_PREFERENCE : input.theme;
+ 
+-  const builtIn: ThemeCatalogOption[] = ORDERED_THEME_OPTIONS.map((option) => ({
++  const offeredBuiltIn = ORDERED_THEME_OPTIONS.filter(
++    (option) => SHOW_FEATURES.claudeTheme || option.name !== "claude",
++  );
++  const builtIn: ThemeCatalogOption[] = offeredBuiltIn.map((option) => ({
+     key: `built-in:${option.name}`,
+     id: option.name,
+     label: input.labelForBuiltIn(option.name),
+diff --git a/packages/app/src/appearance/theme-options.test.ts b/packages/app/src/appearance/theme-options.test.ts
+index cf96ba3..4df26da 100644
+--- a/packages/app/src/appearance/theme-options.test.ts
++++ b/packages/app/src/appearance/theme-options.test.ts
+@@ -1,8 +1,15 @@
+-import { describe, expect, it } from "vitest";
+-import { darkTheme } from "@/styles/theme";
++import { afterEach, describe, expect, it } from "vitest";
++import { SHOW_FEATURES } from "@/feature-flags";
++import { darkTheme, REGISTERED_THEMES, THEME_TO_UNISTYLES } from "@/styles/theme";
+ import { resolveThemeCatalog, resolveWindowChromeAppearance } from "./theme-catalog";
+ import type { PluginThemeOption } from "@/plugins/themes";
+ 
++const originalClaudeTheme = SHOW_FEATURES.claudeTheme;
++
++afterEach(() => {
++  SHOW_FEATURES.claudeTheme = originalClaudeTheme;
++});
++
+ const PLUGIN_THEME: PluginThemeOption = {
+   id: "catppuccin/theme/mocha",
+   serverId: "host-a",
+@@ -13,6 +20,7 @@ const PLUGIN_THEME: PluginThemeOption = {
+ 
+ describe("resolveThemeCatalog", () => {
+   it("leads with System followed by all built-in themes and plugin themes", () => {
++    SHOW_FEATURES.claudeTheme = true;
+     const selected: string[] = [];
+     const options = resolveThemeCatalog({
+       theme: "dark",
+@@ -40,6 +48,23 @@ describe("resolveThemeCatalog", () => {
+     expect(selected).toEqual(["built-in:pureBlack", "plugin:catppuccin/theme/mocha"]);
+   });
+ 
++  it("does not offer the Claude theme while it is hidden, and keeps a saved choice working", () => {
++    const options = resolveThemeCatalog({
++      theme: "claude",
++      pluginThemes: [],
++      selectedPluginTheme: null,
++      labelForBuiltIn: (name) => name,
++      onSelectBuiltIn: () => undefined,
++      onSelectPlugin: () => undefined,
++    });
++
++    expect(options.map((option) => option.id)).not.toContain("claude");
++    expect(options.filter((option) => option.selected)).toEqual([]);
++    // The theme itself stays registered, so a user who already picked it keeps it.
++    expect(THEME_TO_UNISTYLES.claude).toBe("darkClaude");
++    expect(REGISTERED_THEMES.darkClaude).toBeDefined();
++  });
++
+   it("marks the contributed plugin theme active when selected and falls back to System when missing", () => {
+     const selected: string[] = [];
+     const withPlugin = resolveThemeCatalog({
+diff --git a/packages/app/src/devices/device-display.test.ts b/packages/app/src/devices/device-display.test.ts
+index 61fcdc0..96fdfa2 100644
+--- a/packages/app/src/devices/device-display.test.ts
++++ b/packages/app/src/devices/device-display.test.ts
+@@ -1,5 +1,6 @@
+-import { describe, expect, it } from "vitest";
++import { afterEach, describe, expect, it } from "vitest";
+ import type { TFunction } from "i18next";
++import { SHOW_FEATURES } from "@/feature-flags";
+ import type { DaemonSessionSummary } from "@getpaseo/protocol/daemon-clients";
+ import {
+   formatAppDetail,
+@@ -9,6 +10,12 @@ import {
+   formatSessionTitle,
+ } from "./device-display";
+ 
++const originalTailscale = SHOW_FEATURES.tailscale;
++
++afterEach(() => {
++  SHOW_FEATURES.tailscale = originalTailscale;
++});
++
+ const translations: Record<string, string> = {
+   "devices.connected.thisDevice": "This device",
+   "devices.transport.local": "Local",
+@@ -90,7 +97,10 @@ describe("device-display formatting", () => {
+       authMethod: "password",
+     });
+     expect(formatSessionTitle(android, t)).toBe("Pixel 9 Pro");
++    SHOW_FEATURES.tailscale = true;
+     expect(formatSessionHint(android, null, t)).toBe("Tailscale · 100.84.12.9 · Android 15");
++    SHOW_FEATURES.tailscale = false;
++    expect(formatSessionHint(android, null, t)).toBe("Direct · 100.84.12.9 · Android 15");
+     expect(formatDeviceDetail(android)).toBe("Pixel 9 Pro · Android 15");
+     expect(formatAppDetail(android, t)).toBe("Mobile 0.19.0");
+ 
+diff --git a/packages/app/src/devices/device-display.ts b/packages/app/src/devices/device-display.ts
+index 836abd6..6543e32 100644
+--- a/packages/app/src/devices/device-display.ts
++++ b/packages/app/src/devices/device-display.ts
+@@ -1,4 +1,5 @@
+ import type { TFunction } from "i18next";
++import { SHOW_FEATURES } from "@/feature-flags";
+ import type {
+   DaemonSessionSummary,
+   DaemonSessionTransport,
+@@ -36,7 +37,10 @@ export function formatTransportLabel(
+     case "local":
+       return t("devices.transport.local");
+     case "tailscale":
+-      return t("devices.transport.tailscale");
++      // A Tailscale transport is still a direct connection; hide only its name.
++      return t(
++        SHOW_FEATURES.tailscale ? "devices.transport.tailscale" : "devices.transport.direct",
++      );
+     case "relay":
+       return t("devices.transport.relay");
+     case "hub":
+diff --git a/packages/app/src/devices/pair-device-section.tsx b/packages/app/src/devices/pair-device-section.tsx
+index 4941744..c75b656 100644
+--- a/packages/app/src/devices/pair-device-section.tsx
++++ b/packages/app/src/devices/pair-device-section.tsx
+@@ -15,6 +15,7 @@ import { Alert } from "@/components/ui/alert";
+ import { Button } from "@/components/ui/button";
+ import { ExternalLink } from "@/components/ui/external-link";
+ import { LoadingSpinner } from "@/components/ui/loading-spinner";
++import { SHOW_FEATURES } from "@/feature-flags";
+ import { useFetchQuery } from "@/data/query";
+ import { daemonPairingOfferQueryKey } from "@/data/daemon-pairing";
+ import { useDaemonConfig } from "@/hooks/use-daemon-config";
+@@ -246,17 +247,19 @@ function RelayConsent(props: PairDeviceBodyProps) {
+           </Button>
+         ) : null}
+       </View>
+-      <View style={styles.directRow}>
+-        <ThemedNetwork size={14} style={styles.directIcon} />
+-        <View style={styles.directContent}>
+-          <Text style={styles.directHint}>{t("pairing.device.directConnectionHint")}</Text>
+-          <ExternalLink
+-            href={TAILSCALE_DOCS_URL}
+-            label={t("pairing.device.tailscaleDocs")}
+-            accessibilityLabel={t("pairing.device.tailscaleDocsAccessibility")}
+-          />
++      {SHOW_FEATURES.tailscale ? (
++        <View style={styles.directRow}>
++          <ThemedNetwork size={14} style={styles.directIcon} />
++          <View style={styles.directContent}>
++            <Text style={styles.directHint}>{t("pairing.device.directConnectionHint")}</Text>
++            <ExternalLink
++              href={TAILSCALE_DOCS_URL}
++              label={t("pairing.device.tailscaleDocs")}
++              accessibilityLabel={t("pairing.device.tailscaleDocsAccessibility")}
++            />
++          </View>
+         </View>
+-      </View>
++      ) : null}
+     </View>
+   );
+ }
+diff --git a/packages/app/src/devices/ways-to-connect.tsx b/packages/app/src/devices/ways-to-connect.tsx
+index 09f135a..ff7ecf9 100644
+--- a/packages/app/src/devices/ways-to-connect.tsx
++++ b/packages/app/src/devices/ways-to-connect.tsx
+@@ -1,6 +1,7 @@
+ import { useCallback, useMemo, useState } from "react";
+ import { useTranslation } from "react-i18next";
+ import { SettingsCard, SettingsDetailRow, SettingsSection } from "@/components/settings";
++import { SHOW_FEATURES } from "@/feature-flags";
+ import { PairDeviceModal } from "./pair-device-modal";
+ import { CONNECTIVITY_DOCS_URL } from "./pair-device-section";
+ import { TailscaleRow } from "./tailscale-row";
+@@ -44,7 +45,7 @@ export function WaysToConnect({ serverId, onOpenRelay }: WaysToConnectProps) {
+           onPress={openPairing}
+           testID="devices-relay"
+         />
+-        <TailscaleRow serverId={serverId} />
++        {SHOW_FEATURES.tailscale ? <TailscaleRow serverId={serverId} /> : null}
+       </SettingsCard>
+       {onOpenRelay ? null : (
+         <PairDeviceModal
+diff --git a/packages/app/src/feature-flags.test.ts b/packages/app/src/feature-flags.test.ts
+new file mode 100644
+index 0000000..35b6d3c
+--- /dev/null
++++ b/packages/app/src/feature-flags.test.ts
+@@ -0,0 +1,27 @@
++import { afterEach, describe, expect, it } from "vitest";
++import { SHOW_FEATURES, startableTerminalProfiles } from "./feature-flags";
++
++const original = { ...SHOW_FEATURES };
++
++afterEach(() => {
++  SHOW_FEATURES.tailscale = original.tailscale;
++  SHOW_FEATURES.claudeTheme = original.claudeTheme;
++  SHOW_FEATURES.terminalProfiles = original.terminalProfiles;
++});
++
++describe("Star Desktop feature flags", () => {
++  it("hides every terminal profile by default and offers them all when shown", () => {
++    const profiles = [{ id: "claude" }, { id: "codex" }];
++
++    expect(SHOW_FEATURES.terminalProfiles).toBe(false);
++    expect(startableTerminalProfiles(profiles)).toEqual([]);
++
++    SHOW_FEATURES.terminalProfiles = true;
++    expect(startableTerminalProfiles(profiles)).toEqual(profiles);
++  });
++
++  it("keeps Tailscale and the Claude theme off by default", () => {
++    expect(SHOW_FEATURES.tailscale).toBe(false);
++    expect(SHOW_FEATURES.claudeTheme).toBe(false);
++  });
++});
+diff --git a/packages/app/src/feature-flags.ts b/packages/app/src/feature-flags.ts
+new file mode 100644
+index 0000000..65c4c10
+--- /dev/null
++++ b/packages/app/src/feature-flags.ts
+@@ -0,0 +1,27 @@
++/**
++ * What Star Desktop offers, in one place. Each entry hides a feature we keep:
++ * set it to `true` to offer that feature again. The code behind a hidden entry
++ * stays in place and stays tested, so bringing one back is this line only.
++ *
++ * Views read these flags at render time, so every surface agrees, and a saved
++ * choice for a hidden entry keeps working.
++ */
++export interface FeatureFlags {
++  /** Tailscale settings, the Tailscale host label, and Tailscale device status. */
++  tailscale: boolean;
++  /** The Claude theme in the theme catalog. A user who already picked it keeps it. */
++  claudeTheme: boolean;
++  /** Terminal profiles that launch a terminal program instead of an ACP agent. */
++  terminalProfiles: boolean;
++}
++
++export const SHOW_FEATURES: FeatureFlags = {
++  tailscale: false,
++  claudeTheme: false,
++  terminalProfiles: false,
++};
++
++/** The terminal profiles a user may start. Empty when the profiles are hidden. */
++export function startableTerminalProfiles<T>(profiles: readonly T[]): readonly T[] {
++  return SHOW_FEATURES.terminalProfiles ? profiles : [];
++}
+diff --git a/packages/app/src/hosts/connection-display.test.ts b/packages/app/src/hosts/connection-display.test.ts
+index 410b169..068d136 100644
+--- a/packages/app/src/hosts/connection-display.test.ts
++++ b/packages/app/src/hosts/connection-display.test.ts
+@@ -1,4 +1,5 @@
+-import { describe, expect, it } from "vitest";
++import { afterEach, describe, expect, it } from "vitest";
++import { SHOW_FEATURES } from "@/feature-flags";
+ import {
+   describeActiveConnection,
+   describeHostConnection,
+@@ -6,6 +7,12 @@ import {
+   isTailscaleEndpoint,
+ } from "./connection-display";
+ 
++const originalTailscale = SHOW_FEATURES.tailscale;
++
++afterEach(() => {
++  SHOW_FEATURES.tailscale = originalTailscale;
++});
++
+ describe("isTailscaleEndpoint", () => {
+   it("recognizes MagicDNS .ts.net hostnames with or without ports", () => {
+     expect(isTailscaleEndpoint("mac-mini.tail123.ts.net:6767")).toBe(true);
+@@ -67,6 +74,7 @@ describe("describeActiveConnection", () => {
+     expect(
+       describeActiveConnection({ type: "relay", endpoint: "relay.paseo.sh:443", display: "relay" }),
+     ).toEqual({ kind: "relay", endpoint: "relay.paseo.sh" });
++    SHOW_FEATURES.tailscale = true;
+     expect(
+       describeActiveConnection({
+         type: "directTcp",
+@@ -106,7 +114,25 @@ describe("describeActiveConnection", () => {
+     expect(formatConnectionEndpoint("127.0.0.1:6767")).toBe("127.0.0.1:6767");
+   });
+ 
++  it("describes a Tailscale host as a direct connection when Tailscale is hidden", () => {
++    expect(
++      describeActiveConnection({
++        type: "directTcp",
++        endpoint: "mac-mini.tail123.ts.net:6767",
++        display: "mac-mini.tail123.ts.net:6767",
++      }),
++    ).toEqual({ kind: "direct", endpoint: "mac-mini.tail123.ts.net:6767" });
++    expect(
++      describeHostConnection({
++        id: "direct:mac-mini.tail123.ts.net:6767",
++        type: "directTcp",
++        endpoint: "mac-mini.tail123.ts.net:6767",
++      }),
++    ).toEqual({ kind: "direct", endpoint: "mac-mini.tail123.ts.net:6767" });
++  });
++
+   it("describes configured host connections before an active connection is online", () => {
++    SHOW_FEATURES.tailscale = true;
+     expect(
+       describeHostConnection({
+         id: "direct:mac-mini.tail123.ts.net:6767",
+diff --git a/packages/app/src/hosts/connection-display.ts b/packages/app/src/hosts/connection-display.ts
+index bdbae87..e51b5ac 100644
+--- a/packages/app/src/hosts/connection-display.ts
++++ b/packages/app/src/hosts/connection-display.ts
+@@ -1,3 +1,4 @@
++import { SHOW_FEATURES } from "@/feature-flags";
+ import type { ActiveConnection } from "@/runtime/host-runtime";
+ import type { HostConnection } from "@/types/host-connection";
+ 
+@@ -85,7 +86,7 @@ export function describeActiveConnection(
+       if (options?.isLocalHost && isLoopbackEndpoint(connection.endpoint)) {
+         return { kind: "local" };
+       }
+-      if (isTailscaleEndpoint(connection.endpoint)) {
++      if (SHOW_FEATURES.tailscale && isTailscaleEndpoint(connection.endpoint)) {
+         return { kind: "tailscale", endpoint: formatConnectionEndpoint(connection.endpoint) };
+       }
+       return { kind: "direct", endpoint: formatConnectionEndpoint(connection.endpoint) };
+@@ -111,7 +112,7 @@ export function describeHostConnection(
+       if (options?.isLocalHost && isLoopbackEndpoint(connection.endpoint)) {
+         return { kind: "local" };
+       }
+-      if (isTailscaleEndpoint(connection.endpoint)) {
++      if (SHOW_FEATURES.tailscale && isTailscaleEndpoint(connection.endpoint)) {
+         return { kind: "tailscale", endpoint: formatConnectionEndpoint(connection.endpoint) };
+       }
+       return { kind: "direct", endpoint: formatConnectionEndpoint(connection.endpoint) };
+diff --git a/packages/app/src/screens/new-workspace-screen.tsx b/packages/app/src/screens/new-workspace-screen.tsx
+index d4b2324..5bb44e8 100644
+--- a/packages/app/src/screens/new-workspace-screen.tsx
++++ b/packages/app/src/screens/new-workspace-screen.tsx
+@@ -32,6 +32,7 @@ import { useCheckoutPrStatusQuery } from "@/git/use-pr-status-query";
+ import { useCheckoutStatusQuery } from "@/git/use-status-query";
+ import { ensureCheckoutStatus } from "@/git/checkout-status-cache";
+ import { useDaemonConfig } from "@/hooks/use-daemon-config";
++import { startableTerminalProfiles } from "@/feature-flags";
+ import { resolveTerminalProfiles } from "@getpaseo/protocol/terminal-profiles";
+ import type { TerminalProfile } from "@getpaseo/protocol/messages";
+ import { resolveLaunchTarget, type LaunchTarget } from "@/new-workspace-launch/target";
+@@ -1004,7 +1005,7 @@ export function NewWorkspaceScreen({
+     useFormPreferences();
+   const { config: daemonConfig } = useDaemonConfig(selectedServerId);
+   const terminalProfiles: readonly TerminalProfile[] = useMemo(
+-    () => resolveTerminalProfiles(daemonConfig?.terminalProfiles),
++    () => startableTerminalProfiles(resolveTerminalProfiles(daemonConfig?.terminalProfiles)),
+     [daemonConfig?.terminalProfiles],
+   );
+   // Manual selection wins once the user picks something; until then the target
+diff --git a/packages/app/src/screens/workspace/scripts/use-workspace-script-actions.ts b/packages/app/src/screens/workspace/scripts/use-workspace-script-actions.ts
+index 5b295a8..cdfe427 100644
+--- a/packages/app/src/screens/workspace/scripts/use-workspace-script-actions.ts
++++ b/packages/app/src/screens/workspace/scripts/use-workspace-script-actions.ts
+@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
+ import type { TunnelProviderInfo } from "@getpaseo/protocol/tunnels";
+ import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+ import { useFetchQuery } from "@/data/query";
++import { SHOW_FEATURES } from "@/feature-flags";
+ import { useSessionStore, type WorkspaceDescriptor } from "@/stores/session-store";
+ import { useHostRuntimeSnapshot } from "@/runtime/host-runtime";
+ import { useToast } from "@/contexts/toast-api-context";
+@@ -340,7 +341,14 @@ export function useWorkspaceScriptActions({
+     [tunnelErrors],
+   );
+ 
+-  const tunnelProviders = tunnelProvidersQuery.data ?? EMPTY_PROVIDERS;
++  // Tailscale Funnel is a Tailscale feature; hide it with the rest of Tailscale.
++  const tunnelProviders = useMemo(
++    () =>
++      (tunnelProvidersQuery.data ?? EMPTY_PROVIDERS).filter(
++        (provider) => SHOW_FEATURES.tailscale || provider.id !== "tailscale-funnel",
++      ),
++    [tunnelProvidersQuery.data],
++  );
+   const tunnelProvidersStatus = resolveTunnelProvidersStatus({
+     requested: tunnelProvidersRequested,
+     isPending: tunnelProvidersQuery.isPending,
+diff --git a/packages/app/src/screens/workspace/scripts/workspace-scripts-button.test.tsx b/packages/app/src/screens/workspace/scripts/workspace-scripts-button.test.tsx
+index 4234fc8..a560841 100644
+--- a/packages/app/src/screens/workspace/scripts/workspace-scripts-button.test.tsx
++++ b/packages/app/src/screens/workspace/scripts/workspace-scripts-button.test.tsx
+@@ -10,6 +10,7 @@ import type { TunnelProviderInfo } from "@getpaseo/protocol/tunnels";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { createRoot } from "react-dom/client";
+ import { ToastApiProvider } from "@/contexts/toast-api-context";
++import { SHOW_FEATURES } from "@/feature-flags";
+ import { useWorkspaceScriptActions } from "./use-workspace-script-actions";
+ import { WorkspaceScriptsButton } from "./workspace-scripts-button";
+ import { useWorkspaceScriptsMenuPages } from "./workspace-scripts-menu-pages";
+@@ -438,6 +439,7 @@ describe("WorkspaceScriptsButton", () => {
+     );
+     document.body.innerHTML = "";
+     sessionStateMock.supportsTunnels = false;
++    SHOW_FEATURES.tailscale = false;
+     openedSubPagesMock.mockClear();
+     startWorkspaceScriptMock.mockClear();
+     killTerminalMock.mockClear();
+@@ -606,6 +608,7 @@ describe("WorkspaceScriptsButton", () => {
+   });
+ 
+   it("lists available and unavailable tunnel providers and opens an exposure on click", async () => {
++    SHOW_FEATURES.tailscale = true;
+     sessionStateMock.supportsTunnels = true;
+     listTunnelProvidersMock.mockResolvedValue({
+       requestId: "req-providers",
+@@ -698,6 +701,45 @@ describe("WorkspaceScriptsButton", () => {
+     });
+   });
+ 
++  it("hides Tailscale Funnel while Tailscale is hidden", async () => {
++    sessionStateMock.supportsTunnels = true;
++    listTunnelProvidersMock.mockResolvedValue({
++      requestId: "req-providers",
++      providers: [
++        {
++          id: "tailscale-funnel",
++          pluginId: "tailscale-funnel",
++          label: "Tailscale Funnel",
++          availability: { status: "unavailable", reason: "Tailscale is not logged in" },
++        },
++      ],
++    });
++
++    current = renderScripts([
++      script({
++        scriptName: "dev",
++        type: "service",
++        lifecycle: "running",
++        port: 57483,
++        terminalId: "terminal-script-1",
++      }),
++    ]);
++
++    fireEvent.click(
++      document.querySelector('[data-testid="workspace-scripts-tunnel-dev"]') as HTMLElement,
++    );
++    await waitFor(() => {
++      expect(listTunnelProvidersMock).toHaveBeenCalled();
++    });
++    await waitFor(() => {
++      expect(
++        document.querySelector(
++          '[data-testid="workspace-scripts-tunnel-dev-provider-tailscale-funnel"]',
++        ),
++      ).toBeNull();
++    });
++  });
++
+   it("renders connecting, ready, and error tunnel states with Open, Copy, and Stop actions", async () => {
+     sessionStateMock.supportsTunnels = true;
+     listTunnelProvidersMock.mockResolvedValue({
+diff --git a/packages/app/src/screens/workspace/workspace-header-menu.tsx b/packages/app/src/screens/workspace/workspace-header-menu.tsx
+index 667fe06..4dfb21b 100644
+--- a/packages/app/src/screens/workspace/workspace-header-menu.tsx
++++ b/packages/app/src/screens/workspace/workspace-header-menu.tsx
+@@ -26,6 +26,7 @@ import {
+   useIconButtonChromeStyle,
+ } from "@/components/ui/icon-button-chrome";
+ import { TerminalProfileIcon } from "@/components/terminal-profile-icon";
++import { startableTerminalProfiles } from "@/feature-flags";
+ import { useActiveWorkspaceArchive } from "@/hooks/use-active-workspace-archive";
+ import { useDaemonConfig } from "@/hooks/use-daemon-config";
+ import {
+@@ -260,7 +261,7 @@ export function WorkspaceHeaderMenuMobile({
+   const triggerStyle = useIconButtonChromeStyle({ size: "large" });
+   const { config } = useDaemonConfig(normalizedServerId);
+   const profiles = useMemo(
+-    () => resolveTerminalProfiles(config?.terminalProfiles),
++    () => startableTerminalProfiles(resolveTerminalProfiles(config?.terminalProfiles)),
+     [config?.terminalProfiles],
+   );
+ 
+diff --git a/packages/app/src/workspace-tabs/launcher/index.tsx b/packages/app/src/workspace-tabs/launcher/index.tsx
+index 81defa8..aab8f5d 100644
+--- a/packages/app/src/workspace-tabs/launcher/index.tsx
++++ b/packages/app/src/workspace-tabs/launcher/index.tsx
+@@ -13,6 +13,7 @@ import SquarePen from "lucide-react-native/icons/square-pen";
+ import SquareTerminal from "lucide-react-native/icons/square-terminal";
+ import invariant from "tiny-invariant";
+ import { useIsCompactFormFactor } from "@/constants/layout";
++import { startableTerminalProfiles } from "@/feature-flags";
+ import { useDaemonConfig } from "@/hooks/use-daemon-config";
+ import { pluginIconComponent } from "@/plugins/icons";
+ import { useInstalledPlugins } from "@/plugins/registry";
+@@ -208,7 +209,7 @@ export function useWorkspaceTabLaunchCatalog(input: {
+       launchSelection,
+     });
+ 
+-    const profiles = resolveTerminalProfiles(config?.terminalProfiles);
++    const profiles = startableTerminalProfiles(resolveTerminalProfiles(config?.terminalProfiles));
+     const groups: WorkspaceTabLaunchGroup[] = [
+       { id: "tabs", label: null, items: [...tabItems, ...pluginItems] },
+     ];
