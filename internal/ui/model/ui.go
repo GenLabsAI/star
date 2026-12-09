@@ -60,6 +60,7 @@ import (
 	"github.com/charmbracelet/crush/internal/sshaskpass"
 	"github.com/charmbracelet/crush/internal/stringext"
 	"github.com/charmbracelet/crush/internal/terminal"
+	"github.com/charmbracelet/crush/internal/threads"
 	"github.com/charmbracelet/crush/internal/ui/attachments"
 	"github.com/charmbracelet/crush/internal/ui/chat"
 	"github.com/charmbracelet/crush/internal/ui/common"
@@ -2367,6 +2368,15 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			slog.Error("Error reported", "error", msg.Msg)
 		}
 		cmds = append(cmds, m.status.Show(msg))
+	case threads.ShortenedNote:
+		// The account kept a shorter event than the text that ran. Say so
+		// where the text is shown, instead of leaving the cut silent.
+		if msg.SessionID == m.currentSessionID() {
+			m.chat.AppendMessages(chat.NewShortenedItem(m.com.Styles, msg.Note))
+			if m.chat.Follow() {
+				m.chat.ScrollToBottom()
+			}
+		}
 	case app.UpdateAvailableMsg:
 		cmds = append(cmds, m.status.Show(util.InfoMsg{
 			Type: util.InfoTypeUpdate,
