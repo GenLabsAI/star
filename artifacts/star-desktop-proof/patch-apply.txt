@@ -1,0 +1,18 @@
+$ git rev-parse HEAD
+6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6
+
+$ for p in star/patches/00*.patch; do git apply --check "$p" && git apply "$p" && echo "applied $(basename $p)"; done
+applied 0001-desktop-package-branding.patch
+applied 0002-brand-mark-and-app-icons.patch
+applied 0003-app-ui-strings-and-links.patch
+applied 0004-skip-first-run-setup.patch
+applied 0005-star-is-the-flagship.patch
+applied 0006-cloud-host.patch
+applied 0007-hide-tailscale-claude-theme-and-terminal-profiles.patch
+applied 0008-import-past-star-conversations.patch
+applied 0009-account-area-and-star-help-links.patch
+
+$ git diff --shortstat
+ 64 files changed, 1037 insertions(+), 613 deletions(-)
+$ git diff --name-only | wc -l
+64
