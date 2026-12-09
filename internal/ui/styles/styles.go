@@ -34,12 +34,17 @@ const (
 	// backticks (see list.HighlightContent).
 	//
 	// It is a no-break space tagged with the text-presentation variation
-	// selector (U+FE0E): the pair is a single one-cell grapheme that
-	// renders as a blank and, being non-breaking, keeps word wrap from
-	// tearing a codespan between its padding and its text. The selector
-	// makes the sentinel distinct from a real no-break space in message
-	// text (pasted text, some LLM output), which a selection copy must
-	// preserve verbatim.
+	// selector (U+FE0E): the pair is a single one-cell grapheme and, being
+	// non-breaking, keeps word wrap from tearing a codespan between its
+	// padding and its text. The selector makes the sentinel distinct from a
+	// real no-break space in message text (pasted text, some LLM output),
+	// which a selection copy must preserve verbatim.
+	//
+	// The sentinel lives in the cell buffer, not in what the terminal reads:
+	// the frame layer replaces it with a plain space (model.stableRowText),
+	// because a terminal can take the selector for something else and move
+	// its cursor back over the row. The cell keeps the sentinel, so
+	// list.HighlightContent still finds it and copies backticks.
 	//
 	// The selector must be U+FE0E, not the emoji-presentation U+FE0F:
 	// ansi.StringWidth measures any cluster ending in U+FE0F as two
