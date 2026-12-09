@@ -1,16 +1,21 @@
 package cmd
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
+	"time"
 
+	"github.com/charmbracelet/crush/internal/projects"
 	"github.com/spf13/cobra"
 )
 
@@ -101,6 +106,13 @@ func runPaseo(cmd *cobra.Command, _ []string) error {
 		fmt.Fprintf(out, "Star is wired into %s\n", path)
 	} else {
 		fmt.Fprintf(out, "Star was already wired into %s\n", path)
+	}
+	// A fresh desktop opens on the user's projects, not on a setup wizard, so
+	// the first entry into Paseo's project registry comes from Star's own list.
+	if seeded, err := seedPaseoProjects(home); err != nil {
+		slog.Warn("Could not seed Star projects into Paseo", "error", err)
+	} else if seeded > 0 {
+		fmt.Fprintf(out, "Added %d Star project(s) to Paseo\n", seeded)
 	}
 	return nil
 }
@@ -376,4 +388,134 @@ func writePaseoProvider(path string) (bool, error) {
 		return false, fmt.Errorf("could not write %s: %v", path, err)
 	}
 	return true, nil
+}
+
+// paseoProject is one entry of Paseo's project registry. The desktop app lists
+// these as the user's projects, so a Star project is already there on the first
+// open instead of being asked for by a setup wizard.
+type paseoProject struct {
+	ProjectID          string  `json:"projectId"`
+	RootPath           string  `json:"rootPath"`
+	Kind               string  `json:"kind"`
+	DisplayName        string  `json:"displayName"`
+	ProjectKey         *string `json:"projectKey"`
+	CustomName         *string `json:"customName"`
+	CustomIconRevision *string `json:"customIconRevision"`
+	CreatedAt          string  `json:"createdAt"`
+	UpdatedAt          string  `json:"updatedAt"`
+	ArchivedAt         *string `json:"archivedAt"`
+}
+
+// paseoWorkspace is the workspace Paseo opens for a project. One local checkout
+// per project is enough to list it and start a session in it.
+type paseoWorkspace struct {
+	WorkspaceID               string         `json:"workspaceId"`
+	ProjectID                 string         `json:"projectId"`
+	Cwd                       string         `json:"cwd"`
+	Kind                      string         `json:"kind"`
+	DisplayName               string         `json:"displayName"`
+	Title                     *string        `json:"title"`
+	Branch                    *string        `json:"branch"`
+	WorktreeRoot              *string        `json:"worktreeRoot"`
+	BaseBranch                *string        `json:"baseBranch"`
+	IsPaseoOwnedWorktree      bool           `json:"isPaseoOwnedWorktree"`
+	MainRepoRoot              *string        `json:"mainRepoRoot"`
+	CreatedAt                 string         `json:"createdAt"`
+	UpdatedAt                 string         `json:"updatedAt"`
+	ArchivedAt                *string        `json:"archivedAt"`
+	AutoArchivedChangeRequest *string        `json:"autoArchivedChangeRequestUrl"`
+	PinnedAt                  *string        `json:"pinnedAt"`
+	Labels                    []string       `json:"labels"`
+	Metadata                  map[string]any `json:"metadata"`
+	Background                bool           `json:"background"`
+}
+
+// seedPaseoProjects gives a fresh Paseo home the Star projects this machine
+// already knows, so the first open shows them. It writes only when Paseo has no
+// project registry yet: an existing list belongs to the user and is never
+// rewritten.
+func seedPaseoProjects(home string) (int, error) {
+	projectsPath := filepath.Join(home, "projects", "projects.json")
+	workspacesPath := filepath.Join(home, "projects", "workspaces.json")
+	for _, path := range []string{projectsPath, workspacesPath} {
+		if _, err := os.Stat(path); err == nil {
+			return 0, nil
+		} else if !os.IsNotExist(err) {
+			return 0, err
+		}
+	}
+
+	list, err := projects.Load()
+	if err != nil {
+		return 0, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	seen := map[string]bool{}
+	var projectRecords []paseoProject
+	var workspaceRecords []paseoWorkspace
+	for _, project := range list.Projects {
+		root := project.Path
+		if root == "" || seen[root] {
+			continue
+		}
+		if info, err := os.Stat(root); err != nil || !info.IsDir() {
+			continue
+		}
+		seen[root] = true
+		kind := "non_git"
+		workspaceKind := "directory"
+		if info, err := os.Stat(filepath.Join(root, ".git")); err == nil && info != nil {
+			kind = "git"
+			workspaceKind = "local_checkout"
+		}
+		name := filepath.Base(filepath.Clean(root))
+		projectID := "prj_" + paseoID(root)
+		projectRecords = append(projectRecords, paseoProject{
+			ProjectID:   projectID,
+			RootPath:    root,
+			Kind:        kind,
+			DisplayName: name,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		})
+		workspaceRecords = append(workspaceRecords, paseoWorkspace{
+			WorkspaceID: "wks_" + paseoID(root+"#workspace"),
+			ProjectID:   projectID,
+			Cwd:         root,
+			Kind:        workspaceKind,
+			DisplayName: name,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+			Labels:      []string{},
+			Metadata:    map[string]any{},
+		})
+	}
+	if len(projectRecords) == 0 {
+		return 0, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(projectsPath), 0o755); err != nil {
+		return 0, err
+	}
+	projectsBody, err := json.MarshalIndent(projectRecords, "", "  ")
+	if err != nil {
+		return 0, err
+	}
+	workspacesBody, err := json.MarshalIndent(workspaceRecords, "", "  ")
+	if err != nil {
+		return 0, err
+	}
+	if err := os.WriteFile(projectsPath, append(projectsBody, '\n'), 0o644); err != nil {
+		return 0, err
+	}
+	if err := os.WriteFile(workspacesPath, append(workspacesBody, '\n'), 0o644); err != nil {
+		return 0, err
+	}
+	return len(projectRecords), nil
+}
+
+// paseoID derives a stable 16-hex-character id from a path, the shape Paseo's
+// own ids use.
+func paseoID(seed string) string {
+	sum := sha256.Sum256([]byte(seed))
+	return hex.EncodeToString(sum[:8])
 }

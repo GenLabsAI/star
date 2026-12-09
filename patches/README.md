@@ -5,7 +5,9 @@ Branding patches for the pinned upstream app, `getpaseo/paseo` **v0.20.2**
 <https://github.com/getpaseo/paseo/releases/tag/v0.20.2>).
 
 Read `docs/star-desktop-rebrand.md` first. It has the inventory, the verdict for
-each item, and the questions only ccocks can answer.
+each item, and the questions only ccocks can answer. `docs/star-desktop-stage2.md`
+covers what the app does on first open, what Cloud does today, the connect
+timeout, and what is still missing.
 
 ## Apply
 
@@ -23,6 +25,9 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0001-desktop-package-branding.patch` | Product and executable name, artifact names, Linux vendor and window class, protocol label, app name, window title, context-menu text |
 | `0002-brand-mark-and-app-icons.patch` | Star mark, icon generator, Icon Composer document layer, in-app logo |
 | `0003-app-ui-strings-and-links.patch` | 504 product-name strings across 10 locales, splash and issue links, community link, diagnostics title |
+| `0004-skip-first-run-setup.patch` | First open starts past the appearance / providers / projects / orchestration / phone wizard |
+| `0005-star-is-the-flagship.patch` | Star is first in the provider registry, reads as the product's own agent, and titles the page Star Desktop |
+| `0006-cloud-host.patch` | The host picker has exactly two rows, this machine and Cloud; Cloud starts a real Star cloud session through the desktop bridge |
 
 ## Not in a patch, on purpose
 
@@ -38,4 +43,8 @@ These need a decision from ccocks, or a build:
 - Icon binaries (`icon.icns`, `icon.ico`, the PNGs): regenerate with
   `node assets/brand/build-app-icons.mjs`. The desktop build script now runs it.
 - The placeholder star mark: our designers must approve or replace it.
-- Everything in the Star repo (launcher, docs): stage 2.
+- Everything in the Star repo (launcher, docs): done in stage 2, except the
+  decisions above.
+- A cloud host transport: `star cloud session` holds a real cloud session, but
+  Paseo cannot attach a session as a host until the account API returns a host
+  endpoint or Star runs a daemon in the cloud.

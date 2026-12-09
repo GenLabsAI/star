@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/charmbracelet/crush/internal/projects"
 	"github.com/stretchr/testify/require"
 )
 
@@ -227,4 +228,41 @@ func coreName() string {
 		return "star-core.exe"
 	}
 	return "star-core"
+}
+
+func TestSeedPaseoProjectsListsStarProjectsOnAFreshHome(t *testing.T) {
+	home := t.TempDir()
+	dataDir := t.TempDir()
+	t.Setenv("CRUSH_GLOBAL_DATA", dataDir)
+
+	repo := filepath.Join(t.TempDir(), "myrepo")
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".git"), 0o755))
+	require.NoError(t, projects.Register(repo, dataDir))
+
+	seeded, err := seedPaseoProjects(home)
+	require.NoError(t, err)
+	require.Equal(t, 1, seeded)
+
+	var projects []paseoProject
+	body, err := os.ReadFile(filepath.Join(home, "projects", "projects.json"))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(body, &projects))
+	require.Len(t, projects, 1)
+	require.Equal(t, repo, projects[0].RootPath)
+	require.Equal(t, "git", projects[0].Kind)
+	require.Equal(t, "myrepo", projects[0].DisplayName)
+	require.Regexp(t, `^prj_[0-9a-f]{16}$`, projects[0].ProjectID)
+
+	var workspaces []paseoWorkspace
+	body, err = os.ReadFile(filepath.Join(home, "projects", "workspaces.json"))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(body, &workspaces))
+	require.Len(t, workspaces, 1)
+	require.Equal(t, projects[0].ProjectID, workspaces[0].ProjectID)
+	require.Equal(t, "local_checkout", workspaces[0].Kind)
+
+	// A second run must not rewrite the list the user now owns.
+	seeded, err = seedPaseoProjects(home)
+	require.NoError(t, err)
+	require.Zero(t, seeded)
 }

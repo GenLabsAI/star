@@ -1,5 +1,9 @@
 # Star Desktop rebrand — stage 1: inventory and patch set
 
+> Stage 2 (`docs/star-desktop-stage2.md`) adds no-wizard first open, seeded
+> projects, the two-entry host picker with Cloud, Star first in every list, and
+> the fix for the blocked `initialize` handshake.
+
 Issue: [#51 "Star Desktop is our app, not Paseo"](https://github.com/GenLabsAI/star/issues/51).
 Plan: the issue's first comment (id 7532196604, approved by ccocks).
 
