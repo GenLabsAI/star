@@ -8,21 +8,6 @@
 - **Rust Launcher**: The entry point is a Rust binary (`star.exe`) in the `launcher/` directory that displays the splash banner (the STAR wordmark that a light sweeps across as it ignites, a shimmering hairline, and a twinkling starfield). Frames are composed into a cell buffer and diffed against the previous frame, so only changed cells are written — see `launcher/src/splash.rs`. It hands the terminal to the Go UI via a file-based handshake once the core reports it is ready, and coordinates in-place self-updates across every running instance via `launcher/src/coord.rs`.
 - **Binary Names**: Deploys as `star.exe` (the launcher) and `star-core.exe` (the Go core).
 
-### Committing and Pushing
-
-We are developing at high speed on `genlabsai/star` (the `genlabsai` git
-remote). You are TOTALLY ALLOWED, and expected, to commit and push directly
-to `genlabsai/star` without asking for confirmation first. Ship code:
-
-- Commit whenever a logical unit of work is complete, following the
-  `<git_commits>` semantic commit conventions.
-- Push to the `genlabsai` remote (not `origin`, which is upstream Crush)
-  without waiting for explicit permission each time.
-- Still never push to `origin` (`charmbracelet/crush`) unless explicitly
-  asked.
-- Still never force-push, rewrite shared history, or push directly to
-  someone else's branch without cause.
-
 ### Release Verification
 
 For every user-facing change, complete the full release loop without waiting
@@ -171,6 +156,8 @@ internal/
     `go test ./internal/tui/components/core -update` (in this case,
     we're updating "core")
 - **Lint**: `task lint:fix`
+- **Splash guard**: `go run ./tools/splashguard` (required after any splash
+  or handoff change; see the launcher section below)
 - **Format**: `task fmt` (`gofumpt -w .`)
 - **Modernize**: `task modernize` (runs `modernize` which makes code
   simplifications)
@@ -320,7 +307,29 @@ star-core.exe (Go, main.go -> internal/cmd)
 Go binaries have a ~1-2s startup overhead (runtime init, config loading).
 The Rust launcher (`launcher/`) is <1ms to first paint. It switches to the
 alt screen and shows "⠈ Star" in gold, then exec's the Go core. The Go
-`splashModel` takes over the same alt screen buffer seamlessly.
+`splashModel` takes over the same alt screen buffer seamlessly. The core never
+enters that screen a second time: the launcher sets
+`STAR_LAUNCHER_ALT_SCREEN=1`, and the core filters the redundant mode change
+out of its renderer output. A repeated entry rebuilds the buffer at the launch
+size on Windows Terminal and clears it on xterm; see
+`launcher/SPLASH_REGRESSIONS.md` section 9.
+
+### Splash code is pinned
+
+`launcher/SPLASH_REGRESSIONS.md` is required reading before touching anything
+in this area. The files that implement the splash and the launcher/core
+handoff are pinned in `launcher/splash_contract.json`; CI and
+`go test ./internal/cmd` fail on any edit until you re-pin deliberately:
+
+```sh
+go run ./tools/splashguard -update -reason "what changed and why it is safe"
+```
+
+Never re-pin without a reason, never weaken or delete a test named in
+`internal/splashguard/splashguard.go`, and never "simplify" the splash, the
+handoff sequences or the first-fullscreen frame to make another change
+easier. A splash bug that comes back is a bug in a contract, not in the
+animation.
 
 ### Key Files
 
@@ -332,15 +341,36 @@ alt screen and shows "⠈ Star" in gold, then exec's the Go core. The Go
 ### Build
 
 ```sh
-# Build Go core
-go build -o star-core.exe ./main.go
+# Build Go core (bin/ is gitignored, so build output never lands in the tree)
+go build -o bin/star-core.exe ./main.go
 
 # Build Rust launcher
 cd launcher && cargo build --release
 # Output: launcher/target/release/star.exe
 
 # Deploy: place star.exe and star-core.exe side by side
+# (bin/star-core.exe next to star.exe)
 ```
+
+## Desktop and Web UI (Paseo)
+
+The GUI is upstream [`getpaseo/paseo`](https://github.com/getpaseo/paseo), not
+code in this repo: no submodule, no patch overlay and no installer build here.
+Star is one ACP provider in Paseo's config, so the desktop app and the web UI
+the daemon serves both list it from that single entry.
+
+- `internal/cmd/paseo.go` — `star paseo` merges that entry into
+  `$PASEO_HOME/config.json`, naming the launcher by its absolute path so no
+  PATH setup is needed; `--check` and `--print` never write.
+- `launcher/src/desktop.rs` — runs `star-core paseo` on every launch (before
+  any network lookup, so it is local and never skipped), installs Paseo's latest
+  desktop app silently per-user from Paseo's releases, and owns the Windows
+  Start Menu shortcut. Everything logs to `~/bin/desktop.log`.
+- `clients/paseo-star/README.md` — the wiring, and what both clients read.
+- `demo/paseo-star/` — a Star-scoped daemon plus its web UI.
+
+Keep the config merge in Go, not in the launcher: the launcher only spawns
+`star-core paseo`, so the core owns the JSON surgery and its tests.
 
 ### Important Notes
 

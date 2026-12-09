@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/logout"
 	"github.com/charmbracelet/crush/internal/ui/keyhint"
@@ -18,6 +19,7 @@ import (
 // providerDisplayNames maps OAuth-capable provider IDs to display names.
 // Keep this list in sync with the switch in RunE and the login command.
 var providerDisplayNames = map[string]string{
+	"deca":    "GenLabs",
 	"hyper":   "Charm Hyper",
 	"copilot": "GitHub Copilot",
 	"openai":  "ChatGPT",
@@ -37,8 +39,8 @@ var logoutCmd = &cobra.Command{
 	Long: `Logout Star from a specified platform, removing stored credentials.
 The platform should be provided as an argument.
 If no argument is given, a list of logged-in platforms will be shown.
-Available platforms are: hyper, copilot, openai (chatgpt), grok (xai), plus
-any provider whose OAuth flow is declared in config.`,
+Available platforms are: deca (GenLabs), hyper, copilot, openai (chatgpt),
+grok (xai), plus any provider whose OAuth flow is declared in config.`,
 	Example: `
 # Sign out from Charm Hyper
 star logout hyper
@@ -53,6 +55,8 @@ star logout openai
 star logout grok
   `,
 	ValidArgs: []cobra.Completion{
+		"deca",
+		"genlabs",
 		"hyper",
 		"copilot",
 		"github",
@@ -64,6 +68,13 @@ star logout grok
 	},
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		// GenLabs credentials live in Star's own file, not in the server's
+		// config, so signing out of it never needs a running workspace.
+		if len(args) == 1 && isDecaPlatform(args[0]) {
+			force, _ := cmd.Flags().GetBool("force")
+			return confirmLogoutDeca(force, false)
+		}
+
 		ws, cleanup, err := setupWorkspaceWithProgressBar(cmd)
 		if err != nil {
 			return err
@@ -97,6 +108,8 @@ star logout grok
 
 		// Canonicalize aliases before prompting.
 		switch provider {
+		case "deca", "genlabs", "genlabsapi":
+			provider = "deca"
 		case "hyper":
 		case "copilot", "github", "github-copilot":
 			provider = "copilot"
@@ -127,6 +140,8 @@ star logout grok
 		}
 
 		switch provider {
+		case "deca":
+			return logoutDeca()
 		case "hyper":
 			return logoutHyper(ws)
 		case "copilot":
@@ -139,6 +154,35 @@ star logout grok
 			return logoutConfiguredProvider(ws, provider)
 		}
 	},
+}
+
+// isDecaPlatform reports whether the argument names the GenLabs sign-in.
+func isDecaPlatform(provider string) bool {
+	return provider == "deca" || provider == "genlabs" || provider == "genlabsapi"
+}
+
+// confirmLogoutDeca asks before dropping the saved session unless forced or
+// the platform was already picked from a list.
+func confirmLogoutDeca(force, chose bool) error {
+	if !force && !chose {
+		ok, err := logout.Confirm("Are you sure you want to log out of GenLabs?")
+		if err != nil {
+			return err
+		}
+		if !ok {
+			fmt.Println("Logout cancelled.")
+			return nil
+		}
+	}
+	return logoutDeca()
+}
+
+func logoutDeca() error {
+	if err := cloud.ClearSessionID(); err != nil {
+		return err
+	}
+	fmt.Printf("Successfully logged out of %s.\n", providerDisplayNames["deca"])
+	return nil
 }
 
 // logoutDisplayName is the human name used in logout prompts, falling back

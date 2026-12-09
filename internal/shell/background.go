@@ -29,11 +29,11 @@ const (
 	MaxRunningJobs = 500
 )
 
-// ErrJobStillRunning reports that a kill was delivered and the job
-// untracked, but the job never confirmed that it exited. A job can outlive
-// the kill when its process tree detaches a child that keeps the output
-// pipe open, which makes the shell's wait never return.
-var ErrJobStillRunning = errors.New("background shell did not confirm exit")
+// ErrJobStillRunning reports that a kill was delivered, but the job never
+// confirmed that it exited. A job can outlive the kill when its process tree
+// detaches a child that keeps the output pipe open, which makes the shell's
+// wait never return. The job stays tracked until its process exits.
+var ErrJobStillRunning = errors.New("kill signal sent, process may still be exiting")
 
 // KillTimeout bounds how long a kill waits for the job to confirm exit.
 // Variable so tests can pin it. The wait must always end: the kill runs
@@ -324,14 +324,16 @@ func (m *BackgroundShellManager) Kill(ctx context.Context, id string) error {
 }
 
 // KillContext is [BackgroundShellManager.Kill] with a caller-supplied
-// context. The job is untracked and its process tree signalled immediately;
-// the wait for it to confirm exit is abandoned as soon as ctx is done or
-// [KillTimeout] elapses, reporting [ErrJobStillRunning]. Abandoning the wait
-// is what keeps a job with a detached child from wedging the caller.
+// context. The job's process tree is signalled immediately; the wait for it
+// to confirm exit is abandoned as soon as ctx is done or [KillTimeout]
+// elapses, reporting [ErrJobStillRunning]. Abandoning the wait is what keeps
+// a job with a detached child from wedging the caller. A job that did not
+// confirm exit stays tracked until its process really exits, so shutdown can
+// still find it; it is forgotten as soon as the exit lands.
 func (m *BackgroundShellManager) KillContext(ctx context.Context, id string) error {
-	shell, err := m.take(id)
-	if err != nil {
-		return err
+	shell, ok := m.Get(id)
+	if !ok {
+		return fmt.Errorf("background shell not found: %s", id)
 	}
 	shell.killed.Store(true)
 	shell.cancel()
@@ -340,12 +342,14 @@ func (m *BackgroundShellManager) KillContext(ctx context.Context, id string) err
 	defer timer.Stop()
 	select {
 	case <-shell.done:
-		return nil
 	case <-ctx.Done():
-		return fmt.Errorf("%w: %s (%w)", ErrJobStillRunning, id, ctx.Err())
 	case <-timer.C:
-		return fmt.Errorf("%w: %s (no exit after %s)", ErrJobStillRunning, id, KillTimeout)
 	}
+	if !shell.IsDone() {
+		return ErrJobStillRunning
+	}
+	m.forget(shell)
+	return nil
 }
 
 // BackgroundShellInfo contains information about a background shell.

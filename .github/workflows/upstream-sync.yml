@@ -1,8 +1,10 @@
 name: upstream-sync
 
 # Brings charmbracelet/crush into Star twice a week, on the long-lived
-# upstream/sync branch. This workflow never pushes main and never merges the
-# pull request: ccocks reviews the proof first.
+# upstream/sync branch. It never pushes main. When the build and the tests
+# pass it marks its pull request ready, merges it into main with a merge
+# commit, waits for the release, and leaves one comment with the new tag. A
+# failed build or test stops before the merge.
 
 on:
   schedule:
@@ -12,6 +14,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write # gh workflow run release.yml, and watching that run
 
 concurrency:
   group: upstream-sync
@@ -67,6 +70,80 @@ jobs:
               --title "chore: sync upstream charmbracelet/crush" \
               --body "$body"
           fi
+
+      - name: Mark the pull request ready
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pr="$(gh pr list --head upstream/sync --base main --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$pr" ]; then
+            echo "no open pull request for upstream/sync" >&2
+            exit 1
+          fi
+          # Only this branch, and only a real branch, can be merged here.
+          head="$(gh pr view "$pr" --json headRefName --jq .headRefName)"
+          if [ "$head" != "upstream/sync" ]; then
+            echo "refusing to merge $head" >&2
+            exit 1
+          fi
+          gh pr ready "$pr"
+
+      - name: Wait for the pull request checks
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pr="$(gh pr list --head upstream/sync --base main --state open --json number --jq '.[0].number // empty')"
+          # No checks configured is not a failure; a failing check is. The
+          # merge step still fails if branch protection blocks the merge.
+          rollup="$(gh pr view "$pr" --json statusCheckRollup --jq '.statusCheckRollup | length')"
+          if [ "${rollup:-0}" = "0" ]; then
+            echo "no pull request checks to wait for"
+          else
+            gh pr checks "$pr" --watch --fail-fast || {
+              echo "a pull request check failed; not merging" >&2
+              exit 1
+            }
+          fi
+
+      - name: Merge into main and wait for the tag
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          pr="$(gh pr list --head upstream/sync --base main --state open --json number --jq '.[0].number // empty')"
+          head="$(gh pr view "$pr" --json headRefName --jq .headRefName)"
+          if [ "$head" != "upstream/sync" ]; then
+            echo "refusing to merge $head" >&2
+            exit 1
+          fi
+          # The build and the tests already passed in the sync step.
+          gh pr merge "$pr" --merge --delete-branch=false
+          merge_sha="$(gh pr view "$pr" --json mergeCommit --jq .mergeCommit.oid)"
+          echo "merged $pr as $merge_sha"
+
+          # A merge made with GITHUB_TOKEN does not start push workflows, so
+          # dispatch the release here. It is the same workflow a push runs.
+          if gh workflow run release.yml --ref main; then
+            sleep 8
+            run_id="$(gh run list --workflow release.yml --branch main --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+            if [ -n "$run_id" ]; then
+              gh run watch "$run_id" --exit-status || true
+            else
+              echo "release dispatch reported no run" >&2
+            fi
+          else
+            echo "could not dispatch release.yml (check actions: write)" >&2
+          fi
+          tag="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          if [ -z "$tag" ]; then
+            echo "Merged #$pr into main as $merge_sha. The release has not published a tag yet." > comment.md
+          else
+            echo "Merged #$pr into main as $merge_sha. Release $tag is published." > comment.md
+          fi
+          gh pr comment "$pr" --body-file comment.md
 
       - name: Report a failed run
         if: failure()

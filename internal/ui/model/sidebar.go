@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"image"
 	"strings"
+	"time"
 	"unsafe"
 
 	"charm.land/lipgloss/v2"
@@ -113,19 +114,28 @@ func (m *UI) updateSidebarScrollState() {
 		return
 	}
 
+	width := m.layout.sidebar.Dx()
+	height := m.layout.sidebar.Dy()
+
 	// The sections below re-wrap every line of the sidebar through lipgloss,
 	// which costs a couple hundred microseconds. None of that changes on a
 	// keystroke, so hash the inputs and skip the rebuild when they match the
 	// content already on screen.
-	if sig := m.sidebarFingerprint(m.layout.sidebar.Dx(), m.layout.sidebar.Dy()); m.sidebarSigValid && m.sidebarSig == sig {
+	// Computing the signature once and keeping it for the content built from
+	// those same inputs: recomputing it after the rebuild could straddle the
+	// subagent clock's one-second bucket and force a needless extra rebuild.
+	sig := m.sidebarFingerprint(width, height)
+	if m.sidebarSigValid && m.sidebarSig == sig {
+		// The content did not change, but the offset still has to stay
+		// inside the bounds the last rebuild computed, or the section that
+		// starts the visible slice can drift out of it.
+		m.sidebarOffset = min(m.sidebarOffset, max(0, m.sidebarTotalLines-m.sidebarContentHeight))
 		return
 	}
 
 	const logoHeightBreakpoint = 30
 
 	t := m.com.Styles
-	width := m.layout.sidebar.Dx()
-	height := m.layout.sidebar.Dy()
 
 	contentWidth := max(width-2, 1)
 
@@ -206,7 +216,7 @@ func (m *UI) updateSidebarScrollState() {
 		m.chat.Focus()
 	}
 
-	m.sidebarSig = m.sidebarFingerprint(width, height)
+	m.sidebarSig = sig
 	m.sidebarSigValid = true
 
 	// Clamp sidebarOffset.
@@ -217,16 +227,53 @@ func (m *UI) updateSidebarScrollState() {
 
 // sidebarFingerprint hashes every input the sidebar content is rendered from.
 // It must cover anything the sections display, or the sidebar would keep
-// showing stale data until some other input changed.
+// showing stale data until some other input changed. The only drawn detail it
+// leaves out is the subagent spinner's animation frame, which ticks faster
+// than a content rebuild is worth; a running row's elapsed clock is hashed at
+// one-second granularity instead.
 func (m *UI) sidebarFingerprint(width, height int) uint64 {
 	h := fnv.New64a()
-	fmt.Fprintf(h, "%d|%d|%s|%s|%v|%s|", width, height, m.session.ID, m.session.Title, m.hyperCredits, m.com.Workspace.WorkingDir())
+	fmt.Fprintf(h, "%d|%d|%s|%s|%v|%s|%s|", width, height, m.session.ID, m.session.Title, m.hyperCredits, m.com.Workspace.WorkingDir(), m.gitBranch)
+	// The subagent section is rendered from the chat items' dispatch state,
+	// so it has to be part of the hash: a row appearing, finishing or
+	// expiring changes the sidebar without touching any other input.
+	for _, status := range m.subAgentStatuses() {
+		fmt.Fprintf(h, "%s|%v|%d|%d", status.Label, status.Running, status.Started.UnixNano(), status.Finished.UnixNano())
+		// A running row also shows its elapsed time, so tick the hash with
+		// the clock instead of freezing until another input changes.
+		if status.Running {
+			fmt.Fprintf(h, "|%d", int(time.Since(status.Started).Seconds()))
+		}
+		fmt.Fprint(h, ";")
+	}
 	fmt.Fprintf(h, "%d|%d|%v|%v|", m.session.CompletionTokens, m.session.PromptTokens, m.session.Cost, m.session.EstimatedUsage)
 	if model := m.selectedLargeModel(); model != nil {
 		fmt.Fprintf(h, "%s|%s|%v|%v|%v|", model.CatwalkCfg.Name, model.ModelCfg.Provider,
 			model.CatwalkCfg.CanReason(), model.ModelCfg.Think, model.ModelCfg.ReasoningEffort)
+		// modelInfo shows the provider's display name, which can be renamed
+		// without the provider key changing.
+		if provider, ok := m.com.Config().Providers.Get(model.ModelCfg.Provider); ok {
+			fmt.Fprintf(h, "%s|", provider.Name)
+		}
 	}
-	fmt.Fprintf(h, "%v|%v|%v|", m.sessionFiles, m.lspStates, m.mcpStates)
+	// The small-logo layout draws a different mark for hyper.
+	fmt.Fprintf(h, "%v|", m.com.IsHyper())
+	// Only the fields filesInfo and fileList draw; sessionFiles carries both
+	// file versions, and formatting those contents every frame would cost
+	// far more than the sidebar render it guards.
+	for _, file := range m.sessionFiles {
+		if file.Additions == 0 && file.Deletions == 0 {
+			continue
+		}
+		fmt.Fprintf(h, "%s|%d|%d;", file.FirstVersion.Path, file.Additions, file.Deletions)
+	}
+	fmt.Fprintf(h, "%v|%v|", m.lspStates, m.mcpStates)
+	// Everything else the sections put on screen: the configured server
+	// names (a server with no state yet still gets a row), the diagnostic
+	// counts drawn next to each LSP, and the repository-scoped skill
+	// overrides that hide or re-show rows. Formatting the maps with %v
+	// hashes them in key order, so the fingerprint stays stable.
+	fmt.Fprintf(h, "%v|%v|%v|%v|", m.com.Config().MCP.Sorted(), m.lspDiagnostics, m.skillsDisabledOverrides, m.skillsEnabledOverrides)
 	for _, state := range m.skillStates {
 		fmt.Fprintf(h, "%s|%s|%v;", state.Name, state.Path, state.State)
 	}
@@ -264,25 +311,23 @@ func (m *UI) drawSidebar(scr uv.Screen, area uv.Rectangle) {
 	// auto-hide.
 	scrollbarVisible := totalLines > contentHeight && (m.sidebarScrollbarVisible || m.focus == uiFocusSidebar)
 
-	// Draw the fixed logo.
+	// Both regions are painted straight from their rendered strings. The
+	// cached blits this replaced were output-equivalent in tests and saved
+	// a little decode time, but they were Star-only code on the surface
+	// reported as stale; one rendering path through upstream's draw is
+	// easier to trust here than a second, faster one.
 	logoView := lipgloss.NewStyle().
 		MaxWidth(contentWidth).
 		MaxHeight(lipgloss.Height(sidebarLogo)).
 		Render(sidebarLogo)
-	if m.blitSidebarLogo == nil {
-		m.blitSidebarLogo = new(styledBlit)
-	}
-	m.blitSidebarLogo.draw(scr, logoRect, logoView)
+	uv.NewStyledString(logoView).Draw(scr, logoRect)
 
 	// Draw the visible content in the scrollable area.
 	bodyView := lipgloss.NewStyle().
 		MaxWidth(contentWidth).
 		MaxHeight(contentHeight).
 		Render(visibleStr)
-	if m.blitSidebarBody == nil {
-		m.blitSidebarBody = new(styledBlit)
-	}
-	m.blitSidebarBody.draw(scr, contentRect, bodyView)
+	uv.NewStyledString(bodyView).Draw(scr, contentRect)
 
 	// Draw scrollbar in the reserved column.
 	if scrollbarVisible {
@@ -292,7 +337,7 @@ func (m *UI) drawSidebar(scr uv.Screen, area uv.Rectangle) {
 				Min: image.Point{X: area.Max.X - 1, Y: contentRect.Min.Y},
 				Max: image.Point{X: area.Max.X, Y: area.Max.Y},
 			}
-			m.blitSidebarScrollbar.draw(scr, scrollbarArea, scrollbar)
+			uv.NewStyledString(scrollbar).Draw(scr, scrollbarArea)
 		}
 	}
 }

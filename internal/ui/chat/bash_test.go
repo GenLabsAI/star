@@ -91,8 +91,8 @@ func TestBashToolMessageItem_LongCommandNotTruncated(t *testing.T) {
 		ExpandedContent: false,
 	}))
 
-	require.Contains(t, out, "…", "collapsed bash command truncates to the row width")
-	require.NotContains(t, out, "TAILMARKER", "collapsed row hides the tail")
+	require.Contains(t, out, "TAILMARKER", "collapsed bash command wraps instead of truncating")
+	require.NotContains(t, out, "…", "the command is never shortened with an ellipsis")
 
 	expanded := ansi.Strip(ctx.RenderTool(&sty, 120, &ToolRenderOpts{
 		ToolCall:        tc,
@@ -126,11 +126,11 @@ func TestBashToolMessageItem_OutputDefaultsCollapsed(t *testing.T) {
 	require.True(t, ok, "NewBashToolMessageItem must return a *BashToolMessageItem")
 	require.False(t, bash.expandedContent, "bash items must default to collapsed")
 
-	// Collapsed rows show only the command header; output stays hidden
-	// until the row is expanded.
+	// A collapsed row keeps the first lines of output and says how much it
+	// hid; expanding shows the rest.
 	renderCollapsed := ansi.Strip(bash.RawRender(120))
 	require.Contains(t, renderCollapsed, "seq 20")
-	require.NotContains(t, renderCollapsed, "line1")
+	require.Contains(t, renderCollapsed, "line1")
 	require.NotContains(t, renderCollapsed, "line20")
 
 	require.True(t, bash.ToggleExpanded(), "first toggle should report expanded")

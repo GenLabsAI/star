@@ -19,7 +19,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/charmbracelet/crush/internal/agent/notify"
@@ -31,6 +30,13 @@ import (
 
 // promptResultID is the JSON-RPC id the runner uses for session/prompt.
 const promptResultID = 3
+
+// relayReadLimit caps one relay frame. The websocket library defaults to 32
+// KiB, which is smaller than a single base64 screenshot, so an agent that
+// sends an image would kill the turn before the frame could be decoded. 16 MiB
+// holds a full-page screenshot at any sane resolution; anything larger is not
+// a picture the transcript should swallow whole.
+const relayReadLimit = 16 << 20
 
 // initTimeout bounds the wait for the runner's initialize reply. A
 // healthy runner answers instantly (no model call); silence means its
@@ -62,10 +68,19 @@ type RunOptions struct {
 	Model        string
 	ModelBaseURL string
 	ModelAPIKey  string
-	// GitToken is an optional push credential for the cloud runner
-	// (DECA_GIT_TOKEN). It travels Star -> relay -> runner over WSS
-	// and is never written to files or logs.
+	// GitToken is the push credential for the cloud runner, so the cloud
+	// agent reaches the same repositories this machine does. It comes from
+	// DECA_GIT_TOKEN when set, otherwise from the token local git already
+	// holds (see FindGitHubToken). It travels Star -> relay -> runner over
+	// WSS and is never written to files or logs.
 	GitToken string
+	// Repo is the repository this turn works on: the workspace's origin,
+	// or a repository the task names explicitly. Its brief travels with
+	// the prompt so the cloud agent clones the right code.
+	Repo Repo
+	// MCPServers are the local session's MCP servers, forwarded in the
+	// ACP session/new request so the cloud agent has the same tools.
+	MCPServers []MCPServer
 	// SetupScript and ResumeScript are the project's orb lifecycle
 	// hooks (.agents/setup runs once on fresh orbs, .agents/resume
 	// runs on every wake-up). They travel in the session config frame
@@ -74,17 +89,23 @@ type RunOptions struct {
 	SetupScript  string
 	SetupHash    string
 	ResumeScript string
+	// Pricing is the selected model's price per million tokens, when the
+	// local config carries it. Empty means the gateway is asked instead.
+	Pricing Pricing
+	// ReportUsage records what the turn consumed so a cloud turn moves the
+	// session's token and cost meter exactly like a local one.
+	ReportUsage func(Usage, float64)
 }
 
 // RunOptionsFromEnv builds RunOptions from the environment. The model
 // trio (DECA_MODEL, DECA_MODEL_BASE_URL, DECA_MODEL_API_KEY) is the
 // headless fallback: callers with a selected session model (the TUI)
 // fill any gaps from the selected provider's credentials first, so the
-// model picker decides what the cloud runner calls. Only the relay
-// base URL and user credential are required here.
+// model picker decides what the cloud runner calls. The API base
+// defaults to the prod host; only a user credential is required here.
 func RunOptionsFromEnv(displayModel, displayProvider string) (RunOptions, error) {
 	opts := RunOptions{
-		BaseURL:         strings.TrimSpace(os.Getenv("DECA_AGENT_API_BASE_URL")),
+		BaseURL:         APIBaseURL(),
 		UserToken:       os.Getenv("DECA_API_KEY"),
 		DisplayModel:    displayModel,
 		DisplayProvider: displayProvider,
@@ -93,11 +114,17 @@ func RunOptionsFromEnv(displayModel, displayProvider string) (RunOptions, error)
 		ModelAPIKey:     os.Getenv("DECA_MODEL_API_KEY"),
 		GitToken:        os.Getenv("DECA_GIT_TOKEN"),
 	}
-	if opts.BaseURL == "" {
-		return opts, fmt.Errorf("Cloud mode needs DECA_AGENT_API_BASE_URL (see `star cloud status`)")
+	if opts.UserToken == "" && sessionID() == "" {
+		return opts, fmt.Errorf("Cloud mode needs a GenLabs sign-in: run `star login`, or set DECA_API_KEY")
 	}
-	if opts.UserToken == "" && strings.TrimSpace(os.Getenv("DECA_SESSION_ID")) == "" {
-		return opts, fmt.Errorf("Cloud mode needs DECA_API_KEY or DECA_SESSION_ID")
+	// Hand the cloud runner this machine's GitHub access, so a cloud agent
+	// can push and pull what local git already can. The token stays in
+	// memory and travels only in the session config frame.
+	if opts.GitToken == "" {
+		if token := FindGitHubToken(context.Background()); token.Available() {
+			opts.GitToken = token.Token
+			slog.Debug("Cloud run will use a GitHub token", "source", token.Source)
+		}
 	}
 	return opts, nil
 }
@@ -169,8 +196,9 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 	}
 	slog.Info("Cloud session created", "cloudSession", cloudSessionID)
 
-	turn := &cloudTurn{msgs: msgs, sessionID: starSessionID, opts: opts}
-	turnErr := c.relayTurn(ctx, turn, relayURL, prompt)
+	blocks := PromptBlocks(WirePrompt(prompt, opts), attachments)
+	turn := newCloudTurn(msgs, starSessionID, opts)
+	turnErr := c.relayTurn(ctx, turn, relayURL, blocks)
 	if errors.Is(turnErr, errInitTimeout) && reused {
 		// The server believed a runner was live, but it never answered:
 		// its socket is a corpse. Cancel it so it cannot attract more
@@ -182,8 +210,17 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 			turnErr = err
 		} else {
 			slog.Info("Cloud session recreated", "cloudSession", cloudSessionID, "reused", reused)
-			turnErr = c.relayTurn(ctx, turn, relayURL, prompt)
+			turnErr = c.relayTurn(ctx, turn, relayURL, blocks)
 		}
+	}
+
+	// A picture the agent sent but never referenced still belongs in the
+	// transcript, so link it before the turn closes.
+	turn.showUnlinkedImages()
+	// Tell the user where the work lives and how to publish it. Changes
+	// stay on the orb by design: nothing is copied back to this machine.
+	if turnErr == nil && ctx.Err() == nil {
+		turn.noteRepoReady()
 	}
 
 	finalizeCtx := context.Background()
@@ -218,6 +255,26 @@ type cloudTurn struct {
 	sessionID string
 	opts      RunOptions
 	assistant *message.Message
+	// images saves the pictures the cloud agent sends and pairs them with
+	// the Markdown references in its prose.
+	images *imageStore
+	// rawText is the unmodified text of the open assistant message and
+	// textPart its index in that message, so an image arriving after the
+	// prose can still turn its reference into a link.
+	rawText  string
+	textPart int
+}
+
+// newCloudTurn builds the translator for one turn, with an image store rooted
+// at the session's cloud image directory.
+func newCloudTurn(msgs message.Service, sessionID string, opts RunOptions) *cloudTurn {
+	return &cloudTurn{
+		msgs:      msgs,
+		sessionID: sessionID,
+		opts:      opts,
+		images:    newImageStore(sessionID),
+		textPart:  -1,
+	}
 }
 
 // current returns the open assistant message, creating one if needed.
@@ -253,216 +310,435 @@ func (t *cloudTurn) finish(reason message.FinishReason, detail string) {
 		slog.Error("Failed to flush cloud assistant message", "error", err)
 	}
 	t.assistant = nil
+	t.rawText = ""
+	t.textPart = -1
 }
 
-// relayTurn performs the ACP leg over the relay: config frame,
-// initialize, session/new, session/prompt, then translates every
-// session/update into message-store writes until the prompt result
-// arrives, the runner exits, or ctx ends.
-func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL, prompt string) error {
-	conn, _, err := websocket.Dial(ctx, relayURL, nil)
-	if err != nil {
-		return fmt.Errorf("Failed to connect to cloud relay: %w", err)
-	}
-	defer conn.Close(websocket.StatusNormalClosure, "done")
+// relayTurn performs the ACP leg over the relay as a reattachable stream:
+// the bridge keeps the turn running and buffers every frame with a sequence
+// number, so when this connection drops the turn keeps going, and the next
+// connection asks for everything after the last sequence it applied. That is
+// what makes a cloud turn watchable like a live broadcast: leave, come back,
+// and the transcript continues exactly where it stopped.
+func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string, blocks []map[string]any) error {
+	var (
+		lastSeq           int64
+		epoch             string
+		promptSent        bool
+		backoff           = 500 * time.Millisecond
+		cloudAgentSession = "cloud-1"
+	)
+	failures := 0
 
-	var wmu sync.Mutex
-	done := make(chan struct{})
-	defer close(done)
-	go func() {
-		t := time.NewTicker(500 * time.Millisecond)
-		defer t.Stop()
-		for {
-			select {
-			case <-done:
-				return
-			case <-t.C:
-				wmu.Lock()
-				_ = conn.Write(ctx, websocket.MessageBinary, []byte{0x03})
-				wmu.Unlock()
-			}
+	for {
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
-	}()
-
-	write := func(v any) error {
-		data, err := json.Marshal(v)
+		conn, resp, err := websocket.Dial(ctx, relayURL, nil)
 		if err != nil {
-			return err
+			closeDialResponse(resp)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			failures++
+			// The user may be asleep while a turn runs: keep reconnecting
+			// for as long as the turn is alive instead of giving up after a
+			// fixed number of attempts.
+			slog.Warn("Cloud relay dial failed; retrying", "attempt", failures, "error", err)
+			if !sleepCtx(ctx, backoff) {
+				return ctx.Err()
+			}
+			backoff = nextBackoff(backoff)
+			continue
 		}
-		wmu.Lock()
-		defer wmu.Unlock()
-		return conn.Write(ctx, websocket.MessageText, data)
-	}
+		stream := newRelayStream(ctx, conn)
+		slog.Info("Cloud relay stream open", "resume", promptSent, "since", lastSeq, "attempt", failures)
+		resume := promptSent
 
-	// One goroutine reads the socket; everything else selects on the
-	// resulting channels. That keeps a single reader (concurrent reads
-	// on a websocket are illegal) while still allowing timeouts.
-	frames := make(chan rpcMsg)
-	readErr := make(chan error, 1)
-	go func() {
-		for {
-			_, data, err := conn.Read(ctx)
-			if err != nil {
-				readErr <- err
-				return
+		// process advances the replay cursor. It returns false for a frame
+		// already applied (or a gap notice it has handled), so replayed
+		// history is never written into the transcript twice.
+		process := func(msg *rpcMsg) bool {
+			if msg.Type == "acp_gap" {
+				if missing := msg.Latest - lastSeq; missing > 0 {
+					turn.noteGap(missing)
+				}
+				return false
 			}
-			if len(data) == 0 {
-				continue
+			if msg.Seq == 0 {
+				return true
 			}
-			// PTY-style framing like the harness runner uses: 0x00 is
-			// data, 0x02 is the runner exiting.
-			if data[0] == 0x02 {
-				frames <- rpcMsg{JSONRPC: "2.0", Method: "exit"}
-				return
+			if epoch == "" {
+				epoch = msg.Epoch
 			}
-			if data[0] <= 0x03 {
-				data = data[1:]
+			if msg.Epoch != "" && msg.Epoch != epoch {
+				return false
 			}
-			if len(data) == 0 {
-				continue
+			if msg.Seq <= lastSeq {
+				return false
 			}
-			var msg rpcMsg
-			if err := json.Unmarshal(data, &msg); err != nil {
-				slog.Warn("Ignoring undecodable cloud frame", "error", err)
-				continue
+			if lastSeq != 0 && msg.Seq > lastSeq+1 {
+				turn.noteGap(msg.Seq - lastSeq - 1)
 			}
-			frames <- msg
+			lastSeq = msg.Seq
+			failures = 0
+			return true
 		}
-	}()
 
-	// next returns the next frame, or an error when the turn ends or the
-	// optional timeout elapses (timeout < 0 waits forever).
-	next := func(timeout time.Duration) (rpcMsg, error) {
-		var timeoutCh <-chan time.Time
-		if timeout >= 0 {
-			t := time.NewTimer(timeout)
-			defer t.Stop()
-			timeoutCh = t.C
-		}
-		select {
-		case msg := <-frames:
-			return msg, nil
-		case err := <-readErr:
-			return rpcMsg{}, err
-		case <-timeoutCh:
-			return rpcMsg{}, errRunnerNotReady
-		case <-ctx.Done():
-			return rpcMsg{}, ctx.Err()
-		}
-	}
-
-	// The relay drops frames sent before the cloud runner attaches, so
-	// wait for its readiness frame before configuring it. Older runners
-	// never send one; fall back to sending immediately after a short
-	// grace period.
-	if _, err := next(3 * time.Second); err != nil && !errors.Is(err, errRunnerNotReady) {
-		if !errors.Is(err, context.DeadlineExceeded) {
-			return err
-		}
-	}
-
-	if err := write(map[string]any{
-		"type":      "acp_init",
-		"model":     turn.opts.Model,
-		"base_url":  turn.opts.ModelBaseURL,
-		"api_key":   turn.opts.ModelAPIKey,
-		"git_token": turn.opts.GitToken,
-		// Same id as the chat_session_id above: the bridge persists and
-		// resumes its conversation under this key.
-		"resume_key":    turn.sessionID,
-		"setup_script":  turn.opts.SetupScript,
-		"setup_hash":    turn.opts.SetupHash,
-		"resume_script": turn.opts.ResumeScript,
-	}); err != nil {
-		return fmt.Errorf("Failed to send cloud session config: %w", err)
-	}
-	if err := write(rpcMsg{JSONRPC: "2.0", ID: 1, Method: "initialize",
-		Params: map[string]any{"protocolVersion": 1}}); err != nil {
-		return err
-	}
-
-	// waitID skips notifications, translating session/update frames
-	// into the message store as they stream past. A non-negative
-	// timeout bounds the wait: a runner that never answers is a
-	// corpse, and the caller replaces it instead of hanging forever.
-	waitID := func(id int, timeout time.Duration) (rpcMsg, error) {
-		var timeoutCh <-chan time.Time
-		if timeout >= 0 {
-			t := time.NewTimer(timeout)
-			defer t.Stop()
-			timeoutCh = t.C
-		}
-		for {
-			select {
-			case msg := <-frames:
-				if msg.Method != "" {
-					if msg.Method == "exit" {
-						return msg, fmt.Errorf("Cloud runner exited before responding")
-					}
-					if msg.Method == "session/update" {
-						if uerr := turn.apply(msg); uerr != nil {
-							slog.Error("Failed to apply cloud update", "error", uerr)
-						}
+		waitResponse := func(id int, timeout time.Duration) (rpcMsg, error) {
+			for {
+				msg, rerr := stream.next(timeout)
+				if rerr != nil {
+					return rpcMsg{}, rerr
+				}
+				if !process(&msg) {
+					if msg.Epoch != "" && msg.Epoch != epoch {
+						return rpcMsg{}, fmt.Errorf("Cloud runner restarted mid-turn; the turn was lost")
 					}
 					continue
 				}
-				if fmt.Sprint(msg.ID) == fmt.Sprint(id) {
+				switch {
+				case msg.Method == "exit":
+					return rpcMsg{}, fmt.Errorf("Cloud runner exited before responding")
+				case msg.Method == "session/update":
+					if uerr := turn.apply(msg); uerr != nil {
+						slog.Error("Failed to apply cloud update", "error", uerr)
+					}
+				case msg.Method == "" && fmt.Sprint(msg.ID) == fmt.Sprint(id):
 					return msg, nil
 				}
-			case err := <-readErr:
-				return rpcMsg{}, err
-			case <-timeoutCh:
-				return rpcMsg{}, errInitTimeout
-			case <-ctx.Done():
-				return rpcMsg{}, ctx.Err()
 			}
 		}
-	}
 
-	if _, err := waitID(1, initTimeout); err != nil {
-		return fmt.Errorf("Cloud ACP initialize failed: %w", err)
+		if !resume {
+			// The relay drops frames sent before the runner attaches, so
+			// wait for its readiness frame before configuring it. Older
+			// runners never send one; fall back after a short grace.
+			if msg, rerr := stream.next(3 * time.Second); rerr == nil {
+				process(&msg)
+			} else if !errors.Is(rerr, errRunnerNotReady) && !errors.Is(rerr, context.DeadlineExceeded) {
+				stream.close()
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
+			}
+
+			if err := stream.write(map[string]any{
+				"type":        "acp_init",
+				"model":       turn.opts.Model,
+				"base_url":    turn.opts.ModelBaseURL,
+				"api_key":     turn.opts.ModelAPIKey,
+				"git_token":   turn.opts.GitToken,
+				"repo_url":    turn.opts.Repo.URL,
+				"repo_branch": turn.opts.Repo.Branch,
+				"repo_commit": turn.opts.Repo.Commit,
+				// Same id as the chat_session_id above: the bridge persists and
+				// resumes its conversation under this key.
+				"resume_key":    turn.sessionID,
+				"setup_script":  turn.opts.SetupScript,
+				"setup_hash":    turn.opts.SetupHash,
+				"resume_script": turn.opts.ResumeScript,
+			}); err != nil {
+				stream.close()
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
+			}
+			if err := stream.write(rpcMsg{
+				JSONRPC: "2.0", ID: 1, Method: "initialize",
+				Params: map[string]any{"protocolVersion": 1},
+			}); err != nil {
+				stream.close()
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
+			}
+			if _, err := waitResponse(1, initTimeout); err != nil {
+				stream.close()
+				return fmt.Errorf("Cloud ACP initialize failed: %w", err)
+			}
+			if err := stream.write(rpcMsg{
+				JSONRPC: "2.0", ID: 2, Method: "session/new",
+				Params: map[string]any{"cwd": "/tmp", "mcpServers": anyList(MCPServersPayload(turn.opts.MCPServers))},
+			}); err != nil {
+				stream.close()
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
+			}
+			newResp, err := waitResponse(2, -1)
+			if err != nil {
+				stream.close()
+				return fmt.Errorf("Cloud ACP session/new failed: %w", err)
+			}
+			if m, ok := newResp.Result.(map[string]any); ok {
+				if sid, ok := m["sessionId"].(string); ok && sid != "" {
+					cloudAgentSession = sid
+				}
+			}
+			if err := stream.write(rpcMsg{
+				JSONRPC: "2.0", ID: promptResultID, Method: "session/prompt",
+				Params: map[string]any{
+					"sessionId": cloudAgentSession,
+					"prompt":    anyList(blocks),
+				},
+			}); err != nil {
+				stream.close()
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
+			}
+			promptSent = true
+		} else {
+			// Rejoin the broadcast: no new prompt, just everything after
+			// the last frame this viewer applied.
+			if err := stream.write(map[string]any{"type": "acp_resume", "since": lastSeq}); err != nil {
+				stream.close()
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if !sleepCtx(ctx, backoff) {
+					return ctx.Err()
+				}
+				backoff = nextBackoff(backoff)
+				continue
+			}
+		}
+
+		live := !resume
+		resumeMisses := 0
+		finished := false
+		for {
+			timeout := time.Duration(-1)
+			if !live {
+				// A resume frame can be lost while the relay re-pairs the
+				// new viewer; ask again rather than wait forever.
+				timeout = 3 * time.Second
+			}
+			msg, rerr := stream.next(timeout)
+			if rerr != nil {
+				slog.Info("Cloud relay stream ended", "error", rerr, "seq", lastSeq, "live", live)
+				if !live && errors.Is(rerr, errRunnerNotReady) && resumeMisses < 5 {
+					resumeMisses++
+					if werr := stream.write(map[string]any{"type": "acp_resume", "since": lastSeq}); werr != nil {
+						break
+					}
+					continue
+				}
+				break
+			}
+			live = true
+			if !process(&msg) {
+				if msg.Epoch != "" && msg.Epoch != epoch {
+					stream.close()
+					return fmt.Errorf("Cloud runner restarted mid-turn; the turn was lost")
+				}
+				continue
+			}
+			switch {
+			case msg.Method == "exit" || msg.Type == "exit":
+				finished = true
+			case msg.Method == "session/update":
+				if uerr := turn.apply(msg); uerr != nil {
+					slog.Error("Failed to apply cloud update", "error", uerr)
+				}
+			case msg.Method == "" && fmt.Sprint(msg.ID) == fmt.Sprint(promptResultID):
+				if msg.Error != nil {
+					stream.close()
+					return fmt.Errorf("Cloud prompt failed: %v", msg.Error)
+				}
+				turn.reportUsage(c, ctx, msg.Result)
+				finished = true
+			}
+			if finished {
+				break
+			}
+		}
+		if finished {
+			stream.close()
+			return nil
+		}
+		if ctx.Err() != nil {
+			// The user paused: stop the agent and let the machine idle
+			// down to a snapshot instead of leaving it running.
+			stream.pauseRemote(cloudAgentSession)
+			stream.close()
+			return ctx.Err()
+		}
+		stream.close()
+		if !sleepCtx(ctx, backoff) {
+			return ctx.Err()
+		}
+		backoff = nextBackoff(backoff)
 	}
-	if err := write(rpcMsg{JSONRPC: "2.0", ID: 2, Method: "session/new",
-		Params: map[string]any{"cwd": "/tmp", "mcpServers": []any{}}}); err != nil {
-		return err
+}
+
+// noteRepoReady tells the user the cloud work is waiting on the orb and
+// how to publish it. Nothing is copied back to this machine: the user
+// reviews the result, then asks for a branch or pull request.
+func (t *cloudTurn) noteRepoReady() {
+	if !t.opts.Repo.Known() {
+		return
 	}
-	newResp, err := waitID(2, -1)
+	hint := "\n\n_Cloud work is ready on the cloud machine. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"
+	if err := t.appendText(hint); err != nil {
+		slog.Warn("Failed to note cloud work on the transcript", "error", err)
+	}
+}
+
+// anyList widens typed slices for JSON-RPC params, which carry []any.
+func anyList(items []map[string]any) []any {
+	out := make([]any, 0, len(items))
+	for _, item := range items {
+		out = append(out, item)
+	}
+	return out
+}
+
+// noteGap records a hole in the transcript rather than pretending the
+// reattached stream was seamless.
+func (t *cloudTurn) noteGap(missing int64) {
+	if missing <= 0 {
+		return
+	}
+	if err := t.appendText(fmt.Sprintf("\n\n_[cloud stream reconnected; %d earlier frame(s) were not retained]_\n\n", missing)); err != nil {
+		slog.Warn("Failed to note cloud stream gap", "error", err)
+	}
+}
+
+// reportUsage records the turn's token usage on the local session, priced
+// from the model config when it has a price and from the gateway when it
+// does not.
+func (t *cloudTurn) reportUsage(c *Client, ctx context.Context, result any) {
+	usage := usageFromResult(result)
+	if usage.Empty() {
+		return
+	}
+	pricing := t.opts.Pricing
+	if pricing.Empty() {
+		if p, ok := c.ModelPricing(ctx, t.opts.ModelBaseURL, t.opts.ModelAPIKey, t.opts.Model); ok {
+			pricing = p
+		}
+	}
+	if t.opts.ReportUsage != nil {
+		t.opts.ReportUsage(usage, pricing.Cost(usage))
+	}
+}
+
+// appendText appends a text chunk to the open assistant message and turns any
+// Markdown image reference that belongs to a picture the agent already sent
+// into a clickable link. The raw text is kept so an image arriving after the
+// prose can still link the reference it belongs to.
+func (t *cloudTurn) appendText(delta string) error {
+	assistant, err := t.current()
 	if err != nil {
-		return fmt.Errorf("Cloud ACP session/new failed: %w", err)
-	}
-	cloudAgentSession := "cloud-1"
-	if m, ok := newResp.Result.(map[string]any); ok {
-		if s, ok := m["sessionId"].(string); ok && s != "" {
-			cloudAgentSession = s
-		}
-	}
-	if err := write(rpcMsg{JSONRPC: "2.0", ID: promptResultID, Method: "session/prompt",
-		Params: map[string]any{
-			"sessionId": cloudAgentSession,
-			"prompt":    []any{map[string]any{"type": "text", "text": prompt}},
-		}}); err != nil {
 		return err
 	}
+	ctx := context.Background()
+	if t.images == nil {
+		assistant.AppendContent(delta)
+		return t.msgs.Update(ctx, *assistant)
+	}
+	t.rawText += delta
+	if t.textPart < 0 || t.textPart >= len(assistant.Parts) {
+		assistant.Parts = append(assistant.Parts, message.TextContent{})
+		t.textPart = len(assistant.Parts) - 1
+	}
+	text, _ := t.images.rewrite(t.rawText)
+	assistant.Parts[t.textPart] = message.TextContent{Text: text}
+	return t.msgs.Update(ctx, *assistant)
+}
 
-	for {
-		msg, err := next(-1)
-		if err != nil {
-			// ctx cancellation surfaces here; the caller finalizes.
-			return err
+// applyImage saves one ACP image block and links the reference the agent
+// already wrote for it, so the transcript shows a clickable file link even
+// when the picture arrives after its prose.
+func (t *cloudTurn) applyImage(img *acp.ContentBlockImage) error {
+	if t.images == nil {
+		return nil
+	}
+	if _, err := t.images.save(img); err != nil {
+		return err
+	}
+	assistant, err := t.current()
+	if err != nil {
+		return err
+	}
+	if t.textPart < 0 || t.textPart >= len(assistant.Parts) {
+		return nil
+	}
+	text, changed := t.images.rewrite(t.rawText)
+	if !changed {
+		return nil
+	}
+	assistant.Parts[t.textPart] = message.TextContent{Text: text}
+	return t.msgs.Update(context.Background(), *assistant)
+}
+
+// saveToolImages stores image blocks a tool call returned. They stay
+// unclaimed on purpose: the agent usually names the picture in the prose of a
+// later step, and that reference is where the link belongs. Anything still
+// unclaimed when the turn ends is shown by showUnlinkedImages.
+func (t *cloudTurn) saveToolImages(content []acp.ToolCallContent) []string {
+	if t.images == nil || len(content) == 0 {
+		return nil
+	}
+	for _, c := range content {
+		if c.Content == nil || c.Content.Content.Image == nil {
+			continue
 		}
-		switch {
-		case msg.Method == "exit":
-			return nil
-		case msg.Method == "session/update":
-			if uerr := turn.apply(msg); uerr != nil {
-				slog.Error("Failed to apply cloud update", "error", uerr)
-			}
-		case msg.Method == "" && fmt.Sprint(msg.ID) == fmt.Sprint(promptResultID):
-			if msg.Error != nil {
-				return fmt.Errorf("Cloud prompt failed: %v", msg.Error)
-			}
-			return nil
+		if _, err := t.images.save(c.Content.Content.Image); err != nil {
+			slog.Warn("Failed to save cloud tool image", "error", err)
 		}
+	}
+	return nil
+}
+
+// showUnlinkedImages appends a link for every image the turn received and the
+// agent never referenced, so a picture that travelled over ACP is never
+// dropped just because the prose forgot to mention it.
+func (t *cloudTurn) showUnlinkedImages() {
+	if t.images == nil {
+		return
+	}
+	images := t.images.unclaimed()
+	if len(images) == 0 {
+		return
+	}
+	assistant, err := t.current()
+	if err != nil {
+		slog.Warn("Failed to show unlinked cloud images", "error", err)
+		return
+	}
+	if t.textPart < 0 || t.textPart >= len(assistant.Parts) {
+		assistant.Parts = append(assistant.Parts, message.TextContent{})
+		t.textPart = len(assistant.Parts) - 1
+	}
+	current, _ := assistant.Parts[t.textPart].(message.TextContent)
+	var sb strings.Builder
+	sb.WriteString(current.Text)
+	for _, img := range images {
+		sb.WriteString("\n\n[" + img.Name + "](" + img.URL + ")")
+	}
+	assistant.Parts[t.textPart] = message.TextContent{Text: sb.String()}
+	t.images.claim(images)
+	if err := t.msgs.Update(context.Background(), *assistant); err != nil {
+		slog.Warn("Failed to store unlinked cloud images", "error", err)
 	}
 }
 
@@ -485,16 +761,17 @@ func (t *cloudTurn) apply(msg rpcMsg) error {
 
 	switch {
 	case update.AgentMessageChunk != nil:
+		// The canonical ACP image block: the agent sends the picture
+		// itself, and its prose refers to it with Markdown image
+		// syntax. Keep the bytes locally and link the reference.
+		if img := update.AgentMessageChunk.Content.Image; img != nil {
+			return t.applyImage(img)
+		}
 		text := contentBlockText(update.AgentMessageChunk.Content)
 		if text == "" {
 			return nil
 		}
-		assistant, err := t.current()
-		if err != nil {
-			return err
-		}
-		assistant.AppendContent(text)
-		return t.msgs.Update(ctx, *assistant)
+		return t.appendText(text)
 
 	case update.AgentThoughtChunk != nil:
 		text := contentBlockText(update.AgentThoughtChunk.Content)
@@ -574,6 +851,7 @@ func (t *cloudTurn) applyToolCallUpdate(tu *acp.SessionToolCallUpdate) error {
 
 	call.Finished = true
 	text, _ := toolCallContentText(tu.Content)
+	t.saveToolImages(tu.Content)
 	if text == "" {
 		text = string(*tu.Status)
 	}

@@ -1,0 +1,10 @@
+│ Connect GitHub for the cloud agent.  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱  │
+│                                                            │                                               LSPs ────────────────────────
+│ No GitHub token was found on this machine. Paste one to    │
+│ let the cloud agent clone and push this repository. It is  │                                               None
+│ kept in memory for this session only and is never written  │
+│ to disk.                                                   │                                               MCPs ────────────────────────
+│                                                            │
+│ > ghp_... or github_pat_...                                │                                               ● proofmcp error: connection…
+│                                                            │                                               ● remote error: calling "ini…
+│ enter use this token • esc run without a token             │

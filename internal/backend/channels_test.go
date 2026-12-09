@@ -171,6 +171,7 @@ func (c *recordingCoordinator) ClearQueue(string)                       {}
 func (c *recordingCoordinator) AddNote(string, string)                  {}
 func (c *recordingCoordinator) Summarize(context.Context, string) error { return nil }
 func (c *recordingCoordinator) Model() agent.Model                      { return agent.Model{} }
+func (c *recordingCoordinator) SmallModel() agent.Model                 { return agent.Model{} }
 func (c *recordingCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
 	return agent.Model{}, nil
 }

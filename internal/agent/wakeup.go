@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/crush/internal/agent/tools"
+	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/pubsub"
 )
 
@@ -416,7 +417,10 @@ func (s *WakeupScheduler) execute(sched WakeupSchedule) error {
 	if sched.Prompt == "" {
 		return fmt.Errorf("Wakeup has no prompt")
 	}
-	return executor(context.Background(), sched)
+	// Every wakeup prompt is automated. Mark it here, at the one place that
+	// hands a schedule to its executor, so each host inherits the marking
+	// without repeating it.
+	return executor(message.WithAutomatedPrompt(context.Background()), sched)
 }
 
 // resolveSchedule validates a request and computes the first fire.

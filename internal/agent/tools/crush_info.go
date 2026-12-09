@@ -372,7 +372,7 @@ func writePermissions(b *strings.Builder, cfg *config.ConfigStore) {
 	if mode == "" {
 		switch overrides.PermissionMode {
 		case permission.PermissionModeSysadmin:
-			mode = permission.ModeYeehaw
+			mode = permission.ModeSysadmin
 		case permission.PermissionModeYolo:
 			mode = permission.ModeYolo
 		default:

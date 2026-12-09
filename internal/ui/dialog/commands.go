@@ -413,11 +413,13 @@ func (c *Commands) setCommandItems(commandType CommandType) {
 		}
 	}
 
+	// Keep the filter the user has typed: a rebuild (tab switch, width
+	// change) must not silently drop the query they are looking at.
+	filter := c.input.Value()
 	c.list.SetItems(commandItems...)
-	c.list.SetFilter("")
+	c.list.SetFilter(filter)
 	c.list.ScrollToTop()
 	c.list.SetSelected(0)
-	c.input.SetValue("")
 }
 
 // rebuildCommandItems refreshes the current list's items (some depend on
@@ -451,9 +453,13 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		NewCommandItem(c.com.Styles, "new_session", "New Session", "ctrl+n", ActionNewSession{}).WithAliases("clear"),
 		NewCommandItem(c.com.Styles, "switch_session", "Sessions", "ctrl+s", ActionOpenDialog{SessionsID}),
 		NewCommandItem(c.com.Styles, "search", "Search", "ctrl+shift+f", ActionOpenDialog{SearchID}),
+		NewCommandItem(c.com.Styles, "memory", "Memory", "", ActionOpenDialog{MemoryID}).
+			WithDescription("What the agent remembers about this project"),
 		NewCommandItem(c.com.Styles, "switch_model", "Switch Model", "ctrl+l", ActionOpenDialog{ModelsID}),
 		NewCommandItem(c.com.Styles, "cloud", "Cloud Mode", "", ActionToggleCloudMode{}).
 			WithDescription("Run prompts on a cloud machine"),
+		NewCommandItem(c.com.Styles, "push_cloud_work", "Push Cloud Work", "", ActionPushCloudWork{}).
+			WithDescription("Commit and push this session's cloud changes"),
 	}
 
 	// Only show session-scoped commands if there's an active session.

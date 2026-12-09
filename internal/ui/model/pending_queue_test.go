@@ -176,7 +176,7 @@ func TestPromptSentDuringAnUnsentRunIsNotEchoed(t *testing.T) {
 func TestHiddenPromptIsNotEchoed(t *testing.T) {
 	m := newPendingUI(t)
 
-	m.sendMessageInternal("Implement the plan.", true)
+	m.sendMessageInternal("Implement the plan.", true, false)
 
 	require.True(t, hasPending(m))
 	require.Nil(t, m.chat.MessageItem(chat.PendingUserID))

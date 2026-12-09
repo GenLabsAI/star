@@ -469,19 +469,29 @@ func (t *baseToolMessageItem) renderTool(width int) string {
 		if t.isCompact {
 			return header
 		}
+		if t.expandedContent {
+			return joinToolParts(header, toolErrorContentWrapped(t.sty, t.result, width))
+		}
 		return joinToolParts(header, toolErrorContent(t.sty, t.result, width))
 	}
 	return t.toolRenderer.RenderTool(t.sty, width, &ToolRenderOpts{
 		ToolCall:        t.toolCall,
 		Result:          t.result,
 		Anim:            t.anim,
-		ExpandedContent: t.expandedContent,
+		ExpandedContent: t.expandedContent || t.keepsOutputWhenCanceled(),
 		Compact:         t.isCompact,
 		IsSpinning:      t.isSpinning(),
 		Status:          t.computeStatus(),
 		Elapsed:         t.elapsed(),
 		LiveOutput:      t.liveOutput,
 	})
+}
+
+// keepsOutputWhenCanceled reports whether the item should show its body even
+// while collapsed: a call that finished before the turn was cancelled keeps
+// its output, since the cancellation ended the run, not the call.
+func (t *baseToolMessageItem) keepsOutputWhenCanceled() bool {
+	return t.status == ToolStatusCanceled && t.result != nil && !t.result.IsError
 }
 
 // Render renders the tool message item at the given width.
@@ -837,7 +847,14 @@ func toolEarlyStateContent(sty *styles.Styles, opts *ToolRenderOpts, width int) 
 	var msg string
 	switch opts.Status {
 	case ToolStatusError:
-		msg = toolErrorBlock(sty, opts.Result, width, opts.ExpandedContent)
+		// Expanding a failed call reveals the whole message. The collapsed
+		// row keeps the one-line form, because a chat log is read by
+		// scanning it and a wall of error text would drown the calls.
+		if opts.ExpandedContent && !opts.Compact {
+			msg = toolErrorContentWrapped(sty, opts.Result, width)
+		} else {
+			msg = toolErrorContent(sty, opts.Result, width)
+		}
 	case ToolStatusCanceled:
 		msg = sty.Tool.StateCancelled.Render("Canceled.")
 	case ToolStatusAwaitingPermission:
@@ -939,6 +956,35 @@ func toolErrorBlock(sty *styles.Styles, result *message.ToolResult, width int, e
 			Render(ansi.Truncate(fmt.Sprintf(assistantMessageTruncateFormat, hidden), max(1, width), "…")))
 	}
 	return strings.Join(out, "\n")
+}
+
+// toolErrorContentWrapped renders a failed call's whole message, wrapped to
+// the width, with the tag as a margin. Only an expanded call uses it: the
+// collapsed row keeps [toolErrorContent]'s single truncated line.
+func toolErrorContentWrapped(sty *styles.Styles, result *message.ToolResult, width int) string {
+	if result == nil {
+		return ""
+	}
+	content := strings.Join(strings.Fields(result.Content), " ")
+	tag, messageStyle := sty.Tool.ErrorTag.Render("ERROR"), sty.Tool.ErrorMessage
+	if strings.Contains(content, "User denied permission") ||
+		strings.Contains(content, "User cancelled") {
+		tag, messageStyle = sty.Tool.WarnTag.Render("WARN"), sty.Tool.WarnMessage
+	}
+	tagWidth := lipgloss.Width(tag)
+	lines := strings.Split(ansi.Wrap(content, max(1, width-tagWidth-1), ""), "\n")
+	var b strings.Builder
+	for i, line := range lines {
+		if i == 0 {
+			b.WriteString(tag)
+			b.WriteString(" ")
+		} else {
+			b.WriteString("\n")
+			b.WriteString(strings.Repeat(" ", tagWidth+1))
+		}
+		b.WriteString(messageStyle.Render(line))
+	}
+	return b.String()
 }
 
 // toolIcon returns the status icon for a tool call.

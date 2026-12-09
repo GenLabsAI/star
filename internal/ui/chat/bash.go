@@ -115,12 +115,12 @@ func (b *BashToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 	if output == "" && opts.Result.Content != tools.BashNoOutput {
 		output = opts.Result.Content
 	}
-	if output == "" || !opts.ExpandedContent {
+	if output == "" {
 		return header
 	}
 
 	bodyWidth := cappedWidth - toolBodyLeftPaddingTotal
-	body := sty.Tool.Body.Render(toolOutputPlainContent(sty, output, bodyWidth, true))
+	body := sty.Tool.Body.Render(toolOutputPlainContent(sty, output, bodyWidth, opts.ExpandedContent))
 	return joinToolParts(header, body)
 }
 
@@ -225,22 +225,25 @@ func (j *JobOutputToolRenderContext) RenderTool(sty *styles.Styles, width int, o
 	var params tools.JobOutputParams
 	if err := json.Unmarshal([]byte(opts.ToolCall.Input), &params); err != nil {
 		if opts.IsPending() {
-			return pendingTool(sty, "Job", opts.Anim, opts.Compact)
+			return truncateToWidth(pendingTool(sty, "Job", opts.Anim, opts.Compact), cappedWidth)
 		}
 		return toolErrorContent(sty, &message.ToolResult{Content: "Invalid parameters"}, cappedWidth)
 	}
 
-	if opts.IsPending() {
+	// Before the first streamed line, a waiting call shows its countdown.
+	// Once output arrives it switches to the job header and that output,
+	// so the reader sees the job's ID while it is still running.
+	if opts.IsPending() && opts.LiveOutput == "" {
 		if params.Wait && params.Timeout > 0 && !opts.StartedAt.IsZero() {
 			deadline := opts.StartedAt.Add(time.Duration(params.Timeout) * time.Second)
 			remaining := time.Until(deadline)
 			if remaining > 0 {
 				secs := int(remaining.Seconds())
 				countdownText := fmt.Sprintf("%02d:%02d", secs/60, secs%60)
-				return pendingToolWithCountdown(sty, "Job", opts.Anim, opts.Compact, countdownText)
+				return truncateToWidth(pendingToolWithCountdown(sty, "Job", opts.Anim, opts.Compact, countdownText), cappedWidth)
 			}
 		}
-		return pendingTool(sty, "Job", opts.Anim, opts.Compact)
+		return truncateToWidth(pendingTool(sty, "Job", opts.Anim, opts.Compact), cappedWidth)
 	}
 
 	var description string

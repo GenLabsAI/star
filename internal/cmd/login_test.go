@@ -20,6 +20,28 @@ func TestLoginCmd_ForceFlag(t *testing.T) {
 	require.Equal(t, "f", flag.Shorthand)
 }
 
+// TestLoginPlatformDefaultsToGenLabs pins bare `star login` to GenLabs:
+// Hyper is upstream Crush's account, not Star's.
+func TestLoginPlatformDefaultsToGenLabs(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, "deca", loginPlatform(nil))
+	require.Equal(t, "deca", loginPlatform([]string{}))
+	require.Equal(t, "genlabs", loginPlatform([]string{"genlabs"}))
+	require.Equal(t, "hyper", loginPlatform([]string{"hyper"}))
+}
+
+// TestAlreadySignedInHintNamesTheWayOut pins the hint `star login` prints when
+// a session is already saved: the command must not dead-end, because signing
+// in again is how you switch accounts.
+func TestAlreadySignedInHintNamesTheWayOut(t *testing.T) {
+	t.Parallel()
+
+	require.Contains(t, alreadySignedInHint, "--force")
+	require.Contains(t, alreadySignedInHint, "different account")
+	require.Contains(t, alreadySignedInHint, "star logout")
+}
+
 func TestLoginCmd_ValidArgs(t *testing.T) {
 	t.Parallel()
 
@@ -27,6 +49,8 @@ func TestLoginCmd_ValidArgs(t *testing.T) {
 	for _, p := range loginCmd.ValidArgs {
 		validPlatforms[p] = true
 	}
+	require.True(t, validPlatforms["deca"])
+	require.True(t, validPlatforms["genlabs"])
 	require.True(t, validPlatforms["hyper"])
 	require.True(t, validPlatforms["copilot"])
 	require.True(t, validPlatforms["openai"])

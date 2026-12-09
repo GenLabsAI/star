@@ -259,6 +259,7 @@ func (m *UI) applyBusyState(msg busyStateMsg) []tea.Cmd {
 		return nil
 	}
 	prevBusy := m.isAgentBusy()
+	prevYolo := m.yoloModeCached()
 	prevMode := m.modeCache.val
 	m.agentBusyCache.set(msg.agentBusy)
 	m.yoloCache.set(msg.yolo)
@@ -270,7 +271,7 @@ func (m *UI) applyBusyState(msg busyStateMsg) []tea.Cmd {
 	}
 	m.agentModel = msg.model
 	modeChanged := m.followMainAgent(msg.model.Agent)
-	if prevMode != msg.mode || modeChanged {
+	if prevYolo != msg.yolo || prevMode != msg.mode || modeChanged {
 		// A remote/async toggle changed the permission or input mode:
 		// update the editor prompt function so the prompt icon/style tracks
 		// the new mode. The cache is written above and the placeholder is
@@ -471,6 +472,9 @@ func (m *UI) yoloModeCached() bool {
 // through the cache; the Update-tail backstop keeps it bounded-stale
 // otherwise.
 func (m *UI) permModeCached() permission.Mode {
+	if m.modeCache.val == "" {
+		return permission.ModeNormal
+	}
 	return m.modeCache.val
 }
 
@@ -495,6 +499,9 @@ func (m *UI) setYeehawMode(enable bool) tea.Cmd {
 		// Yeehaw = skip permission requests + autonomous loop. Set both so
 		// the session behaves like a --yeehaw launch.
 		m.com.Workspace.PermissionSetSessionSkipRequests(sessionID, true)
+		// The skip flag is workspace-wide, as it is for a --yeehaw launch;
+		// the mode below stays session-scoped.
+		m.com.Workspace.PermissionSetSkipRequests(true)
 		// The mode is written for this session only. Writing it globally
 		// would make every other session fall back to yeehaw, handing them
 		// autopilot and a horse they never asked for.
@@ -518,6 +525,7 @@ func (m *UI) setYeehawMode(enable bool) tea.Cmd {
 		return m.armYeehawHorse()
 	} else {
 		m.com.Workspace.PermissionSetSessionMode(sessionID, permission.ModeNormal)
+		m.com.Workspace.PermissionSetSkipRequests(false)
 		m.modeCache.set(permission.ModeNormal)
 		m.yoloCache.set(false)
 		m.busyFetchGen++

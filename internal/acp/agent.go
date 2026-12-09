@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"charm.land/catwalk/v3/pkg/catwalk"
 	"charm.land/fantasy"
@@ -25,13 +24,10 @@ import (
 
 // Agent implements the acp.Agent interface to handle ACP protocol methods.
 type Agent struct {
-	app           *app.App
-	conn          *acp.AgentSideConnection
-	sinks         *csync.Map[string, *Sink]
-	sessionModes  *csync.Map[string, acp.SessionModeId]
-	authMethods   map[acp.AuthMethodId]acp.AuthMethod
-	authMu        sync.RWMutex
-	authenticated bool
+	app          *app.App
+	conn         *acp.AgentSideConnection
+	sinks        *csync.Map[string, *Sink]
+	sessionModes *csync.Map[string, acp.SessionModeId]
 }
 
 // Compile-time interface checks.
@@ -42,6 +38,9 @@ var (
 )
 
 const (
+	// authMethodLocal is the method Star advertised before it dropped the
+	// auth step. Nothing is advertised now, but clients that call
+	// `authenticate` anyway are still answered instead of failing.
 	authMethodLocal acp.AuthMethodId  = "local"
 	modeAsk         acp.SessionModeId = "ask"
 	modeCode        acp.SessionModeId = "code"
@@ -66,13 +65,6 @@ func NewAgent(app *app.App) *Agent {
 		app:          app,
 		sinks:        csync.NewMap[string, *Sink](),
 		sessionModes: csync.NewMap[string, acp.SessionModeId](),
-		authMethods: map[acp.AuthMethodId]acp.AuthMethod{
-			authMethodLocal: {
-				Id:          authMethodLocal,
-				Name:        "Local",
-				Description: acp.Ptr("Authenticate the local ACP client session"),
-			},
-		},
 	}
 }
 
@@ -82,17 +74,14 @@ func (a *Agent) SetAgentConnection(conn *acp.AgentSideConnection) {
 }
 
 // Initialize handles the ACP initialize request.
+//
+// Star advertises no auth methods: it is a local stdio process the client
+// itself spawned, with no account and no credential behind the handshake.
+// Crush's "Local" method only toggled a flag of its own, and every client
+// that respected it had to stop and ask the user for a step that decided
+// nothing. Star Cloud login runs apart from ACP, in the CLI.
 func (a *Agent) Initialize(ctx context.Context, params acp.InitializeRequest) (acp.InitializeResponse, error) {
 	slog.Debug("ACP Initialize", "protocol_version", params.ProtocolVersion)
-
-	a.authMu.Lock()
-	a.authenticated = false
-	a.authMu.Unlock()
-
-	authMethods := make([]acp.AuthMethod, 0, len(a.authMethods))
-	for _, method := range a.authMethods {
-		authMethods = append(authMethods, method)
-	}
 
 	return acp.InitializeResponse{
 		ProtocolVersion: acp.ProtocolVersionNumber,
@@ -113,11 +102,13 @@ func (a *Agent) Initialize(ctx context.Context, params acp.InitializeRequest) (a
 			Title:   acp.Ptr("Star"),
 			Version: version.Version,
 		},
-		AuthMethods: authMethods,
 	}, nil
 }
 
 // Authenticate handles authentication requests.
+//
+// Nothing needs authenticating, so this only answers clients that call it on
+// their own: `local` is the one method Star ever advertised.
 func (a *Agent) Authenticate(ctx context.Context, params acp.AuthenticateRequest) (acp.AuthenticateResponse, error) {
 	slog.Debug("ACP Authenticate", "method_id", params.MethodId)
 
@@ -125,13 +116,9 @@ func (a *Agent) Authenticate(ctx context.Context, params acp.AuthenticateRequest
 		return acp.AuthenticateResponse{}, acp.NewInvalidParams("methodId is required")
 	}
 
-	if _, ok := a.authMethods[params.MethodId]; !ok {
+	if params.MethodId != authMethodLocal {
 		return acp.AuthenticateResponse{}, acp.NewInvalidParams(fmt.Sprintf("unsupported auth method %q", params.MethodId))
 	}
-
-	a.authMu.Lock()
-	a.authenticated = true
-	a.authMu.Unlock()
 
 	return acp.AuthenticateResponse{}, nil
 }
@@ -140,9 +127,6 @@ func (a *Agent) Authenticate(ctx context.Context, params acp.AuthenticateRequest
 func (a *Agent) NewSession(ctx context.Context, params acp.NewSessionRequest) (acp.NewSessionResponse, error) {
 	slog.Info("ACP NewSession", "cwd", params.Cwd)
 
-	if err := a.requireAuthenticated(); err != nil {
-		return acp.NewSessionResponse{}, err
-	}
 	if !filepath.IsAbs(params.Cwd) {
 		return acp.NewSessionResponse{}, acp.NewInvalidParams("cwd must be an absolute path")
 	}
@@ -178,9 +162,6 @@ func (a *Agent) LoadSession(ctx context.Context, params acp.LoadSessionRequest) 
 	sessionID := string(params.SessionId)
 	slog.Info("ACP LoadSession", "session_id", sessionID)
 
-	if err := a.requireAuthenticated(); err != nil {
-		return acp.LoadSessionResponse{}, err
-	}
 	if !filepath.IsAbs(params.Cwd) {
 		return acp.LoadSessionResponse{}, acp.NewInvalidParams("cwd must be an absolute path")
 	}
@@ -227,10 +208,6 @@ func (a *Agent) LoadSession(ctx context.Context, params acp.LoadSessionRequest) 
 func (a *Agent) SetSessionMode(ctx context.Context, params acp.SetSessionModeRequest) (acp.SetSessionModeResponse, error) {
 	slog.Debug("ACP SetSessionMode", "session_id", params.SessionId, "mode_id", params.ModeId)
 
-	if err := a.requireAuthenticated(); err != nil {
-		return acp.SetSessionModeResponse{}, err
-	}
-
 	sessionID := string(params.SessionId)
 	if !a.sessionExists(ctx, sessionID) {
 		return acp.SetSessionModeResponse{}, acp.NewInvalidParams(fmt.Sprintf("unknown session %q", sessionID))
@@ -263,10 +240,6 @@ func (a *Agent) SetSessionMode(ctx context.Context, params acp.SetSessionModeReq
 // the agent's active model.
 func (a *Agent) SetSessionModel(ctx context.Context, params acp.SetSessionModelRequest) (acp.SetSessionModelResponse, error) {
 	slog.Info("ACP SetSessionModel", "session_id", params.SessionId, "model_id", params.ModelId)
-
-	if err := a.requireAuthenticated(); err != nil {
-		return acp.SetSessionModelResponse{}, err
-	}
 
 	sessionID := string(params.SessionId)
 	if !a.sessionExists(ctx, sessionID) {
@@ -315,10 +288,6 @@ func (a *Agent) SetSessionModel(ctx context.Context, params acp.SetSessionModelR
 // Prompt handles a prompt request by running the agent.
 func (a *Agent) Prompt(ctx context.Context, params acp.PromptRequest) (acp.PromptResponse, error) {
 	slog.Info("ACP Prompt", "session_id", params.SessionId)
-
-	if err := a.requireAuthenticated(); err != nil {
-		return acp.PromptResponse{}, err
-	}
 
 	sessionID := string(params.SessionId)
 	if !a.sessionExists(ctx, sessionID) {
@@ -519,9 +488,6 @@ func filenameFromURI(uri string) string {
 // Cancel handles cancellation of an in-flight prompt.
 func (a *Agent) Cancel(ctx context.Context, params acp.CancelNotification) error {
 	slog.Info("ACP Cancel", "session_id", params.SessionId)
-	if err := a.requireAuthenticated(); err != nil {
-		return err
-	}
 	if err := a.requireCoordinator(); err != nil {
 		return err
 	}
@@ -869,15 +835,6 @@ func isSupportedMode(modeID acp.SessionModeId) bool {
 func (a *Agent) sessionExists(ctx context.Context, sessionID string) bool {
 	_, err := a.app.Sessions.Get(ctx, sessionID)
 	return err == nil
-}
-
-func (a *Agent) requireAuthenticated() error {
-	a.authMu.RLock()
-	defer a.authMu.RUnlock()
-	if a.authenticated {
-		return nil
-	}
-	return acp.NewAuthRequired("authenticate before creating or loading sessions")
 }
 
 // requireCoordinator reports whether the agent backend is ready to run

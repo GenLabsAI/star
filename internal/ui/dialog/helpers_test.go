@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/styles"
 	"github.com/charmbracelet/crush/internal/workspace"
@@ -34,6 +35,10 @@ func (pickerTestWorkspace) Config() *config.Config {
 }
 
 func (pickerTestWorkspace) WorkingDir() string { return "/nonexistent-crush-test-dir" }
+
+// PermissionMode reports the default mode: the commands picker asks for it
+// to decide which mode-specific commands to list.
+func (pickerTestWorkspace) PermissionMode() permission.Mode { return permission.ModeNormal }
 
 func newPickerTestCommon() *common.Common {
 	s := styles.CharmtonePantera()

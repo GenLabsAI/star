@@ -23,6 +23,7 @@ tasks:
   lint:
     desc: Run base linters
     cmds:
+      - task: splash:check
       - task: lint:log
       - golangci-lint run --path-mode=abs --config=".golangci.yml" --timeout=5m
     env:
@@ -32,6 +33,11 @@ tasks:
     desc: Check that log messages start with capital letters
     cmds:
       - ./scripts/check_log_capitalization.sh
+
+  splash:check:
+    desc: Verify the splash and launcher/core handoff contract
+    cmds:
+      - go run ./tools/splashguard
 
   lint:fix:
     desc: Run base linters and fix issues

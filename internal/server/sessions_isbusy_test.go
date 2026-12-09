@@ -53,7 +53,8 @@ func (s *stubCoordinator) AddNote(string, string)            {}
 func (s *stubCoordinator) Summarize(context.Context, string) error {
 	return nil
 }
-func (s *stubCoordinator) Model() agent.Model { return agent.Model{} }
+func (s *stubCoordinator) Model() agent.Model      { return agent.Model{} }
+func (s *stubCoordinator) SmallModel() agent.Model { return agent.Model{} }
 func (s *stubCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
 	return agent.Model{}, nil
 }

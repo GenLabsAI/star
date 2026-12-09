@@ -600,14 +600,15 @@ func (c *Client) SetMainAgent(ctx context.Context, id, agentID string) error {
 // to distinguish its own turn's terminal event from any concurrent
 // turn on the same session (e.g. interactive TUI usage).
 //
-// There is no channel parameter on purpose: the channel binding of a
-// run is set server-side by the channel injection path, never sent
-// from a client.
-func (c *Client) SendMessage(ctx context.Context, id string, sessionID, runID, prompt string, attachments ...message.Attachment) error {
+// delivery names how the prompt reaches a busy session: "queue" waits
+// for the running turn to end, empty steers it into the running turn.
+func (c *Client) SendMessage(ctx context.Context, id string, sessionID, runID, channel, delivery, prompt string, attachments ...message.Attachment) error {
 	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/agent", id), nil, jsonBody(proto.AgentMessage{
 		HiddenUserMessage: message.HiddenUserMessage(ctx),
 		SessionID:         sessionID,
 		RunID:             runID,
+		Channel:           channel,
+		Delivery:          delivery,
 		Prompt:            prompt,
 		Attachments:       proto.AttachmentsFromMessage(attachments),
 	}), http.Header{"Content-Type": []string{"application/json"}})

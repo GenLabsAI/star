@@ -99,6 +99,7 @@ type App struct {
 	cleanupFuncs       []func(context.Context) error
 	agentNotifications *pubsub.Broker[notify.Notification]
 	wakeups            *pubsub.Broker[pubsub.WakeupEvent]
+	monitors           *pubsub.Broker[pubsub.MonitorEvent]
 	wakeupsScheduled   *pubsub.Broker[pubsub.WakeupScheduledEvent]
 	wakeupsCanceled    *pubsub.Broker[pubsub.WakeupCanceledEvent]
 	// runCompletions is the authoritative per-run completion signal,
@@ -129,6 +130,10 @@ type App struct {
 	// variant the current coordinator was built with.
 	agentInitMu      sync.Mutex
 	agentInteractive bool
+
+	// memoryOnce starts post-turn memory extraction exactly once, however
+	// many times the coder agent is re-initialized.
+	memoryOnce sync.Once
 }
 
 // New initializes a new application instance. skillsMgr carries the
@@ -194,6 +199,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		tuiWG:              &sync.WaitGroup{},
 		agentNotifications: pubsub.NewBroker[notify.Notification](),
 		wakeups:            pubsub.NewBroker[pubsub.WakeupEvent](),
+		monitors:           pubsub.NewBroker[pubsub.MonitorEvent](),
 		wakeupsScheduled:   pubsub.NewBroker[pubsub.WakeupScheduledEvent](),
 		wakeupsCanceled:    pubsub.NewBroker[pubsub.WakeupCanceledEvent](),
 		runCompletions:     pubsub.NewBroker[notify.RunComplete](),
@@ -361,6 +367,12 @@ func (app *App) SendEvent(msg tea.Msg) {
 // AgentNotifications returns the broker for agent notification events.
 func (app *App) AgentNotifications() *pubsub.Broker[notify.Notification] {
 	return app.agentNotifications
+}
+
+// Wakeups returns the broker for wakeup events, the channel tools such as
+// monitor publish on and the one wakeup schedules publish to.
+func (app *App) Wakeups() *pubsub.Broker[pubsub.WakeupEvent] {
+	return app.wakeups
 }
 
 // RunCompletions returns the broker for the authoritative per-run
@@ -780,6 +792,7 @@ func (app *App) setupEvents() {
 	app.subscribe(ctx, "history", app.History.Subscribe)
 	app.subscribe(ctx, "agent-notifications", app.agentNotifications.Subscribe)
 	app.subscribe(ctx, "wakeups", app.wakeups.Subscribe)
+	app.subscribe(ctx, "monitors", app.monitors.Subscribe)
 	app.subscribe(ctx, "wakeups-scheduled", app.wakeupsScheduled.Subscribe)
 	app.subscribe(ctx, "wakeups-canceled", app.wakeupsCanceled.Subscribe)
 	// Pinentry transitions are rare and drive the terminal handover, so
@@ -989,6 +1002,7 @@ func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
 		RunComplete:      app.runCompletions,
 		ToolProgress:     app.toolProgress,
 		Wakeups:          app.wakeups,
+		Monitors:         app.monitors,
 		WakeupsScheduled: app.wakeupsScheduled,
 		WakeupsCanceled:  app.wakeupsCanceled,
 		Skills:           app.Skills,
@@ -1016,6 +1030,7 @@ func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
 	app.AgentCoordinator = coord
 	app.agentInteractive = interactive
 	go app.refreshCatalogs(app.globalCtx, coord)
+	app.memoryOnce.Do(func() { app.startMemoryExtractor(app.globalCtx) })
 	return nil
 }
 

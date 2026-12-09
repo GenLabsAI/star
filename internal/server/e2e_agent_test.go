@@ -234,6 +234,7 @@ func (c *scriptedCoordinator) QueuedPromptsList(string) []string       { return 
 func (c *scriptedCoordinator) ClearQueue(string)                       {}
 func (c *scriptedCoordinator) Summarize(context.Context, string) error { return nil }
 func (c *scriptedCoordinator) Model() agent.Model                      { return agent.Model{} }
+func (c *scriptedCoordinator) SmallModel() agent.Model                 { return agent.Model{} }
 func (c *scriptedCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
 	return agent.Model{}, nil
 }

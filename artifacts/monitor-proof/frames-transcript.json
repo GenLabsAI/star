@@ -1,0 +1,7 @@
+[
+  {
+    "name": "05-clean-transcript",
+    "required": ["Which port is it on?", "It listens on :3000", "The dev server exited"],
+    "forbidden": ["<monitor_", "monitor_exited", "monitor_output", "Star is monitoring a command"]
+  }
+]

@@ -5,26 +5,37 @@ Star is a terminal AI coding assistant — a rebranded fork of Crush (by Charm),
 - **star.exe** (Rust launcher, ~200KB) — the fast-start splash + splash banner + self-update.
 - **star-core.exe** (Go core) — the agent, TUI, LSP, MCP, hooks, and all the real work.
 
-The launcher prints a gold breathing-star splash on the alt screen, hands the terminal to the Go core once it's ready, and keeps itself in sync with every other running instance during in-place self-updates.
+The launcher prints a gold breathing-star splash on the alt screen, hands the terminal to the Go core once it's ready, and keeps itself in sync with every other running instance during in-place updates.
 
 ## Quick start
 
-1. Get `star.exe` and `star-core.exe` for your platform (see Releases below).
-2. Put them side by side in one folder.
-3. Run `star.exe`. It shows the splash, then starts `star-core.exe` and hands over the terminal.
+1. Get `star` / `star.exe` and `star-core` / `star-core.exe` for your platform (see Releases below).
+2. Put them in `~/bin` (`%USERPROFILE%\bin` on Windows). The launcher runs the core from there and keeps downloaded versions in `~/bin/versions`.
+3. Run `star` / `star.exe`. It shows the splash, then starts the core and hands over the terminal.
 
 ## Updating
 
-Star updates itself. When a new release is available:
+Star's launcher installs each `star-core` it downloads into a versioned directory under `bin/` and runs the newest one; running sessions keep the binary they started from.
 
-- **On Windows:** run `star.exe`. The launcher downloads the latest `star.exe` and `star-core.exe` from GitHub Releases, verifies them against `checksums.txt`, swaps them in, and launches the new version.
-- **On macOS/Linux:** same thing — run `./star`; the launcher updates itself and the core.
-
-If the launcher doesn't pick up the new version automatically, drop the matching `star` / `star.exe` and `star-core` / `star-core.exe` from the latest release assets into the same folder as your current binaries.
+The launcher does not replace itself. When a release includes launcher changes (the splash handoff is one), download `star` / `star.exe` from the release archive and replace the current launcher with it.
 
 ## Configuration
 
 Star reads `crushrc` (a bash-powered config using builtins like `provider`, `model`, `mcp`, `lsp`, `permissions`, `hook`, `options`) and `crush.json`. Config and context files (`AGENTS.md`, `CRUSH.md`, `CLAUDE.md`, `GEMINI.md` and `.local` variants) are discovered from the working directory.
+
+## Desktop and web UI
+
+The GUI is [Paseo](https://github.com/getpaseo/paseo), which drives Star the
+same way it drives any other agent: over the Agent Client Protocol. The launcher
+installs Paseo's desktop app in the background and wires Star into it on every
+launch, before it touches the network, so both the desktop app and the web UI
+the daemon serves list Star with no setup step and without Star having to be on
+Paseo's PATH. `star paseo` only repairs a config by hand; `star paseo --check`
+says whether it is wired.
+
+See [clients/paseo-star](clients/paseo-star/README.md) for the entry and what
+both clients read, and [demo/paseo-star](demo/paseo-star/README.md) for the web
+UI on its own.
 
 ## Releases
 

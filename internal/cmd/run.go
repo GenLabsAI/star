@@ -129,6 +129,8 @@ star run --continue "Follow up on your last response"
 			if err := clientWs.InitCoderAgentNonInteractive(ctx); err != nil {
 				return fmt.Errorf("failed to initialize agent: %w", err)
 			}
+			// A headless run never hands a plan over, so it always runs on the
+			// coder agent and puts a server's plan mode back afterward.
 			restore, err := useCoderAgent(ctx, c, ws.ID)
 			if err != nil {
 				return err
@@ -180,22 +182,10 @@ star run --continue "Follow up on your last response"
 	},
 }
 
-func init() {
-	runCmd.Flags().BoolP("quiet", "q", false, "Hide spinner")
-	runCmd.Flags().BoolP("verbose", "v", false, "Show logs")
-	runCmd.Flags().StringP("model", "m", "", "Model to use. Accepts 'model' or 'provider/model' to disambiguate models with the same name across providers")
-	runCmd.Flags().String("small-model", "", "Small model to use. If not provided, uses the default small model for the provider")
-	runCmd.Flags().String("reasoning-effort", "", "Reasoning effort for the model (e.g. low, medium, high). Levels depend on the model; unsupported values are rejected with the accepted values listed")
-	runCmd.Flags().StringP("session", "s", "", "Continue a previous session by ID")
-	runCmd.Flags().BoolP("continue", "C", false, "Continue the most recent session")
-	runCmd.MarkFlagsMutuallyExclusive("session", "continue")
-}
-
-// useCoderAgent makes sure a headless run codes. The server shares one agent
-// between every client of a project, and an interactive client may have it
-// in plan mode (options.default_mode, or a toggle), which would make the run
-// plan with nobody there to hand the plan over. The returned func puts plan
-// mode back for that client once the run is over.
+// useCoderAgent switches a workspace that is in plan mode to the coder for a
+// headless run: the plan mode belongs to the interactive client that set it,
+// and a one-shot run has nobody to hand the plan over to. The returned func
+// puts plan mode back for that client once the run is over.
 func useCoderAgent(ctx context.Context, c *client.Client, workspaceID string) (func(), error) {
 	info, err := c.GetAgentInfo(ctx, workspaceID)
 	if err != nil || info.MainAgent != config.AgentPlan {
@@ -211,6 +201,17 @@ func useCoderAgent(ctx context.Context, c *client.Client, workspaceID string) (f
 			slog.Warn("Failed to switch the project back to plan mode", "error", err)
 		}
 	}, nil
+}
+
+func init() {
+	runCmd.Flags().BoolP("quiet", "q", false, "Hide spinner")
+	runCmd.Flags().BoolP("verbose", "v", false, "Show logs")
+	runCmd.Flags().StringP("model", "m", "", "Model to use. Accepts 'model' or 'provider/model' to disambiguate models with the same name across providers")
+	runCmd.Flags().String("small-model", "", "Small model to use. If not provided, uses the default small model for the provider")
+	runCmd.Flags().String("reasoning-effort", "", "Reasoning effort for the model (e.g. low, medium, high). Levels depend on the model; unsupported values are rejected with the accepted values listed")
+	runCmd.Flags().StringP("session", "s", "", "Continue a previous session by ID")
+	runCmd.Flags().BoolP("continue", "C", false, "Continue the most recent session")
+	runCmd.MarkFlagsMutuallyExclusive("session", "continue")
 }
 
 // runNonInteractive executes the agent via the server and streams output
@@ -232,6 +233,17 @@ func runNonInteractive(
 	if largeModel != "" || smallModel != "" {
 		if err := overrideModels(ctx, c, ws, largeModel, smallModel); err != nil {
 			return fmt.Errorf("failed to override models: %w", err)
+		}
+	}
+
+	// The reasoning effort applies to the model that will actually run.
+	// On a continued session without an explicit model override, the
+	// model is resolved later from the session's last assistant message,
+	// so the override is applied after that restore instead.
+	deferredEffort := (continueSessionID != "" || useLast) && largeModel == "" && smallModel == ""
+	if reasoningEffort != "" && !deferredEffort {
+		if err := overrideReasoningEffort(ctx, c, ws.ID, reasoningEffort); err != nil {
+			return err
 		}
 	}
 
@@ -283,19 +295,20 @@ func runNonInteractive(
 	}
 	if continueSessionID != "" || useLast {
 		slog.Info("Continuing session for non-interactive run", "session_id", sess.ID)
+		// If no explicit model override was requested, restore the
+		// model/provider from the last assistant message in the
+		// session, provided it is still available.
+		if largeModel == "" && smallModel == "" {
+			if err := restoreModelFromSession(ctx, c, ws, sess.ID); err != nil {
+				slog.Warn("Failed to restore model from session", "error", err)
+			}
+		}
 	} else {
 		slog.Info("Created session for non-interactive run", "session_id", sess.ID)
 	}
 
-	// An explicit --model outranks the model a continued session last
-	// replied with.
-	if largeModel != "" {
-		if err := pinSessionToDefault(ctx, c, ws.ID, sess.ID); err != nil {
-			return err
-		}
-	}
-	if reasoningEffort != "" {
-		if err := overrideReasoningEffort(ctx, c, ws.ID, sess.ID, reasoningEffort); err != nil {
+	if reasoningEffort != "" && deferredEffort {
+		if err := overrideReasoningEffort(ctx, c, ws.ID, reasoningEffort); err != nil {
 			return err
 		}
 	}
@@ -346,7 +359,7 @@ func runNonInteractive(
 	// loop would exit on whichever RunComplete arrived first for
 	// the same session and drop the queued prompt's output.
 	runID := uuid.New().String()
-	if err := c.SendMessage(ctx, ws.ID, sess.ID, runID, prompt); err != nil {
+	if err := c.SendMessage(ctx, ws.ID, sess.ID, runID, "", "", prompt); err != nil {
 		return fmt.Errorf("failed to send message: %w", err)
 	}
 
@@ -680,31 +693,75 @@ func overrideModels(
 	return c.UpdateAgent(ctx, ws.ID)
 }
 
-// pinSessionToDefault pins a session to the server's default large model.
-func pinSessionToDefault(ctx context.Context, c *client.Client, wsID, sessionID string) error {
-	cfg, err := c.GetConfig(ctx, wsID)
+// restoreModelFromSession reads the last assistant message in the
+// session and, if it used a different provider/model than the current
+// config, updates the preferred model on the server provided the
+// provider/model is still available. This ensures that continuing a
+// session uses the same model that produced the last response.
+func restoreModelFromSession(ctx context.Context, c *client.Client, ws *proto.Workspace, sessionID string) error {
+	msgs, err := c.ListMessages(ctx, ws.ID, sessionID)
 	if err != nil {
-		return fmt.Errorf("failed to get config: %w", err)
+		return fmt.Errorf("failed to list messages: %w", err)
 	}
-	if err := c.SetSessionModel(ctx, wsID, sessionID, cfg.Models[config.SelectedModelTypeLarge]); err != nil {
-		return fmt.Errorf("failed to set session model: %w", err)
+
+	var lastAssistant *proto.Message
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == proto.Assistant && !msgs[i].IsSummaryMessage {
+			lastAssistant = &msgs[i]
+			break
+		}
 	}
-	return nil
+	if lastAssistant == nil || lastAssistant.Provider == "" || lastAssistant.Model == "" {
+		return nil
+	}
+
+	cfg := ws.Config
+	currentLarge := cfg.Models[config.SelectedModelTypeLarge]
+	if currentLarge.Provider == lastAssistant.Provider && currentLarge.Model == lastAssistant.Model {
+		return nil
+	}
+
+	if !cfg.IsModelAvailable(lastAssistant.Provider, lastAssistant.Model) {
+		slog.Debug("Skipping model restoration: provider/model not available",
+			"provider", lastAssistant.Provider,
+			"model", lastAssistant.Model)
+		return nil
+	}
+
+	selectedModel := config.SelectedModel{
+		Provider: lastAssistant.Provider,
+		Model:    lastAssistant.Model,
+	}
+	if err := c.UpdatePreferredModel(ctx, ws.ID, config.ScopeWorkspace, config.SelectedModelTypeLarge, selectedModel); err != nil {
+		return fmt.Errorf("failed to set large model: %w", err)
+	}
+
+	if _, ok := cfg.Models[config.SelectedModelTypeSmall]; !ok {
+		sm, err := c.GetDefaultSmallModel(ctx, ws.ID, lastAssistant.Provider)
+		if err != nil {
+			slog.Warn("Failed to get default small model", "error", err)
+		} else if sm != nil {
+			if err := c.UpdatePreferredModel(ctx, ws.ID, config.ScopeWorkspace, config.SelectedModelTypeSmall, *sm); err != nil {
+				slog.Warn("Failed to set small model during session restore", "error", err)
+			}
+		}
+	}
+
+	return c.UpdateAgent(ctx, ws.ID)
 }
 
 // overrideReasoningEffort validates the requested reasoning effort against
-// the model the session runs on and applies it to that session.
-func overrideReasoningEffort(ctx context.Context, c *client.Client, wsID, sessionID, reasoningEffort string) error {
+// the large model in effect for this run (which may have been overridden by
+// --model or restored from a continued session) and applies it on the
+// server.
+func overrideReasoningEffort(ctx context.Context, c *client.Client, wsID, reasoningEffort string) error {
 	cfg, err := c.GetConfig(ctx, wsID)
 	if err != nil {
 		return fmt.Errorf("failed to get config: %w", err)
 	}
-	info, err := c.GetAgentSessionInfo(ctx, wsID, sessionID)
-	if err != nil {
-		return fmt.Errorf("failed to get the session's model: %w", err)
-	}
-	selected := info.ModelCfg
-	if selected.Model == "" {
+
+	selected, ok := cfg.Models[config.SelectedModelTypeLarge]
+	if !ok {
 		return fmt.Errorf("no large model selected; set one with the --model flag or 'model large'")
 	}
 	if err := cfg.ValidateReasoningEffort(selected.Provider, selected.Model, reasoningEffort); err != nil {
@@ -715,7 +772,10 @@ func overrideReasoningEffort(ctx context.Context, c *client.Client, wsID, sessio
 		"provider", selected.Provider,
 		"model", selected.Model,
 		"reasoning_effort", reasoningEffort)
-	return c.SetSessionModel(ctx, wsID, sessionID, selected)
+	if err := c.UpdatePreferredModel(ctx, wsID, config.ScopeWorkspace, config.SelectedModelTypeLarge, selected); err != nil {
+		return fmt.Errorf("failed to set reasoning effort: %w", err)
+	}
+	return c.UpdateAgent(ctx, wsID)
 }
 
 type modelMatch struct {

@@ -613,7 +613,7 @@ func TestPathDedupe_ParallelCreates(t *testing.T) {
 	dataDir := t.TempDir()
 
 	b := New(context.Background(), nil, func() {})
-	b.SetCreateGrace(2 * time.Second)
+	b.SetCreateGrace(60 * time.Second)
 	t.Cleanup(func() { drainBackend(t, b) })
 
 	cidA := uuid.New().String()

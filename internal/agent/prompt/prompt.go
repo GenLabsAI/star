@@ -40,6 +40,11 @@ type Prompt struct {
 	// Build time: which skills the repository disabled and which it
 	// re-enabled over the config. Nil means no overrides.
 	skillOverrides func(ctx context.Context) (disabled, enabled []string)
+
+	// memory renders what the agent already knows about this project and
+	// this user, so a fresh session starts informed instead of asking.
+	// Nil means no memory block.
+	memory func(ctx context.Context) string
 }
 
 type PromptDat struct {
@@ -55,6 +60,9 @@ type PromptDat struct {
 	GlobalContextFiles []ContextFile
 	AvailSkillXML      string
 	CanWrite           bool
+	// Memory is the compact index of durable notes from earlier
+	// sessions, rendered into the prompt.
+	Memory string
 	// ToolNames are the tools the agent is actually given, which is not
 	// always its whole configured set: some tools depend on the run mode.
 	ToolNames []string
@@ -107,6 +115,15 @@ func WithToolNames(names []string) Option {
 func WithWorkingDir(workingDir string) Option {
 	return func(p *Prompt) {
 		p.workingDir = workingDir
+	}
+}
+
+// WithMemory supplies the durable notes a session should start with. The
+// function runs at Build time, so a note saved late in one session is in
+// the next session's prompt.
+func WithMemory(fn func(ctx context.Context) string) Option {
+	return func(p *Prompt) {
+		p.memory = fn
 	}
 }
 
@@ -318,6 +335,9 @@ func (p *Prompt) promptData(ctx context.Context, provider, model string, store *
 	}
 	for _, files := range globalContextFiles {
 		data.GlobalContextFiles = append(data.GlobalContextFiles, files...)
+	}
+	if p.memory != nil {
+		data.Memory = p.memory(ctx)
 	}
 	return data, nil
 }

@@ -68,8 +68,8 @@ import (
 	"github.com/charmbracelet/crush/internal/version"
 	"github.com/charmbracelet/crush/internal/workspace"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/ultraviolet/screen"
 	"github.com/charmbracelet/ultraviolet/layout"
+	"github.com/charmbracelet/ultraviolet/screen"
 	"github.com/charmbracelet/x/editor"
 	xstrings "github.com/charmbracelet/x/exp/strings"
 )
@@ -302,6 +302,15 @@ type UI struct {
 	frameSkipPut     bool
 	frameGCArmed     bool
 
+	// lastShape records the dialog and session the previous frame rendered, so
+	// a dialog opening, closing or being replaced, or a session switch, can be
+	// healed on the spot (see repaint.go's shapeRepaint).
+	lastShape uiShape
+
+	// repaintEvery overrides the heal cadence; zero means the default. It is
+	// a field so a test can watch the heal timer fire without waiting.
+	repaintEvery time.Duration
+
 	// canvas is the screen buffer View composes into and prevCanvas holds the
 	// previous frame's cells. Both are reused across frames and swapped after
 	// each one: a full cell grid costs roughly 100 bytes per cell, so
@@ -381,6 +390,9 @@ type UI struct {
 	// command shows once; any other stored one, such as a command another
 	// client ran in the session, is shown.
 	liveBangRuns map[bangRun]int
+	// cloudPrompt waits for the GitHub token dialog so the prompt can
+	// start once the user pastes a token or skips it.
+	cloudPrompt *cloudPromptPending
 
 	header *header
 
@@ -664,18 +676,11 @@ type UI struct {
 		draft    string
 	}
 
-	pendingWakeup        *pubsub.WakeupEvent
-	wakeupEndTime        time.Time
-	editorStyledCache    *uv.StyledString
-	editorCacheKey       string
-	pillsStyledCache     *uv.StyledString
-	pillsCacheKey        string
-	blitSidebarLogo      *styledBlit
-	blitSidebarBody      *styledBlit
-	blitSidebarScrollbar styledBlit
-	blitPills            styledBlit
-	sidebarLines         []string
-	modeCache            ttlCacheMode
+	pendingWakeup *pubsub.WakeupEvent
+	wakeupEndTime time.Time
+	blitPills     styledBlit
+	sidebarLines  []string
+	modeCache     ttlCacheMode
 }
 
 // New creates a new instance of the [UI] model.
@@ -889,7 +894,9 @@ func (m *UI) Init() tea.Cmd {
 	// The branch is shown from the first frame on, so read it now and keep
 	// polling for checkouts made outside Crush.
 	cmds = append(cmds, m.fetchGitBranch(), m.gitBranchTicker())
-	cmds = append(cmds, detectNerdFonts(m.com.Config().Options.TUI))
+	if cfg := m.com.Config(); cfg != nil && cfg.Options != nil {
+		cmds = append(cmds, detectNerdFonts(cfg.Options.TUI))
+	}
 	cmds = append(cmds, m.hyperCreditsTicker())
 	// Prime the memoized MCP state off-thread. There is deliberately no
 	// wait for server-side MCP initialization: the init gate is
@@ -899,6 +906,13 @@ func (m *UI) Init() tea.Cmd {
 	if cmd := m.requestMCPRefresh(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
+	// Keep asking the terminal for its size. A dropped resize event would
+	// otherwise leave the UI laid out for the old width.
+	cmds = append(cmds, m.terminalSizeTicker())
+	// Keep erasing and redrawing the whole screen on a timer. A terminal that
+	// restored an older buffer keeps whatever the renderer believes it already
+	// wrote, so only a full repaint clears its ghosts.
+	cmds = append(cmds, m.repaintTicker())
 	return tea.Batch(cmds...)
 }
 
@@ -1165,6 +1179,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.gitBranchPollGen++
 			cmds = append(cmds, m.fetchGitBranch(), m.gitBranchTicker())
 		}
+		// The terminal may have repainted its pane while it was away, which
+		// leaves the renderer's copy of the screen stale: take it back.
+		if cmd := m.repaintCmd(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case tea.BlurMsg:
 		m.notifyWindowFocused = false
 	case dialog.CollapseInlineMsg:
@@ -1183,12 +1202,20 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.handleWakeupScheduled(msg.Payload); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case pubsub.Event[pubsub.MonitorEvent]:
+		if cmd := m.handleMonitorEvent(msg.Payload); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case pubsub.Event[pubsub.WakeupEvent]:
 		// The dispatcher executes the wakeup itself; the toast just
 		// retires so the fresh turn is not hidden behind it.
 		m.closeWakeupToast()
 	case pubsub.Event[pubsub.WakeupCanceledEvent]:
 		m.closeWakeupToast()
+	case monitorToastTickMsg:
+		if cmd := m.monitorToastTick(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case busyStateMsg:
 		cmds = append(cmds, m.applyBusyState(msg)...)
 	case promptQueueMsg:
@@ -1205,6 +1232,18 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.dispatchBusyRefresh(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case cloudTokenCheckMsg:
+		if msg.need {
+			m.cloudPrompt = &cloudPromptPending{
+				sessionID:   msg.sessionID,
+				content:     msg.content,
+				attachments: msg.attachments,
+			}
+			m.dialog.CloseDialog(dialog.CloudGitTokenID)
+			m.dialog.OpenDialogWithGrace(dialog.NewCloudGitToken(m.com))
+			break
+		}
+		cmds = append(cmds, m.startCloudSend(msg.content, msg.attachments))
 	case agentRunSubmittedMsg:
 		// The fetch below shows the prompt if it was queued.
 		m.promptQueue.Settle(msg.pendingID)
@@ -1492,15 +1531,15 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pubsub.Event[mcp.Event]:
 		switch msg.Payload.Type {
 		case mcp.EventStateChanged:
-			return m, tea.Batch(m.handleStateChanged()...)
+			return m.finishUpdate(m.handleStateChanged())
 		case mcp.EventPromptsListChanged:
-			return m, handleMCPPromptsEvent(m.com.Workspace, msg.Payload.Name)
+			return m.finishUpdate([]tea.Cmd{handleMCPPromptsEvent(m.com.Workspace, msg.Payload.Name)})
 		case mcp.EventToolsListChanged:
-			return m, handleMCPToolsEvent(m.com.Workspace, msg.Payload.Name)
+			return m.finishUpdate([]tea.Cmd{handleMCPToolsEvent(m.com.Workspace, msg.Payload.Name)})
 		case mcp.EventResourcesListChanged:
-			return m, handleMCPResourcesEvent(m.com.Workspace, msg.Payload.Name)
+			return m.finishUpdate([]tea.Cmd{handleMCPResourcesEvent(m.com.Workspace, msg.Payload.Name)})
 		case mcp.EventChannelMessage:
-			return m, m.handleChannelMessage(msg.Payload)
+			return m.finishUpdate([]tea.Cmd{m.handleChannelMessage(msg.Payload)})
 		}
 	case pubsub.Event[permission.PermissionRequest]:
 		// The server re-sends a pending request whenever a client reports
@@ -1559,7 +1598,29 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.sendProgressBar = xstrings.ContainsAnyOf(termVersion, "ghostty", "iterm2", "rio")
 		}
 		return m, nil
+	case terminalSizePollMsg:
+		// The terminal reports a size no resize event delivered. Feed it
+		// through the normal resize path and keep the poll armed.
+		if cmd := m.terminalSizePollCmd(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		cmds = append(cmds, m.terminalSizeTicker())
+	case repaintTickMsg:
+		// Heal the screen: a terminal that restored an older buffer keeps its
+		// ghosts until every cell is written again, and the renderer never
+		// writes a cell it believes is already blank.
+		cmds = append(cmds, m.repaintTick())
 	case tea.WindowSizeMsg:
+		// The first size of a launch is the last thing that happens before
+		// Bubble Tea enters the alternate screen, and it enters it after
+		// erasing. A terminal that restores a saved buffer on the way in
+		// therefore puts the launcher's splash under cells the renderer
+		// believes are blank, and it never writes them again. Asking for a
+		// full repaint here runs after that switch and paints every cell from
+		// a screen that is genuinely empty. A later resize needs no extra
+		// repaint: Bubble Tea already erases and repaints from a blank model
+		// on every resize of its own.
+		firstSize := m.width <= 0 || m.height <= 0
 		m.width, m.height = msg.Width, msg.Height
 		// Suppress the chat's full-height scan during the resize so a drag
 		// only reflows visible items; it settles (and recomputes) shortly
@@ -1570,6 +1631,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updateLayoutAndSize()
 		if m.state == uiChat && m.chat.Follow() {
 			m.chat.ScrollToBottom()
+		}
+		if firstSize {
+			cmds = append(cmds, m.repaintCmd())
 		}
 	case tea.KeyboardEnhancementsMsg:
 		m.keyenh = msg
@@ -1619,7 +1683,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeInline != nil {
 			if selectable, ok := m.activeInline.(dialog.MouseSelectableEditor); ok &&
 				selectable.HandleMouseDown(msg.X, msg.Y) {
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 			if clickable, ok := m.activeInline.(dialog.MouseClickableEditor); ok {
 				if done, handled := clickable.HandleMouseClick(msg.X, msg.Y); handled {
@@ -1638,7 +1702,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 							}
 						}
 					}
-					return m, tea.Batch(cmds...)
+					return m.finishUpdate(cmds)
 				}
 			}
 		}
@@ -1654,7 +1718,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			relX := msg.X - m.layout.editor.Min.X
 			if m.changeAttachments(func() bool { return m.attachments.HandleClick(relX) }) {
 				m.lastActivation = activatedBy(msg)
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 
@@ -1663,7 +1727,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeInline == nil {
 			if handled, cmd := m.forwardMouseToTextarea(msg); handled {
 				cmds = append(cmds, cmd)
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 
@@ -1688,7 +1752,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeInline != nil {
 			if selectable, ok := m.activeInline.(dialog.MouseSelectableEditor); ok &&
 				selectable.HandleMouseDrag(msg.X, msg.Y) {
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 			if m.hoverX != msg.X || m.hoverY != msg.Y {
 				m.hoverX = msg.X
@@ -1705,7 +1769,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if handled, cmd := m.forwardMouseToTextarea(msg); handled {
 				cmds = append(cmds, cmd)
 			}
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		switch m.state {
@@ -1743,7 +1807,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if cmd != nil {
 						cmds = append(cmds, cmd)
 					}
-					return m, tea.Batch(cmds...)
+					return m.finishUpdate(cmds)
 				}
 			}
 		}
@@ -1754,7 +1818,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if handled, cmd := m.forwardMouseToTextarea(msg); handled {
 				cmds = append(cmds, cmd)
 			}
-			return m, tea.Batch(cmds...)
+			return m.finishUpdate(cmds)
 		}
 
 		switch m.state {
@@ -1779,7 +1843,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeInline != nil && image.Pt(msg.Mouse.X, msg.Mouse.Y).In(m.layout.editor) {
 			if we, ok := m.activeInline.(common.WheelScrollable); ok {
 				we.HandleWheel(msg.DeltaX, msg.DeltaY)
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 
@@ -1858,7 +1922,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if cmd := p.HandlePaste(msg); cmd != nil {
 					cmds = append(cmds, cmd)
 				}
-				return m, tea.Batch(cmds...)
+				return m.finishUpdate(cmds)
 			}
 		}
 		if cmd := m.handlePasteMsg(msg); cmd != nil {
@@ -2076,7 +2140,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd := m.endFrameUpdate(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
-	return m, tea.Batch(cmds...)
+	return m.finishUpdate(cmds)
 }
 
 // ensureAnimating arms the shared clock while a visible transcript item is
@@ -2844,6 +2908,8 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.dialog.CloseDialog(dialog.NotificationsID)
 	case dialog.ActionToggleCloudMode:
 		cmds = append(cmds, m.toggleCloudMode(""))
+	case dialog.ActionPushCloudWork:
+		cmds = append(cmds, m.handleCloudPush(""))
 	case dialog.ActionCancelWakeup:
 		m.closeWakeupToast()
 		m.com.Workspace.AgentWakeupCancel(msg.SessionID)
@@ -3191,6 +3257,26 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 	case dialog.ActionSSHCancel:
 		m.dialog.CloseDialog(dialog.SSHID)
 		m.com.Workspace.SSHCancel(msg.RequestID)
+	case dialog.ActionCloudGitTokenSubmit:
+		m.dialog.CloseDialog(dialog.CloudGitTokenID)
+		draft := m.cloudPrompt
+		m.cloudPrompt = nil
+		if draft != nil {
+			if store, ok := m.com.Workspace.(cloudTokenStore); ok {
+				store.SetCloudGitToken(draft.sessionID, msg.Token)
+			}
+			cmds = append(cmds, m.startCloudSend(draft.content, draft.attachments))
+		}
+	case dialog.ActionCloudGitTokenSkip:
+		m.dialog.CloseDialog(dialog.CloudGitTokenID)
+		draft := m.cloudPrompt
+		m.cloudPrompt = nil
+		if draft != nil {
+			if store, ok := m.com.Workspace.(cloudTokenStore); ok {
+				store.SkipCloudGitToken(draft.sessionID)
+			}
+			cmds = append(cmds, m.startCloudSend(draft.content, draft.attachments))
+		}
 
 	case dialog.ActionFilePickerSelected:
 		cmds = append(cmds, tea.Sequence(
@@ -3796,9 +3882,16 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Batch(cmds...)
 	}
 
-	// Route all messages to dialog if one is open.
+	// Route keys to the dialog when one is open. A pass-through toast, such
+	// as the monitor toast, only claims its own keys: typing keeps going to
+	// the composer while Star watches a command.
 	if m.dialog.HasDialogs() {
-		return m.handleDialogMsg(msg)
+		if _, ok := m.dialog.DialogLast().(dialog.KeyPassThrough); !ok {
+			return m.handleDialogMsg(msg)
+		}
+		if cmd := m.handleDialogMsg(msg); cmd != nil {
+			return cmd
+		}
 	}
 
 	// Tab always toggles focus between editor and chat, even when
@@ -3911,7 +4004,9 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			case key.Matches(msg, m.keyMap.Editor.PasteText):
 				cmds = append(cmds, m.pasteTextFromClipboard)
 
-			case key.Matches(msg, m.keyMap.Editor.SendMessage):
+			case key.Matches(msg, m.keyMap.Editor.SendMessage),
+				key.Matches(msg, m.keyMap.Editor.QueueMessage):
+				queue := key.Matches(msg, m.keyMap.Editor.QueueMessage)
 				if m.modeSwitching {
 					cmds = append(cmds, util.ReportInfo("Switching input mode, one moment..."))
 					break
@@ -3964,7 +4059,11 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				m.randomizePlaceholders()
 				m.historyReset()
 
-				return tea.Batch(m.sendMessage(value, attachments...), m.loadPromptHistory())
+				submit := m.sendMessage
+				if queue {
+					submit = m.queueMessage
+				}
+				return tea.Batch(submit(value, attachments...), m.loadPromptHistory())
 			case key.Matches(msg, m.keyMap.Chat.NewSession):
 				if !m.hasSession() {
 					break
@@ -4302,7 +4401,7 @@ func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 				m.inlineCursor = m.activeInline.Draw(scr, layout.editor)
 			}
 		} else {
-			m.blitEditor.draw(scr, layout.editor, m.renderEditorView(scr.Bounds().Dx()))
+			uv.NewStyledString(m.renderEditorView(scr.Bounds().Dx())).Draw(scr, layout.editor)
 			m.inlineCursor = nil
 		}
 
@@ -4331,7 +4430,12 @@ func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 			if !m.isCompact {
 				editorWidth -= layout.sidebar.Dx()
 			}
-			m.blitEditor.draw(scr, layout.editor, m.renderEditorView(editorWidth))
+			// The editor decodes straight into the frame every draw, the same
+			// path upstream uses. The cached blit it replaced was proven
+			// output-equivalent and saved a decode, but it was a second,
+			// Star-only rendering path on the surface reported as garbled;
+			// shipping one path is worth more here than the decode.
+			uv.NewStyledString(m.renderEditorView(editorWidth)).Draw(scr, layout.editor)
 			m.inlineCursor = nil
 		}
 
@@ -4348,6 +4452,7 @@ func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	m.status.SetMode(m.mode, m.permModeCached())
 	m.status.SetYeehaw(m.yeehawActive)
 	m.status.SetCloudMode(m.cloudModeFor(m.currentSessionID()))
+	m.status.SetSubmitHint(m.submitHintText())
 	m.status.Draw(scr, layout.status)
 
 	// Draw completions popup if open
@@ -4441,10 +4546,12 @@ func mouseMode(enabled, wantsMotion bool) tea.MouseMode {
 	}
 }
 
-// SetAltScreen controls whether Bubble Tea enters the alternate screen. A
-// launcher-driven core must disable this because the launcher already owns the
-// alternate screen; requesting it again makes some terminals restore the old
-// splash buffer on top of the first UI frame.
+// SetAltScreen controls whether the UI declares itself a fullscreen view.
+//
+// The UI always wants this: Bubble Tea only addresses cells absolutely when
+// the view is fullscreen. Inline views are positioned with relative cursor
+// moves, tabs and bare newlines, which terminals interpret differently
+// (notably Windows consoles) and which leaves the frame off its layout.
 func (m *UI) SetAltScreen(enabled bool) {
 	m.altScreenDisabled = !enabled
 }
@@ -4480,7 +4587,10 @@ func (m *UI) View() tea.View {
 	if cacheable {
 		m.storeFrame(key, content, v.Cursor)
 	}
-	m.swapCanvases()
+	// Keep the composed cells as the baseline for selection copies: the
+	// frame layer renders a plain space for the inline-code sentinel, so
+	// only this buffer still holds it.
+	m.canvas, m.prevCanvas = m.renderer.spare, m.renderer.last
 	m.applyTerminalStatus(&v)
 
 	return v
@@ -5634,10 +5744,14 @@ func (m *UI) applyModeSwitch(msg modeSwitchedMsg) []tea.Cmd {
 	// Supersede any in-flight busy probe: it may have read the agent from
 	// before this switch, and followMainAgent would then switch back.
 	m.busyFetchGen++
+	// Carry the permission mode across the agent switch: the mode is
+	// orthogonal to the input mode, but the workspace has to agree with the
+	// editor prompt the switch is about to show.
+	m.setPermissionMode(msg.perm)
 	m.setEditorPrompt(m.permModeCached())
 	var cmds []tea.Cmd
 	if msg.continueSessionID != "" && m.session != nil && m.session.ID == msg.continueSessionID {
-		cmds = append(cmds, m.sendMessageInternal("Implement the plan.", true))
+		cmds = append(cmds, m.sendMessageInternal("Implement the plan.", true, false))
 	}
 	switch {
 	case msg.mode == uiInputModePlan:
@@ -5929,6 +6043,30 @@ func isWhitespace(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
 }
 
+// submitHintText names what the two submit keys will do with the next
+// prompt. While a turn runs they mean different things, so the composer
+// foot says which one is which before the user types.
+func (m *UI) submitHintText() string {
+	if m.state != uiChat || !m.hasSession() {
+		return ""
+	}
+	sessionID := m.currentSessionID()
+	busy := m.turnInFlight(sessionID) || m.cloudActiveFor(sessionID)
+	if m.cloudModeFor(sessionID) {
+		// A cloud turn streams from a remote runner with no channel back
+		// into it, so a prompt cannot steer it. Say that instead of
+		// offering a key that would be ignored.
+		if busy {
+			return "cloud turn running: cannot steer, esc cancels"
+		}
+		return ""
+	}
+	if !busy {
+		return ""
+	}
+	return "enter steers · alt+enter queues"
+}
+
 // isAgentBusy returns true if the agent coordinator exists and is currently
 // busy processing a request. It only reads the memoized state (it runs in
 // per-message paths like the textarea placeholder, where a workspace probe
@@ -6189,13 +6327,25 @@ func (m *UI) ensureSession() (tea.Cmd, error) {
 	return cmd, nil
 }
 
-// sendMessage sends a message with the given content and attachments.
+// sendMessage sends a message with the given content and attachments. A
+// message typed while a turn is running steers that turn: the agent folds
+// it in at its next tool boundary, so it lands while the agent can still
+// change course instead of after the work is done.
 func (m *UI) sendMessage(content string, attachments ...message.Attachment) tea.Cmd {
-	return m.sendMessageInternal(content, false, attachments...)
+	return m.sendMessageInternal(content, false, false, attachments...)
 }
 
-// sendMessageInternal can hide a generated continuation from the chat.
-func (m *UI) sendMessageInternal(content string, hidden bool, attachments ...message.Attachment) tea.Cmd {
+// queueMessage submits a message that waits for the running turn to end
+// instead of steering it. On an idle session it starts a turn, like
+// sendMessage.
+func (m *UI) queueMessage(content string, attachments ...message.Attachment) tea.Cmd {
+	return m.sendMessageInternal(content, false, true, attachments...)
+}
+
+// sendMessageInternal submits content. hidden keeps a generated
+// continuation out of the chat; queue holds the prompt until the running
+// turn ends instead of steering it.
+func (m *UI) sendMessageInternal(content string, hidden, queue bool, attachments ...message.Attachment) tea.Cmd {
 	if err := m.com.Workspace.AgentReadyErr(); err != nil {
 		return util.ReportError(err)
 	}
@@ -6213,10 +6363,12 @@ func (m *UI) sendMessageInternal(content string, hidden bool, attachments ...mes
 		cmds = append(cmds, loadCmd)
 	}
 
-	// A queued prompt belongs in the queue pill and keeps the running
-	// turn's spinner and clock. A fresh turn gets its own, from now.
+	// A prompt sent behind a running turn steers it, so it keeps that
+	// turn's spinner and clock and is never listed as queued. A fresh turn
+	// gets its own, from now.
 	sessionID := m.currentSessionID()
 	queued := m.turnInFlight(sessionID)
+	steering := queued && !queue
 	// Loading an idle session freezes ghost spinners; sending unfreezes.
 	m.animClock.frozen = false
 	if !queued {
@@ -6254,8 +6406,16 @@ func (m *UI) sendMessageInternal(content string, hidden bool, attachments ...mes
 	// A prompt sent behind a busy turn shows in the queue pill right away
 	// rather than once the agent has built its run and enqueued it. Hidden
 	// prompts never show, matching the server's list.
+	if steering && !hidden {
+		// The agent has not read it yet. Say when it will, so a steered
+		// prompt is never mistaken for a prompt that was lost.
+		cmds = append(cmds, util.ReportInfo("Steering the running turn: the agent reads this at its next tool call"))
+	}
+	// Only an explicitly queued prompt belongs in the queue pill; a
+	// steered one is part of the turn now. Hidden prompts never show,
+	// matching the server's list.
 	var pendingID uint64
-	if queued && !hidden {
+	if queued && queue && !hidden {
 		pendingID = m.promptQueue.Add(content)
 		m.updateLayoutAndSize()
 	}
@@ -6268,7 +6428,12 @@ func (m *UI) sendMessageInternal(content string, hidden bool, attachments ...mes
 		if hidden {
 			runCtx = message.WithHiddenUserMessage(runCtx)
 		}
-		err := m.com.Workspace.AgentRun(runCtx, sessionID, content, attachments...)
+		var err error
+		if queue {
+			err = m.com.Workspace.AgentRunQueued(runCtx, sessionID, content, attachments...)
+		} else {
+			err = m.com.Workspace.AgentRun(runCtx, sessionID, content, attachments...)
+		}
 		if errors.Is(err, context.Canceled) {
 			err = nil
 		}
@@ -6508,6 +6673,10 @@ func (m *UI) openDialog(id string) tea.Cmd {
 		if cmd := m.openSearchDialog(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case dialog.MemoryID:
+		if cmd := m.openMemoryDialog(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case dialog.ReasoningID:
 		if cmd := m.openReasoningDialog(); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -6683,9 +6852,12 @@ func (m *UI) openSessionsDialog() tea.Cmd {
 	return dialog.StartBusySpinner()
 }
 
-// openFilesDialog opens the file picker dialog.
+// openFilesDialog opens the file picker dialog. A cloud turn sends any file
+// to the orb, so cloud mode offers every type; a local turn only has the
+// model's image attachments, which need a vision model.
 func (m *UI) openFilesDialog() tea.Cmd {
-	if !m.currentModelSupportsImages() {
+	cloud := m.cloudModeFor(m.currentSessionID())
+	if !cloud && !m.currentModelSupportsImages() {
 		return util.ReportWarn("The current model does not support image attachments")
 	}
 	if m.dialog.ContainsDialog(dialog.FilePickerID) {
@@ -6694,7 +6866,7 @@ func (m *UI) openFilesDialog() tea.Cmd {
 		return nil
 	}
 
-	filePicker, cmd := dialog.NewFilePicker(m.com)
+	filePicker, cmd := dialog.NewFilePicker(m.com, cloud)
 	filePicker.SetImageCapabilities(&m.caps)
 	m.dialog.OpenDialog(filePicker)
 	event.FilePickerOpened()

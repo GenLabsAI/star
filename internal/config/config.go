@@ -1400,6 +1400,8 @@ func allToolNames() []string {
 		"glob",
 		"grep",
 		"ls",
+		"memory",
+		"monitor",
 		"question",
 		"sourcegraph",
 		"todos",

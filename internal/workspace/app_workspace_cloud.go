@@ -3,10 +3,13 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"reflect"
+	"strings"
 
 	"github.com/charmbracelet/crush/internal/cloud"
+	"github.com/charmbracelet/crush/internal/envreport"
 	"github.com/charmbracelet/crush/internal/message"
 )
 
@@ -24,6 +27,20 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 	if err != nil {
 		return err
 	}
+	// Decide what the turn works on: the workspace's repository, unless
+	// the task names a different GitHub repository. An empty Repo means
+	// the turn is not repository-backed.
+	opts.Repo = cloud.ResolveRepo(context.Background(), w.WorkingDir(), prompt)
+	if opts.Repo.Known() {
+		slog.Debug("Cloud turn targets a repository", "repo", opts.Repo.Summary())
+	}
+	// The cloud agent gets the same MCP servers this session has.
+	opts.MCPServers = w.cloudMCPServers()
+	// A token pasted for this session wins over discovery. It lives only
+	// in memory for this process.
+	if opts.GitToken == "" {
+		opts.GitToken = w.cloudGitToken(sessionID)
+	}
 	// The selected session model decides what the cloud runner calls:
 	// its provider's base URL and API key travel in the session config
 	// so picking ML4 (or deca) in the picker just works. DECA_* env
@@ -37,8 +54,38 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 	}
 	// Orb lifecycle hooks travel with the turn: .agents/setup runs once
 	// on a fresh orb, .agents/resume runs on every wake-up. They execute
-	// on the ephemeral runner, never locally.
+	// on the ephemeral runner, never locally. Without a project setup
+	// script, Star generates the obvious bootstrap (clone plus detected
+	// install commands) so a first turn does not start from scratch.
 	opts.SetupScript, opts.SetupHash, opts.ResumeScript = cloud.AgentHookScripts(w.WorkingDir())
+	if opts.SetupScript == "" {
+		opts.SetupScript = cloud.GeneratedSetupScript(opts.Repo, w.cloudStackPlans())
+		opts.SetupHash = cloud.SetupHash(opts.SetupScript)
+	}
+	// Price the turn from the selected model when its config carries a
+	// price; otherwise the cloud client asks the gateway.
+	opts.Pricing = cloud.Pricing{
+		Input:       model.CatwalkCfg.Pricing.Input,
+		Output:      model.CatwalkCfg.Pricing.Output,
+		CacheRead:   model.CatwalkCfg.Pricing.CacheHit,
+		CacheCreate: model.CatwalkCfg.Pricing.CacheCreate,
+	}
+	// A cloud turn records the same usage a local turn does, so the
+	// sidebar's context meter and spend move instead of sitting at zero.
+	opts.ReportUsage = func(usage cloud.Usage, cost float64) {
+		ctx := context.Background()
+		sess, err := w.app.Sessions.Get(ctx, sessionID)
+		if err != nil {
+			slog.Warn("Failed to read session for cloud usage", "error", err)
+			return
+		}
+		sess.PromptTokens = usage.InputTokens
+		sess.CompletionTokens = usage.OutputTokens
+		sess.Cost += cost
+		if _, err := w.app.Sessions.Save(ctx, sess); err != nil {
+			slog.Warn("Failed to record cloud usage", "error", err)
+		}
+	}
 	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 
 	runCtx, cancel := context.WithCancel(context.Background())
@@ -120,6 +167,138 @@ func (w *AppWorkspace) untrackCloudRun(sessionID string, cancel context.CancelFu
 	if cur, ok := w.cloudRuns[sessionID]; ok && sameCancel(cur, cancel) {
 		delete(w.cloudRuns, sessionID)
 	}
+}
+
+// CloudGitTokenRequired reports whether a cloud turn would run without
+// a GitHub credential for a GitHub-hosted repository, so the TUI can ask
+// the user for one before the turn starts. A session that already chose
+// to skip the prompt is never asked again.
+func (w *AppWorkspace) CloudGitTokenRequired(ctx context.Context, sessionID, prompt string) bool {
+	repo := cloud.ResolveRepo(ctx, w.WorkingDir(), prompt)
+	if !repo.Known() || repo.Host != "github.com" {
+		return false
+	}
+	w.cloudMu.Lock()
+	skipped := w.cloudTokenSkip[sessionID]
+	stored := w.cloudTokens[sessionID]
+	w.cloudMu.Unlock()
+	if skipped || stored != "" {
+		return false
+	}
+	return !cloud.FindGitHubToken(ctx).Available()
+}
+
+// SetCloudGitToken remembers a token the user pasted for one cloud
+// session. It is kept in memory only.
+func (w *AppWorkspace) SetCloudGitToken(sessionID, token string) {
+	token = strings.TrimSpace(token)
+	if sessionID == "" || token == "" {
+		return
+	}
+	w.cloudMu.Lock()
+	defer w.cloudMu.Unlock()
+	if w.cloudTokens == nil {
+		w.cloudTokens = make(map[string]string)
+	}
+	w.cloudTokens[sessionID] = token
+}
+
+// SkipCloudGitToken records that a session chose to run without a
+// GitHub token, so the prompt does not reappear on every turn.
+func (w *AppWorkspace) SkipCloudGitToken(sessionID string) {
+	if sessionID == "" {
+		return
+	}
+	w.cloudMu.Lock()
+	defer w.cloudMu.Unlock()
+	if w.cloudTokenSkip == nil {
+		w.cloudTokenSkip = make(map[string]bool)
+	}
+	w.cloudTokenSkip[sessionID] = true
+}
+
+func (w *AppWorkspace) cloudGitToken(sessionID string) string {
+	w.cloudMu.Lock()
+	defer w.cloudMu.Unlock()
+	return w.cloudTokens[sessionID]
+}
+
+// cloudMCPServers forwards the session's MCP servers to the cloud agent.
+// $VAR templates are resolved here, so a token in a header never sits
+// unresolved on the cloud machine.
+func (w *AppWorkspace) cloudMCPServers() []cloud.MCPServer {
+	cfg := w.Config()
+	if cfg == nil || cfg.MCP == nil {
+		return nil
+	}
+	servers := make([]cloud.MCPServer, 0, len(cfg.MCP))
+	for _, entry := range cfg.MCP.Sorted() {
+		m := entry.MCP
+		if m.Disabled {
+			continue
+		}
+		kind := string(m.Type)
+		if kind == "" {
+			kind = "stdio"
+		}
+		servers = append(servers, cloud.MCPServer{
+			Name:    entry.Name,
+			Type:    kind,
+			Command: m.Command,
+			Args:    append([]string(nil), m.Args...),
+			Env:     w.resolveCloudValues(m.Env),
+			URL:     m.URL,
+			Headers: w.resolveCloudValues(m.Headers),
+		})
+	}
+	return servers
+}
+
+func (w *AppWorkspace) resolveCloudValues(values map[string]string) map[string]string {
+	if len(values) == 0 {
+		return nil
+	}
+	resolver := w.Resolver()
+	resolved := make(map[string]string, len(values))
+	for name, value := range values {
+		if resolver == nil {
+			resolved[name] = value
+			continue
+		}
+		out, err := resolver.ResolveValue(value)
+		if err != nil {
+			slog.Warn("Failed to resolve MCP value for cloud run", "name", name, "error", err)
+			continue
+		}
+		if out == "" {
+			continue
+		}
+		resolved[name] = out
+	}
+	if len(resolved) == 0 {
+		return nil
+	}
+	return resolved
+}
+
+// cloudStackPlans turns detected stacks into the install steps for a
+// generated bootstrap script. Build and test commands are deliberately
+// left to the task.
+func (w *AppWorkspace) cloudStackPlans() []cloud.StackPlan {
+	stacks := envreport.DetectStacks(w.WorkingDir())
+	plans := make([]cloud.StackPlan, 0, len(stacks))
+	for _, stack := range stacks {
+		plan := cloud.StackPlan{Name: stack.Name}
+		for _, command := range stack.Commands {
+			if command.Kind == "install" && command.Command != "" {
+				plan.Install = append(plan.Install, command.Command)
+			}
+		}
+		if len(plan.Install) > 0 {
+			plans = append(plans, plan)
+		}
+	}
+	return plans
 }
 
 // sameCancel compares cancel funcs by identity so a stale deferred

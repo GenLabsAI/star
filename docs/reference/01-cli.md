@@ -13,7 +13,7 @@ ones that don't:
 | `crush`        | Connects to the server, and starts one if needed.                                                                     |
 | `crush login`  | Same as `crush`.                                                                                                      |
 | `crush run`    | Uses the server only if one is already running. Otherwise it runs locally, so a one-off prompt leaves nothing behind. |
-| `crush logout` | Always goes through a server, even without `CRUSH_CLIENT_SERVER`, and starts one if needed.                           |
+| `crush logout` | Opens the project workspace itself; it never starts a server just to remove credentials.                              |
 | `crush logs`   | Shows the project log, which client/server mode doesn't write to. Read the server's `crush.log` instead.              |
 
 `crush run` waits half a second for a running server to answer. If it's slower

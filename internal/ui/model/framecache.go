@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/ui/styles"
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
@@ -262,7 +263,7 @@ func (f *frameRenderer) render(canvas uv.ScreenBuffer) string {
 		if same && linesEqual(line, f.last.Lines[y]) {
 			continue
 		}
-		f.lines[y] = strings.TrimRight(line.Render(), " ")
+		f.lines[y] = renderStableLine(line)
 		changed = true
 	}
 	f.spare, f.last = f.last, canvas
@@ -270,6 +271,32 @@ func (f *frameRenderer) render(canvas uv.ScreenBuffer) string {
 		f.content = strings.Join(f.lines, "\n")
 	}
 	return f.content
+}
+
+// renderStableLine renders a row for the terminal, writing a plain space for
+// any cell that holds the inline-code sentinel (styles.CodespanPadding, U+00A0
+// U+FE0E). The cells keep the sentinel so a selection copy can turn it back
+// into backticks, but a terminal can read its variation selector as something
+// else and rewind its cursor over the row, which drops the cells after it and
+// leaves the frame out of step with the screen. Only that exact cell value is
+// rewritten: a no-break space or emoji selector in the message itself goes
+// through untouched.
+func renderStableLine(line uv.Line) string {
+	cells := line
+	copied := false
+	for i := range cells {
+		if cells[i].Content != styles.CodespanPadding {
+			continue
+		}
+		if !copied {
+			// Copy before the first rewrite so the canvas, which is kept
+			// as the next frame's baseline, is not changed.
+			cells = append(uv.Line(nil), line...)
+			copied = true
+		}
+		cells[i].Content = " "
+	}
+	return strings.TrimRight(cells.Render(), " ")
 }
 
 func linesEqual(a, b uv.Line) bool {

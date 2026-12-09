@@ -1,6 +1,9 @@
 package dialog
 
 import (
+	"image"
+	"strings"
+
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/viewport"
@@ -40,6 +43,13 @@ type Permissions struct {
 	// contentCache holds rendered non-diff content by width; see
 	// renderContent.
 	contentCache map[int]string
+
+	// buttonHits is the on-screen rectangle of each button from the last
+	// Draw. Clicks are matched against it and hover highlighting reads it,
+	// so the buttons work with the mouse exactly where they are painted.
+	buttonHits []image.Rectangle
+	hoverX     int
+	hoverY     int
 
 	// Diff view state.
 	diffSplitMode        *bool // nil means use default based on width
@@ -298,6 +308,19 @@ func (p *Permissions) HandleMsg(msg tea.Msg) Action {
 				p.viewport, _ = p.viewport.Update(msg)
 			}
 		}
+	case tea.MouseMotionMsg:
+		p.hoverX, p.hoverY = msg.X, msg.Y
+	case tea.MouseClickMsg:
+		if msg.Button != tea.MouseLeft {
+			return nil
+		}
+		for i, r := range p.buttonHits {
+			if image.Pt(msg.X, msg.Y).In(r) {
+				return p.respond(permissionOptions[i].action)
+			}
+		}
+		// A click anywhere else in the dialog is not an answer.
+		return nil
 	case common.CoalescedWheelMsg:
 		if p.hasDiffView() {
 			if msg.DeltaX < 0 {
@@ -375,7 +398,7 @@ func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	contentWidth := p.calculateContentWidth(width)
 	header := p.renderHeader(contentWidth)
-	buttons := p.renderButtons(contentWidth, fullscreen)
+	buttons := p.buttonBlock(contentWidth, fullscreen)
 	// Pack the hints to the content width so they truncate cleanly instead
 	// of overflowing. The dialog frame supplies the padding, so this renders
 	// the hint line without the extra help view inset that renderDialogHelp
@@ -407,7 +430,7 @@ func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		wantContent = minContent
 	}
 	chrome := fitChrome(maxHeight-dialogStyle.GetVerticalFrameSize(), wantContent, minContent,
-		permChrome{header: header, buttons: buttons, help: helpView, gapAbove: true, gapBelow: true, helpGap: true}, compact)
+		permChrome{header: header, buttons: buttons.view, help: helpView, gapAbove: true, gapBelow: true, helpGap: true}, compact)
 	fixedHeight := chrome.height() + dialogStyle.GetVerticalFrameSize()
 	availableHeight := p.contentViewportHeight(maxHeight, fixedHeight, contentHeight)
 
@@ -442,8 +465,152 @@ func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	}
 
 	innerContent := lipgloss.JoinVertical(lipgloss.Left, chrome.parts(content)...)
-	DrawCenterCursor(scr, area, dialogStyle.Render(innerContent), nil)
+	view := dialogStyle.Render(innerContent)
+
+	// Record where every button lands so clicks can be routed to it. The
+	// dialog is centered; the content starts inside the style's own frame.
+	viewWidth := min(lipgloss.Width(view), area.Dx())
+	viewHeight := min(lipgloss.Height(view), area.Dy())
+	center := common.CenterRect(area, viewWidth, viewHeight)
+	prefix := []string{chrome.header}
+	if content != "" {
+		if chrome.gapAbove {
+			prefix = append(prefix, "")
+		}
+		prefix = append(prefix, content)
+		if chrome.gapBelow {
+			prefix = append(prefix, "")
+		}
+	}
+	buttonLine := lipgloss.Height(strings.Join(prefix, "\n"))
+	p.buttonHits = buttons.rects(contentWidth, image.Pt(
+		center.Min.X+dialogStyle.GetMarginLeft()+dialogStyle.GetBorderLeftSize()+dialogStyle.GetPaddingLeft(),
+		center.Min.Y+dialogStyle.GetMarginTop()+dialogStyle.GetBorderTopSize()+dialogStyle.GetPaddingTop()+buttonLine,
+	))
+
+	DrawCenterCursor(scr, area, view, nil)
 	return nil
+}
+
+// HandlesHover implements [HoverDialog]: the buttons highlight under the
+// pointer, so the terminal must report mouse motion while this dialog is up.
+// Diff prompts are left out: they are the expensive ones to redraw, and the
+// buttons stay clickable without a hover highlight.
+func (p *Permissions) HandlesHover() bool {
+	return !p.hasDiffView()
+}
+
+// buttonLayout is the dialog's buttons as rendered, with what is needed to
+// find them again on screen for mouse hits.
+type buttonLayout struct {
+	// view is the padded block that goes into the dialog body.
+	view string
+	// views holds each button as rendered, in display order.
+	views []string
+	// spacing separates the buttons; a newline means they are stacked.
+	spacing string
+	// align is how the block distributes the buttons horizontally.
+	align lipgloss.Position
+}
+
+// buttonBlock renders the buttons in their current selection and hover
+// state. On a flagged request the approving buttons are painted in the
+// negative style, because approving is the destructive choice here and it
+// should not wear the same inviting highlight it does on an ordinary prompt.
+func (p *Permissions) buttonBlock(contentWidth int, fullscreen bool) buttonLayout {
+	t := p.com.Styles
+	approveStyles := t
+	if p.permission.Danger != "" {
+		danger := *t
+		danger.Button.Focused = danger.Button.Negative
+		approveStyles = &danger
+	}
+
+	hovered := p.hoveredOption()
+	views := make([]string, len(permissionOptions))
+	for i, o := range permissionOptions {
+		st := t
+		if o.action != PermissionDeny {
+			st = approveStyles
+		}
+		views[i] = common.Button(st, common.ButtonOpts{
+			Text:           o.text,
+			UnderlineIndex: o.underlineIndex,
+			Selected:       p.selectedOption == i,
+			Hovered:        hovered == i,
+		})
+	}
+
+	// Center when stacked or when the dialog fills the screen; otherwise
+	// hug the right edge next to the content. Right-aligning across a
+	// full-screen width leaves the buttons stranded in the corner.
+	align := lipgloss.Right
+	if fullscreen {
+		align = lipgloss.Center
+	}
+	spacing := "  "
+	group := strings.Join(views, spacing)
+	if lipgloss.Width(group) > contentWidth {
+		spacing = "\n"
+		group = strings.Join(views, spacing)
+		align = lipgloss.Center
+	}
+
+	return buttonLayout{
+		view:    lipgloss.NewStyle().Width(contentWidth).Align(align).Render(group),
+		views:   views,
+		spacing: spacing,
+		align:   align,
+	}
+}
+
+// rects returns the on-screen rectangle of every button when the block is
+// drawn with its top-left corner at origin. It mirrors the alignment
+// lipgloss applies to the block, so a click lands on the button under the
+// pointer.
+func (l buttonLayout) rects(contentWidth int, origin image.Point) []image.Rectangle {
+	rects := make([]image.Rectangle, len(l.views))
+	if strings.Contains(l.spacing, "\n") {
+		y := origin.Y
+		for i, v := range l.views {
+			w := lipgloss.Width(v)
+			x := origin.X + (contentWidth-w)/2
+			rects[i] = image.Rect(x, y, x+w, y+1)
+			y++
+		}
+		return rects
+	}
+
+	groupWidth := 0
+	for i, v := range l.views {
+		if i > 0 {
+			groupWidth += lipgloss.Width(l.spacing)
+		}
+		groupWidth += lipgloss.Width(v)
+	}
+	x := origin.X
+	if l.align == lipgloss.Center {
+		x += (contentWidth - groupWidth) / 2
+	} else {
+		x += contentWidth - groupWidth
+	}
+	for i, v := range l.views {
+		w := lipgloss.Width(v)
+		rects[i] = image.Rect(x, origin.Y, x+w, origin.Y+1)
+		x += w + lipgloss.Width(l.spacing)
+	}
+	return rects
+}
+
+// hoveredOption returns the index of the button under the mouse, or -1.
+func (p *Permissions) hoveredOption() int {
+	pt := image.Pt(p.hoverX, p.hoverY)
+	for i, r := range p.buttonHits {
+		if pt.In(r) {
+			return i
+		}
+	}
+	return -1
 }
 
 func (p *Permissions) canScroll() bool {

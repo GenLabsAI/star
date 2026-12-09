@@ -64,6 +64,7 @@ func (c *blockingCoordinator) ClearQueue(string)                                
 func (c *blockingCoordinator) AddNote(string, string)                            {}
 func (c *blockingCoordinator) Summarize(context.Context, string) error           { return nil }
 func (c *blockingCoordinator) Model() agent.Model                                { return agent.Model{} }
+func (c *blockingCoordinator) SmallModel() agent.Model                           { return agent.Model{} }
 func (c *blockingCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
 	return agent.Model{}, nil
 }

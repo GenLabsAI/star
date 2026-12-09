@@ -64,10 +64,10 @@ func NewJobKillTool(jobs BackgroundJobs) fantasy.AgentTool {
 
 			result := fmt.Sprintf("Background shell %s terminated successfully", params.ShellID)
 			if err != nil {
-				// The job is untracked and was signalled; only its exit is
-				// unconfirmed. Reporting this as a failure would send the
-				// model chasing a job that no longer exists.
-				result = fmt.Sprintf("Background shell %s was signalled to stop and is no longer tracked; some of its processes have not exited yet", params.ShellID)
+				// The job was signalled; only its exit is unconfirmed. Reporting
+				// this as a failure would send the model chasing a job it
+				// cannot stop any harder.
+				result = fmt.Sprintf("Background shell %s was signalled to stop; some of its processes have not exited yet", params.ShellID)
 			}
 			return fantasy.WithResponseMetadata(fantasy.NewTextResponse(result), metadata), nil
 		},

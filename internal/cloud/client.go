@@ -1,11 +1,12 @@
 // Package cloud is a client for the Deca Agent Jobs API.
 //
-// It mirrors the HTTP contract used by the opencode-action-harness
-// runner (see artifacts/harness/runner.py): worker calls authenticate
-// with the X-Worker-Token header, user calls authenticate with a
-// Bearer token. The base URL and credentials always come from the
-// environment (DECA_AGENT_API_BASE_URL, DECA_API_KEY,
-// DECA_AGENT_WORKER_TOKEN) so secrets never land in files or logs.
+// It mirrors the HTTP contract used by the runner in the public
+// GenLabsAI/opencode-action-harness repo, which ships its scripts
+// sealed: worker calls authenticate with the X-Worker-Token header,
+// user calls authenticate with a Bearer token. The base URL and
+// credentials always come from the environment
+// (DECA_AGENT_API_BASE_URL, DECA_API_KEY, DECA_AGENT_WORKER_TOKEN) so
+// secrets never land in files or logs.
 package cloud
 
 import (
@@ -14,8 +15,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +32,11 @@ type Client struct {
 	httpClient *http.Client
 	userToken  string
 	workerTok  string
+
+	// pricing caches per-model price lookups so a long cloud turn asks the
+	// gateway once, not once per step.
+	pricingMu sync.Mutex
+	pricing   map[string]Pricing
 }
 
 // NewClient builds a client. Either token may be empty if that auth
@@ -41,13 +48,6 @@ func NewClient(baseURL, userToken, workerToken string) *Client {
 		userToken:  userToken,
 		workerTok:  workerToken,
 	}
-}
-
-// sessionIDFromEnv reports the Deca web session id when Star holds one.
-// Wiring the real login that mints it is future work; for now it comes
-// from the environment like every other credential here.
-func sessionIDFromEnv() string {
-	return strings.TrimSpace(os.Getenv("DECA_SESSION_ID"))
 }
 
 // do issues a request. apiKeyOverride, when non-empty, is used as the
@@ -66,67 +66,174 @@ func (c *Client) doWith(ctx context.Context, method, path string, worker bool, p
 	return c.send(ctx, method, path, payload, apiKeyOverride, worker, false)
 }
 
+// Request retry policy. The user is usually away while a cloud turn
+// runs, so a transient API or network failure must not end the turn:
+// requests retry with exponential backoff for several minutes before
+// surfacing the last answer.
+const maxRequestAttempts = 16
+
+// The delays are variables so tests can shrink them.
+var (
+	retryBaseDelay = time.Second
+	retryMaxDelay  = 30 * time.Second
+)
+
 func (c *Client) send(ctx context.Context, method, path string, payload any, apiKeyOverride string, worker, public bool) ([]byte, int, error) {
-	var body io.Reader
+	var encoded []byte
 	if payload != nil {
 		data, err := json.Marshal(payload)
 		if err != nil {
 			return nil, 0, fmt.Errorf("Failed to encode request payload: %w", err)
 		}
-		body = bytes.NewReader(data)
+		encoded = data
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
-	if err != nil {
-		return nil, 0, fmt.Errorf("Failed to build request: %w", err)
-	}
-	if payload != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	// User auth is either a Bearer API key (DECA_API_KEY) or a Deca web
-	// session id (DECA_SESSION_ID) sent as the sessionid cookie — the
-	// same two paths prod's terminal routes accept.
-	if !worker {
-		if sid := sessionIDFromEnv(); sid != "" {
-			req.AddCookie(&http.Cookie{Name: "sessionid", Value: sid})
+
+	delay := retryBaseDelay
+	for attempt := 1; ; attempt++ {
+		var body io.Reader
+		if encoded != nil {
+			// A fresh reader each attempt: a retried request must send
+			// the same bytes, not an exhausted body.
+			body = bytes.NewReader(encoded)
 		}
-	}
-	req.Header.Set("User-Agent", "star-cloud-probe")
-	if worker {
-		if c.workerTok == "" {
-			return nil, 0, fmt.Errorf("Worker token is required but not set (DECA_AGENT_WORKER_TOKEN)")
+		req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
+		if err != nil {
+			return nil, 0, fmt.Errorf("Failed to build request: %w", err)
 		}
-		req.Header.Set("X-Worker-Token", c.workerTok)
-	} else if !public {
-		token := c.userToken
-		if apiKeyOverride != "" {
-			token = apiKeyOverride
+		if payload != nil {
+			req.Header.Set("Content-Type", "application/json")
 		}
-		hasCookie := sessionIDFromEnv() != ""
-		if token == "" && !hasCookie {
-			return nil, 0, fmt.Errorf("API key is required but not set (DECA_API_KEY or DECA_SESSION_ID)")
+		// User auth is either a Bearer API key (DECA_API_KEY) or a Deca web
+		// session id (from `star login`, or DECA_SESSION_ID) sent as the
+		// sessionid cookie — the same two paths prod's terminal routes accept.
+		if !worker {
+			if sid := sessionID(); sid != "" {
+				req.AddCookie(&http.Cookie{Name: "sessionid", Value: sid})
+			}
 		}
-		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("User-Agent", "star-cloud-probe")
+		if worker {
+			if c.workerTok == "" {
+				return nil, 0, fmt.Errorf("Worker token is required but not set (DECA_AGENT_WORKER_TOKEN)")
+			}
+			req.Header.Set("X-Worker-Token", c.workerTok)
+		} else if !public {
+			token := c.userToken
+			if apiKeyOverride != "" {
+				token = apiKeyOverride
+			}
+			hasCookie := sessionID() != ""
+			if token == "" && !hasCookie {
+				return nil, 0, fmt.Errorf("API key is required but not set (DECA_API_KEY, or sign in with `star login`)")
+			}
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
 		}
+
+		resp, err := c.httpClient.Do(req)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, 0, ctx.Err()
+			}
+			if attempt >= maxRequestAttempts {
+				return nil, 0, fmt.Errorf("Request failed after %d attempts: %w", attempt, err)
+			}
+			slog.Debug("Cloud request failed; retrying", "method", method, "path", path, "attempt", attempt, "error", err)
+			if !sleepCtx(ctx, delay) {
+				return nil, 0, ctx.Err()
+			}
+			delay = nextRequestDelay(delay)
+			continue
+		}
+
+		respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		status := resp.StatusCode
+		header := resp.Header.Clone()
+		_ = resp.Body.Close()
+		if readErr != nil {
+			if ctx.Err() != nil {
+				return nil, status, ctx.Err()
+			}
+			if attempt >= maxRequestAttempts {
+				return nil, status, fmt.Errorf("Failed to read response after %d attempts: %w", attempt, readErr)
+			}
+			if !sleepCtx(ctx, delay) {
+				return nil, status, ctx.Err()
+			}
+			delay = nextRequestDelay(delay)
+			continue
+		}
+
+		if retryableStatus(status) && attempt < maxRequestAttempts {
+			wait := delay
+			if after := retryAfter(header.Get("Retry-After")); after > wait {
+				wait = after
+			}
+			slog.Debug("Cloud API returned a retryable status", "method", method, "path", path, "status", status, "attempt", attempt, "wait", wait)
+			if !sleepCtx(ctx, wait) {
+				return respBody, status, ctx.Err()
+			}
+			delay = nextRequestDelay(delay)
+			continue
+		}
+		return respBody, status, nil
 	}
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, 0, fmt.Errorf("Request failed: %w", err)
-	}
-	defer resp.Body.Close()
-	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return nil, resp.StatusCode, fmt.Errorf("Failed to read response: %w", err)
-	}
-	return respBody, resp.StatusCode, nil
 }
 
-// Ping checks reachability and auth against the jobs collection. The
-// exact user-side list endpoint lives in genlabsapi; this tries the
-// documented worker-adjacent paths and reports what the server says,
-// which is the whole point of the proof: Star -> API round trip.
+// retryableStatus reports whether an HTTP status is worth retrying. A
+// 4xx other than timeout/rate-limit is a client or auth problem that
+// retrying cannot fix.
+func retryableStatus(status int) bool {
+	switch status {
+	case http.StatusRequestTimeout, http.StatusTooEarly, http.StatusTooManyRequests:
+		return true
+	}
+	return status >= 500 && status <= 599
+}
+
+func nextRequestDelay(d time.Duration) time.Duration {
+	d *= 2
+	if d > retryMaxDelay {
+		return retryMaxDelay
+	}
+	return d
+}
+
+// retryAfter reads a Retry-After header in seconds or as an HTTP date. A
+// value beyond the normal cap is clamped so one server header cannot
+// stall a turn indefinitely.
+func retryAfter(value string) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil && seconds > 0 {
+		d := time.Duration(seconds) * time.Second
+		if d > retryMaxDelay {
+			return retryMaxDelay
+		}
+		return d
+	}
+	if when, err := http.ParseTime(value); err == nil {
+		d := time.Until(when)
+		if d <= 0 {
+			return 0
+		}
+		if d > retryMaxDelay {
+			return retryMaxDelay
+		}
+		return d
+	}
+	return 0
+}
+
+// Ping checks reachability and auth against the API and reports what the
+// server says. /deca/v1/profile is the user route that answers 401 without
+// a credential and returns the account with one, so `star cloud status`
+// proves a real Star -> API round trip instead of hitting a public path.
 func (c *Client) Ping(ctx context.Context) (string, error) {
-	for _, path := range []string{"/deca-agents/v1/jobs", "/deca/v1/models"} {
+	for _, path := range []string{"/deca/v1/profile", "/deca-agents/v1/jobs"} {
 		body, status, err := c.do(ctx, http.MethodGet, path, false, nil)
 		if err != nil {
 			return "", err
@@ -222,8 +329,9 @@ func (c *Client) DeleteSession(ctx context.Context, cloudSessionID string) error
 }
 
 func (c *Client) WatchTerminal(ctx context.Context, relayURL string, out io.Writer) error {
-	conn, _, err := websocket.Dial(ctx, relayURL, nil)
+	conn, resp, err := websocket.Dial(ctx, relayURL, nil)
 	if err != nil {
+		closeDialResponse(resp)
 		return fmt.Errorf("Failed to connect to relay: %w", err)
 	}
 	defer conn.Close(websocket.StatusNormalClosure, "done")
@@ -274,6 +382,15 @@ type rpcMsg struct {
 	Params  any    `json:"params,omitempty"`
 	Result  any    `json:"result,omitempty"`
 	Error   any    `json:"error,omitempty"`
+	// Seq orders the viewer stream so a reconnect can ask for exactly the
+	// frames it missed; Epoch changes when the runner process restarts and
+	// its sequence numbering begins again.
+	Seq   int64  `json:"seq,omitempty"`
+	Epoch string `json:"epoch,omitempty"`
+	// Type marks relay control frames (acp_ready, acp_resume, acp_gap).
+	Type   string `json:"type,omitempty"`
+	Oldest int64  `json:"oldest,omitempty"`
+	Latest int64  `json:"latest,omitempty"`
 }
 
 // RunACPSession performs the cloud ACP leg over a relay browser URL:
@@ -281,11 +398,13 @@ type rpcMsg struct {
 // and writes the agent's message text to out. It returns when the
 // prompt result arrives or ctx ends.
 func (c *Client) RunACPSession(ctx context.Context, relayURL string, cfg ACPModelConfig, out io.Writer) error {
-	conn, _, err := websocket.Dial(ctx, relayURL, nil)
+	conn, resp, err := websocket.Dial(ctx, relayURL, nil)
 	if err != nil {
+		closeDialResponse(resp)
 		return fmt.Errorf("Failed to connect to relay: %w", err)
 	}
 	defer conn.Close(websocket.StatusNormalClosure, "done")
+	conn.SetReadLimit(relayReadLimit)
 
 	// The relay kills a direction after ~1s with no frames (see the
 	// _pump idle handling server-side), so keep this direction alive
@@ -331,8 +450,10 @@ func (c *Client) RunACPSession(ctx context.Context, relayURL string, cfg ACPMode
 		return fmt.Errorf("Failed to send session config: %w", err)
 	}
 
-	if err := write(rpcMsg{JSONRPC: "2.0", ID: 1, Method: "initialize",
-		Params: map[string]any{"protocolVersion": 1}}); err != nil {
+	if err := write(rpcMsg{
+		JSONRPC: "2.0", ID: 1, Method: "initialize",
+		Params: map[string]any{"protocolVersion": 1},
+	}); err != nil {
 		return err
 	}
 
@@ -385,8 +506,10 @@ func (c *Client) RunACPSession(ctx context.Context, relayURL string, cfg ACPMode
 	if _, err := waitID(1); err != nil {
 		return fmt.Errorf("ACP initialize failed: %w", err)
 	}
-	if err := write(rpcMsg{JSONRPC: "2.0", ID: 2, Method: "session/new",
-		Params: map[string]any{"cwd": "/tmp", "mcpServers": []any{}}}); err != nil {
+	if err := write(rpcMsg{
+		JSONRPC: "2.0", ID: 2, Method: "session/new",
+		Params: map[string]any{"cwd": "/tmp", "mcpServers": []any{}},
+	}); err != nil {
 		return err
 	}
 	newResp, err := waitID(2)
@@ -399,11 +522,13 @@ func (c *Client) RunACPSession(ctx context.Context, relayURL string, cfg ACPMode
 			sessionID = s
 		}
 	}
-	if err := write(rpcMsg{JSONRPC: "2.0", ID: 3, Method: "session/prompt",
+	if err := write(rpcMsg{
+		JSONRPC: "2.0", ID: 3, Method: "session/prompt",
 		Params: map[string]any{
 			"sessionId": sessionID,
 			"prompt":    []any{map[string]any{"type": "text", "text": cfg.Prompt}},
-		}}); err != nil {
+		},
+	}); err != nil {
 		return err
 	}
 	for {
@@ -538,4 +663,13 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "..."
+}
+
+// closeDialResponse releases the HTTP response a failed websocket dial
+// returned. A successful dial hands back a response the library has already
+// closed.
+func closeDialResponse(resp *http.Response) {
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
 }

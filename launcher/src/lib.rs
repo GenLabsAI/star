@@ -11,4 +11,5 @@ pub mod desktop;
 pub mod handshake;
 pub mod platform;
 pub mod splash;
+pub mod term;
 pub mod update;

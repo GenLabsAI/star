@@ -24,7 +24,7 @@ import (
 func TestFilePickerFitsArea(t *testing.T) {
 	t.Parallel()
 	for _, sz := range [][2]int{{100, 30}, {40, 30}, {100, 12}} {
-		fp, _ := NewFilePicker(newPickerTestCommon())
+		fp, _ := NewFilePicker(newPickerTestCommon(), false)
 		lines := drawFits(t, fp, sz[0], sz[1])
 		require.NotContains(t, strings.Join(lines, "\n"), "█")
 	}
@@ -84,7 +84,7 @@ func writeTestPNG(t *testing.T) (dir, path string) {
 func newPreviewTestPicker(dir string) (*FilePicker, tea.Cmd) {
 	// The constructor's command reads the original directory; return one
 	// reading the test directory instead.
-	fp, _ := NewFilePicker(newPickerTestCommon())
+	fp, _ := NewFilePicker(newPickerTestCommon(), false)
 	fp.imgEnc = fimage.EncodingKitty
 	fp.fp.CurrentDirectory = dir
 	return fp, fp.fp.Init()
@@ -188,7 +188,7 @@ func TestFilePickerPreviewSurvivesWheel(t *testing.T) {
 // indented from the border instead of touching it.
 func TestFilePickerEmptyDirectoryPadded(t *testing.T) {
 	t.Parallel()
-	fp, _ := NewFilePicker(newPickerTestCommon())
+	fp, _ := NewFilePicker(newPickerTestCommon(), false)
 	lines := drawFits(t, fp, 100, 30)
 	require.Contains(t, strings.Join(lines, "\n"), "│  Empty directory")
 }

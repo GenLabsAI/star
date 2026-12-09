@@ -94,6 +94,13 @@ type HoverDialog interface {
 	HandlesHover() bool
 }
 
+// KeyPassThrough is a dialog that does not take the keyboard. Keys it does not
+// handle reach the editor, so the user can keep typing while the dialog is on
+// screen. Use it for status toasts, not for prompts that need an answer.
+type KeyPassThrough interface {
+	PassThroughKeys() bool
+}
+
 // Grace period constants for dialogs that open asynchronously and may
 // receive in-flight keystrokes from a previously focused component.
 const (

@@ -14,7 +14,7 @@ func TestPickerEscLabels(t *testing.T) {
 	com := newPickerTestCommon()
 	commandsDialog, err := NewCommands(com, "", false, false, false, false, nil, nil)
 	require.NoError(t, err)
-	fp, _ := NewFilePicker(com)
+	fp, _ := NewFilePicker(com, false)
 
 	require.Equal(t, "exit", escLabel(commandsDialog.ShortHelp()))
 	require.Equal(t, "exit", escLabel(newTestChannels(t, nil).ShortHelp()))
@@ -31,7 +31,7 @@ func TestPickerHelpPutsEscNearTheFront(t *testing.T) {
 	com := newPickerTestCommon()
 	commandsDialog, err := NewCommands(com, "", false, false, false, false, nil, nil)
 	require.NoError(t, err)
-	fp, _ := NewFilePicker(com)
+	fp, _ := NewFilePicker(com, false)
 
 	helps := map[string][]key.Binding{
 		"commands":     commandsDialog.ShortHelp(),
@@ -60,7 +60,7 @@ func TestPickerHelpPutsEscNearTheFront(t *testing.T) {
 func TestArrowHelpNotation(t *testing.T) {
 	t.Parallel()
 	com := newPickerTestCommon()
-	fp, _ := NewFilePicker(com)
+	fp, _ := NewFilePicker(com, false)
 	keys := func(km interface{ ShortHelp() []key.Binding }) []string {
 		var out []string
 		for _, b := range km.ShortHelp() {

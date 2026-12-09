@@ -1,0 +1,4 @@
+{"at":"2026-12-04T23:48:08.722188046Z","attempt":1,"event":"session_create"}
+{"api_key_len":24,"base_url":"https://hyper.invalid/v1","event":"acp_init","model":"hyper-sonnet","repo_branch":"main","repo_commit":"0380969","repo_url":"https://github.com/acme/proofrepo","resume_script":"","setup_hash":"663b7661b269ea26cb92333123f4f61fe9842e94c0641748ab019db5861b56ee","setup_sha256":"663b7661b269ea26cb92333123f4f61fe9842e94c0641748ab019db5861b56ee","token_len":9,"token_prefix":"env-to..."}
+{"cwd":"/tmp","event":"session_new","mcpServers":[]}
+{"blocks":[{"text_head":"Cloud workspace brief from Star:\n- The user is working in the GitHub repository https://github.com/acme/proofrepo on bra","text_sha256":"f437e3fdbae75ebf16ae8761133659432425f1089ea411078745ab764810ca8b","type":"text"}],"event":"session_prompt"}

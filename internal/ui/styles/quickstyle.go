@@ -1080,6 +1080,19 @@ func quickStyle(o quickStyleOpts) Styles {
 		BorderForeground(o.primary).BorderStyle(lipgloss.NormalBorder())
 	s.Messages.UserFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
 		BorderForeground(o.primary).BorderStyle(messageFocussedBorder)
+	// Automated prompts keep the user block's shape but drop to a muted
+	// foreground and bar, so they read as weaker than a typed message.
+	s.Messages.AutomatedBlurred = s.Messages.NoContent.Foreground(o.fgMoreSubtle).
+		PaddingLeft(1).BorderLeft(true).
+		BorderForeground(o.fgMoreSubtle).BorderStyle(lipgloss.NormalBorder())
+	s.Messages.AutomatedFocused = s.Messages.NoContent.Foreground(o.fgMoreSubtle).
+		PaddingLeft(1).BorderLeft(true).
+		BorderForeground(o.fgMoreSubtle).BorderStyle(messageFocussedBorder)
+	s.Messages.AutomatedText = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+	s.Messages.AutomatedBadge = lipgloss.NewStyle().
+		Foreground(o.fgMostSubtle).
+		Background(o.bgLeastVisible).
+		Padding(0, 1)
 	s.Messages.AssistantBlurred = s.Messages.NoContent.PaddingLeft(2)
 	s.Messages.AssistantFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
 		BorderForeground(o.successMostSubtle).BorderStyle(messageFocussedBorder)

@@ -1,0 +1,16 @@
+SESSION a6aafaad-fabc-4387-b67c-bc1215aa1ea5
+user: [{"type":"text","data":{"text":"PROOF: attach image and inspect repo"}},{"type":"binary","data":{"Path":"/tmp/proof/repo/shot.png","MIMEType":"image/png","Data":"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYGJAQoAHgQCAZ7s6gAAAABJRU5ErkJggg=="}},{"type":"finish","data":{"reason":"stop","time":0}}]
+assistant: [{"type":"text","data":{"text":"PROOF-REPLY\n\n_Cloud work is ready on the orb. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"}},{"type":"finish","data":{"reason":"end_turn","time":1796427897}}]
+user: [{"type":"text","data":{"text":"Commit all the changes you made on this cloud machine with a clear message, then push them to branch \"star/cloud-a6aafaad\", creating it if needed. If the branch already exists, update it. Do not print credentials. Report the branch name, commit SHA, and files changed."}},{"type":"finish","data":{"reason":"stop","time":0}}]
+assistant: [{"type":"text","data":{"text":"PROOF-REPLY\n\n_Cloud work is ready on the orb. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"}},{"type":"finish","data":{"reason":"end_turn","time":1796427929}}]
+SESSION 0d539dce-4dca-4bf0-90f0-150502c421c8
+user: [{"type":"text","data":{"text":"PROOF: token handoff"}},{"type":"finish","data":{"reason":"stop","time":0}}]
+assistant: [{"type":"text","data":{"text":"PROOF-REPLY\n\n_Cloud work is ready on the orb. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"}},{"type":"finish","data":{"reason":"end_turn","time":1796427979}}]
+user: [{"type":"text","data":{"text":"Please also update https://github.com/acme/otherrepo to fix the build and push branch proof/other."}},{"type":"finish","data":{"reason":"stop","time":0}}]
+assistant: [{"type":"text","data":{"text":"PROOF-REPLY\n\n_Cloud work is ready on the orb. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"}},{"type":"finish","data":{"reason":"end_turn","time":1796427994}}]
+SESSION 83e4c5c1-c709-46ea-9962-5473e9a8a901
+user: [{"type":"text","data":{"text":"PROOF hyper forwarding"}},{"type":"finish","data":{"reason":"stop","time":0}}]
+assistant: [{"type":"text","data":{"text":"PROOF-REPLY\n\n_Cloud work is ready on the orb. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"}},{"type":"finish","data":{"reason":"end_turn","time":1796428091}}]
+SESSION 6cacf38c-5880-4dcf-b7e1-a3a3f2ee94ea
+user: [{"type":"text","data":{"text":"PROOF reconnect"}},{"type":"finish","data":{"reason":"stop","time":0}}]
+assistant: [{"type":"text","data":{"text":"BEFORE-CRASHAFTER-CRASH\n\n_Cloud work is ready on the orb. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"}},{"type":"finish","data":{"reason":"end_turn","time":1796428134}}]

@@ -19,7 +19,24 @@ tests. Do not edit it by hand.
 3. The merge is committed only if `go build ./...` and `go test ./...` pass.
    On any failure the merge is aborted and the tree is left as it was.
 4. The workflow pushes `upstream/sync` and opens or updates one pull request
-   into `main`. It never pushes `main` and never merges the pull request.
+   into `main`. It never pushes `main`. When the build and the tests pass it
+   marks the pull request ready, merges it into `main`, waits for the release
+   to publish a tag, and leaves one short comment with that tag. A failed
+   build or test stops the run before any of this, so a red run never
+   merges.
+
+## GitHub permissions
+
+The workflow uses the repository's `GITHUB_TOKEN` with `contents: write` and
+`pull-requests: write`. That is enough to push `upstream/sync`, open its pull
+request and merge it, unless a branch protection rule requires an approving
+review or a different status check. A push or merge made with `GITHUB_TOKEN`
+does not start other workflows, so the merge step runs `release.yml` itself
+with `gh workflow run` and waits for the tag. If the organization blocks
+`GITHUB_TOKEN` from merging, add a fine-grained personal access token (or a
+GitHub App token) as the workflow secret `UPSTREAM_SYNC_TOKEN`, with contents
+and pull-request write access, and use it in place of `GITHUB_TOKEN` for the
+merge and dispatch steps.
 
 ## Rule types
 
@@ -54,6 +71,22 @@ A path with no rule stops the run.
 - why: Star renames the product in the prompt ("You are Star"). Upstream keeps
   adding template helpers at the top of the file.
 - how: keep Star's first line and take the rest of upstream's template body.
+
+### internal/agent/common_test.go
+
+- rule: merge
+- why: Both sides build the same test session agent with different tool
+  constructors. Keep Star's permission-aware tools and main's model helper
+  signatures.
+- how: take main's HTTP client helper and HEAD's upstream tool constructors.
+
+### internal/agent/tools/monitor.go
+
+- rule: merge
+- why: Star owns the monitor tool; upstream changes the background shell
+  `Start` signature.
+- how: keep Star's wakeup flow and pass the job scope and
+  `config.DefaultMaxBackgroundJobs` to `Start`.
 
 ### internal/agent/tools/bash.md.tpl
 
@@ -115,6 +148,14 @@ A path with no rule stops the run.
 - rule: take-upstream
 - why: Same as `lsp_rename.go`.
 
+### internal/client/proto.go
+
+- rule: merge
+- why: Star adds the channel injection path and main adds turn delivery;
+  upstream changes nothing a client should decide.
+- how: keep main's `Channel` and `Delivery` fields and the six-argument
+  `SendMessage`. The server sets the channel; the client only names delivery.
+
 ### internal/agent/tools/tools.go
 
 - rule: merge
@@ -156,9 +197,21 @@ A path with no rule stops the run.
 ### internal/shell/background.go
 
 - rule: merge
-- why: Star adds `KillContext` and `ErrJobStillRunning`; upstream adds
-  `JobScope`.
-- how: keep both. `Kill` takes a context and calls `KillContext`.
+- why: Star adds `KillContext` and the bounded wait; upstream adds `JobScope`
+  and keeps a signalled job tracked until its process really exits.
+- how: keep both. `Kill` takes a context and calls `KillContext`. The
+  unconfirmed-exit error is exactly `kill signal sent, process may still be
+  exiting`, with no id and no reason. A job that did not confirm exit stays
+  tracked and counts against the total cap until it exits.
+
+### internal/workspace/client_workspace.go
+
+- rule: merge
+- why: The workspace interface grows on both sides: main adds session status
+  and queue counters, upstream renames agent-info accessors.
+- how: keep main's newer methods and add the upstream accessors
+  (`AgentStatus`, `AgentSessionStatus`, `AgentRunningBackgroundJobs`,
+  `ShouldOnboard`, `SetSessionModel`) on top of the client.
 
 ### internal/workspace/app_workspace.go
 
@@ -174,6 +227,41 @@ A path with no rule stops the run.
   `--clean`, the resume token and `setupLocalWorkspace`.
 - how: keep Star's flags and splash flow, take upstream's new functions, and
   write permission overrides through `UpdateOverrides`.
+
+### internal/cmd/logout.go
+
+- rule: merge, upstream structure
+- why: upstream made logout open the workspace itself, so it works in local
+  mode and never starts a server just to remove credentials
+  (`TestLogout_LocalModeStartsNoServer`). Star's GenLabs sign-out needs no
+  workspace at all.
+- how: keep upstream's `setupWorkspaceWithProgressBar` flow and the
+  `workspace.Workspace` helpers; keep main's `isDecaPlatform` early return and
+  `confirmLogoutDeca`. Do not route the other providers through
+  `connectToServer`.
+
+### internal/cmd/run.go
+
+- rule: merge
+- why: Star adds `--yeehaw` and the client/server split; upstream changes the
+  config store and session lookup.
+- how: keep main's run flow and use `clientServerMode`, `setupLocalWorkspace`
+  and `resolveSessionID` with the merged signatures.
+
+### internal/cmd/run_stream_test.go
+
+- rule: take-upstream
+- why: the merged streaming pipeline uses upstream's `seen` map, and only
+  upstream's tests cover its ordering.
+- how: keep upstream's tests as written. If a Star test assumed the old
+  `read` map, change the implementation not the test.
+
+### internal/cmd/plugin.go
+
+- rule: take-upstream
+- why: Upstream's GitHub plugin command replaced Star's local plugin install.
+  On a modify/delete conflict the file stays: upstream's command is the one
+  that is left.
 
 ### internal/cmd/login.go
 
@@ -208,6 +296,15 @@ A path with no rule stops the run.
 
 - rule: take-upstream
 - why: Same as `internal/config/load.go`.
+
+### internal/ui/chat/*
+
+- rule: merge
+- why: Star keeps its own look for headers, errors and job calls; upstream
+  streams tool output while the tool runs.
+- how: take upstream's live-output path (`SetLiveOutput`,
+  `toolLiveOutputContent`) and keep Star's header text, countdown and
+  collapsed error rows. A finished bash result stays visible when collapsed.
 
 ### internal/ui/*
 
