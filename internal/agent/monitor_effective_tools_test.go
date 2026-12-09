@@ -26,7 +26,7 @@ func TestCoderAgentCanMonitorBackgroundProcesses(t *testing.T) {
 	require.Contains(t, coord.effectiveToolNames(coderCfg, false), tools.MonitorToolName,
 		"monitor is in the coder's configured set but not in its effective set")
 
-	built, err := coord.buildTools(t.Context(), coderCfg, false, func() Model { return Model{} })
+	built, err := coord.buildTools(t.Context(), coderCfg, false, Model{})
 	require.NoError(t, err)
 	var names []string
 	for _, tool := range built {

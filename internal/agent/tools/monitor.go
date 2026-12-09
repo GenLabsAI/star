@@ -58,7 +58,7 @@ func NewMonitorTool(wakeups pubsub.Publisher[pubsub.WakeupEvent], monitors pubsu
 			bgManager := shell.GetBackgroundShellManager()
 
 			// Start the process in the background.
-			bgShell, err := bgManager.Start(context.Background(), nil, params.WorkingDir, nil, params.Command, params.Description, config.DefaultMaxBackgroundJobs)
+			bgShell, err := bgManager.Start(context.Background(), shell.JobScope{Session: sessionID}, &shell.Options{WorkingDir: params.WorkingDir}, params.Command, params.Description, config.DefaultMaxBackgroundJobs)
 			if err != nil {
 				return fantasy.ToolResponse{}, fmt.Errorf("failed to start monitor: %w", err)
 			}

@@ -62,18 +62,25 @@ const (
 	smallContextWindowRatio     = 0.2
 )
 
+// summarizeBuffer returns how many free tokens left in a context window of
+// contextWindow tokens trigger auto-summarization. percent is how much of
+// the window may fill first; 0 keeps the built-in thresholds.
+func summarizeBuffer(contextWindow int64, percent int) int64 {
+	if percent > 0 {
+		return contextWindow * int64(100-percent) / 100
+	}
+	if contextWindow > largeContextWindowThreshold {
+		return largeContextWindowBuffer
+	}
+	return int64(float64(contextWindow) * smallContextWindowRatio)
+}
+
 var userAgent = fmt.Sprintf("Charm-Crush/%s (https://charm.land/crush)", version.Version)
 
 // providerStoppedTurnMessage is the banner title recorded when a provider
 // ends the response on its own terms (fantasy's error/other finish
 // reasons) instead of completing it. Details are filled in per turn.
 const providerStoppedTurnMessage = "Provider stopped the response"
-
-//go:embed templates/title.md
-var titlePrompt []byte
-
-//go:embed templates/summary.md
-var summaryPrompt []byte
 
 // Used to remove <think> tags from generated titles.
 var (
@@ -108,17 +115,17 @@ type SessionAgentCall struct {
 	// it until the turn ends and runs it as its own turn.
 	Delivery Delivery
 	Prompt   string
-	// Report is a subagent report this call delivers. It is written to
+	// Report is a subagent or job report this call delivers. It is written to
 	// the transcript only when delivered, so it lands where the model
 	// reads it. Prompt is still what the model reads for it.
-	Report          *message.SubAgentReport
-	ProviderOptions fantasy.ProviderOptions
-	Attachments     []message.Attachment
-	// LargeModel and SmallModel, when set, override the agent's own
-	// models for this call, which is how a per-session model selection
-	// reaches a run without changing the workspace default.
-	LargeModel       *Model
-	SmallModel       *Model
+	Report *message.SubAgentReport
+	// Model is the large model the options below were built for. Run pins
+	// an unset one to the current model on entry. A per-session model
+	// selection reaches a run here, so it does not change the workspace
+	// default.
+	Model            Model
+	ProviderOptions  fantasy.ProviderOptions
+	Attachments      []message.Attachment
 	MaxOutputTokens  int64
 	Temperature      *float64
 	TopP             *float64
@@ -167,12 +174,17 @@ type SessionAgentCall struct {
 	// fantasy retries the stream transparently. Returning an error
 	// surfaces the original auth error without retry.
 	OnAuthRefresh func(ctx context.Context, err *fantasy.ProviderError) error
-	// channelMeta holds the attributes of the <channel> element a
-	// channel-originated turn was started with, parsed once at Run
-	// entry. It survives the auto-summarize continuation, whose Prompt
-	// is rewritten and no longer carries the element, so the reply
-	// target is not lost when a long channel turn is summarized.
-	channelMeta map[string]string
+	// resumed marks a call re-queued after auto-compaction cut its turn
+	// short. Prompt stays the user's request; modelPrompt adds the note.
+	resumed bool
+}
+
+// modelPrompt is the prompt text the model and the transcript see.
+func (c SessionAgentCall) modelPrompt() string {
+	if !c.resumed {
+		return c.Prompt
+	}
+	return fmt.Sprintf("The previous session was interrupted because it got too long, the initial user request was: `%s`", c.Prompt)
 }
 
 // filterToolsForChannel scopes the tool list for a turn. A channel-originated
@@ -218,7 +230,7 @@ type SessionAgent interface {
 	QueuedPromptsList(sessionID string) []string
 	ClearQueue(sessionID string)
 	AddNote(sessionID, text string)
-	Summarize(context.Context, string, fantasy.ProviderOptions, func(context.Context, *fantasy.ProviderError) error) error
+	Summarize(context.Context, string, Model, fantasy.ProviderOptions, func(context.Context, *fantasy.ProviderError) error) error
 	Model() Model
 	GenerateTitle(ctx context.Context, sessionID, userPrompt string)
 }
@@ -233,6 +245,13 @@ type Model struct {
 	OAuth bool
 	// ProviderName is the provider's display name, such as "GitHub Copilot".
 	ProviderName string
+	// SystemPromptPrefix is the provider's configured system prompt prefix.
+	SystemPromptPrefix string
+	// SessionAffinityHeader is the provider's extra session header name,
+	// sent alongside the defaults; empty sends only the defaults.
+	SessionAffinityHeader string
+	// build is the shared build this model came from; nil for test doubles.
+	build *sharedBuild
 }
 
 // activeCancel wraps a context.CancelFunc with a unique pointer identity.
@@ -245,19 +264,25 @@ type activeCancel struct {
 }
 
 type sessionAgent struct {
-	models             func() ModelSet
-	systemPromptPrefix *csync.Value[string]
-	systemPrompt       *csync.Value[string]
-	tools              *csync.Slice[fantasy.AgentTool]
+	models       func() ModelSet
+	systemPrompt *csync.Value[string]
+	tools        *csync.Slice[fantasy.AgentTool]
 
 	isSubAgent bool
 	sessions   session.Service
 	messages   message.Service
 	// cfg backs channel reply routing (config lookup + MCP tool
-	// invocation). Nil in tests and subagents that never see channel
-	// turns; sendChannelReply treats nil as "routing disabled".
+	// invocation) and cache warming settings. Nil in tests and subagents
+	// that never see channel turns; sendChannelReply treats nil as
+	// "routing disabled".
 	cfg                  *config.ConfigStore
 	disableAutoSummarize bool
+	// autoSummarizeThreshold is the percent of the context window that may
+	// fill before auto-summarizing. 0 uses the built-in thresholds.
+	autoSummarizeThreshold int
+	// prompts is every prompt's text as read at startup; summarize and
+	// generateTitle take theirs from it. Nil falls back to the built-ins.
+	prompts map[string]string
 	// permissions answers whether the user is being asked about tool
 	// calls at all. Nil in tests and anywhere that never needs to know.
 	permissions permission.Service
@@ -315,17 +340,22 @@ type SessionAgentOptions struct {
 	// Models hands out the agent's current models on every call, so a
 	// credential refresh reaches requests already in flight.
 	Models               func() ModelSet
-	SystemPromptPrefix   string
 	SystemPrompt         string
 	IsSubAgent           bool
 	DisableAutoSummarize bool
-	Sessions             session.Service
-	Messages             message.Service
-	Permissions          permission.Service
-	Cfg                  *config.ConfigStore
-	Tools                []fantasy.AgentTool
-	Notify               pubsub.Publisher[notify.Notification]
-	RunComplete          pubsub.Publisher[notify.RunComplete]
+	// AutoSummarizeThreshold is the percent of the context window that may
+	// fill before auto-summarizing. 0 uses the built-in thresholds.
+	AutoSummarizeThreshold int
+	Sessions               session.Service
+	Messages               message.Service
+	Permissions            permission.Service
+	Cfg                    *config.ConfigStore
+	// Prompts is every prompt's text, read once at startup. Nil uses the
+	// built-ins.
+	Prompts     map[string]string
+	Tools       []fantasy.AgentTool
+	Notify      pubsub.Publisher[notify.Notification]
+	RunComplete pubsub.Publisher[notify.RunComplete]
 	// Hooks runs lifecycle hooks for turns and compaction. Nil runs none.
 	Hooks *hooks.Runner
 	// titles is shared by a coordinator's agents so one drain covers all.
@@ -336,26 +366,27 @@ func NewSessionAgent(
 	opts SessionAgentOptions,
 ) SessionAgent {
 	return &sessionAgent{
-		models:               opts.Models,
-		systemPromptPrefix:   csync.NewValue(opts.SystemPromptPrefix),
-		systemPrompt:         csync.NewValue(opts.SystemPrompt),
-		isSubAgent:           opts.IsSubAgent,
-		sessions:             opts.Sessions,
-		messages:             opts.Messages,
-		cfg:                  opts.Cfg,
-		disableAutoSummarize: opts.DisableAutoSummarize,
-		permissions:          opts.Permissions,
-		tools:                csync.NewSliceFrom(opts.Tools),
-		notify:               opts.Notify,
-		runComplete:          opts.RunComplete,
-		hooks:                opts.Hooks,
-		messageQueue:         csync.NewMap[string, []SessionAgentCall](),
-		notes:                csync.NewMap[string, []string](),
-		activeRequests:       csync.NewMap[string, *activeCancel](),
-		titles:               cmp.Or(opts.titles, new(titleTracker)),
-		dispatchMu:           csync.NewMap[string, *sync.Mutex](),
-		acceptedRuns:         csync.NewMap[string, int](),
-		cancelMark:           csync.NewMap[string, uint64](),
+		models:                 opts.Models,
+		systemPrompt:           csync.NewValue(opts.SystemPrompt),
+		isSubAgent:             opts.IsSubAgent,
+		sessions:               opts.Sessions,
+		messages:               opts.Messages,
+		cfg:                    opts.Cfg,
+		prompts:                opts.Prompts,
+		disableAutoSummarize:   opts.DisableAutoSummarize,
+		autoSummarizeThreshold: opts.AutoSummarizeThreshold,
+		permissions:            opts.Permissions,
+		tools:                  csync.NewSliceFrom(opts.Tools),
+		notify:                 opts.Notify,
+		runComplete:            opts.RunComplete,
+		hooks:                  opts.Hooks,
+		messageQueue:           csync.NewMap[string, []SessionAgentCall](),
+		notes:                  csync.NewMap[string, []string](),
+		activeRequests:         csync.NewMap[string, *activeCancel](),
+		titles:                 cmp.Or(opts.titles, new(titleTracker)),
+		dispatchMu:             csync.NewMap[string, *sync.Mutex](),
+		acceptedRuns:           csync.NewMap[string, int](),
+		cancelMark:             csync.NewMap[string, uint64](),
 	}
 }
 
@@ -533,6 +564,53 @@ func (a *sessionAgent) drainQueueForStep(sessionID string) (fold, canceled []Ses
 	return fold, canceled
 }
 
+// midTurnCall marks a queued call folded into a running turn and returns
+// the model-only note to store ahead of its prompt. Folded calls share a
+// user turn with the step's tool results, so each is framed as new input to
+// act on. Hidden prompts are harness scaffolding and stay as they are.
+func midTurnCall(call SessionAgentCall) (SessionAgentCall, string) {
+	if call.Report != nil {
+		report := *call.Report
+		report.MidTurn = true
+		call.Report = &report
+		return call, ""
+	}
+	if call.HiddenUserMessage {
+		return call, ""
+	}
+	return call, message.MidTurnUserNote
+}
+
+type foldedPromptInsertion struct {
+	index    int
+	messages []fantasy.Message
+}
+
+// applyFoldedPromptInsertions restores queued prompts that PrepareStep added
+// during an earlier autonomous step. Fantasy rebuilds each step from its
+// original prompt plus model/tool responses, so PrepareStep-only additions
+// otherwise disappear on the following step and invalidate the prompt prefix.
+func applyFoldedPromptInsertions(messages []fantasy.Message, insertions []foldedPromptInsertion) []fantasy.Message {
+	if len(insertions) == 0 {
+		return messages
+	}
+
+	extra := 0
+	for _, insertion := range insertions {
+		extra += len(insertion.messages)
+	}
+	result := make([]fantasy.Message, 0, len(messages)+extra)
+	start := 0
+	for _, insertion := range insertions {
+		index := min(max(insertion.index, start), len(messages))
+		result = append(result, messages[start:index]...)
+		result = append(result, insertion.messages...)
+		start = index
+	}
+	result = append(result, messages[start:]...)
+	return result
+}
+
 // settleDroppedCalls settles queued calls removed without running. A
 // subagent report is written to the transcript, where the model reads it
 // next turn, so cancelling a turn never loses one. Each call that carries a
@@ -553,7 +631,7 @@ func (a *sessionAgent) settleDroppedCalls(drops []SessionAgentCall) {
 	for _, d := range drops {
 		if d.Report != nil {
 			if _, err := a.createUserMessage(ctx, d, ""); err != nil {
-				slog.Error("Failed to record a dropped subagent report", "session_id", d.SessionID, "error", err)
+				slog.Error("Failed to record a dropped report", "session_id", d.SessionID, "error", err)
 			}
 		}
 		if d.RunID == "" {
@@ -623,7 +701,7 @@ func (a *sessionAgent) persistCanceledTurn(ctx context.Context, call SessionAgen
 			return err
 		}
 	}
-	largeModel := a.models().Large
+	largeModel := call.Model
 	assistant, err := a.messages.Create(writeCtx, call.SessionID, message.CreateMessageParams{
 		Role:      message.Assistant,
 		Parts:     []message.ContentPart{},
@@ -665,7 +743,7 @@ func (a *sessionAgent) publishRunComplete(ctx context.Context, call SessionAgent
 // (e.g. backend.SendMessage) can apply the same checks and keep the error
 // contract consistent.
 func ValidateCall(call SessionAgentCall) error {
-	if call.Prompt == "" && !message.ContainsTextAttachment(call.Attachments) {
+	if strings.TrimSpace(call.Prompt) == "" && !message.ContainsTextAttachment(call.Attachments) {
 		return ErrEmptyPrompt
 	}
 	if call.SessionID == "" {
@@ -735,9 +813,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	if err := ValidateCall(call); err != nil {
 		return nil, err
 	}
-
-	if call.Channel != "" && call.channelMeta == nil {
-		call.channelMeta, _ = parseChannelMeta(call.Prompt)
+	if call.Model.Model == nil {
+		call.Model = a.models().Large
 	}
 
 	// genCtx/cancel are the run context and its cancel func, created under
@@ -899,12 +976,18 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 
 	// Copy mutable fields under lock to avoid races with SetTools.
 	agentTools := filterToolsForChannel(a.tools.Copy(), call.Channel, mcp.GetStates())
-	largeModel := a.models().Large
-	if call.LargeModel != nil {
-		largeModel = *call.LargeModel
-	}
+	largeModel := call.Model
 	systemPrompt := a.systemPrompt.Get()
-	promptPrefix := a.systemPromptPrefix.Get()
+	promptPrefix := largeModel.SystemPromptPrefix
+	var cacheWarmEvery time.Duration
+	var spillDir string
+	if a.cfg != nil {
+		opts := a.cfg.Config().Options
+		cacheWarmEvery = opts.GetCacheWarmingInterval()
+		if opts != nil {
+			spillDir = opts.DataDirectory
+		}
+	}
 	var instructions strings.Builder
 
 	for _, server := range mcp.GetStates() {
@@ -921,10 +1004,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		systemPrompt += "\n\n<mcp-instructions>\n" + s + "\n</mcp-instructions>"
 	}
 
-	if len(agentTools) > 0 {
-		// Add Anthropic caching to the last tool.
-		agentTools[len(agentTools)-1].SetProviderOptions(a.getCacheControlOptions())
-	}
+	agentTools = markLastToolForCache(capToolResults(agentTools, spillDir), a.getCacheControlOptions())
 
 	agent := fantasy.NewAgent(
 		largeModel.Model,
@@ -944,12 +1024,11 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		return nil, fmt.Errorf("failed to get session messages: %w", err)
 	}
 	// Generate title from the first real (non-shell) user prompt in the
-	// background; Run must not wait on it. CancelAll drains it instead.
+	// background; Run must not wait on it. CancelAll stops it.
 	if !hasUserTextMessage(msgs) {
-		titleCtx := context.WithoutCancel(ctx)
-		a.titles.begin()
+		titleCtx, endTitle := a.titles.begin(ctx)
 		go func() {
-			defer a.titles.end()
+			defer endTitle()
 			a.generateTitle(titleCtx, call.SessionID, call.Prompt)
 		}()
 	}
@@ -971,7 +1050,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	history, files := a.preparePrompt(msgs, largeModel.CatwalkCfg.Capabilities.Vision, largeModel.CatwalkCfg.Capabilities.Audio, call.Attachments...)
 
 	startTime := time.Now()
-	a.eventPromptSent(call.SessionID)
+	a.eventPromptSent(call.SessionID, call.Model)
 	a.fireTurnHook(genCtx, call, hooks.Event{Name: hooks.EventTurnStart})
 
 	var stepMessages []fantasy.Message
@@ -1002,10 +1081,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		maxOutputTokens = &call.MaxOutputTokens
 	}
 	result, err = agent.Stream(genCtx, fantasy.AgentStreamCall{
-		Prompt:           modelContext + message.PromptWithTextAttachments(strings.TrimSpace(call.Prompt), call.Attachments),
+		Prompt:           modelContext + message.PromptWithTextAttachments(call.modelPrompt(), call.Attachments),
 		Files:            files,
 		Messages:         history,
-		Headers:          sessionHeaders(call.SessionID),
+		Headers:          sessionHeaders(call.SessionID, largeModel.SessionAffinityHeader),
 		ProviderOptions:  call.ProviderOptions,
 		MaxOutputTokens:  maxOutputTokens,
 		TopP:             call.TopP,
@@ -1014,11 +1093,6 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		TopK:             call.TopK,
 		FrequencyPenalty: call.FrequencyPenalty,
 		PrepareStep: func(callContext context.Context, options fantasy.PrepareStepFunctionOptions) (_ context.Context, prepared fantasy.PrepareStepResult, err error) {
-			prepared.Messages = options.Messages
-			for i := range prepared.Messages {
-				prepared.Messages[i].ProviderOptions = nil
-			}
-
 			// Use latest tools (updated by SetTools when MCP tools
 			// change), filtered for the session's channel and minus MCP
 			// servers disabled for this repository.
@@ -1026,6 +1100,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				callContext,
 				filterToolsForChannel(a.tools.Copy(), call.Channel, mcp.GetStates()),
 			)
+			prepared.Tools = markLastToolForCache(capToolResults(prepared.Tools, spillDir), a.getCacheControlOptions())
 
 			// Drain queued follow-up prompts for this step. Calls covered
 			// by a cancel recorded while they sat in the queue are dropped:
@@ -1041,18 +1116,26 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			fold, canceled := a.drainQueueForStep(call.SessionID)
 			a.settleDroppedCalls(canceled)
 			for _, queued := range fold {
-				userMessage, createErr := a.createUserMessage(callContext, queued, "")
+				queued, note := midTurnCall(queued)
+				userMessage, createErr := a.createUserMessage(callContext, queued, note)
 				if createErr != nil {
 					return callContext, prepared, createErr
 				}
 				steered = append(steered, userMessage.ToAIMessage()...)
 			}
+			// Fantasy hands each step its own messages and ignores a nil
+			// prepared.Messages, so the steered prompts are put back into
+			// options.Messages at the index they first arrived at.
+			prepared.Messages = options.Messages
 			if len(fold) > 0 && foldAt < 0 {
 				foldAt = len(prepared.Messages)
 			}
 			if foldAt >= 0 {
 				foldAt = min(foldAt, len(prepared.Messages))
 				prepared.Messages = slices.Insert(prepared.Messages, foldAt, steered...)
+			}
+			for i := range prepared.Messages {
+				prepared.Messages[i].ProviderOptions = nil
 			}
 
 			prepared.Messages = dropEmptyToolMedia(prepared.Messages)
@@ -1077,6 +1160,10 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			if promptPrefix != "" {
 				prepared.Messages = append([]fantasy.Message{fantasy.NewSystemMessage(promptPrefix)}, prepared.Messages...)
 			}
+			prepared.Tools = wrapToolsWithCacheWarmer(
+				prepared.Tools,
+				newCacheWarmer(largeModel, prepared.Messages, prepared.Tools, call.ProviderOptions, sessionHeaders(call.SessionID, largeModel.SessionAffinityHeader), cacheWarmEvery),
+			)
 
 			sessionLock.Lock()
 			stepMessages = cloneFantasyMessages(prepared.Messages)
@@ -1097,6 +1184,9 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			callContext = context.WithValue(callContext, tools.ChannelContextKey, call.Channel)
 			callContext = context.WithValue(callContext, tools.SupportsImagesContextKey, largeModel.CatwalkCfg.Capabilities.Vision)
 			callContext = context.WithValue(callContext, tools.ModelNameContextKey, largeModel.CatwalkCfg.Name)
+			// Tools that report the model (crush_info) read it per call, so a
+			// concurrent session swapping the shared tool list cannot misreport.
+			callContext = context.WithValue(callContext, tools.RunModelContextKey, largeModel.ModelCfg)
 			currentAssistant = &assistantMsg
 			return callContext, prepared, err
 		},
@@ -1129,13 +1219,9 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			return a.messages.Update(genCtx, *currentAssistant)
 		},
 		OnTextDelta: func(id string, text string) error {
-			// Strip leading newline from initial text content. This is is
+			// Strip the leading newline only when printing. This is
 			// particularly important in non-interactive mode where leading
 			// newlines are very visible.
-			if len(currentAssistant.Parts) == 0 {
-				text = strings.TrimPrefix(text, "\n")
-			}
-
 			currentAssistant.AppendContent(text)
 			return a.messages.Update(genCtx, *currentAssistant)
 		},
@@ -1167,7 +1253,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			slog.Info("ModelProvider called",
 				"provider", largeModel.ModelCfg.Provider,
 				"model", largeModel.ModelCfg.Model)
-			return a.currentBuildOf(largeModel)
+			return largeModel.latest()
 		},
 		OnToolCall: func(tc fantasy.ToolCallContent) error {
 			input, wasSanitized := sanitizeToolInput(tc.ToolName, tc.ToolCallID, tc.Input)
@@ -1230,7 +1316,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				}
 			}
 			currentAssistant.AddFinish(finishReason, finishMessage, finishDetails)
-			currentAssistant.PrismModelID, currentAssistant.PrismModelName = extractPrismModel(stepResult.ProviderMetadata)
+			setPrismModel(currentAssistant, extractPrismModel(stepResult.ProviderMetadata))
 			currentAssistant.PrismHypercreditSavings, currentAssistant.PrismDollarSavings = extractPrismSavings(stepResult.ProviderMetadata)
 			sessionLock.Lock()
 			defer sessionLock.Unlock()
@@ -1259,13 +1345,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 				}
 				tokens := currentSession.CompletionTokens + currentSession.PromptTokens
 				remaining := cw - tokens
-				var threshold int64
-				if cw > largeContextWindowThreshold {
-					threshold = largeContextWindowBuffer
-				} else {
-					threshold = int64(float64(cw) * smallContextWindowRatio)
-				}
-				if (remaining <= threshold) && !a.disableAutoSummarize {
+				if remaining <= summarizeBuffer(cw, a.autoSummarizeThreshold) && !a.disableAutoSummarize {
 					shouldSummarize = true
 					return true
 				}
@@ -1277,7 +1357,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		},
 	})
 
-	a.eventPromptResponded(call.SessionID, time.Since(startTime).Truncate(time.Second))
+	a.eventPromptResponded(call.SessionID, call.Model, time.Since(startTime).Truncate(time.Second))
 
 	// Final writes use a context detached from the run: workspace shutdown
 	// cancels ctx before agent goroutines finish, and the turn's ending
@@ -1381,7 +1461,7 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 	continued := false
 	if shouldSummarize {
 		a.activeRequests.Del(call.SessionID)
-		summarizeErr := a.summarize(genCtx, call.SessionID, compactTriggerAuto, call.ProviderOptions, call.OnAuthRefresh)
+		summarizeErr := a.summarize(genCtx, largeModel, call.SessionID, compactTriggerAuto, call.ProviderOptions, call.OnAuthRefresh)
 		switch {
 		case errors.Is(summarizeErr, ErrCompactionBlocked):
 			// Uncompacted, the next step would only hit the limit
@@ -1391,8 +1471,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			return nil, summarizeErr
 		case len(currentAssistant.ToolCalls()) > 0:
 			existing, _ := a.messageQueue.Get(call.SessionID)
-			call.Prompt = fmt.Sprintf("The previous session was interrupted because it got too long, the initial user request was: `%s`", call.Prompt)
-			// The rewritten prompt is a new message, not the report.
+			call.resumed = true
+			// The continuation is a new message, not the report.
 			call.Report = nil
 			a.messageQueue.Set(call.SessionID, append(existing, call))
 			continued = true
@@ -1541,11 +1621,21 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 		}
 		a.publishRunComplete(ctx, call, complete)
 	}
+	// The handoff nests the next turn inside this frame, and Go keeps a
+	// named result live while a function with defers is running. Drop this
+	// turn's step results, final message and attachments so a chain of
+	// queued turns or compaction continuations does not pin every earlier
+	// turn until the whole chain ends. Nothing reads them past this point:
+	// the deferred RunComplete is skipped, and the return value is
+	// replaced by the nested Run's.
+	result = nil
+	currentAssistant = nil
+	call.Attachments = nil
 	return a.Run(ctx, firstQueuedMessage)
 }
 
-// Summarize compacts the session on the user's request. It returns
-// ErrCompactionBlocked when a PreCompact hook blocks it.
+// yeehawShouldTerminate reports whether the autopilot loop has stalled and
+// should stop.
 func (a *sessionAgent) yeehawShouldTerminate(ctx context.Context, sessionID string) bool {
 	msgs, err := a.messages.List(ctx, sessionID)
 	if err != nil || len(msgs) < 2 {
@@ -1681,7 +1771,7 @@ Respond ONLY with your command to the agent. No pleasantries.`),
 
 	streamCall := fantasy.AgentStreamCall{
 		Prompt:  "Below is the full conversation and execution history. The first user message is the original task and is the primary source of truth. Review the entire trajectory, detect drift, and decide the single best next instruction or whether to terminate.\n\n" + transcript,
-		Headers: sessionHeaders(sessionID),
+		Headers: sessionHeaders(sessionID, ""),
 	}
 
 	resp, err := newAgent.Stream(ctx, streamCall)
@@ -1697,16 +1787,20 @@ Respond ONLY with your command to the agent. No pleasantries.`),
 	return text
 }
 
-func (a *sessionAgent) Summarize(ctx context.Context, sessionID string, opts fantasy.ProviderOptions, onAuthRefresh func(context.Context, *fantasy.ProviderError) error) error {
+// Summarize compacts the session on the user's request with model, which
+// must be the model opts were built for. It returns ErrCompactionBlocked
+// when a PreCompact hook blocks it.
+func (a *sessionAgent) Summarize(ctx context.Context, sessionID string, model Model, opts fantasy.ProviderOptions, onAuthRefresh func(context.Context, *fantasy.ProviderError) error) error {
 	if a.HasPendingWork(sessionID) {
 		return ErrSessionBusy
 	}
-	return a.summarize(ctx, sessionID, compactTriggerManual, opts, onAuthRefresh)
+	return a.summarize(ctx, model, sessionID, compactTriggerManual, opts, onAuthRefresh)
 }
 
-func (a *sessionAgent) summarize(ctx context.Context, sessionID, trigger string, opts fantasy.ProviderOptions, onAuthRefresh func(context.Context, *fantasy.ProviderError) error) error {
-	largeModel := a.models().Large
-	systemPromptPrefix := a.systemPromptPrefix.Get()
+// summarize compacts the session with largeModel, which must be the model
+// opts were built for.
+func (a *sessionAgent) summarize(ctx context.Context, largeModel Model, sessionID, trigger string, opts fantasy.ProviderOptions, onAuthRefresh func(context.Context, *fantasy.ProviderError) error) error {
+	systemPromptPrefix := largeModel.SystemPromptPrefix
 
 	currentSession, err := a.sessions.Get(ctx, sessionID)
 	if err != nil {
@@ -1740,7 +1834,7 @@ func (a *sessionAgent) summarize(ctx context.Context, sessionID, trigger string,
 
 	agent := fantasy.NewAgent(
 		largeModel.Model,
-		fantasy.WithSystemPrompt(string(summaryPrompt)),
+		fantasy.WithSystemPrompt(promptOrBuiltin(a.prompts, "summary")),
 		fantasy.WithUserAgent(userAgent),
 	)
 	summaryMessage, err := a.messages.Create(ctx, sessionID, message.CreateMessageParams{
@@ -1759,11 +1853,11 @@ func (a *sessionAgent) summarize(ctx context.Context, sessionID, trigger string,
 	resp, err := agent.Stream(genCtx, fantasy.AgentStreamCall{
 		Prompt:          summaryPromptText,
 		Messages:        aiMsgs,
-		Headers:         sessionHeaders(sessionID),
+		Headers:         sessionHeaders(sessionID, largeModel.SessionAffinityHeader),
 		ProviderOptions: opts,
 		OnAuthRefresh:   onAuthRefresh,
 		ModelProvider: func() fantasy.LanguageModel {
-			return a.currentBuildOf(largeModel)
+			return largeModel.latest()
 		},
 		PrepareStep: func(callContext context.Context, options fantasy.PrepareStepFunctionOptions) (_ context.Context, prepared fantasy.PrepareStepResult, err error) {
 			prepared.Messages = options.Messages
@@ -1809,7 +1903,7 @@ func (a *sessionAgent) summarize(ctx context.Context, sessionID, trigger string,
 
 	var overrideCost *float64
 	for _, step := range resp.Steps {
-		summaryMessage.PrismModelID, summaryMessage.PrismModelName = extractPrismModel(step.ProviderMetadata)
+		setPrismModel(&summaryMessage, extractPrismModel(step.ProviderMetadata))
 		summaryMessage.PrismHypercreditSavings, summaryMessage.PrismDollarSavings = extractPrismSavings(step.ProviderMetadata)
 		stepCost := a.openrouterCost(step.ProviderMetadata)
 		if stepCost != nil {
@@ -1885,17 +1979,50 @@ func (a *sessionAgent) getCacheControlOptions() fantasy.ProviderOptions {
 	}
 }
 
+// markLastToolForCache puts the cache marker on the last tool of a
+// request-local copy. The tool objects are shared across sessions and
+// steps, so setting it on them would leave stale markers behind once the
+// last tool changes, pushing requests past Anthropic's 4-marker limit.
+func markLastToolForCache(tools []fantasy.AgentTool, opts fantasy.ProviderOptions) []fantasy.AgentTool {
+	if len(tools) == 0 {
+		return tools
+	}
+	marked := slices.Clone(tools)
+	marked[len(marked)-1] = &cacheMarkedTool{AgentTool: tools[len(tools)-1], opts: opts}
+	return marked
+}
+
+type cacheMarkedTool struct {
+	fantasy.AgentTool
+	opts fantasy.ProviderOptions
+}
+
+func (t *cacheMarkedTool) ProviderOptions() fantasy.ProviderOptions {
+	return t.opts
+}
+
+func (t *cacheMarkedTool) SetProviderOptions(opts fantasy.ProviderOptions) {
+	t.opts = opts
+}
+
 // sessionHeaders returns the HTTP headers we use for cache affinity on
-// every LLM request for a given session.
+// every LLM request for a given session: x-session-id and
+// x-session-affinity always, plus the provider's session_affinity_header
+// when it names one, so a gateway that routes on its own header (LiteLLM,
+// OpenCode) pins the session too.
 //
-// We use the session hash is used instead of the raw UUID so the header
-// value is deterministic and opaque.
-func sessionHeaders(sessionID string) map[string]string {
+// We use the session hash instead of the raw UUID so the header value is
+// deterministic and opaque. Every header carries the same hash.
+func sessionHeaders(sessionID, affinityHeader string) map[string]string {
 	hash := session.HashID(sessionID)
-	return map[string]string{
+	headers := map[string]string{
 		"x-session-id":       hash,
 		"x-session-affinity": hash,
 	}
+	if affinityHeader != "" {
+		headers[affinityHeader] = hash
+	}
+	return headers
 }
 
 func (a *sessionAgent) createUserMessage(ctx context.Context, call SessionAgentCall, modelContext string) (message.Message, error) {
@@ -1906,7 +2033,7 @@ func (a *sessionAgent) createUserMessage(ctx context.Context, call SessionAgentC
 		})
 	}
 	parts := []message.ContentPart{message.TextContent{
-		Text:      call.Prompt,
+		Text:      call.modelPrompt(),
 		Hidden:    call.HiddenUserMessage,
 		Automated: call.Automated,
 		Context:   modelContext,
@@ -2130,8 +2257,8 @@ func hasUserTextMessage(msgs []message.Message) bool {
 
 // GenerateTitle generates a session title based on the initial prompt.
 func (a *sessionAgent) GenerateTitle(ctx context.Context, sessionID string, userPrompt string) {
-	a.titles.begin()
-	defer a.titles.end()
+	ctx, endTitle := a.titles.begin(ctx)
+	defer endTitle()
 	a.generateTitle(ctx, sessionID, userPrompt)
 }
 
@@ -2160,20 +2287,21 @@ func (a *sessionAgent) generateTitle(ctx context.Context, sessionID string, user
 
 	models := a.models()
 	smallModel, largeModel := models.Small, models.Large
-	systemPromptPrefix := a.systemPromptPrefix.Get()
+	// The prefix of whichever model is being tried.
+	var systemPromptPrefix string
+	titlePrompt := promptOrBuiltin(a.prompts, "title")
 
-	newAgent := func(m fantasy.LanguageModel, p []byte, tok int64) fantasy.Agent {
+	newAgent := func(m fantasy.LanguageModel, p string, tok int64) fantasy.Agent {
 		return fantasy.NewAgent(
 			m,
-			fantasy.WithSystemPrompt(string(p)+"\n /no_think"),
+			fantasy.WithSystemPrompt(p+"\n /no_think"),
 			fantasy.WithMaxOutputTokens(tok),
 			fantasy.WithUserAgent(userAgent),
 		)
 	}
 
 	streamCall := fantasy.AgentStreamCall{
-		Prompt:  fmt.Sprintf("Generate a concise title for the following content:\n\n%s\n <think>\n\n</think>", userPrompt),
-		Headers: sessionHeaders(sessionID),
+		Prompt: fmt.Sprintf("Generate a concise title for the following content:\n\n%s\n <think>\n\n</think>", userPrompt),
 		PrepareStep: func(callCtx context.Context, opts fantasy.PrepareStepFunctionOptions) (_ context.Context, prepared fantasy.PrepareStepResult, err error) {
 			prepared.Messages = opts.Messages
 			if systemPromptPrefix != "" {
@@ -2203,7 +2331,11 @@ func (a *sessionAgent) generateTitle(ctx context.Context, sessionID string, user
 		if attempt.model.CatwalkCfg.CanReason() {
 			tok = attempt.model.CatwalkCfg.DefaultMaxTokens
 		}
+		systemPromptPrefix = attempt.model.SystemPromptPrefix
 		agent := newAgent(attempt.model.Model, titlePrompt, tok)
+		// The small and large models may sit on different providers, so
+		// each attempt carries its own provider's session headers.
+		streamCall.Headers = sessionHeaders(sessionID, attempt.model.SessionAffinityHeader)
 		resp, err = agent.Stream(ctx, streamCall)
 		if err == nil && resp.Response.FinishReason != fantasy.FinishReasonLength {
 			model = attempt.model
@@ -2297,21 +2429,45 @@ func (a *sessionAgent) openrouterCost(metadata fantasy.ProviderMetadata) *float6
 	return &opts.Usage.Cost
 }
 
-// extractPrismModel returns the ID and name of the model that actually
-// served the turn, as reported by the Hyper Prism model router headers,
-// or empty strings when the turn was not routed through a Prism model.
-func extractPrismModel(metadata fantasy.ProviderMetadata) (modelID, modelName string) {
+// prismModel describes the model that actually served a turn, as reported
+// by the Hyper Prism model router headers. The zero value means the turn
+// was not routed through a Prism model.
+type prismModel struct {
+	ID         string
+	Name       string
+	EffortID   string
+	EffortName string
+}
+
+// setPrismModel copies the routed model and reasoning effort reported by
+// the Prism headers onto the message.
+func setPrismModel(msg *message.Message, prism prismModel) {
+	msg.PrismModelID = prism.ID
+	msg.PrismModelName = prism.Name
+	msg.PrismModelEffortID = prism.EffortID
+	msg.PrismModelEffortName = prism.EffortName
+}
+
+// extractPrismModel returns the ID, name, and reasoning effort of the model
+// that actually served the turn, as reported by the Hyper Prism model
+// router headers, or zero values when the turn was not routed through a
+// Prism model. The effort fields are empty whenever the router did not
+// report them, even when the model ID and name are present.
+func extractPrismModel(metadata fantasy.ProviderMetadata) prismModel {
 	openaiMeta, ok := metadata[openai.Name]
 	if !ok {
-		return "", ""
+		return prismModel{}
 	}
 	pm, ok := openaiMeta.(*openai.ProviderMetadata)
 	if !ok {
-		return "", ""
+		return prismModel{}
 	}
-	_ = pm.ExtraField(hyper.PrismModelIDField, &modelID)
-	_ = pm.ExtraField(hyper.PrismModelNameField, &modelName)
-	return modelID, modelName
+	var prism prismModel
+	_ = pm.ExtraField(hyper.PrismModelIDField, &prism.ID)
+	_ = pm.ExtraField(hyper.PrismModelNameField, &prism.Name)
+	_ = pm.ExtraField(hyper.PrismModelEffortIDField, &prism.EffortID)
+	_ = pm.ExtraField(hyper.PrismModelEffortNameField, &prism.EffortName)
+	return prism
 }
 
 // modelDisplayName resolves the display name of a model from the
@@ -2334,7 +2490,7 @@ func (a *sessionAgent) modelForStepCost(model Model, metadata fantasy.ProviderMe
 	if model.ModelCfg.Provider != hyper.Name || a.cfg == nil {
 		return model
 	}
-	routedModelID, _ := extractPrismModel(metadata)
+	routedModelID := extractPrismModel(metadata).ID
 	if routedModelID == "" {
 		return model
 	}
@@ -2544,14 +2700,16 @@ func (a *sessionAgent) CancelAll() {
 		for key := range a.acceptedRuns.Seq2() {
 			a.Cancel(key)
 		}
+		// Cancelled runs unwind in milliseconds; poll finely so quit is quick.
 		for a.IsBusy() {
 			if time.Now().After(deadline) {
 				slog.Warn("Gave up waiting for agent runs to cancel; their final state may not be recorded")
 				break
 			}
-			time.Sleep(200 * time.Millisecond)
+			time.Sleep(10 * time.Millisecond)
 		}
 	}
+	a.titles.shutdown() // Don't wait on the model; stopped titles save a fallback.
 	if !a.titles.wait(time.Until(deadline)) {
 		slog.Warn("Gave up waiting for session title generation to finish")
 	}

@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "note": "blank string literals in the pinned rendererOutput body so only code, not pasted text, can satisfy the guard",
+  "note": "The merged upstream renderer draws the UI through View, so the splash no longer delegates Draw; the first fullscreen view and the launcher handoff are unchanged.",
   "files": {
-    "internal/cmd/splash.go": "1e3f58afdf9dcbeeac4c392d09124d04be99cb94e7b449bd5eddeb5fd8d4ca81",
+    "internal/cmd/splash.go": "5df7d69e6d8f4179ec3273a09989ef3b551424752b82f37ce38d7a83ef2ee149",
     "internal/cmd/splash_alt_test.go": "eab56af18915e24dd1551758b9a2d77127ea5ba9320e766067f6ddd996b868a6",
     "internal/cmd/splash_contract_test.go": "833cb064b2279ec4f13440dca6d841222fca4eb62587aeda5da3a5d9a005b000",
     "internal/cmd/splash_handshake.go": "de70326c99217b0d7a60cc5423902441fdaf37a34e01b51fb44720ee64b72fbf",

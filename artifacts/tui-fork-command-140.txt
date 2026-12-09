@@ -29,7 +29,7 @@
                                    │                                                                    │
                                    │                                                                    │   ● crush-config
                                    │                                                                    │   ● crush-hooks
-                                   │ tab switch selection • ↑/↓ choose • enter confirm • esc cancel     │   ● jq
+                                   │ enter confirm • esc exit • ↑/↓ choose                              │   ● jq
                                    ╰────────────────────────────────────────────────────────────────────╯
 
 

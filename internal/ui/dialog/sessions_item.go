@@ -43,14 +43,11 @@ type ListItem interface {
 
 // SessionItem wraps a [session.Session] to implement the [ListItem] interface.
 type SessionItem struct {
-	*list.Versioned
+	pickerRow
 	session.Session
 	t                *styles.Styles
 	sessionsMode     sessionsMode
-	m                fuzzy.Match
-	cache            map[int]string
 	updateTitleInput textinput.Model
-	focused          bool
 	hideInfo         bool
 	busy             bool
 	busyGlyph        string
@@ -68,18 +65,6 @@ func (s *SessionItem) ID() string {
 	return s.Session.ID
 }
 
-// SetMatch sets the fuzzy match for the session item.
-func (s *SessionItem) SetMatch(m fuzzy.Match) {
-	if sameFuzzyMatch(s.m, m) {
-		return
-	}
-	s.cache = nil
-	s.m = m
-	if s.Versioned != nil {
-		s.Bump()
-	}
-}
-
 // InputValue returns the updated title value
 func (s *SessionItem) InputValue() string {
 	return s.updateTitleInput.Value()
@@ -89,9 +74,7 @@ func (s *SessionItem) InputValue() string {
 func (s *SessionItem) HandleInput(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	s.updateTitleInput, cmd = s.updateTitleInput.Update(msg)
-	if s.Versioned != nil {
-		s.Bump()
-	}
+	s.Bump()
 	return cmd
 }
 
@@ -111,11 +94,8 @@ func (s *SessionItem) SetHideInfo(v bool) {
 	if s.hideInfo == v {
 		return
 	}
-	s.cache = nil
 	s.hideInfo = v
-	if s.Versioned != nil {
-		s.Bump()
-	}
+	s.invalidate()
 }
 
 // Render returns the string representation of the session item.
@@ -147,72 +127,57 @@ func (s *SessionItem) Render(width int) string {
 		}
 	}
 
-	return renderItem(styles, s.Title, info, s.focused, s.busy, width, s.cache, &s.m, s.busyGlyph)
+	return s.renderSessionRow(styles, s.Title, info, width)
 }
 
-type ListItemStyles struct {
-	ItemBlurred     lipgloss.Style
-	ItemFocused     lipgloss.Style
-	InfoTextBlurred lipgloss.Style
-	InfoTextFocused lipgloss.Style
-}
-
-func renderItem(t ListItemStyles, title string, info string, focused bool, busy bool, width int, cache map[int]string, m *fuzzy.Match, busyGlyph ...string) string {
-	if cache == nil {
-		cache = make(map[int]string)
+// busyText returns the styled busy glyph drawn left of the title, or "" when
+// the session has no run in flight.
+func (s *SessionItem) busyText(t ListItemStyles) string {
+	if !s.busy {
+		return ""
 	}
+	glyph := s.busyGlyph
+	if glyph == "" {
+		glyph = styles.SpinnerIcon
+	}
+	if s.focused {
+		return t.InfoTextFocused.Render(glyph) + " "
+	}
+	return t.InfoTextBlurred.Render(glyph) + " "
+}
 
-	cached, ok := cache[width]
-	if ok {
-		return cached
+// renderSessionRow renders a session row with the busy glyph to the left of
+// the title. It mirrors [pickerRow.render] and puts the glyph in the cache
+// key, so a new animation frame redraws the row.
+func (s *SessionItem) renderSessionRow(t ListItemStyles, title, info string, width int) string {
+	busyText := s.busyText(t)
+	if busyText == "" {
+		return s.render(t, title, info, width)
+	}
+	key := rowCacheKey{width: width, title: title, info: info + "\x00" + busyText}
+	if s.cache.ok && s.cache.key == key {
+		return s.cache.out
 	}
 
 	style := t.ItemBlurred
-	if focused {
+	if s.focused {
 		style = t.ItemFocused
 	}
-
-	// Build content to the width left after the item style's own padding,
-	// so the final rendered line is exactly `width` wide. Otherwise the
-	// padding pushes the line past the list width and it wraps.
 	lineWidth := max(0, width-style.GetHorizontalFrameSize())
-
-	// The busy indicator sits to the left of the title, so scanning the list
-	// shows which sessions still have a run in flight (a yeehaw run among
-	// them) without reading the right-hand info column.
-	var busyText string
-	if busy {
-		var glyph string
-		if len(busyGlyph) > 0 {
-			glyph = busyGlyph[0]
-		}
-		if glyph == "" {
-			glyph = styles.SpinnerIcon
-		}
-		if focused {
-			busyText = t.InfoTextFocused.Render(glyph) + " "
-		} else {
-			busyText = t.InfoTextBlurred.Render(glyph) + " "
-		}
-	}
 	busyWidth := lipgloss.Width(busyText)
 
 	var infoText string
 	var infoWidth int
 	if len(info) > 0 {
-		// Cap the info column so a long value (e.g. a provider name) can
-		// truncate instead of overflowing the row or squeezing the title
-		// to nothing; the title keeps at least half the width.
 		if maxInfo := lineWidth / 2; lipgloss.Width(info)+2 > maxInfo {
 			info = ansi.Truncate(info, max(0, maxInfo-2), "…")
 		}
 		infoText = fmt.Sprintf(" %s ", info)
-		if focused {
+		if s.focused {
 			infoText = t.InfoTextFocused.Render(infoText)
 		} else {
 			infoText = t.InfoTextBlurred.Render(infoText)
 		}
-
 		infoWidth = lipgloss.Width(infoText)
 	}
 
@@ -220,11 +185,10 @@ func renderItem(t ListItemStyles, title string, info string, focused bool, busy 
 	titleWidth := lipgloss.Width(title)
 	gap := strings.Repeat(" ", max(0, lineWidth-titleWidth-infoWidth-busyWidth))
 	content := title
-	if m != nil && len(m.MatchedIndexes) > 0 {
+	if len(s.m.MatchedIndexes) > 0 {
 		var lastPos int
 		parts := make([]string, 0)
-		ranges := matchedRanges(m.MatchedIndexes)
-		for _, rng := range ranges {
+		for _, rng := range matchedRanges(s.m.MatchedIndexes) {
 			start, stop := bytePosToVisibleCharPos(title, rng)
 			if start > lastPos {
 				parts = append(parts, ansi.Cut(title, lastPos, start))
@@ -245,12 +209,11 @@ func renderItem(t ListItemStyles, title string, info string, focused bool, busy 
 		if lastPos < ansi.StringWidth(title) {
 			parts = append(parts, ansi.Cut(title, lastPos, ansi.StringWidth(title)))
 		}
-
 		content = strings.Join(parts, "")
 	}
 
 	content = style.Render(busyText + content + gap + infoText)
-	cache[width] = content
+	s.cache = rowCache{key: key, out: content, ok: true}
 	return content
 }
 
@@ -261,11 +224,8 @@ func (s *SessionItem) SetBusyGlyph(glyph string) {
 	if s.busyGlyph == glyph {
 		return
 	}
-	s.cache = nil
 	s.busyGlyph = glyph
-	if s.Versioned != nil {
-		s.Bump()
-	}
+	s.invalidate()
 }
 
 // SetBusy updates whether the item shows a run in flight. Changing it
@@ -275,11 +235,8 @@ func (s *SessionItem) SetBusy(busy bool) {
 	if s.busy == busy {
 		return
 	}
-	s.cache = nil
 	s.busy = busy
-	if s.Versioned != nil {
-		s.Bump()
-	}
+	s.invalidate()
 }
 
 // Busy reports whether the item currently shows a run in flight.
@@ -287,24 +244,12 @@ func (s *SessionItem) Busy() bool {
 	return s.busy
 }
 
-// SetFocused sets the focus state of the session item.
-func (s *SessionItem) SetFocused(focused bool) {
-	if s.focused == focused {
-		return
-	}
-	s.cache = nil
-	s.focused = focused
-	if s.Versioned != nil {
-		s.Bump()
-	}
-}
-
 // sessionItems takes a slice of [session.Session]s and convert them to a slice
 // of [ListItem]s.
 func sessionItems(t *styles.Styles, mode sessionsMode, isBusy func(string) bool, sessions ...session.Session) []list.FilterableItem {
 	items := make([]list.FilterableItem, len(sessions))
 	for i, s := range sessions {
-		item := &SessionItem{Versioned: list.NewVersioned(), Session: s, t: t, sessionsMode: mode}
+		item := &SessionItem{pickerRow: newPickerRow(), Session: s, t: t, sessionsMode: mode}
 		if isBusy != nil {
 			item.busy = isBusy(s.ID)
 		}

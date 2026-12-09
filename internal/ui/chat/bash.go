@@ -49,7 +49,7 @@ type BashToolRenderContext struct {
 func (b *BashToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *ToolRenderOpts) string {
 	cappedWidth := cappedMessageWidth(width)
 	if opts.IsStreamingInput() {
-		return pendingTool(sty, "Bash", opts.Anim, opts.Compact)
+		return truncateToWidth(pendingTool(sty, "Bash", opts.Anim, opts.Compact), cappedWidth)
 	}
 
 	var params tools.BashParams
@@ -99,6 +99,10 @@ func (b *BashToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 		return header
 	}
 
+	if live, ok := toolLiveOutputContent(sty, opts, cappedWidth); ok {
+		return joinToolParts(header, live)
+	}
+
 	if earlyState, ok := toolEarlyStateContent(sty, opts, cappedWidth); ok {
 		return joinToolParts(header, earlyState)
 	}
@@ -111,12 +115,12 @@ func (b *BashToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 	if output == "" && opts.Result.Content != tools.BashNoOutput {
 		output = opts.Result.Content
 	}
-	if output == "" || !opts.ExpandedContent {
+	if output == "" {
 		return header
 	}
 
 	bodyWidth := cappedWidth - toolBodyLeftPaddingTotal
-	body := sty.Tool.Body.Render(toolOutputPlainContent(sty, output, bodyWidth, true))
+	body := sty.Tool.Body.Render(toolOutputPlainContent(sty, output, bodyWidth, opts.ExpandedContent))
 	return joinToolParts(header, body)
 }
 
@@ -215,28 +219,31 @@ type JobOutputToolRenderContext struct {
 func (j *JobOutputToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *ToolRenderOpts) string {
 	cappedWidth := cappedMessageWidth(width)
 	if opts.IsStreamingInput() {
-		return pendingTool(sty, "Job", opts.Anim, opts.Compact)
+		return truncateToWidth(pendingTool(sty, "Job", opts.Anim, opts.Compact), cappedWidth)
 	}
 
 	var params tools.JobOutputParams
 	if err := json.Unmarshal([]byte(opts.ToolCall.Input), &params); err != nil {
 		if opts.IsPending() {
-			return pendingTool(sty, "Job", opts.Anim, opts.Compact)
+			return truncateToWidth(pendingTool(sty, "Job", opts.Anim, opts.Compact), cappedWidth)
 		}
 		return toolErrorContent(sty, &message.ToolResult{Content: "Invalid parameters"}, cappedWidth)
 	}
 
-	if opts.IsPending() {
+	// Before the first streamed line, a waiting call shows its countdown.
+	// Once output arrives it switches to the job header and that output,
+	// so the reader sees the job's ID while it is still running.
+	if opts.IsPending() && opts.LiveOutput == "" {
 		if params.Wait && params.Timeout > 0 && !opts.StartedAt.IsZero() {
 			deadline := opts.StartedAt.Add(time.Duration(params.Timeout) * time.Second)
 			remaining := time.Until(deadline)
 			if remaining > 0 {
 				secs := int(remaining.Seconds())
 				countdownText := fmt.Sprintf("%02d:%02d", secs/60, secs%60)
-				return pendingToolWithCountdown(sty, "Job", opts.Anim, opts.Compact, countdownText)
+				return truncateToWidth(pendingToolWithCountdown(sty, "Job", opts.Anim, opts.Compact, countdownText), cappedWidth)
 			}
 		}
-		return pendingTool(sty, "Job", opts.Anim, opts.Compact)
+		return truncateToWidth(pendingTool(sty, "Job", opts.Anim, opts.Compact), cappedWidth)
 	}
 
 	var description string
@@ -283,7 +290,7 @@ type JobKillToolRenderContext struct{}
 func (j *JobKillToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *ToolRenderOpts) string {
 	cappedWidth := cappedMessageWidth(width)
 	if opts.IsStreamingInput() {
-		return pendingTool(sty, "Job", opts.Anim, opts.Compact)
+		return truncateToWidth(pendingTool(sty, "Job", opts.Anim, opts.Compact), cappedWidth)
 	}
 
 	var params tools.JobKillParams
@@ -306,12 +313,69 @@ func (j *JobKillToolRenderContext) RenderTool(sty *styles.Styles, width int, opt
 	return renderJobTool(sty, opts, cappedWidth, "Kill", params.ShellID, description, content)
 }
 
+// -----------------------------------------------------------------------------
+// Job List Tool
+// -----------------------------------------------------------------------------
+
+// JobListToolMessageItem is a message item for job_list tool calls.
+type JobListToolMessageItem struct {
+	*baseToolMessageItem
+}
+
+var _ ToolMessageItem = (*JobListToolMessageItem)(nil)
+
+// NewJobListToolMessageItem creates a new [JobListToolMessageItem].
+func NewJobListToolMessageItem(
+	sty *styles.Styles,
+	toolCall message.ToolCall,
+	result *message.ToolResult,
+	canceled bool,
+) ToolMessageItem {
+	return newBaseToolMessageItem(sty, toolCall, result, &JobListToolRenderContext{}, canceled)
+}
+
+// JobListToolRenderContext renders job_list tool messages.
+type JobListToolRenderContext struct{}
+
+// RenderTool implements the [ToolRenderer] interface.
+func (j *JobListToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *ToolRenderOpts) string {
+	cappedWidth := cappedMessageWidth(width)
+	if opts.IsStreamingInput() {
+		return pendingTool(sty, "Job", opts.Anim, opts.Compact)
+	}
+
+	var description, content string
+	if opts.HasResult() {
+		content = opts.Result.Content
+		var meta tools.JobListResponseMetadata
+		if opts.Result.Metadata != "" && json.Unmarshal([]byte(opts.Result.Metadata), &meta) == nil {
+			description = jobListSummary(meta.Jobs)
+		}
+	}
+	return renderJobTool(sty, opts, cappedWidth, "List", "", description, content)
+}
+
+// jobListSummary counts the running and finished jobs in a job_list result.
+func jobListSummary(jobs []tools.JobListEntry) string {
+	running := 0
+	for _, job := range jobs {
+		if job.Running {
+			running++
+		}
+	}
+	return fmt.Sprintf("%d running, %d finished", running, len(jobs)-running)
+}
+
 // renderJobTool renders a job-related tool with the common pattern:
 // header → nested check → early state → body.
 func renderJobTool(sty *styles.Styles, opts *ToolRenderOpts, width int, action, shellID, description, content string) string {
 	header := jobHeader(sty, opts.Status, action, shellID, description, width)
 	if opts.Compact {
 		return header
+	}
+
+	if live, ok := toolLiveOutputContent(sty, opts, width); ok {
+		return joinToolParts(header, live)
 	}
 
 	if earlyState, ok := toolEarlyStateContent(sty, opts, width); ok {
@@ -328,20 +392,25 @@ func renderJobTool(sty *styles.Styles, opts *ToolRenderOpts, width int, action, 
 }
 
 // jobHeader builds a header for job-related tools.
-// Format: "● Job (Action) PID shellID description..."
+// Format: "● Job (Action) PID shellID description...", without the PID
+// part when shellID is empty.
 func jobHeader(sty *styles.Styles, status ToolStatus, action, shellID, description string, width int) string {
 	icon := toolIcon(sty, status)
 	jobPart := sty.Tool.JobToolName.Render("Job")
 	actionPart := sty.Tool.JobAction.Render("(" + action + ")")
-	pidPart := sty.Tool.JobPID.Render("PID " + shellID)
+	prefix := fmt.Sprintf("%s %s %s", icon, jobPart, actionPart)
+	if shellID != "" {
+		prefix += " " + sty.Tool.JobPID.Render("PID "+shellID)
+	}
 
-	prefix := fmt.Sprintf("%s %s %s %s", icon, jobPart, actionPart, pidPart)
-
+	prefixWidth := lipgloss.Width(prefix)
+	if prefixWidth > width {
+		return ansi.Truncate(prefix, max(1, width), "…")
+	}
 	if description == "" {
 		return prefix
 	}
 
-	prefixWidth := lipgloss.Width(prefix)
 	availableWidth := width - prefixWidth - 1
 	if availableWidth < 10 {
 		return prefix
@@ -354,4 +423,20 @@ func jobHeader(sty *styles.Styles, status ToolStatus, action, shellID, descripti
 // joinToolParts joins header and body with a blank line separator.
 func joinToolParts(header, body string) string {
 	return strings.Join([]string{header, "", body}, "\n")
+}
+
+// toolLiveOutputContent renders output streamed while a tool is still
+// running. When collapsed it shows the newest lines rather than the first,
+// since those are the ones still changing. Returns false when there is a
+// result or no visible live output yet.
+func toolLiveOutputContent(sty *styles.Styles, opts *ToolRenderOpts, width int) (string, bool) {
+	if opts.HasResult() || opts.LiveOutput == "" || opts.Status != ToolStatusRunning {
+		return "", false
+	}
+	bodyWidth := width - toolBodyLeftPaddingTotal
+	content := renderPlainToolOutput(sty, opts.LiveOutput, bodyWidth, opts.ExpandedContent, true)
+	if content == "" {
+		return "", false
+	}
+	return sty.Tool.Body.Render(content), true
 }

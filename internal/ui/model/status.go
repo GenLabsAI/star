@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/ui/common"
+	"github.com/charmbracelet/crush/internal/ui/keyhint"
 	"github.com/charmbracelet/crush/internal/ui/util"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -16,6 +17,10 @@ import (
 
 // DefaultStatusTTL is the default time-to-live for status messages.
 const DefaultStatusTTL = 5 * time.Second
+
+// keyedStatusTTL backstops messages shown with [Status.ShowKeyed], which
+// normally stay up until their owner dismisses them.
+const keyedStatusTTL = time.Hour
 
 // badgeLeftInset is the number of cells between the status bar's left edge
 // and the mode badge.
@@ -33,6 +38,9 @@ type Status struct {
 
 	// msgSeq identifies the message on screen; expiry timers carry it.
 	msgSeq uint64
+	// keyed maps the key of each message shown with ShowKeyed to its seq,
+	// so Dismiss only clears it while it is still the one on screen.
+	keyed map[string]uint64
 
 	// submitHint names what the submit keys do with the next prompt while
 	// a turn is running, so the composer says whether a message will steer
@@ -80,6 +88,31 @@ func (s *Status) ClearInfoMsg(seq uint64) {
 	if seq == s.msgSeq {
 		s.msg = util.InfoMsg{}
 	}
+}
+
+// ShowKeyed puts msg on screen until [Status.Dismiss] is called with the
+// same key, with an hour as a backstop when msg carries no TTL.
+func (s *Status) ShowKeyed(key string, msg util.InfoMsg) tea.Cmd {
+	if msg.TTL <= 0 {
+		msg.TTL = keyedStatusTTL
+	}
+	cmd := s.Show(msg)
+	if s.keyed == nil {
+		s.keyed = make(map[string]uint64)
+	}
+	s.keyed[key] = s.msgSeq
+	return cmd
+}
+
+// Dismiss clears the message shown under key, unless another message has
+// replaced it since.
+func (s *Status) Dismiss(key string) {
+	seq, ok := s.keyed[key]
+	if !ok {
+		return
+	}
+	delete(s.keyed, key)
+	s.ClearInfoMsg(seq)
 }
 
 // SetMode sets the input mode and permission mode used for the mode badge.
@@ -183,7 +216,7 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 			helpWidth -= lipgloss.Width(lead) + 1 + badgeLeftInset
 		}
 		s.help.SetWidth(max(0, helpWidth))
-		helpView := helpStyle.Render(s.help.View(s.helpKm))
+		helpView := helpStyle.Render(s.help.View(keyhint.Wrap(s.helpKm)))
 		if lead != "" {
 			// Indent the rows after the first so the expanded help lines up
 			// with the hints on the lead row.
@@ -217,6 +250,10 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 	case util.InfoTypeSysadmin:
 		indStyle = s.com.Styles.Status.ModeBannerSysadminBadge
 		msgStyle = s.com.Styles.Status.ModeBannerSysadmin
+		indInset = badgeLeftInset
+	case util.InfoTypeCode:
+		indStyle = s.com.Styles.Status.ModeBannerCodeBadge
+		msgStyle = s.com.Styles.Status.ModeBannerCode
 		indInset = badgeLeftInset
 	case util.InfoTypeError:
 		indStyle = s.com.Styles.Status.ErrorIndicator
