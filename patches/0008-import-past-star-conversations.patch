@@ -1,0 +1,1488 @@
+diff --git a/packages/app/src/components/agent-list.tsx b/packages/app/src/components/agent-list.tsx
+index cf62b60..55e8444 100644
+--- a/packages/app/src/components/agent-list.tsx
++++ b/packages/app/src/components/agent-list.tsx
+@@ -123,7 +123,14 @@ function SessionRowBadges({
+   const { t } = useTranslation();
+   return (
+     <>
+-      {agent.archivedAt ? <ArchivedBadge /> : null}
++      {agent.labels?.["star.past"] === "true" ? (
++        <SessionBadge label={t("agentList.badges.pastStar")} />
++      ) : agent.archivedAt ? (
++        <ArchivedBadge />
++      ) : null}
++      {agent.labels?.["star.folder-missing"] === "true" ? (
++        <SessionBadge label={t("agentList.badges.folderMissing")} tone="warning" />
++      ) : null}
+       {pendingPermissionCount > 0 ? (
+         <SessionBadge
+           label={t("agentList.badges.pending", { count: pendingPermissionCount })}
+@@ -183,6 +190,11 @@ function SessionRow({
+   const projectName = agent.projectPlacement?.projectName ?? "";
+   const branch = agent.projectPlacement?.checkout.currentBranch ?? "";
+   const workspaceName = agent.projectPlacement?.workspaceName ?? "";
++  // A past Star conversation keeps the time Star last used it; Paseo stamps the
++  // import time on the record, so read Star's value from the label.
++  const starUpdatedAt = agent.labels?.["star.updated-at"];
++  const lastUsedAt = starUpdatedAt ? new Date(starUpdatedAt) : agent.lastActivityAt;
++  const activityAt = Number.isNaN(lastUsedAt.getTime()) ? agent.lastActivityAt : lastUsedAt;
+   const ProviderIcon = useProviderIcon(agent.provider, agent.serverId);
+   const pendingPermissionCount = agent.pendingPermissionCount ?? 0;
+   const ranges = useMemo(
+@@ -275,7 +287,7 @@ function SessionRow({
+               testID={`agent-row-branch-${agent.serverId}-${agent.id}`}
+             />
+             <Text style={styles.sessionMetaSeparator}>·</Text>
+-            <AgentActivityTime date={agent.lastActivityAt} isMobile />
++            <AgentActivityTime date={activityAt} isMobile />
+             {showHostColumn && agent.serverLabel ? (
+               <>
+                 <Text style={styles.sessionMetaSeparator}>·</Text>
+@@ -308,7 +320,7 @@ function SessionRow({
+             numberOfLines={1}
+             testID={`agent-row-branch-${agent.serverId}-${agent.id}`}
+           />
+-          <AgentActivityTime date={agent.lastActivityAt} isMobile={false} />
++          <AgentActivityTime date={activityAt} isMobile={false} />
+         </View>
+       ) : null}
+       <SessionRowTrailingAttention
+diff --git a/packages/app/src/components/archived-agent-callout.tsx b/packages/app/src/components/archived-agent-callout.tsx
+index 7022c07..2465e65 100644
+--- a/packages/app/src/components/archived-agent-callout.tsx
++++ b/packages/app/src/components/archived-agent-callout.tsx
+@@ -22,6 +22,8 @@ const foregroundMutedColorMapping = (theme: Theme) => ({
+ interface ArchivedAgentCalloutProps {
+   serverId: string;
+   agentId: string;
++  /** Labels of the archived agent; past Star conversations carry `star.past`. */
++  labels?: Record<string, string>;
+   /** True while the owning workspace's archive undo is restoring this agent. */
+   isWorkspaceRestoring?: boolean;
+ }
+@@ -79,9 +81,11 @@ function ArchivedCalloutRow({
+ export function ArchivedAgentCallout({
+   serverId,
+   agentId,
++  labels = {},
+   isWorkspaceRestoring = false,
+ }: ArchivedAgentCalloutProps) {
+   const { t } = useTranslation();
++  const isPastStarConversation = labels["star.past"] === "true";
+   const targetKey = `${serverId}:${agentId}`;
+   const toast = useToast();
+   const { unarchive, isUnarchiving, canUnarchive } = useUnarchiveAgent({ serverId, agentId });
+@@ -132,6 +136,31 @@ export function ArchivedAgentCallout({
+     }
+   }, [canUnarchive, t, targetKey, toast, unarchive]);
+ 
++  if (isPastStarConversation) {
++    const folder = labels["star.folder"] ?? "";
++    const isFolderMissing = labels["star.folder-missing"] === "true";
++    return (
++      <KeyboardTranslateView style={styles.container}>
++        <View style={styles.inputAreaContainer} dataSet={CHAT_COLUMN_RAIL_DATASET}>
++          <View style={styles.inputAreaContent}>
++            <View style={styles.callout} testID="star-past-callout">
++              <View style={styles.calloutStack}>
++                <Text style={styles.calloutText}>{t("agentPanel.archived.pastStarCallout")}</Text>
++                {folder.length > 0 ? (
++                  <Text style={styles.calloutText}>
++                    {isFolderMissing
++                      ? t("agentPanel.archived.pastStarFolderMissing", { folder })
++                      : t("agentPanel.archived.pastStarFolder", { folder })}
++                  </Text>
++                ) : null}
++              </View>
++            </View>
++          </View>
++        </View>
++      </KeyboardTranslateView>
++    );
++  }
++
+   return (
+     <KeyboardTranslateView style={styles.container}>
+       <View style={styles.inputAreaContainer} dataSet={CHAT_COLUMN_RAIL_DATASET}>
+diff --git a/packages/app/src/i18n/resources/ar.ts b/packages/app/src/i18n/resources/ar.ts
+index 48f5267..5ee4d4b 100644
+--- a/packages/app/src/i18n/resources/ar.ts
++++ b/packages/app/src/i18n/resources/ar.ts
+@@ -332,6 +332,9 @@ export const ar: TranslationResources = {
+       callout: "تمت أرشفة هذا الوكيل",
+       unarchive: "إلغاء الأرشفة",
+       unarchiving: "جارٍ إلغاء الأرشفة...",
++      pastStarCallout: "Past Star conversation. This transcript is read-only.",
++      pastStarFolder: "Project folder: {{folder}}",
++      pastStarFolderMissing: "Project folder is missing: {{folder}}",
+     },
+   },
+   sessions: {
+@@ -365,6 +368,8 @@ export const ar: TranslationResources = {
+     },
+     badges: {
+       archived: "مؤرشف",
++      pastStar: "Past Star conversation",
++      folderMissing: "Folder missing",
+       pending: "{{count}}معلق",
+       attention: "انتباه",
+     },
+diff --git a/packages/app/src/i18n/resources/en.ts b/packages/app/src/i18n/resources/en.ts
+index bc170e9..385ee14 100644
+--- a/packages/app/src/i18n/resources/en.ts
++++ b/packages/app/src/i18n/resources/en.ts
+@@ -331,6 +331,9 @@ export const en = {
+       callout: "This agent is archived",
+       unarchive: "Unarchive",
+       unarchiving: "Unarchiving...",
++      pastStarCallout: "Past Star conversation. This transcript is read-only.",
++      pastStarFolder: "Project folder: {{folder}}",
++      pastStarFolderMissing: "Project folder is missing: {{folder}}",
+     },
+   },
+   sessions: {
+@@ -364,6 +367,8 @@ export const en = {
+     },
+     badges: {
+       archived: "Archived",
++      pastStar: "Past Star conversation",
++      folderMissing: "Folder missing",
+       pending: "{{count}} pending",
+       attention: "Attention",
+     },
+diff --git a/packages/app/src/i18n/resources/es.ts b/packages/app/src/i18n/resources/es.ts
+index 0d07991..b858ea5 100644
+--- a/packages/app/src/i18n/resources/es.ts
++++ b/packages/app/src/i18n/resources/es.ts
+@@ -337,6 +337,9 @@ export const es: TranslationResources = {
+       callout: "Este agente está archivado.",
+       unarchive: "Desarchivar",
+       unarchiving: "Desarchivando...",
++      pastStarCallout: "Past Star conversation. This transcript is read-only.",
++      pastStarFolder: "Project folder: {{folder}}",
++      pastStarFolderMissing: "Project folder is missing: {{folder}}",
+     },
+   },
+   sessions: {
+@@ -370,6 +373,8 @@ export const es: TranslationResources = {
+     },
+     badges: {
+       archived: "Archivado",
++      pastStar: "Past Star conversation",
++      folderMissing: "Folder missing",
+       pending: "{{count}}pendiente",
+       attention: "Atención",
+     },
+diff --git a/packages/app/src/i18n/resources/fr.ts b/packages/app/src/i18n/resources/fr.ts
+index 1d159f5..62dd669 100644
+--- a/packages/app/src/i18n/resources/fr.ts
++++ b/packages/app/src/i18n/resources/fr.ts
+@@ -337,6 +337,9 @@ export const fr: TranslationResources = {
+       callout: "Cet agent est archivé",
+       unarchive: "Désarchiver",
+       unarchiving: "Désarchivage...",
++      pastStarCallout: "Past Star conversation. This transcript is read-only.",
++      pastStarFolder: "Project folder: {{folder}}",
++      pastStarFolderMissing: "Project folder is missing: {{folder}}",
+     },
+   },
+   sessions: {
+@@ -370,6 +373,8 @@ export const fr: TranslationResources = {
+     },
+     badges: {
+       archived: "Archivé",
++      pastStar: "Past Star conversation",
++      folderMissing: "Folder missing",
+       pending: "{{count}} en attente",
+       attention: "Attention",
+     },
+diff --git a/packages/app/src/i18n/resources/ja.ts b/packages/app/src/i18n/resources/ja.ts
+index 2ee0d70..a0992de 100644
+--- a/packages/app/src/i18n/resources/ja.ts
++++ b/packages/app/src/i18n/resources/ja.ts
+@@ -337,6 +337,9 @@ export const ja: TranslationResources = {
+       callout: "このエージェントはアーカイブされています",
+       unarchive: "アーカイブ解除",
+       unarchiving: "アーカイブ解除中...",
++      pastStarCallout: "Past Star conversation. This transcript is read-only.",
++      pastStarFolder: "Project folder: {{folder}}",
++      pastStarFolderMissing: "Project folder is missing: {{folder}}",
+     },
+   },
+   sessions: {
+@@ -370,6 +373,8 @@ export const ja: TranslationResources = {
+     },
+     badges: {
+       archived: "アーカイブ済み",
++      pastStar: "Past Star conversation",
++      folderMissing: "Folder missing",
+       pending: "{{count}}件保留中",
+       attention: "注意",
+     },
+diff --git a/packages/app/src/i18n/resources/ko.ts b/packages/app/src/i18n/resources/ko.ts
+index 97e3247..e6e79c6 100644
+--- a/packages/app/src/i18n/resources/ko.ts
++++ b/packages/app/src/i18n/resources/ko.ts
+@@ -333,6 +333,9 @@ export const ko: TranslationResources = {
+       callout: "이 에이전트는 보관되었습니다",
+       unarchive: "보관 해제",
+       unarchiving: "보관 해제 중...",
++      pastStarCallout: "Past Star conversation. This transcript is read-only.",
++      pastStarFolder: "Project folder: {{folder}}",
++      pastStarFolderMissing: "Project folder is missing: {{folder}}",
+     },
+   },
+   sessions: {
+@@ -366,6 +369,8 @@ export const ko: TranslationResources = {
+     },
+     badges: {
+       archived: "보관됨",
++      pastStar: "Past Star conversation",
++      folderMissing: "Folder missing",
+       pending: "대기 {{count}}개",
+       attention: "주의",
+     },
+diff --git a/packages/app/src/i18n/resources/pt-BR.ts b/packages/app/src/i18n/resources/pt-BR.ts
+index c0e7982..02fb775 100644
+--- a/packages/app/src/i18n/resources/pt-BR.ts
++++ b/packages/app/src/i18n/resources/pt-BR.ts
+@@ -336,6 +336,9 @@ export const ptBR: TranslationResources = {
+       callout: "Este agente está arquivado",
+       unarchive: "Desarquivar",
+       unarchiving: "Desarquivando...",
++      pastStarCallout: "Past Star conversation. This transcript is read-only.",
++      pastStarFolder: "Project folder: {{folder}}",
++      pastStarFolderMissing: "Project folder is missing: {{folder}}",
+     },
+   },
+   sessions: {
+@@ -369,6 +372,8 @@ export const ptBR: TranslationResources = {
+     },
+     badges: {
+       archived: "Arquivado",
++      pastStar: "Past Star conversation",
++      folderMissing: "Folder missing",
+       pending: "{{count}} pendente(s)",
+       attention: "Atenção",
+     },
+diff --git a/packages/app/src/i18n/resources/ru.ts b/packages/app/src/i18n/resources/ru.ts
+index 35f787b..1f3b36a 100644
+--- a/packages/app/src/i18n/resources/ru.ts
++++ b/packages/app/src/i18n/resources/ru.ts
+@@ -336,6 +336,9 @@ export const ru: TranslationResources = {
+       callout: "Этот агент находится в архиве",
+       unarchive: "Разархивировать",
+       unarchiving: "Разархивация...",
++      pastStarCallout: "Past Star conversation. This transcript is read-only.",
++      pastStarFolder: "Project folder: {{folder}}",
++      pastStarFolderMissing: "Project folder is missing: {{folder}}",
+     },
+   },
+   sessions: {
+@@ -369,6 +372,8 @@ export const ru: TranslationResources = {
+     },
+     badges: {
+       archived: "В архиве",
++      pastStar: "Past Star conversation",
++      folderMissing: "Folder missing",
+       pending: "На рассмотрении: {{count}}",
+       attention: "Внимание",
+     },
+diff --git a/packages/app/src/i18n/resources/zh-CN.ts b/packages/app/src/i18n/resources/zh-CN.ts
+index 24d9529..9246552 100644
+--- a/packages/app/src/i18n/resources/zh-CN.ts
++++ b/packages/app/src/i18n/resources/zh-CN.ts
+@@ -332,6 +332,9 @@ export const zhCN: TranslationResources = {
+       callout: "此 Agent 已归档",
+       unarchive: "取消归档",
+       unarchiving: "正在取消归档...",
++      pastStarCallout: "Past Star conversation. This transcript is read-only.",
++      pastStarFolder: "Project folder: {{folder}}",
++      pastStarFolderMissing: "Project folder is missing: {{folder}}",
+     },
+   },
+   sessions: {
+@@ -365,6 +368,8 @@ export const zhCN: TranslationResources = {
+     },
+     badges: {
+       archived: "已归档",
++      pastStar: "Past Star conversation",
++      folderMissing: "Folder missing",
+       pending: "{{count}} 个待处理",
+       attention: "需要注意",
+     },
+diff --git a/packages/app/src/panels/agent-panel.tsx b/packages/app/src/panels/agent-panel.tsx
+index a21ae53..8ca59b1 100644
+--- a/packages/app/src/panels/agent-panel.tsx
++++ b/packages/app/src/panels/agent-panel.tsx
+@@ -142,6 +142,8 @@ interface ChatAgentStateShape {
+   lastError?: Agent["lastError"] | null;
+ }
+ 
++const EMPTY_AGENT_LABELS: Record<string, string> = {};
++
+ interface ChatAgentSelectedState extends ChatAgentStateShape {
+   archivedAt: Date | null;
+   requiresAttention: boolean;
+@@ -1298,6 +1300,9 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
+       composerState,
+     ],
+   );
++  const agentLabels = useSessionStore(
++    (state) => resolveChatAgentFromSession(state, serverId, agentId)?.labels ?? EMPTY_AGENT_LABELS
++  );
+   const parentCallout = parentAgentId ? (
+     <ParentAgentCallout serverId={serverId} parentAgentId={parentAgentId} />
+   ) : null;
+@@ -1311,6 +1316,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
+         isArchivingCurrentAgent={isArchivingCurrentAgent}
+         isWorkspaceRestoring={isWorkspaceRestoring}
+         archivedAt={agentState.archivedAt}
++        labels={agentLabels}
+         cwd={cwd}
+         isSubmitLoading={false}
+         agentInputDraft={agentInputDraft}
+@@ -1766,6 +1772,7 @@ const AgentComposerSection = memo(function AgentComposerSection({
+   isArchivingCurrentAgent,
+   isWorkspaceRestoring,
+   archivedAt,
++  labels,
+   cwd,
+   isSubmitLoading,
+   agentInputDraft,
+@@ -1782,6 +1789,7 @@ const AgentComposerSection = memo(function AgentComposerSection({
+   isArchivingCurrentAgent: boolean;
+   isWorkspaceRestoring: boolean;
+   archivedAt: Date | null;
++  labels: Record<string, string>;
+   cwd: string;
+   isSubmitLoading: boolean;
+   agentInputDraft: AgentInputDraft;
+@@ -1799,6 +1807,7 @@ const AgentComposerSection = memo(function AgentComposerSection({
+       <ArchivedAgentCallout
+         serverId={serverId}
+         agentId={agentId}
++        labels={labels}
+         isWorkspaceRestoring={isWorkspaceRestoring}
+       />
+     );
+diff --git a/packages/server/src/server/bootstrap.ts b/packages/server/src/server/bootstrap.ts
+index 4468b95..0a16a8b 100644
+--- a/packages/server/src/server/bootstrap.ts
++++ b/packages/server/src/server/bootstrap.ts
+@@ -1,6 +1,7 @@
+ import { createRealpathAwarePathMatcher } from "../utils/path.js";
+ import { unarchiveWorkspaceAgents } from "./workspace-archive-service.js";
+ import { createRestartRecovery } from "./agent/restart-recovery/index.js";
++import { importStarThreads } from "./star-import/star-import.js";
+ import { sendPromptToAgent, unarchiveAgentState } from "./agent/agent-prompt.js";
+ import { createChangeRequestWatches } from "./agent/change-request-watches/index.js";
+ import { createIdleRuntimeCleanup } from "./agent/idle-runtime-cleanup/index.js";
+@@ -1156,6 +1157,21 @@ async function assemblePaseoDaemon({
+   });
+   await workspaceLabelService.initialize();
+   logger.info({ elapsed: elapsed() }, "Workspace registries bootstrapped");
++  try {
++    await importStarThreads({
++      paseoHome: config.paseoHome,
++      serverId,
++      agentStorage,
++      timeline,
++      projectRegistry,
++      workspaceRegistry,
++      workspaceGitService,
++      logger,
++    });
++  } catch (error) {
++    // A past conversation must never stop the app from opening.
++    logger.warn({ err: error }, "Star past conversations import failed");
++  }
+   const teardownArchivedWorkspaceRuntime = (workspaceId: string): void => {
+     void closeWorkspaceServiceTunnels(tunnelManager, workspaceId);
+     scriptRuntimeStore.removeForWorkspace(workspaceId);
+diff --git a/packages/server/src/server/star-import/star-import.test.ts b/packages/server/src/server/star-import/star-import.test.ts
+new file mode 100644
+index 0000000..1ca3078
+--- /dev/null
++++ b/packages/server/src/server/star-import/star-import.test.ts
+@@ -0,0 +1,365 @@
++import {
++  mkdtempSync,
++  rmSync,
++  writeFileSync,
++  mkdirSync,
++  existsSync,
++} from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { DatabaseSync } from "node:sqlite";
++
++import { afterEach, describe, expect, it } from "vitest";
++import { pino } from "pino";
++
++import { AgentStorage } from "../agent/agent-storage.js";
++import { AgentTimeline } from "../agent/timeline/internal/agent-timeline.js";
++import type {
++  ProjectRegistry,
++  WorkspaceRegistry,
++} from "../workspace-registry.js";
++import type { WorkspaceGitService } from "../workspace-git-service.js";
++import {
++  importStarThreads,
++  STAR_FOLDER_MISSING_LABEL,
++  STAR_PAST_LABEL,
++} from "./star-import.js";
++import { readStarStore } from "./star-store.js";
++
++const logger = pino({ level: "silent" });
++const roots: string[] = [];
++
++function tempRoot(): string {
++  const root = mkdtempSync(path.join(tmpdir(), "star-import-"));
++  roots.push(root);
++  return root;
++}
++
++afterEach(() => {
++  while (roots.length > 0)
++    rmSync(roots.pop()!, { recursive: true, force: true });
++});
++
++const STAR_SCHEMA = `
++CREATE TABLE sessions (
++  id TEXT PRIMARY KEY,
++  parent_session_id TEXT,
++  title TEXT NOT NULL,
++  message_count INTEGER NOT NULL DEFAULT 0,
++  prompt_tokens INTEGER NOT NULL DEFAULT 0,
++  completion_tokens INTEGER NOT NULL DEFAULT 0,
++  cost REAL NOT NULL DEFAULT 0,
++  updated_at INTEGER NOT NULL,
++  created_at INTEGER NOT NULL
++);
++CREATE TABLE messages (
++  id TEXT PRIMARY KEY,
++  session_id TEXT NOT NULL,
++  role TEXT NOT NULL,
++  parts TEXT NOT NULL,
++  model TEXT,
++  provider TEXT,
++  is_summary_message INTEGER NOT NULL DEFAULT 0,
++  created_at INTEGER NOT NULL,
++  updated_at INTEGER NOT NULL,
++  finished_at INTEGER
++);
++`;
++
++function makeStarStore(input: {
++  root: string;
++  projectFolder: string;
++  sessions: {
++    id: string;
++    title: string;
++    createdAt: number;
++    updatedAt: number;
++    messages: { role: "user" | "assistant"; text: string; at: number }[];
++  }[];
++}): { dataDir: string; projectsFile: string } {
++  const dataDir = path.join(input.root, "star-data");
++  mkdirSync(dataDir, { recursive: true });
++  const db = new DatabaseSync(path.join(dataDir, "crush.db"));
++  db.exec(STAR_SCHEMA);
++  const insertSession = db.prepare(
++    "INSERT INTO sessions (id, title, updated_at, created_at) VALUES (?, ?, ?, ?)"
++  );
++  const insertMessage = db.prepare(
++    "INSERT INTO messages (id, session_id, role, parts, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
++  );
++  for (const session of input.sessions) {
++    insertSession.run(
++      session.id,
++      session.title,
++      session.updatedAt,
++      session.createdAt
++    );
++    session.messages.forEach((message, index) => {
++      insertMessage.run(
++        `${session.id}-m${index}`,
++        session.id,
++        message.role,
++        JSON.stringify([{ type: "text", data: { text: message.text } }]),
++        "claude-sonnet-4-5",
++        message.at,
++        message.at
++      );
++    });
++  }
++  db.close();
++  const projectsFile = path.join(input.root, "projects.json");
++  writeFileSync(
++    projectsFile,
++    JSON.stringify({
++      projects: [
++        {
++          path: input.projectFolder,
++          data_dir: dataDir,
++          last_accessed: "2026-01-01",
++        },
++      ],
++    })
++  );
++  return { dataDir, projectsFile };
++}
++
++function makeRegistries() {
++  const workspaces = new Map<string, { workspaceId: string; cwd: string }>();
++  const projects = new Map<string, unknown>();
++  const workspaceRegistry = {
++    listAll: async () => [...workspaces.values()],
++    upsert: async (record: { workspaceId: string; cwd: string }) => {
++      workspaces.set(record.workspaceId, record);
++    },
++  } as unknown as WorkspaceRegistry;
++  const projectRegistry = {
++    upsert: async (record: { projectId: string }) => {
++      projects.set(record.projectId, record);
++    },
++  } as unknown as ProjectRegistry;
++  const workspaceGitService = {
++    getCheckout: async (cwd: string) => ({
++      cwd,
++      isGit: false,
++      currentBranch: null,
++      remoteUrl: null,
++      worktreeRoot: null,
++      isPaseoOwnedWorktree: false,
++      mainRepoRoot: null,
++    }),
++  } as unknown as WorkspaceGitService;
++  return { workspaceRegistry, projectRegistry, workspaceGitService };
++}
++
++function optionsFor(input: {
++  root: string;
++  dataDir: string;
++  agentStorage: AgentStorage;
++}) {
++  return {
++    paseoHome: input.root,
++    agentStorage: input.agentStorage,
++    timeline: new AgentTimeline(),
++    logger,
++    env: { CRUSH_DATA_DIR: input.dataDir },
++    ...makeRegistries(),
++  };
++}
++
++describe("readStarStore", () => {
++  it("reads Star's sessions, folders, times and transcript", () => {
++    const root = tempRoot();
++    const projectFolder = path.join(root, "atlas");
++    mkdirSync(projectFolder, { recursive: true });
++    const { dataDir } = makeStarStore({
++      root,
++      projectFolder,
++      sessions: [
++        {
++          id: "s1",
++          title: "Fix the checkout",
++          createdAt: 1_767_000_000,
++          updatedAt: 1_767_003_600,
++          messages: [
++            {
++              role: "user",
++              text: "The checkout button is dead",
++              at: 1_767_000_100,
++            },
++            {
++              role: "assistant",
++              text: "Found the handler.",
++              at: 1_767_000_200,
++            },
++          ],
++        },
++      ],
++    });
++
++    const read = readStarStore({ CRUSH_DATA_DIR: dataDir });
++    expect(read.state).toBe("ok");
++    expect(read.conversations).toHaveLength(1);
++    const [conversation] = read.conversations;
++    expect(conversation.title).toBe("Fix the checkout");
++    expect(conversation.folder).toBe(projectFolder);
++    expect(conversation.folderMissing).toBe(false);
++    expect(conversation.updatedAt).toBe(
++      new Date(1_767_003_600_000).toISOString()
++    );
++    expect(conversation.messages.map((message) => message.text)).toEqual([
++      "The checkout button is dead",
++      "Found the handler.",
++    ]);
++  });
++
++  it("uses the first user message when Star has no title", () => {
++    const root = tempRoot();
++    const projectFolder = path.join(root, "atlas");
++    mkdirSync(projectFolder, { recursive: true });
++    const { dataDir } = makeStarStore({
++      root,
++      projectFolder,
++      sessions: [
++        {
++          id: "s1",
++          title: "",
++          createdAt: 1_767_000_000,
++          updatedAt: 1_767_000_000,
++          messages: [
++            { role: "user", text: "Why is the build red?", at: 1_767_000_100 },
++          ],
++        },
++      ],
++    });
++    const read = readStarStore({ CRUSH_DATA_DIR: dataDir });
++    expect(read.conversations[0]?.title).toBe("Why is the build red?");
++    expect(read.conversations[0]?.titleFromFirstMessage).toBe(true);
++  });
++
++  it("reports a missing store and an old schema without throwing", () => {
++    const root = tempRoot();
++    expect(
++      readStarStore({ CRUSH_GLOBAL_DATA: path.join(root, "nothing") }).state
++    ).toBe("missing");
++
++    const oldDir = path.join(root, "old");
++    mkdirSync(oldDir, { recursive: true });
++    const db = new DatabaseSync(path.join(oldDir, "crush.db"));
++    db.exec("CREATE TABLE sessions (id TEXT PRIMARY KEY)");
++    db.close();
++    const read = readStarStore({ CRUSH_DATA_DIR: oldDir });
++    expect(read.state).toBe("unsupported");
++    expect(read.conversations).toEqual([]);
++  });
++});
++
++describe("importStarThreads", () => {
++  const sessions = [
++    {
++      id: "s1",
++      title: "Fix the checkout",
++      createdAt: 1_767_000_000,
++      updatedAt: 1_767_003_600,
++      messages: [
++        {
++          role: "user" as const,
++          text: "The checkout button is dead",
++          at: 1_767_000_100,
++        },
++        {
++          role: "assistant" as const,
++          text: "Found the handler.",
++          at: 1_767_000_200,
++        },
++      ],
++    },
++  ];
++
++  it("imports once, archives the thread and makes no duplicates on a second run", async () => {
++    const root = tempRoot();
++    const projectFolder = path.join(root, "atlas");
++    mkdirSync(projectFolder, { recursive: true });
++    const { dataDir } = makeStarStore({ root, projectFolder, sessions });
++    const agentStorage = new AgentStorage(path.join(root, "agents"), logger);
++    await agentStorage.initialize();
++    const options = optionsFor({ root, dataDir, agentStorage });
++
++    const first = await importStarThreads(options);
++    expect(first.state).toBe("ok");
++    expect(first.imported).toBe(1);
++    const records = await agentStorage.listAll();
++    expect(records).toHaveLength(1);
++    expect(records[0]?.labels[STAR_PAST_LABEL]).toBe("true");
++    expect(records[0]?.archivedAt).toBeTruthy();
++    expect(records[0]?.workspaceId).toBeTruthy();
++    expect(existsSync(path.join(root, "star-import.json"))).toBe(true);
++
++    const second = await importStarThreads(options);
++    expect(second.imported).toBe(0);
++    expect(second.present).toBe(1);
++    expect(await agentStorage.listAll()).toHaveLength(1);
++  });
++
++  it("picks up a conversation created later", async () => {
++    const root = tempRoot();
++    const projectFolder = path.join(root, "atlas");
++    mkdirSync(projectFolder, { recursive: true });
++    const { dataDir } = makeStarStore({ root, projectFolder, sessions });
++    const agentStorage = new AgentStorage(path.join(root, "agents"), logger);
++    await agentStorage.initialize();
++    const options = optionsFor({ root, dataDir, agentStorage });
++
++    await importStarThreads(options);
++
++    const db = new DatabaseSync(path.join(dataDir, "crush.db"));
++    db.prepare(
++      "INSERT INTO sessions (id, title, updated_at, created_at) VALUES (?, ?, ?, ?)"
++    ).run("s2", "Ship the fix", 1_767_010_000, 1_767_010_000);
++    db.prepare(
++      "INSERT INTO messages (id, session_id, role, parts, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
++    ).run(
++      "s2-m0",
++      "s2",
++      "user",
++      JSON.stringify([{ type: "text", data: { text: "Ship it" } }]),
++      1_767_010_000,
++      1_767_010_000
++    );
++    db.close();
++
++    const again = await importStarThreads(options);
++    expect(again.imported).toBe(1);
++    expect(await agentStorage.listAll()).toHaveLength(2);
++  });
++
++  it("keeps a conversation whose folder is gone and marks it", async () => {
++    const root = tempRoot();
++    const projectFolder = path.join(root, "atlas");
++    mkdirSync(projectFolder, { recursive: true });
++    const { dataDir } = makeStarStore({ root, projectFolder, sessions });
++    const agentStorage = new AgentStorage(path.join(root, "agents"), logger);
++    await agentStorage.initialize();
++    const options = optionsFor({ root, dataDir, agentStorage });
++
++    await importStarThreads(options);
++    rmSync(projectFolder, { recursive: true, force: true });
++    const again = await importStarThreads(options);
++
++    expect(again.updated).toBe(1);
++    const records = await agentStorage.listAll();
++    expect(records).toHaveLength(1);
++    expect(records[0]?.labels[STAR_FOLDER_MISSING_LABEL]).toBe("true");
++  });
++
++  it("does nothing when the store is missing", async () => {
++    const root = tempRoot();
++    const agentStorage = new AgentStorage(path.join(root, "agents"), logger);
++    await agentStorage.initialize();
++    const summary = await importStarThreads({
++      ...optionsFor({ root, dataDir: path.join(root, "nope"), agentStorage }),
++      env: { CRUSH_GLOBAL_DATA: path.join(root, "nope") },
++    });
++    expect(summary.state).toBe("missing");
++    expect(await agentStorage.listAll()).toHaveLength(0);
++  });
++});
+diff --git a/packages/server/src/server/star-import/star-import.ts b/packages/server/src/server/star-import/star-import.ts
+new file mode 100644
+index 0000000..a0a1a46
+--- /dev/null
++++ b/packages/server/src/server/star-import/star-import.ts
+@@ -0,0 +1,407 @@
++import { createHash } from "node:crypto";
++import { existsSync, readFileSync } from "node:fs";
++import path from "node:path";
++
++import type { Logger } from "pino";
++
++import type {
++  AgentStorage,
++  StoredAgentRecord,
++} from "../agent/agent-storage.js";
++import type { AgentTimeline } from "../agent/timeline/internal/agent-timeline.js";
++import type { TimelineEntry } from "../agent/timeline/internal/backend.js";
++import { writeJsonFileAtomic } from "../atomic-file.js";
++import { classifyDirectoryForProjectMembership } from "../workspace-registry-bootstrap-legacy.js";
++import { generateWorkspaceId } from "../workspace-registry-model.js";
++import {
++  createPersistedProjectRecord,
++  createPersistedWorkspaceRecord,
++  type ProjectRegistry,
++  type WorkspaceRegistry,
++} from "../workspace-registry.js";
++import type { WorkspaceGitService } from "../workspace-git-service.js";
++import {
++  readStarStore,
++  type StarConversation,
++  type StarStoreRead,
++} from "./star-store.js";
++
++export const STAR_PAST_LABEL = "star.past";
++export const STAR_SESSION_LABEL = "star.session-id";
++export const STAR_FOLDER_LABEL = "star.folder";
++export const STAR_FOLDER_MISSING_LABEL = "star.folder-missing";
++export const STAR_UPDATED_LABEL = "star.updated-at";
++
++const MARKER_VERSION = 1;
++const MARKER_FILE = "star-import.json";
++
++interface StarImportMarker {
++  version: typeof MARKER_VERSION;
++  lastRunAt: string;
++  imported: Record<string, { agentId: string; starUpdatedAt: string }>;
++}
++
++export interface StarImportSummary {
++  state: StarStoreRead["state"];
++  stores: string[];
++  imported: number;
++  updated: number;
++  present: number;
++  records: StoredAgentRecord[];
++}
++
++export interface StarImportOptions {
++  paseoHome: string;
++  serverId?: string;
++  agentStorage: AgentStorage;
++  timeline: AgentTimeline;
++  projectRegistry: ProjectRegistry;
++  workspaceRegistry: WorkspaceRegistry;
++  workspaceGitService: WorkspaceGitService;
++  logger: Logger;
++  env?: NodeJS.ProcessEnv;
++  now?: () => Date;
++}
++
++function markerPath(paseoHome: string): string {
++  return path.join(paseoHome, MARKER_FILE);
++}
++
++function readMarker(file: string): StarImportMarker | null {
++  try {
++    const raw = JSON.parse(
++      readFileSync(file, "utf8")
++    ) as Partial<StarImportMarker>;
++    if (
++      raw.version !== MARKER_VERSION ||
++      typeof raw.imported !== "object" ||
++      raw.imported === null
++    ) {
++      return null;
++    }
++    const imported: StarImportMarker["imported"] = {};
++    for (const [key, value] of Object.entries(raw.imported)) {
++      const entry = value as {
++        agentId?: unknown;
++        starUpdatedAt?: unknown;
++      } | null;
++      if (entry && typeof entry.agentId === "string") {
++        imported[key] = {
++          agentId: entry.agentId,
++          starUpdatedAt:
++            typeof entry.starUpdatedAt === "string" ? entry.starUpdatedAt : "",
++        };
++      }
++    }
++    return {
++      version: MARKER_VERSION,
++      lastRunAt: raw.lastRunAt ?? "",
++      imported,
++    };
++  } catch {
++    return null;
++  }
++}
++
++/** Paseo agent ids are UUIDs; derive a stable one so re-imports match. */
++function agentIdFor(key: string): string {
++  const hex = createHash("sha256").update(key).digest("hex");
++  return [
++    hex.slice(0, 8),
++    hex.slice(8, 12),
++    `4${hex.slice(13, 16)}`,
++    `8${hex.slice(17, 20)}`,
++    hex.slice(20, 32),
++  ].join("-");
++}
++
++function labelsFor(conversation: StarConversation): Record<string, string> {
++  const labels: Record<string, string> = {
++    [STAR_PAST_LABEL]: "true",
++    [STAR_SESSION_LABEL]: conversation.sessionId,
++    [STAR_FOLDER_LABEL]: conversation.folder,
++    [STAR_UPDATED_LABEL]: conversation.updatedAt,
++  };
++  if (conversation.folderMissing) labels[STAR_FOLDER_MISSING_LABEL] = "true";
++  return labels;
++}
++
++function timelineEntries(conversation: StarConversation): TimelineEntry[] {
++  return conversation.messages.map((message, index) => ({
++    provider: "star",
++    timestamp: message.at ?? conversation.updatedAt,
++    item:
++      message.role === "user"
++        ? {
++            type: "user_message" as const,
++            text: message.text,
++            messageId: `star-${index}`,
++          }
++        : {
++            type: "assistant_message" as const,
++            text: message.text,
++            messageId: `star-${index}`,
++          },
++  }));
++}
++
++function recordFor(input: {
++  conversation: StarConversation;
++  agentId: string;
++  workspaceId: string | null;
++  importedAt: string;
++}): StoredAgentRecord {
++  const { conversation, agentId, workspaceId, importedAt } = input;
++  return {
++    id: agentId,
++    provider: "star",
++    cwd: conversation.folder,
++    ...(workspaceId ? { workspaceId } : {}),
++    createdAt: conversation.createdAt,
++    updatedAt: conversation.updatedAt,
++    lastActivityAt: conversation.updatedAt,
++    lastUserMessageAt: conversation.updatedAt,
++    title: conversation.title,
++    labels: labelsFor(conversation),
++    metadata: {
++      star: {
++        sessionId: conversation.sessionId,
++        storePath: conversation.storePath,
++        folder: conversation.folder,
++        folderMissing: conversation.folderMissing,
++        model: conversation.model,
++        updatedAt: conversation.updatedAt,
++      },
++    },
++    lastStatus: "closed",
++    resumeOnStartup: false,
++    // Archived records are read-only in the app: the composer refuses input and
++    // the pane shows the archived callout. Star's transcript is never resumed.
++    archivedAt: importedAt,
++    persistence: null,
++  };
++}
++
++async function ensureWorkspace(options: {
++  conversation: StarConversation;
++  workspaceRegistry: WorkspaceRegistry;
++  projectRegistry: ProjectRegistry;
++  workspaceGitService: WorkspaceGitService;
++  serverId?: string;
++  logger: Logger;
++}): Promise<string | null> {
++  const {
++    conversation,
++    workspaceRegistry,
++    projectRegistry,
++    workspaceGitService,
++    serverId,
++    logger,
++  } = options;
++  const cwd = path.resolve(conversation.folder);
++  try {
++    const existing = await workspaceRegistry.listAll();
++    const match = existing.find(
++      (workspace) => path.resolve(workspace.cwd) === cwd
++    );
++    if (match) return match.workspaceId;
++
++    const checkout = conversation.folderMissing
++      ? {
++          cwd,
++          isGit: false as const,
++          currentBranch: null,
++          remoteUrl: null,
++          worktreeRoot: null,
++          isPaseoOwnedWorktree: false as const,
++          mainRepoRoot: null,
++        }
++      : await workspaceGitService.getCheckout(cwd);
++    const membership = classifyDirectoryForProjectMembership({
++      cwd,
++      checkout,
++      serverId,
++    });
++    await projectRegistry.upsert(
++      createPersistedProjectRecord({
++        projectId: membership.projectId,
++        rootPath: membership.projectRootPath,
++        kind: membership.projectKind,
++        displayName: membership.projectName,
++        projectKey: membership.projectKey,
++        createdAt: conversation.createdAt,
++        updatedAt: conversation.updatedAt,
++      })
++    );
++    const workspaceId = generateWorkspaceId();
++    await workspaceRegistry.upsert(
++      createPersistedWorkspaceRecord({
++        workspaceId,
++        projectId: membership.projectId,
++        cwd: membership.cwd,
++        kind: membership.workspaceKind,
++        displayName: membership.workspaceDisplayName,
++        createdAt: conversation.createdAt,
++        updatedAt: conversation.updatedAt,
++      })
++    );
++    return workspaceId;
++  } catch (error) {
++    logger.warn(
++      { err: error, folder: conversation.folder },
++      "Star import could not prepare a workspace for a past conversation"
++    );
++    return null;
++  }
++}
++
++/**
++ * Copies Star's conversations into Paseo's own agent store, once each. Star's
++ * files are opened read-only and never written, moved or deleted. Imported
++ * threads are archived so they stay read-only in the app.
++ */
++export async function importStarThreads(
++  options: StarImportOptions
++): Promise<StarImportSummary> {
++  const logger = options.logger.child({ module: "star-import" });
++  const now = options.now ?? (() => new Date());
++  const file = markerPath(options.paseoHome);
++  const read = readStarStore(options.env);
++  const summary: StarImportSummary = {
++    state: read.state,
++    stores: read.stores,
++    imported: 0,
++    updated: 0,
++    present: 0,
++    records: [],
++  };
++  if (read.state !== "ok") {
++    logger.info(
++      { state: read.state, stores: read.stores },
++      "No Star conversations to import"
++    );
++    return summary;
++  }
++
++  const previousMarker = readMarker(file);
++  if (previousMarker === null && existsSync(file)) {
++    // Unknown marker version: leave the app alone rather than risk duplicates.
++    logger.warn(
++      { file },
++      "Star import marker has an unknown format; skipping import"
++    );
++    return summary;
++  }
++  const marker: StarImportMarker = previousMarker ?? {
++    version: MARKER_VERSION,
++    lastRunAt: "",
++    imported: {},
++  };
++    const existingRecords = await options.agentStorage.listAll();
++  const bySession = new Map(existingRecords.map((record) => [record.id, record]));
++  const importedAt = now().toISOString();
++  const seen = new Set<string>();
++
++  for (const conversation of read.conversations) {
++    seen.add(conversation.key);
++    const known = marker.imported[conversation.key];
++    const agentId = known?.agentId ?? agentIdFor(conversation.key);
++    const existing = bySession.get(agentId);
++    const workspaceId =
++      existing?.workspaceId ??
++      (await ensureWorkspace({
++        conversation,
++        workspaceRegistry: options.workspaceRegistry,
++        projectRegistry: options.projectRegistry,
++        workspaceGitService: options.workspaceGitService,
++        serverId: options.serverId,
++        logger,
++      }));
++
++    if (!known && !existing) {
++      const record = recordFor({
++        conversation,
++        agentId,
++        workspaceId,
++        importedAt,
++      });
++      await options.agentStorage.upsert(record);
++      await options.timeline.importHistory(
++        { agentId },
++        timelineEntries(conversation),
++        {
++          timestamp: conversation.createdAt,
++        }
++      );
++      summary.imported += 1;
++      summary.records.push(record);
++    } else if (existing) {
++      const folderMissing = conversation.folderMissing;
++      const labelMismatch =
++        Boolean(existing.labels[STAR_FOLDER_MISSING_LABEL]) !== folderMissing ||
++        existing.labels[STAR_UPDATED_LABEL] !== conversation.updatedAt ||
++        existing.title !== conversation.title;
++      if (labelMismatch) {
++        const record: StoredAgentRecord = {
++          ...existing,
++          title: conversation.title,
++          labels: labelsFor(conversation),
++          metadata: {
++            ...existing.metadata,
++            star: {
++              sessionId: conversation.sessionId,
++              storePath: conversation.storePath,
++              folder: conversation.folder,
++              folderMissing,
++              model: conversation.model,
++              updatedAt: conversation.updatedAt,
++            },
++          },
++        };
++        await options.agentStorage.upsert(record);
++        summary.updated += 1;
++        summary.records.push(record);
++      } else {
++        summary.present += 1;
++        summary.records.push(existing);
++      }
++    } else {
++      summary.present += 1;
++    }
++
++    marker.imported[conversation.key] = {
++      agentId,
++      starUpdatedAt: conversation.updatedAt,
++    };
++  }
++
++  // A project folder can vanish with its database still gone; the record stays,
++  // and the app marks it instead of hiding it.
++  for (const [key, entry] of Object.entries(marker.imported)) {
++    if (seen.has(key)) continue;
++    const record = bySession.get(entry.agentId);
++    if (!record || existsSync(record.cwd)) continue;
++    if (record.labels[STAR_FOLDER_MISSING_LABEL] === "true") continue;
++    const updated: StoredAgentRecord = {
++      ...record,
++      labels: { ...record.labels, [STAR_FOLDER_MISSING_LABEL]: "true" },
++    };
++    await options.agentStorage.upsert(updated);
++    summary.updated += 1;
++    summary.records.push(updated);
++  }
++
++  marker.lastRunAt = importedAt;
++  await writeJsonFileAtomic(file, marker);
++  logger.info(
++    {
++      state: read.state,
++      stores: read.stores.length,
++      imported: summary.imported,
++      updated: summary.updated,
++      present: summary.present,
++    },
++    "Star past conversations imported"
++  );
++  return summary;
++}
+diff --git a/packages/server/src/server/star-import/star-store.ts b/packages/server/src/server/star-import/star-store.ts
+new file mode 100644
+index 0000000..018f7c1
+--- /dev/null
++++ b/packages/server/src/server/star-import/star-store.ts
+@@ -0,0 +1,295 @@
++import { existsSync, readFileSync } from "node:fs";
++import { homedir } from "node:os";
++import path from "node:path";
++import { DatabaseSync } from "node:sqlite";
++
++/**
++ * Star (the `star` CLI) keeps one SQLite database per project at
++ * `<data dir>/crush.db`. `projects.json`, next to the global `crush.json`,
++ * lists every project with its `path` and `data_dir`. This module only ever
++ * opens those files read-only.
++ */
++
++export interface StarStoredMessage {
++  role: "user" | "assistant";
++  text: string;
++  at: string | null;
++}
++
++export interface StarConversation {
++  /** Stable identity across runs: the database path plus the session id. */
++  key: string;
++  sessionId: string;
++  storePath: string;
++  folder: string;
++  folderMissing: boolean;
++  title: string;
++  titleFromFirstMessage: boolean;
++  model: string | null;
++  createdAt: string;
++  updatedAt: string;
++  messages: StarStoredMessage[];
++}
++
++export type StarStoreRead =
++  | { state: "ok"; stores: string[]; conversations: StarConversation[] }
++  | { state: "missing"; stores: string[]; conversations: [] }
++  | { state: "unsupported"; stores: string[]; conversations: [] };
++
++export interface StarProjectRef {
++  path: string;
++  dataDir: string;
++}
++
++const MAX_TITLE_FROM_MESSAGE = 80;
++
++export function resolveStarGlobalDataDir(
++  env: NodeJS.ProcessEnv = process.env
++): string {
++  if (env.CRUSH_GLOBAL_DATA) return env.CRUSH_GLOBAL_DATA;
++  if (env.XDG_DATA_HOME) return path.join(env.XDG_DATA_HOME, "crush");
++  if (process.platform === "win32") {
++    const localAppData =
++      env.LOCALAPPDATA ??
++      path.join(env.USERPROFILE ?? homedir(), "AppData", "Local");
++    return path.join(localAppData, "crush");
++  }
++  return path.join(homedir(), ".local", "share", "crush");
++}
++
++function resolveDataDir(projectPath: string, dataDir: string): string {
++  return path.isAbsolute(dataDir)
++    ? dataDir
++    : path.resolve(projectPath, dataDir);
++}
++
++/** Star projects that have a database, in no particular order. */
++function readProjectsFile(projectsFile: string): StarProjectRef[] {
++  const projects: StarProjectRef[] = [];
++  try {
++    const raw = JSON.parse(readFileSync(projectsFile, "utf8")) as {
++      projects?: { path?: unknown; data_dir?: unknown }[];
++    };
++    for (const entry of raw.projects ?? []) {
++      if (typeof entry.path !== "string" || entry.path.length === 0) continue;
++      const dataDir =
++        typeof entry.data_dir === "string" && entry.data_dir.length > 0
++          ? resolveDataDir(entry.path, entry.data_dir)
++          : path.join(entry.path, ".crush");
++      projects.push({ path: entry.path, dataDir });
++    }
++  } catch {
++    // No projects list (or an unreadable one).
++  }
++  return projects;
++}
++
++export function discoverStarProjects(
++  env: NodeJS.ProcessEnv = process.env
++): StarProjectRef[] {
++  if (env.CRUSH_DATA_DIR) {
++    const dataDir = path.resolve(env.CRUSH_DATA_DIR);
++    // The projects list sits by the global data directory; an explicit data
++    // directory is often one of the projects it names.
++    for (const candidate of [
++      path.dirname(dataDir),
++      resolveStarGlobalDataDir(env),
++    ]) {
++      const match = readProjectsFile(
++        path.join(candidate, "projects.json")
++      ).find((project) => project.dataDir === dataDir);
++      if (match) return [match];
++    }
++    return [{ path: path.dirname(dataDir), dataDir }];
++  }
++
++  const globalDir = resolveStarGlobalDataDir(env);
++  const projects = readProjectsFile(path.join(globalDir, "projects.json"));
++  const globalDb = path.join(globalDir, "crush.db");
++  if (
++    existsSync(globalDb) &&
++    !projects.some((project) => project.dataDir === globalDir)
++  ) {
++    projects.push({ path: path.dirname(globalDir), dataDir: globalDir });
++  }
++  return projects;
++}
++
++function tableColumns(db: DatabaseSync, table: string): Set<string> {
++  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as {
++    name?: unknown;
++  }[];
++  return new Set(
++    rows.map((row) => (typeof row.name === "string" ? row.name : ""))
++  );
++}
++
++function toIso(value: unknown, fallback: string): string {
++  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
++    return fallback;
++  const ms = value >= 1e12 ? value : value * 1000;
++  const date = new Date(ms);
++  return Number.isNaN(date.getTime()) ? fallback : date.toISOString();
++}
++
++function textOrNull(value: unknown): string | null {
++  return typeof value === "string" && value.trim().length > 0
++    ? value.trim()
++    : null;
++}
++
++/** The stored `parts` column is a JSON array of `{type, data}` parts. */
++export function textFromParts(parts: unknown): string {
++  if (typeof parts !== "string" || parts.length === 0) return "";
++  let parsed: unknown;
++  try {
++    parsed = JSON.parse(parts);
++  } catch {
++    return "";
++  }
++  if (!Array.isArray(parsed)) return "";
++  const chunks: string[] = [];
++  for (const part of parsed) {
++    if (typeof part !== "object" || part === null) continue;
++    const typed = part as { type?: unknown; data?: unknown; text?: unknown };
++    if (typed.type === "text") {
++      const data = typed.data as { text?: unknown } | undefined;
++      const text = typeof data?.text === "string" ? data.text : typed.text;
++      if (typeof text === "string" && text.length > 0) chunks.push(text);
++    }
++  }
++  return chunks.join("\n\n").trim();
++}
++
++function firstUserLine(messages: StarStoredMessage[]): string | null {
++  for (const message of messages) {
++    if (message.role !== "user") continue;
++    const collapsed = message.text.replace(/\s+/g, " ").trim();
++    if (collapsed.length > 0) {
++      return collapsed.length > MAX_TITLE_FROM_MESSAGE
++        ? `${collapsed.slice(0, MAX_TITLE_FROM_MESSAGE - 1).trimEnd()}…`
++        : collapsed;
++    }
++  }
++  return null;
++}
++
++function readDatabase(input: {
++  project: StarProjectRef;
++  storePath: string;
++  now: string;
++}): StarConversation[] | null {
++  const { project, storePath, now } = input;
++  let db: DatabaseSync;
++  try {
++    db = new DatabaseSync(storePath, { readOnly: true });
++  } catch {
++    return [];
++  }
++  try {
++    const sessionColumns = tableColumns(db, "sessions");
++    const messageColumns = tableColumns(db, "messages");
++    if (!sessionColumns.has("id") || !sessionColumns.has("updated_at"))
++      return null;
++    if (!messageColumns.has("session_id") || !messageColumns.has("parts"))
++      return null;
++
++    const hasTitle = sessionColumns.has("title");
++    const hasModel = messageColumns.has("model");
++    const hasSummaryFlag = messageColumns.has("is_summary_message");
++    const sessions = db
++      .prepare(
++        `SELECT id${hasTitle ? ", title" : ""}, created_at, updated_at
++         FROM sessions
++         ORDER BY updated_at DESC`
++      )
++      .all() as {
++      id?: unknown;
++      title?: unknown;
++      created_at?: unknown;
++      updated_at?: unknown;
++    }[];
++
++    const conversations: StarConversation[] = [];
++    const messageQuery = db.prepare(
++      `SELECT role, parts${hasModel ? ", model" : ""}, created_at
++       FROM messages
++       WHERE session_id = ?${
++         hasSummaryFlag ? " AND is_summary_message = 0" : ""
++       }
++       ORDER BY created_at ASC, rowid ASC`
++    );
++    for (const session of sessions) {
++      if (typeof session.id !== "string" || session.id.length === 0) continue;
++      const messages: StarStoredMessage[] = [];
++      let model: string | null = null;
++      for (const row of messageQuery.all(session.id) as {
++        role?: unknown;
++        parts?: unknown;
++        model?: unknown;
++        created_at?: unknown;
++      }[]) {
++        if (hasModel) model = model ?? textOrNull(row.model);
++        const role =
++          row.role === "user" || row.role === "assistant" ? row.role : null;
++        if (!role) continue;
++        const text = textFromParts(row.parts);
++        if (text.length === 0) continue;
++        messages.push({ role, text, at: toIso(row.created_at, now) });
++      }
++      const updatedAt = toIso(session.updated_at, now);
++      const createdAt = toIso(session.created_at, updatedAt);
++      const storedTitle = textOrNull(session.title);
++      const fallbackTitle = firstUserLine(messages);
++      const title =
++        storedTitle ?? fallbackTitle ?? "Untitled Star conversation";
++      conversations.push({
++        key: `${storePath}::${session.id}`,
++        sessionId: session.id,
++        storePath,
++        folder: project.path,
++        folderMissing: !existsSync(project.path),
++        title,
++        titleFromFirstMessage: storedTitle === null,
++        model,
++        createdAt,
++        updatedAt,
++        messages,
++      });
++    }
++    return conversations;
++  } finally {
++    db.close();
++  }
++}
++
++/**
++ * Reads every Star conversation this machine has. A missing store, a missing
++ * database or an unreadable schema is reported, never thrown: the app starts
++ * with no past conversations instead.
++ */
++export function readStarStore(
++  env: NodeJS.ProcessEnv = process.env
++): StarStoreRead {
++  const projects = discoverStarProjects(env);
++  const now = new Date().toISOString();
++  const stores: string[] = [];
++  const conversations: StarConversation[] = [];
++  let unsupported = false;
++  for (const project of projects) {
++    const storePath = path.join(project.dataDir, "crush.db");
++    if (!existsSync(storePath)) continue;
++    stores.push(storePath);
++    const read = readDatabase({ project, storePath, now });
++    if (read === null) {
++      unsupported = true;
++      continue;
++    }
++    conversations.push(...read);
++  }
++  if (conversations.length > 0) return { state: "ok", stores, conversations };
++  if (stores.length === 0)
++    return { state: "missing", stores, conversations: [] };
++  if (unsupported) return { state: "unsupported", stores, conversations: [] };
++  return { state: "ok", stores, conversations };
++}

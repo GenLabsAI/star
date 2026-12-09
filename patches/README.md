@@ -8,7 +8,8 @@ Read `docs/star-desktop-rebrand.md` first. It has the inventory, the verdict for
 each item, and the questions only ccocks can answer. `docs/star-desktop-stage2.md`
 covers what the app does on first open, what Cloud does today, the connect
 timeout, and what is still missing. `docs/star-desktop-stage3.md` covers the
-hidden features and the flags that bring them back.
+hidden features and the flags that bring them back. `docs/star-desktop-stage4.md`
+covers the past Star conversations, the store it reads and the import.
 
 ## Apply
 
@@ -30,6 +31,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0005-star-is-the-flagship.patch` | Star is first in the provider registry, reads as the product's own agent, and titles the page Star Desktop |
 | `0006-cloud-host.patch` | The host picker has exactly two rows, this machine and Cloud; Cloud starts a real Star cloud session through the desktop bridge |
 | `0007-hide-tailscale-claude-theme-and-terminal-profiles.patch` | One flag file, `packages/app/src/feature-flags.ts`, hides Tailscale, the Claude theme, and terminal profiles; all three stay in the code and come back by flipping a flag |
+| `0008-import-past-star-conversations.patch` | Imports Star's `crush.db` conversations as read-only Paseo threads once per machine, keeps them out of Star's files, lists them in History with title, folder and last-used time, and marks a folder that is gone |
 
 ## Not in a patch, on purpose
 
