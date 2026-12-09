@@ -1,0 +1,413 @@
+// Package threads makes every conversation a record the GenLabs account
+// owns (GenLabsAI/star#52).
+//
+// A thread is one conversation: the owner, the project key
+// (github.com/owner/name), where it came from (local or cloud), a title,
+// a state and its timestamps. Its transcript is an append-only event log
+// with sequence numbers that only go forward. A run is one agent turn
+// inside that thread, and it keeps its state with no client attached.
+//
+// Signed out, nothing here touches the network: the local session store
+// stays the only transcript, exactly as before. Signed in, the thread
+// lives in the account, and the laptop keeps only the cursor that points
+// at it.
+package threads
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const (
+	threadsRoute = "/deca/v1/threads"
+	runsRoute    = "/deca/v1/runs"
+
+	// RunTokenPrefix marks a short-lived credential minted by
+	// POST /deca/v1/threads/{id}/runs. A run token reaches only its own
+	// thread's events and runs.
+	RunTokenPrefix = "deca_run_"
+
+	// Event and run kinds kept in step with the API.
+	EventKindMessage = "message"
+
+	// RunCreated is the state a run has the instant it is inserted.
+	RunCreated = "created"
+	RunRunning = "running"
+	RunWaiting = "waiting"
+	RunDone    = "done"
+	RunFailed  = "failed"
+	RunStopped = "stopped"
+)
+
+// Thread is one conversation as the API carries it.
+type Thread struct {
+	ID          string `json:"id"`
+	ProjectKey  string `json:"project_key"`
+	Source      string `json:"source"`
+	Title       string `json:"title"`
+	State       string `json:"state"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+	LastEventAt string `json:"last_event_at"`
+}
+
+// Run is one agent turn as the API carries it.
+type Run struct {
+	ID        string `json:"id"`
+	ThreadID  string `json:"thread_id"`
+	Machine   string `json:"machine"`
+	Model     string `json:"model"`
+	State     string `json:"state"`
+	StartedAt string `json:"started_at"`
+	EndedAt   string `json:"ended_at"`
+}
+
+// Event is one append-only transcript entry.
+type Event struct {
+	ID        int64           `json:"id"`
+	ThreadID  string          `json:"thread_id"`
+	Sequence  int64           `json:"sequence"`
+	Kind      string          `json:"kind"`
+	Payload   json.RawMessage `json:"payload"`
+	CreatedAt string          `json:"created_at"`
+}
+
+// OutgoingEvent is one event in an append batch: the sequence the writer
+// assigned, the kind, and the payload object.
+type OutgoingEvent struct {
+	Sequence int64          `json:"sequence"`
+	Kind     string         `json:"kind"`
+	Payload  map[string]any `json:"payload"`
+}
+
+// Snapshot is one thread with its runs and newest events.
+type Snapshot struct {
+	Thread       Thread  `json:"thread"`
+	Runs         []Run   `json:"runs"`
+	Events       []Event `json:"events"`
+	LastSequence int64   `json:"last_sequence"`
+}
+
+// AppendResult is what a successful append returns.
+type AppendResult struct {
+	Appended     int   `json:"appended"`
+	LastSequence int64 `json:"last_sequence"`
+}
+
+// RunMint is what creating a run returns: the run and the short-lived
+// token the cloud machine uses. RunToken is empty when the server has no
+// signing secret.
+type RunMint struct {
+	Run          Run    `json:"run"`
+	RunToken     string `json:"run_token"`
+	RunExpiresAt string `json:"run_expires_at"`
+}
+
+// StaleError is the 409 body: the batch went backwards, and the server
+// names the sequence that is there now. Nothing was written.
+type StaleError struct {
+	LastSequence int64
+}
+
+func (e *StaleError) Error() string {
+	return fmt.Sprintf("Thread events were stale; the newest sequence is %d", e.LastSequence)
+}
+
+// StatusError is any other non-success reply.
+type StatusError struct {
+	Status int
+	Body   string
+}
+
+func (e *StatusError) Error() string {
+	body := strings.TrimSpace(e.Body)
+	if len(body) > 300 {
+		body = body[:300] + "..."
+	}
+	if body == "" {
+		return fmt.Sprintf("Thread request failed: HTTP %d", e.Status)
+	}
+	return fmt.Sprintf("Thread request failed: HTTP %d: %s", e.Status, body)
+}
+
+// Client talks to the thread and run routes. The user credential is the
+// sessionid cookie saved by `star login`, a Bearer DECA key, or both, the
+// same credential the memory client already sends.
+type Client struct {
+	baseURL   string
+	sessionID string
+	apiKey    string
+
+	// runToken, when set, is a deca_run_ token bound to runThreadID.
+	runToken    string
+	runThreadID string
+
+	http *http.Client
+}
+
+// NewClient builds a client for one user credential.
+func NewClient(baseURL, sessionID, apiKey string) *Client {
+	return &Client{
+		baseURL:   strings.TrimRight(baseURL, "/"),
+		sessionID: sessionID,
+		apiKey:    apiKey,
+		http:      &http.Client{Timeout: 30 * time.Second},
+	}
+}
+
+// WithRunToken returns a copy of the client that calls as the cloud
+// machine holding a minted token. Such a client may touch only its own
+// thread's events and its own runs.
+func (c *Client) WithRunToken(token, threadID string) *Client {
+	clone := *c
+	clone.runToken = strings.TrimSpace(token)
+	clone.runThreadID = threadID
+	return &clone
+}
+
+// BaseURL returns the API root, for logs and tests.
+func (c *Client) BaseURL() string { return c.baseURL }
+
+// allowedWithRunToken bounds where a minted token can travel. The server
+// enforces the same rule; this check makes a mistake a local error rather
+// than a request that leaks the token.
+func (c *Client) allowedWithRunToken(method, path string) bool {
+	if c.runToken == "" {
+		return true
+	}
+	if c.runThreadID == "" {
+		return false
+	}
+	own := threadsRoute + "/" + c.runThreadID
+	switch method {
+	case http.MethodGet:
+		return path == own || path == own+"/events" || path == runsRoute
+	case http.MethodPost:
+		return path == own+"/events"
+	case http.MethodPatch:
+		return strings.HasPrefix(path, runsRoute+"/")
+	}
+	return false
+}
+
+func (c *Client) do(ctx context.Context, method, path string, query url.Values, payload any) ([]byte, int, error) {
+	if !c.allowedWithRunToken(method, path) {
+		return nil, 0, fmt.Errorf("A cloud run token is only valid for its own thread's events and runs, not %s %s", method, path)
+	}
+	var body io.Reader
+	if payload != nil {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			return nil, 0, fmt.Errorf("Failed to encode the thread request: %w", err)
+		}
+		body = bytes.NewReader(data)
+	}
+	target := c.baseURL + path
+	if len(query) > 0 {
+		target += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, body)
+	if err != nil {
+		return nil, 0, fmt.Errorf("Failed to build the thread request: %w", err)
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.sessionID != "" {
+		req.AddCookie(&http.Cookie{Name: "sessionid", Value: c.sessionID})
+	}
+	switch {
+	case c.runToken != "":
+		req.Header.Set("Authorization", "Bearer "+c.runToken)
+	case c.apiKey != "":
+		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	}
+	req.Header.Set("User-Agent", "star-threads")
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, 0, fmt.Errorf("Thread request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	data, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if readErr != nil {
+		return nil, resp.StatusCode, fmt.Errorf("Failed to read the thread response: %w", readErr)
+	}
+	return data, resp.StatusCode, nil
+}
+
+// CreateThread makes a new thread for the signed-in user.
+func (c *Client) CreateThread(ctx context.Context, projectKey, source, title string) (Thread, error) {
+	if source == "" {
+		source = "local"
+	}
+	body, status, err := c.do(ctx, http.MethodPost, threadsRoute, nil, map[string]any{
+		"project_key": projectKey,
+		"source":      source,
+		"title":       title,
+	})
+	if err != nil {
+		return Thread{}, err
+	}
+	if status != http.StatusCreated {
+		return Thread{}, &StatusError{Status: status, Body: string(body)}
+	}
+	var decoded struct {
+		Thread Thread `json:"thread"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return Thread{}, fmt.Errorf("Failed to decode the new thread: %w", err)
+	}
+	return decoded.Thread, nil
+}
+
+// GetThread reads one thread with its runs and newest events.
+func (c *Client) GetThread(ctx context.Context, threadID string, events int) (Snapshot, error) {
+	query := url.Values{}
+	if events > 0 {
+		query.Set("events", fmt.Sprint(events))
+	}
+	body, status, err := c.do(ctx, http.MethodGet, threadsRoute+"/"+url.PathEscape(threadID), query, nil)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if status != http.StatusOK {
+		return Snapshot{}, &StatusError{Status: status, Body: string(body)}
+	}
+	var snapshot Snapshot
+	if err := json.Unmarshal(body, &snapshot); err != nil {
+		return Snapshot{}, fmt.Errorf("Failed to decode the thread: %w", err)
+	}
+	return snapshot, nil
+}
+
+// ListThreads lists the caller's threads, newest activity first.
+func (c *Client) ListThreads(ctx context.Context, projectKey, state string) ([]Thread, error) {
+	query := url.Values{}
+	if projectKey != "" {
+		query.Set("project_key", projectKey)
+	}
+	if state != "" {
+		query.Set("state", state)
+	}
+	body, status, err := c.do(ctx, http.MethodGet, threadsRoute, query, nil)
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, &StatusError{Status: status, Body: string(body)}
+	}
+	var decoded struct {
+		Threads []Thread `json:"threads"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return nil, fmt.Errorf("Failed to decode the thread list: %w", err)
+	}
+	return decoded.Threads, nil
+}
+
+// AppendEvents appends one batch. A stale sequence is a *StaleError and
+// nothing is written.
+func (c *Client) AppendEvents(ctx context.Context, threadID string, events []OutgoingEvent) (AppendResult, error) {
+	body, status, err := c.do(ctx, http.MethodPost, threadsRoute+"/"+url.PathEscape(threadID)+"/events", nil, map[string]any{
+		"events": events,
+	})
+	if err != nil {
+		return AppendResult{}, err
+	}
+	switch status {
+	case http.StatusOK:
+		var result AppendResult
+		if err := json.Unmarshal(body, &result); err != nil {
+			return AppendResult{}, fmt.Errorf("Failed to decode the append result: %w", err)
+		}
+		return result, nil
+	case http.StatusConflict:
+		var conflict struct {
+			Reason  string `json:"reason"`
+			Current struct {
+				LastSequence int64 `json:"last_sequence"`
+			} `json:"current"`
+		}
+		if err := json.Unmarshal(body, &conflict); err != nil {
+			return AppendResult{}, fmt.Errorf("Failed to decode the append conflict: %w", err)
+		}
+		if conflict.Reason != "stale" {
+			return AppendResult{}, &StatusError{Status: status, Body: string(body)}
+		}
+		return AppendResult{}, &StaleError{LastSequence: conflict.Current.LastSequence}
+	}
+	return AppendResult{}, &StatusError{Status: status, Body: string(body)}
+}
+
+// CreateRun inserts a run in one thread and returns its minted token.
+func (c *Client) CreateRun(ctx context.Context, threadID, machine, model string) (RunMint, error) {
+	body, status, err := c.do(ctx, http.MethodPost, threadsRoute+"/"+url.PathEscape(threadID)+"/runs", nil, map[string]any{
+		"machine": machine,
+		"model":   model,
+	})
+	if err != nil {
+		return RunMint{}, err
+	}
+	if status != http.StatusCreated {
+		return RunMint{}, &StatusError{Status: status, Body: string(body)}
+	}
+	var minted RunMint
+	if err := json.Unmarshal(body, &minted); err != nil {
+		return RunMint{}, fmt.Errorf("Failed to decode the new run: %w", err)
+	}
+	return minted, nil
+}
+
+// PatchRun changes a run's state.
+func (c *Client) PatchRun(ctx context.Context, runID, state string) (Run, error) {
+	body, status, err := c.do(ctx, http.MethodPatch, runsRoute+"/"+url.PathEscape(runID), nil, map[string]any{
+		"state": state,
+	})
+	if err != nil {
+		return Run{}, err
+	}
+	if status != http.StatusOK {
+		return Run{}, &StatusError{Status: status, Body: string(body)}
+	}
+	var decoded struct {
+		Run Run `json:"run"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return Run{}, fmt.Errorf("Failed to decode the run: %w", err)
+	}
+	return decoded.Run, nil
+}
+
+// ListRuns lists the caller's runs, newest first. A run token lists only
+// its own thread's runs.
+func (c *Client) ListRuns(ctx context.Context, state, machine string) ([]Run, error) {
+	query := url.Values{}
+	if state != "" {
+		query.Set("state", state)
+	}
+	if machine != "" {
+		query.Set("machine", machine)
+	}
+	body, status, err := c.do(ctx, http.MethodGet, runsRoute, query, nil)
+	if err != nil {
+		return nil, err
+	}
+	if status != http.StatusOK {
+		return nil, &StatusError{Status: status, Body: string(body)}
+	}
+	var decoded struct {
+		Runs []Run `json:"runs"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return nil, fmt.Errorf("Failed to decode the run list: %w", err)
+	}
+	return decoded.Runs, nil
+}

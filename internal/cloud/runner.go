@@ -44,7 +44,7 @@ func cloudProjectKey(repo Repo) string {
 // carries the model, git and memory credentials, plus the repository
 // brief, over the relay only.
 func (o RunOptions) acpInitFrame(sessionID string) map[string]any {
-	return map[string]any{
+	frame := map[string]any{
 		"type":        "acp_init",
 		"model":       o.Model,
 		"base_url":    o.ModelBaseURL,
@@ -63,6 +63,13 @@ func (o RunOptions) acpInitFrame(sessionID string) map[string]any {
 		"memory_project_key": o.MemoryProjectKey,
 		"memory_api_base":    o.MemoryAPIBase,
 	}
+	if o.ThreadID != "" {
+		frame["thread_id"] = o.ThreadID
+	}
+	if o.RunToken != "" {
+		frame["run_token"] = o.RunToken
+	}
+	return frame
 }
 
 // relayReadLimit caps one relay frame. The websocket library defaults to 32
@@ -136,6 +143,12 @@ type RunOptions struct {
 	MemoryToken      string
 	MemoryProjectKey string
 	MemoryAPIBase    string
+	// ThreadID is the account thread this turn writes to, and RunToken is
+	// the deca_run_ token minted for its run. The token reaches only that
+	// thread's events and runs, so the cloud machine can append to the
+	// transcript without a user credential.
+	ThreadID string
+	RunToken string
 	// ReportUsage records what the turn consumed so a cloud turn moves the
 	// session's token and cost meter exactly like a local one.
 	ReportUsage func(Usage, float64)
