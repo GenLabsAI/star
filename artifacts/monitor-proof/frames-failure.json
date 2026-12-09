@@ -1,0 +1,7 @@
+[
+  {
+    "name": "01-failing-test-before-fix",
+    "required": ["not in its effective set", "FAIL"],
+    "forbidden": ["PASS"]
+  }
+]
