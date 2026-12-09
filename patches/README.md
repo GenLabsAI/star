@@ -10,6 +10,8 @@ covers what the app does on first open, what Cloud does today, the connect
 timeout, and what is still missing. `docs/star-desktop-stage3.md` covers the
 hidden features and the flags that bring them back. `docs/star-desktop-stage4.md`
 covers the past Star conversations, the store it reads and the import.
+`docs/star-desktop-stage5.md` covers the account area, why it is behind a flag,
+and the Star help links.
 
 ## Apply
 
@@ -32,6 +34,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0006-cloud-host.patch` | The host picker has exactly two rows, this machine and Cloud; Cloud starts a real Star cloud session through the desktop bridge |
 | `0007-hide-tailscale-claude-theme-and-terminal-profiles.patch` | One flag file, `packages/app/src/feature-flags.ts`, hides Tailscale, the Claude theme, and terminal profiles; all three stay in the code and come back by flipping a flag |
 | `0008-import-past-star-conversations.patch` | Imports Star's `crush.db` conversations as read-only Paseo threads once per machine, keeps them out of Star's files, lists them in History with title, folder and last-used time, and marks a folder that is gone |
+| `0009-account-area-and-star-help-links.patch` | Adds a Settings > Account area behind a flag that is off, says "Not signed in" with the missing GenLabs profile data, and points the Settings help links at Star docs and releases instead of `paseo.sh` |
 
 ## Not in a patch, on purpose
 
