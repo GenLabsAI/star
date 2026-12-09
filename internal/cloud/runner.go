@@ -83,6 +83,12 @@ type RunOptions struct {
 	MemoryProjectKey string
 	// MemoryExpiresAt is when the memory token dies on its own.
 	MemoryExpiresAt string
+	// ThreadID is the account thread this turn writes to, and RunToken is
+	// the deca_run_ token minted for its run. The token reaches only that
+	// thread's events and runs, so the cloud machine can append to the
+	// transcript without a user credential.
+	ThreadID string
+	RunToken string
 	// Repo is the repository this turn works on: the workspace's origin,
 	// or a repository the task names explicitly. Its brief travels with
 	// the prompt so the cloud agent clones the right code.
@@ -606,7 +612,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 // runner sends the memory token as `Authorization: Bearer` to the three
 // memory routes only.
 func (t *cloudTurn) initFrame() map[string]any {
-	return map[string]any{
+	frame := map[string]any{
 		"type":        "acp_init",
 		"model":       t.opts.Model,
 		"base_url":    t.opts.ModelBaseURL,
@@ -625,6 +631,13 @@ func (t *cloudTurn) initFrame() map[string]any {
 		"memory_project_key": t.opts.MemoryProjectKey,
 		"memory_expires_at":  t.opts.MemoryExpiresAt,
 	}
+	if t.opts.ThreadID != "" {
+		frame["thread_id"] = t.opts.ThreadID
+	}
+	if t.opts.RunToken != "" {
+		frame["run_token"] = t.opts.RunToken
+	}
+	return frame
 }
 
 // noteRepoReady tells the user the cloud work is waiting on the orb and

@@ -1,0 +1,32 @@
+== real API branch ==
+1d64c94 Add account threads, thread events and runs behind /deca/v1.
+
+== Go client tests against the real handlers ==
+=== RUN   TestRealAPIStaleRetryIsReal
+--- PASS: TestRealAPIStaleRetryIsReal (0.01s)
+=== RUN   TestRealAPIRunsAndRunToken
+--- PASS: TestRealAPIRunsAndRunToken (0.04s)
+=== RUN   TestMessageAppendsAsTheTurnRuns
+=== RUN   TestRepeatedTerminalUpdateDoesNotDuplicate
+=== RUN   TestReloadRebuildsTheTranscriptFromEvents
+=== RUN   TestStaleSequenceRetriesOnceAndDuplicatesNothing
+=== RUN   TestEveryRunStateTransition
+=== RUN   TestRunsViewListsTheAccountRuns
+=== RUN   TestCloudRunUsesItsMintedToken
+=== RUN   TestSignedOutKeepsTodayBehaviour
+--- PASS: TestSignedOutKeepsTodayBehaviour (0.00s)
+=== RUN   TestThreadCursorSurvivesReloadWithoutANewThread
+--- PASS: TestThreadCursorSurvivesReloadWithoutANewThread (0.00s)
+--- PASS: TestMessageAppendsAsTheTurnRuns (0.00s)
+--- PASS: TestReloadRebuildsTheTranscriptFromEvents (0.00s)
+--- PASS: TestEveryRunStateTransition (0.01s)
+--- PASS: TestCloudRunUsesItsMintedToken (0.00s)
+--- PASS: TestRunsViewListsTheAccountRuns (0.00s)
+--- PASS: TestStaleSequenceRetriesOnceAndDuplicatesNothing (0.01s)
+--- PASS: TestRepeatedTerminalUpdateDoesNotDuplicate (0.00s)
+PASS
+ok  	github.com/charmbracelet/crush/internal/threads	0.075s
+
+== harness state after the run ==
+{"events":{"thread-1":[1,2,3],"thread-10":[1],"thread-2":[1],"thread-5":[1,2,3],"thread-6":[1],"thread-9":[1,2,3]},"runs":{"run-11":"done","run-3":"done","run-7":"done"},"stales":6,"threads":9}
+

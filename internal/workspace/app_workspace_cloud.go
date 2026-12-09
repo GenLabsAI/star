@@ -86,6 +86,14 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 			slog.Warn("Failed to record cloud usage", "error", err)
 		}
 	}
+	// The account owns the thread, and this turn is a run in it. The run's
+	// minted deca_run_ token travels to the cloud machine, so it appends to
+	// the same transcript without holding a user credential.
+	if w.app.Threads != nil {
+		threadID, runToken := w.app.Threads.StartCloudRun(context.Background(), sessionID, model.ModelCfg.Model)
+		opts.ThreadID = threadID
+		opts.RunToken = runToken
+	}
 	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 
 	runCtx, cancel := context.WithCancel(context.Background())

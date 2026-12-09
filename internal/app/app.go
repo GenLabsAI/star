@@ -43,6 +43,7 @@ import (
 	"github.com/charmbracelet/crush/internal/shell"
 	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/charmbracelet/crush/internal/sshaskpass"
+	"github.com/charmbracelet/crush/internal/threads"
 	"github.com/charmbracelet/crush/internal/ui/anim"
 	"github.com/charmbracelet/crush/internal/ui/styles"
 	"github.com/charmbracelet/crush/internal/update"
@@ -107,6 +108,10 @@ type App struct {
 	// store on each event so reloads need no extra wiring.
 	hookRunner *hooks.Runner
 
+	// Threads is the account record for every conversation, and the run
+	// record for every turn. Nil only in tests that build App by hand.
+	Threads *threads.Recorder
+
 	// currentSessionID is the session the user is working in, reported
 	// by the TUI and the non-interactive runner, for SessionEnd.
 	currentSessionID atomic.Value
@@ -124,9 +129,18 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 	q := db.New(conn)
 	sessions := session.NewService(q, conn)
 	messages := message.NewService(q)
-	searchSvc := search.NewService(conn, messages)
 	files := history.NewService(q, conn)
 	cfg := store.Config()
+
+	// Every conversation is a thread the account owns. Signed out, the
+	// recorder is inert and the local store stays the whole transcript.
+	machine, _ := os.Hostname()
+	threadRecorder := threads.NewRecorder(cfg.Options.DataDirectory, store.WorkingDir(), machine)
+	if err := threadRecorder.Attach(ctx); err != nil {
+		slog.Info("Threads stay on this machine", "reason", err)
+	}
+	messages = threads.WrapMessages(messages, threadRecorder)
+	searchSvc := search.NewService(conn, messages)
 	var mode permission.Mode = permission.ModeNormal
 	switch {
 	case store.Overrides().PermissionModeName != "":
@@ -174,9 +188,11 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		wakeupsScheduled:   pubsub.NewBroker[pubsub.WakeupScheduledEvent](),
 		wakeupsCanceled:    pubsub.NewBroker[pubsub.WakeupCanceledEvent](),
 		runCompletions:     pubsub.NewBroker[notify.RunComplete](),
+		Threads:            threadRecorder,
 	}
 
 	app.setupEvents()
+	app.startThreadWatcher(ctx)
 	app.setupSearchIndexer(ctx)
 
 	// Start the pinentry watcher so terminal-based GPG passphrase prompts
