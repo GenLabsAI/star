@@ -47,7 +47,46 @@ const (
 	// maxPayloadBytes keeps one event under the API's 256 KiB limit,
 	// with room for the JSON envelope.
 	maxPayloadBytes = 200 * 1024
+	// apiEventLimitBytes is the account API's cap on one event. The client
+	// leaves room below it for the JSON envelope.
+	apiEventLimitBytes = 256 * 1024
 )
+
+// Shortening is the record of one event cut to fit the API's 256 KiB
+// event limit. It travels in the event payload under "shortened", so the
+// account record says what was cut and by how much, and the TUI shows the
+// same line. The limit itself is unchanged.
+type Shortening struct {
+	What             string `json:"what"`
+	EventBytesBefore int    `json:"event_bytes_before"`
+	EventBytesAfter  int    `json:"event_bytes_after"`
+	LimitBytes       int    `json:"limit_bytes"`
+	Cuts             []Cut  `json:"cuts"`
+}
+
+// Cut is one part of an event that the limit shortened. A part the limit
+// dropped entirely reports zero bytes after.
+type Cut struct {
+	What        string `json:"what"`
+	Part        int    `json:"part"`
+	BytesBefore int    `json:"bytes_before"`
+	BytesAfter  int    `json:"bytes_after"`
+}
+
+// Line is the one line a reader sees for this cut.
+func (s Shortening) Line() string {
+	return fmt.Sprintf("… shortened to fit the %s event limit (%s -> %s)",
+		humanSize(apiEventLimitBytes), humanSize(s.EventBytesBefore), humanSize(s.EventBytesAfter))
+}
+
+// ShortenedNote tells the UI that one event was cut to fit the limit. The
+// note is the line to show; the record is what the event carries.
+type ShortenedNote struct {
+	SessionID string     `json:"session_id"`
+	MessageID string     `json:"message_id,omitempty"`
+	Note      string     `json:"note"`
+	Shortened Shortening `json:"shortened"`
+}
 
 // ErrNoProjectKey is reported when a signed-in user works in a folder
 // with no git remote. There is no honest project key then, so the
@@ -65,6 +104,12 @@ type Recorder struct {
 	signedIn   bool
 	attachErr  error
 	sessions   map[string]*sessionThread
+
+	// onShortened, when set, is told about every event the limit cut.
+	onShortened func(ShortenedNote)
+	// shortenedSeen keeps one note per message, however many times its
+	// state is appended.
+	shortenedSeen map[string]bool
 }
 
 // sessionThread is the cursor and in-flight work for one session.
@@ -163,6 +208,43 @@ func (r *Recorder) ProjectKey() string {
 
 // Machine is the name a run records.
 func (r *Recorder) Machine() string { return r.machine }
+
+// OnShortened installs the listener for cut events. The recorder calls it
+// from its append worker, so it must not block.
+func (r *Recorder) OnShortened(fn func(ShortenedNote)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.onShortened = fn
+}
+
+// noteShortened records the cut for one message and tells the listener
+// once, so a message that is appended several times shows one note.
+func (r *Recorder) noteShortened(sessionID string, payload map[string]any, shortening Shortening) {
+	messageID, _ := payload["message_id"].(string)
+	key := sessionID + "\x00" + messageID
+	if messageID == "" {
+		key += "\x00" + shortening.Line()
+	}
+	r.mu.Lock()
+	if r.shortenedSeen == nil || len(r.shortenedSeen) > 10000 {
+		// One entry per cut message is enough to keep a note unique; the
+		// cap keeps a very long-lived app from growing the map forever.
+		r.shortenedSeen = map[string]bool{}
+	}
+	seen := r.shortenedSeen[key]
+	r.shortenedSeen[key] = true
+	listener := r.onShortened
+	r.mu.Unlock()
+	if seen || listener == nil {
+		return
+	}
+	listener(ShortenedNote{
+		SessionID: sessionID,
+		MessageID: messageID,
+		Note:      shortening.Line(),
+		Shortened: shortening,
+	})
+}
 
 // UseClient installs a client directly, for tests and for the real-API
 // run. It marks the recorder signed in.
@@ -302,7 +384,11 @@ func (r *Recorder) appendLocked(ctx context.Context, st *sessionThread, kind str
 		return nil
 	}
 	if len(payload) > 0 {
-		payload = fitPayload(payload)
+		var shortening *Shortening
+		payload, shortening = fitPayload(payload)
+		if shortening != nil {
+			r.noteShortened(st.id, payload, *shortening)
+		}
 	}
 	st.pending = append(st.pending, OutgoingEvent{Kind: kind, Payload: payload})
 	return r.flushLocked(ctx, st)
@@ -473,40 +559,182 @@ func PartsPayload(msg message.Message) []map[string]any {
 	return parts
 }
 
-// fitPayload trims the longest text part until the payload fits the
-// event limit. A trimmed payload is still a readable transcript; a
-// refused one would lose the event.
-func fitPayload(payload map[string]any) map[string]any {
+// fitPayload trims the payload until it fits the event limit and records
+// the cut. A trimmed payload is still a readable transcript; a refused one
+// would lose the event. Nothing is cut without a trace: the sizes before
+// and after, the limit and the parts touched travel in the payload under
+// "shortened", and the TUI shows the same line.
+func fitPayload(payload map[string]any) (map[string]any, *Shortening) {
 	data, err := json.Marshal(payload)
 	if err != nil || len(data) <= maxPayloadBytes {
-		return payload
+		return payload, nil
 	}
+	before := len(data)
 	parts, _ := payload["parts"].([]map[string]any)
+
+	// Remember what the text parts held, then halve them until the payload
+	// fits. The event still lands, shorter, and the cut is recorded.
+	wasBytes := map[int]int{}
+	var textParts []int
 	for i := range parts {
-		text, ok := parts[i]["text"].(string)
-		if !ok {
-			text, _ = parts[i]["content"].(string)
-		}
-		if text != "" {
-			parts[i]["text"] = truncate(text, len(text)/2)
-			parts[i]["content"] = truncate(text, len(text)/2)
+		for _, key := range []string{"text", "content"} {
+			if text, ok := parts[i][key].(string); ok && text != "" {
+				wasBytes[i] = len(text)
+				textParts = append(textParts, i)
+				break
+			}
 		}
 	}
-	data, err = json.Marshal(payload)
-	if err == nil && len(data) <= maxPayloadBytes {
-		return payload
+	for halveParts(parts) {
+		data, err = json.Marshal(payload)
+		if err == nil && len(data) <= maxPayloadBytes {
+			return withShortening(payload, partCuts(parts, textParts, wasBytes), before, len(data))
+		}
 	}
+
+	// Still too big: drop trailing parts until it fits.
+	cuts := partCuts(parts, textParts, wasBytes)
 	limit := len(parts) - 1
 	for limit > 1 {
 		trimmed := append([]map[string]any{}, parts[:limit]...)
 		payload["parts"] = trimmed
 		data, err = json.Marshal(payload)
 		if err == nil && len(data) <= maxPayloadBytes {
-			return payload
+			break
 		}
 		limit--
 	}
-	return payload
+	if kept, ok := payload["parts"].([]map[string]any); ok {
+		for i := len(kept); i < len(parts); i++ {
+			cuts = append(cuts, Cut{
+				What:        partWhat(parts[i]),
+				Part:        i,
+				BytesBefore: partBytes(parts[i]),
+				BytesAfter:  0,
+			})
+		}
+	}
+	return withShortening(payload, cuts, before, len(data))
+}
+
+// halveParts halves every text field of every part, and reports whether
+// anything changed. A part already too small to matter is left alone, so
+// repeated rounds always end.
+func halveParts(parts []map[string]any) bool {
+	changed := false
+	for i := range parts {
+		for _, key := range []string{"text", "content"} {
+			text, ok := parts[i][key].(string)
+			if !ok || len(text) <= 64 {
+				continue
+			}
+			next := truncate(text, len(text)/2)
+			if next == text {
+				continue
+			}
+			parts[i][key] = next
+			changed = true
+		}
+	}
+	return changed
+}
+
+// partCuts records the parts whose text was halved, with the size they held
+// and the size they hold now.
+func partCuts(parts []map[string]any, indexes []int, wasBytes map[int]int) []Cut {
+	cuts := make([]Cut, 0, len(indexes))
+	for _, i := range indexes {
+		cuts = append(cuts, Cut{
+			What:        partWhat(parts[i]),
+			Part:        i,
+			BytesBefore: wasBytes[i],
+			BytesAfter:  partBytes(parts[i]),
+		})
+	}
+	return cuts
+}
+
+// withShortening writes the record into the payload. The final size is
+// measured with the record in it, so the numbers describe the event the
+// account actually keeps.
+func withShortening(payload map[string]any, cuts []Cut, before, after int) (map[string]any, *Shortening) {
+	if len(cuts) == 0 {
+		return payload, nil
+	}
+	shortening := Shortening{
+		What:             cutWhat(cuts),
+		EventBytesBefore: before,
+		EventBytesAfter:  after,
+		LimitBytes:       maxPayloadBytes,
+		Cuts:             cuts,
+	}
+	payload["shortened"] = shortening
+	if data, err := json.Marshal(payload); err == nil {
+		shortening.EventBytesAfter = len(data)
+		payload["shortened"] = shortening
+	}
+	return payload, &shortening
+}
+
+// partWhat names a part the way a reader thinks of it. The name comes from
+// the part type, never from its text.
+func partWhat(part map[string]any) string {
+	kind, _ := part["type"].(string)
+	name, _ := part["name"].(string)
+	switch kind {
+	case "text":
+		return "message"
+	case "reasoning":
+		return "reasoning"
+	case "tool_result":
+		if name != "" {
+			return name + " output"
+		}
+		return "tool output"
+	case "shell_command":
+		return "shell output"
+	case "subagent_report":
+		return "subagent report"
+	case "tool_call":
+		switch name {
+		case "write", "edit", "multiedit", "create":
+			return "file content"
+		}
+		return "tool input"
+	}
+	return "part"
+}
+
+// cutWhat joins the names of what was cut, once each.
+func cutWhat(cuts []Cut) string {
+	names := make([]string, 0, len(cuts))
+	seen := map[string]bool{}
+	for _, cut := range cuts {
+		if seen[cut.What] {
+			continue
+		}
+		seen[cut.What] = true
+		names = append(names, cut.What)
+	}
+	return strings.Join(names, ", ")
+}
+
+// partBytes is the text size of a part that the limit dropped.
+func partBytes(part map[string]any) int {
+	for _, key := range []string{"text", "content", "input"} {
+		if value, ok := part[key].(string); ok {
+			return len(value)
+		}
+	}
+	return 0
+}
+
+// humanSize is a short size a person can read at a glance.
+func humanSize(n int) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	return fmt.Sprintf("%d KiB", (n+1023)/1024)
 }
 
 func truncate(text string, limit int) string {

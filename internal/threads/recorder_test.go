@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -338,6 +339,91 @@ func TestSignedOutKeepsTodayBehaviour(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Zero(t, fake.requests)
+}
+
+// TestOverCapEventRecordsItsCut is the honest cut: an event over the
+// 256 KiB limit is shortened, the record carries the sizes before and
+// after plus what was cut, and the TUI is told the same line.
+func TestOverCapEventRecordsItsCut(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeAPI(t)
+	recorder, _ := newTestRecorder(t, fake)
+	var notes []ShortenedNote
+	recorder.OnShortened(func(note ShortenedNote) {
+		notes = append(notes, note)
+	})
+
+	ctx := context.Background()
+	long := strings.Repeat("a long answer. ", 40_000) // 600 KiB of text
+	msg := message.Message{
+		ID:        "m-long",
+		SessionID: "sess-1",
+		Role:      message.Assistant,
+		Parts:     []message.ContentPart{message.TextContent{Text: long}},
+	}
+	require.NoError(t, recorder.Append(ctx, "sess-1", EventKindMessage, MessagePayload(msg)))
+
+	threadID := recorder.ThreadID(ctx, "sess-1")
+	require.Len(t, fake.events[threadID], 1, "the shortened event still lands")
+	var payload struct {
+		Shortened *Shortening      `json:"shortened"`
+		Parts     []map[string]any `json:"parts"`
+	}
+	require.NoError(t, json.Unmarshal(fake.events[threadID][0].Payload, &payload))
+	require.NotNil(t, payload.Shortened, "the cut is recorded")
+	require.Equal(t, "message", payload.Shortened.What)
+	require.Equal(t, maxPayloadBytes, payload.Shortened.LimitBytes)
+	require.Greater(t, payload.Shortened.EventBytesBefore, maxPayloadBytes)
+	require.Less(t, payload.Shortened.EventBytesAfter, payload.Shortened.EventBytesBefore)
+	require.LessOrEqual(t, payload.Shortened.EventBytesAfter, maxPayloadBytes)
+	require.Len(t, payload.Shortened.Cuts, 1)
+	require.Equal(t, "message", payload.Shortened.Cuts[0].What)
+	require.Greater(t, payload.Shortened.Cuts[0].BytesBefore, payload.Shortened.Cuts[0].BytesAfter)
+	require.Contains(t, payload.Parts[0]["text"], "[truncated]")
+
+	require.Len(t, notes, 1)
+	require.Equal(t, "sess-1", notes[0].SessionID)
+	require.Equal(t, "m-long", notes[0].MessageID)
+	require.Contains(t, notes[0].Note, "shortened to fit the 256 KiB event limit")
+	require.Contains(t, notes[0].Note, "->")
+}
+
+// TestUnderCapEventKeepsTodayShape: a normal event carries no shortening
+// record and tells the TUI nothing.
+func TestUnderCapEventKeepsTodayShape(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeAPI(t)
+	recorder, _ := newTestRecorder(t, fake)
+	var notes []ShortenedNote
+	recorder.OnShortened(func(note ShortenedNote) {
+		notes = append(notes, note)
+	})
+
+	msg := message.Message{ID: "m1", SessionID: "sess-1", Role: message.User, Parts: []message.ContentPart{message.TextContent{Text: "ship the retry"}}}
+	require.NoError(t, recorder.Append(context.Background(), "sess-1", EventKindMessage, MessagePayload(msg)))
+
+	threadID := recorder.ThreadID(context.Background(), "sess-1")
+	require.NotContains(t, string(fake.events[threadID][0].Payload), "shortened")
+	require.Empty(t, notes)
+}
+
+// TestFitPayloadNamesWhatWasCut covers the labels a reader sees: a tool
+// result is tool output, a write call is file content.
+func TestFitPayloadNamesWhatWasCut(t *testing.T) {
+	t.Parallel()
+
+	payload := map[string]any{"message_id": "m", "parts": []map[string]any{
+		{"type": "tool_result", "name": "bash", "content": strings.Repeat("x", 300*1024)},
+	}}
+	fitted, cut := fitPayload(payload)
+	require.NotNil(t, cut)
+	require.Equal(t, "bash output", cut.What)
+	require.NotEmpty(t, fitted["shortened"])
+
+	require.Equal(t, "file content", partWhat(map[string]any{"type": "tool_call", "name": "write"}))
+	require.Equal(t, "message", partWhat(map[string]any{"type": "text"}))
 }
 
 // TestThreadCursorSurvivesReloadWithoutANewThread proves the cursor file is

@@ -191,6 +191,12 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		Threads:            threadRecorder,
 	}
 
+	// A cut event is never silent: the recorder names the cut and the TUI
+	// puts the same line in the transcript where the text is shown.
+	threadRecorder.OnShortened(func(note threads.ShortenedNote) {
+		app.events.Publish(pubsub.UpdatedEvent, note)
+	})
+
 	app.setupEvents()
 	app.startThreadWatcher(ctx)
 	app.setupSearchIndexer(ctx)
