@@ -1,0 +1,14 @@
+frames: 9
+cells: 200x54
+render: 1700x1000
+api: https://api.genlabs.dev
+login: DECA_SESSION_ID from the environment (value not shown)
+- tui-ready: Star TUI ready at 1700x1000 (200x54 cells)
+- cloud-mode: Cloud mode on: the CLOUD badge is in the status bar
+- opened: Cloud terminal open: a real PTY on the cloud run, marked CLOUD
+- pwd: Typed pwd: the shell starts in the runner's home, /home/runner
+- workdir: Checked the working directory: /agent/workspace is missing on this runner, ~/work is there
+- ls: Typed ls: the real files in the runner's home
+- machine: Typed uname and hostname: the runner's own machine
+- resized: Pane resized: the cloud shell reports its new size, 37 150
+- closed: Closed the cloud terminal and returned to the chat

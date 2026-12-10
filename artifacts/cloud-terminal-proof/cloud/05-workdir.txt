@@ -1,0 +1,57 @@
+caption: Checked the working directory: /agent/workspace is missing on this runner, ~/work is there
+size: 200x54 cells
+
+ CLOUD   Terminal on work    run 2d311029-75db-44d0-af3e-5e2036dcae6f
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+runner@runnervm5g69j:~$ pwd
+/home/runner
+runner@runnervm5g69j:~$ ls -d /agent/workspace; ls -d ~/work
+ls: cannot access '/agent/workspace': No such file or directory
+/home/runner/work
+runner@runnervm5g69j:~$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ctrl+] close · alt+r reconnect

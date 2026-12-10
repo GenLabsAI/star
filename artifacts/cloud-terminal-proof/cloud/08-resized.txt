@@ -1,0 +1,43 @@
+caption: Pane resized: the cloud shell reports its new size, 37 150
+size: 150x40 cells
+
+ CLOUD   Terminal on work    run 2d311029-75db-44d0-af3e-5e2036dcae6f
+ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+runner@runnervm5g69j:~$ pwd
+/home/runner
+runner@runnervm5g69j:~$ ls -d /agent/workspace; ls -d ~/work
+ls: cannot access '/agent/workspace': No such file or directory
+/home/runner/work
+runner@runnervm5g69j:~$ ls
+actions-runner  harness  work
+runner@runnervm5g69j:~$ uname -srm; hostname
+Linux 7.0.0-1020-azure x86_64
+runnervm5g69j
+runner@runnervm5g69j:~$ stty size
+37 150
+runner@runnervm5g69j:~$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ctrl+] close · alt+r reconnect

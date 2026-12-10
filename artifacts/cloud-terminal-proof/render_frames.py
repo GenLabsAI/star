@@ -63,7 +63,15 @@ def color(value: str, fallback: str) -> str:
     return fallback
 
 
-def draw_frame(frame: dict, out_png: str, width: int, height: int, font_path: str) -> None:
+def draw_frame(
+    frame: dict,
+    out_png: str,
+    width: int,
+    height: int,
+    font_path: str,
+    badge: str = " CLOUD MACHINE ",
+    label: str = "LOCAL RUNNER PROOF - NOT A CLOUD RUN",
+) -> None:
     from PIL import Image, ImageDraw, ImageFont
 
     cols = int(frame["cols"])
@@ -90,7 +98,6 @@ def draw_frame(frame: dict, out_png: str, width: int, height: int, font_path: st
     # Caption bar: the visible "this is the cloud machine" label.
     draw.rectangle([0, 0, width, CAPTION_H], fill=CAPTION_BG)
     draw.rectangle([0, CAPTION_H - 2, width, CAPTION_H], fill=CAPTION_FG)
-    badge = " CLOUD MACHINE "
     bw = draw.textlength(badge, font=small_font)
     draw.rectangle([16, 14, 16 + bw + 8, 42], fill=CAPTION_FG)
     draw.text((20, 17), badge, font=small_font, fill="#101014")
@@ -101,8 +108,8 @@ def draw_frame(frame: dict, out_png: str, width: int, height: int, font_path: st
         fill="#f0f0f0",
     )
     draw.text(
-        (width - 330, 20),
-        "LOCAL RUNNER PROOF - NOT A CLOUD RUN",
+        (width - draw.textlength(label, font=small_font) - 20, 20),
+        label,
         font=small_font,
         fill=CAPTION_FG,
     )
@@ -145,6 +152,12 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=1000)
     parser.add_argument("--pattern", default="*.json")
     parser.add_argument("--font", default=None)
+    parser.add_argument("--badge", default=" CLOUD MACHINE ")
+    parser.add_argument(
+        "--label",
+        default="LOCAL RUNNER PROOF - NOT A CLOUD RUN",
+        help="the note in the top-right corner of every frame",
+    )
     args = parser.parse_args()
 
     font_path = resolve_font(args.font, os.path.abspath(os.path.join(HERE, "..")))
@@ -161,7 +174,7 @@ def main() -> int:
             frame = json.load(fh)
         stem = name[: -len(".json")]
         png = os.path.join(args.out_dir, stem + ".png")
-        draw_frame(frame, png, args.width, args.height, font_path)
+        draw_frame(frame, png, args.width, args.height, font_path, args.badge, args.label)
         # A plain-text twin makes the frame greppable without reading pixels.
         txt = os.path.join(args.out_dir, stem + ".txt")
         with open(txt, "w", encoding="utf-8") as fh:

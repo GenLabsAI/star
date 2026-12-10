@@ -1,4 +1,15 @@
-# Cloud terminal proof (star#54) — LOCAL RUNNER, NOT A CLOUD RUN
+# Cloud terminal proof (star#54)
+
+This directory holds two sets:
+
+- `cloud/` — **a real cloud run**: the real TUI against
+  `https://api.genlabs.dev`, typing into a shell on the GitHub Actions
+  runner the API started. Every frame there says `REAL CLOUD RUN`.
+- this directory and `frames/` — **a local runner proof**, made when no
+  cloud run was reachable. Every frame says `LOCAL RUNNER PROOF - NOT A
+  CLOUD RUN`. The rest of this file describes that local set.
+
+## Local runner proof — not a cloud run
 
 **This is a local proof.** The TUI, the relay protocol and the PTY are
 real, but the machine is this container, not a GenLabs cloud runner. No
