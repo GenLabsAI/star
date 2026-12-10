@@ -83,6 +83,7 @@ type (
 	ActionExternalEditor          struct{}
 	ActionToggleCloudMode         struct{}
 	ActionPushCloudWork           struct{}
+	ActionOpenCloudTerminal       struct{}
 	ActionSetModeYeehaw           struct{}
 	ActionSetModePlan             struct{}
 	ActionToggleSysadminMode      struct{}

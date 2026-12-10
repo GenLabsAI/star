@@ -38,6 +38,7 @@ import (
 	"github.com/charmbracelet/crush/internal/app"
 	"github.com/charmbracelet/crush/internal/attention"
 	"github.com/charmbracelet/crush/internal/clipboard"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
@@ -484,6 +485,13 @@ type UI struct {
 	// cloudPrompt waits for the GitHub token dialog so the prompt can
 	// start once the user pastes a token or skips it.
 	cloudPrompt *cloudPromptPending
+	// cloudTerminal is the open shell on the session's cloud run, nil when
+	// closed. The run and relay session ids are kept so closing records the
+	// close on the same run.
+	cloudTerminal        *CloudTerminal
+	cloudTerminalHandle  cloud.RunTerminal
+	cloudTerminalRunID   string
+	cloudTerminalSession string
 
 	header *header
 
@@ -1291,6 +1299,23 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		paste.Content = strings.ReplaceAll(paste.Content, "\r\n", "\n")
 		msg = paste
 	}
+	// A connected terminal becomes the open pane as soon as the workspace
+	// returns it.
+	if open, ok := msg.(cloudTerminalOpenMsg); ok {
+		cmds = append(cmds, m.adoptCloudTerminal(open))
+		return m, tea.Batch(cmds...)
+	}
+	// The cloud terminal owns its stream messages before any other part of
+	// the UI sees them, and redraws from the emulator after each one.
+	if m.cloudTerminal != nil {
+		switch msg.(type) {
+		case cloudTerminalDataMsg, cloudTerminalClosedMsg:
+			if handled, cmd := m.cloudTerminal.HandleMsg(msg); handled {
+				m.invalidateFrame()
+				return m, cmd
+			}
+		}
+	}
 	if click, ok := msg.(tea.MouseClickMsg); ok {
 		// We only use the left button for now, and the right one in the
 		// mode menu, where it sets the default mode.
@@ -1964,6 +1989,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updateLayoutAndSize()
 		if m.state == uiChat && m.chat.Follow() {
 			m.chat.ScrollToBottom()
+		}
+		if m.cloudTerminal != nil && m.cloudTerminal.Active() {
+			cmds = append(cmds, m.cloudTerminal.Resize(msg.Width, msg.Height))
 		}
 		if firstSize {
 			cmds = append(cmds, m.repaintCmd())
@@ -3371,6 +3399,9 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 	case dialog.ActionOpenCloudWorkList:
 		m.dialog.CloseDialog(dialog.CommandsID)
 		cmds = append(cmds, m.openCloudWorkList())
+	case dialog.ActionOpenCloudTerminal:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		cmds = append(cmds, m.openCloudTerminal())
 	case dialog.ActionCancelWakeup:
 		m.closeWakeupToast()
 		m.com.Workspace.AgentWakeupCancel(msg.SessionID)
@@ -4322,6 +4353,22 @@ func (m *UI) openAuthenticationDialogWithMethod(provider catwalk.Provider, model
 func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 	var cmds []tea.Cmd
 
+	// An open cloud terminal is modal: every key belongs to the remote
+	// shell, including ctrl+c, so a command can be interrupted without
+	// quitting Star. ctrl+] returns to the TUI.
+	if m.cloudTerminal != nil {
+		if key.Matches(msg, m.keyMap.CloudTerminalClose) {
+			return m.closeCloudTerminal()
+		}
+		if !m.cloudTerminal.Active() && key.Matches(msg, m.keyMap.CloudTerminalReconnect) {
+			return m.reconnectCloudTerminal()
+		}
+		if handled, cmd := m.cloudTerminal.HandleMsg(msg); handled {
+			m.invalidateFrame()
+			return cmd
+		}
+	}
+
 	handleGlobalKeys := func(msg tea.KeyPressMsg) bool {
 		switch {
 		case key.Matches(msg, m.keyMap.Help):
@@ -4342,6 +4389,9 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			if cmd := m.openSessionsDialog(); cmd != nil {
 				cmds = append(cmds, cmd)
 			}
+			return true
+		case key.Matches(msg, m.keyMap.CloudTerminal):
+			cmds = append(cmds, m.openCloudTerminal())
 			return true
 		case key.Matches(msg, m.keyMap.Chat.Details) && m.isCompact:
 			m.detailsOpen = !m.detailsOpen
@@ -4991,6 +5041,14 @@ func (m *UI) drawDialogs(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 // drawBackdrop draws everything beneath the dialogs and returns the cursor
 // to show when no dialog is open.
 func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
+	// The cloud terminal takes the whole screen while it is open: the
+	// header carries the CLOUD badge, so the machine is never in doubt.
+	if m.cloudTerminal != nil {
+		m.inlineCursor = nil
+		m.cloudTerminal.Draw(scr, area)
+		return nil
+	}
+
 	layout := m.generateLayout(area.Dx(), area.Dy())
 
 	if m.layout != layout {
