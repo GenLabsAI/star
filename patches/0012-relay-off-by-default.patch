@@ -1,0 +1,197 @@
+diff --git a/packages/app/src/devices/pair-device-section.tsx b/packages/app/src/devices/pair-device-section.tsx
+index d70246f..9ab710b 100644
+--- a/packages/app/src/devices/pair-device-section.tsx
++++ b/packages/app/src/devices/pair-device-section.tsx
+@@ -70,7 +70,10 @@ export function PairDeviceSection({ serverId, onClose, onOpenPassword }: PairDev
+   const [copied, setCopied] = useState(false);
+   const serverFeatures = serverInfo?.features ?? client?.getLastServerInfoMessage()?.features;
+   const supportsPairingRpc = serverFeatures?.daemonStatusRpc === true;
+-  const canConfigureRelay = supportsPairingRpc && serverFeatures?.relayConfig === true;
++  const canConfigureRelay =
++    SHOW_FEATURES.relayPairing &&
++    supportsPairingRpc &&
++    serverFeatures?.relayConfig === true;
+   const passwordConfigured = serverInfo?.passwordConfigured === true;
+   const canSetPassword = canOfferSetPassword(serverInfo, serverFeatures, onOpenPassword);
+ 
+diff --git a/packages/app/src/devices/ways-to-connect.tsx b/packages/app/src/devices/ways-to-connect.tsx
+index ff7ecf9..5ba3223 100644
+--- a/packages/app/src/devices/ways-to-connect.tsx
++++ b/packages/app/src/devices/ways-to-connect.tsx
+@@ -36,6 +36,10 @@ export function WaysToConnect({ serverId, onOpenRelay }: WaysToConnectProps) {
+     [t],
+   );
+ 
++  if (!SHOW_FEATURES.relayPairing) {
++    return null;
++  }
++
+   return (
+     <SettingsSection title={t("devices.waysToConnect")} link={docsLink}>
+       <SettingsCard>
+diff --git a/packages/app/src/feature-flags.ts b/packages/app/src/feature-flags.ts
+index 2c58ffe..ebe81e7 100644
+--- a/packages/app/src/feature-flags.ts
++++ b/packages/app/src/feature-flags.ts
+@@ -13,6 +13,13 @@ export interface FeatureFlags {
+   claudeTheme: boolean;
+   /** Terminal profiles that launch a terminal program instead of an ACP agent. */
+   terminalProfiles: boolean;
++  /**
++   * Relay pairing: the QR / pair-link flows that connect another device to
++   * this machine through Paseo's relay. Off, because Star Desktop ships with
++   * `daemon.relay.enabled: false` and nothing may turn the relay on by itself.
++   * The relay code and the settings behind it stay in place.
++   */
++  relayPairing: boolean;
+   /**
+    * The Settings > Account area. Off because Star Desktop has no account
+    * record: the app and the daemon store no signed-in user, and the only
+@@ -29,6 +36,7 @@ export const SHOW_FEATURES: FeatureFlags = {
+   tailscale: false,
+   claudeTheme: false,
+   terminalProfiles: false,
++  relayPairing: false,
+   account: false,
+ };
+ 
+diff --git a/packages/app/src/hosts/add-host/internal/add-host-method-modal.tsx b/packages/app/src/hosts/add-host/internal/add-host-method-modal.tsx
+index e030614..ac8a3bf 100644
+--- a/packages/app/src/hosts/add-host/internal/add-host-method-modal.tsx
++++ b/packages/app/src/hosts/add-host/internal/add-host-method-modal.tsx
+@@ -11,6 +11,7 @@ import { AdaptiveModalSheet, type SheetHeader } from "@/components/adaptive-moda
+ import { isFdroidBuild } from "@/constants/build-profile";
+ import { isNative } from "@/constants/platform";
+ import { isElectronRuntime } from "@/desktop/host";
++import { SHOW_FEATURES } from "@/feature-flags";
+ import type { Theme } from "@/styles/theme";
+ 
+ const ThemedQrCode = withUnistyles(QrCode);
+@@ -122,7 +123,7 @@ export function AddHostMethodModal({
+         </PressHighlight>
+       ) : null}
+ 
+-      {isNative && !isFdroidBuild ? (
++      {isNative && !isFdroidBuild && SHOW_FEATURES.relayPairing ? (
+         <PressHighlight
+           style={styles.option}
+           onPress={handleScan}
+@@ -139,6 +140,7 @@ export function AddHostMethodModal({
+         </PressHighlight>
+       ) : null}
+ 
++      {SHOW_FEATURES.relayPairing ? (
+       <PressHighlight
+         style={styles.option}
+         onPress={handlePaste}
+@@ -154,6 +156,7 @@ export function AddHostMethodModal({
+           </Text>
+         </View>
+       </PressHighlight>
++      ) : null}
+     </AdaptiveModalSheet>
+   );
+ }
+diff --git a/packages/app/src/screens/open-project-screen.tsx b/packages/app/src/screens/open-project-screen.tsx
+index 4d2dea5..e1fedf9 100644
+--- a/packages/app/src/screens/open-project-screen.tsx
++++ b/packages/app/src/screens/open-project-screen.tsx
+@@ -23,6 +23,7 @@ import {
+ } from "@/constants/layout";
+ import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
+ import { PairDeviceModal } from "@/devices";
++import { SHOW_FEATURES } from "@/feature-flags";
+ import { buildSettingsHostSectionRoute } from "@/utils/host-routes";
+ 
+ export function OpenProjectScreen() {
+@@ -94,7 +95,7 @@ export function OpenProjectScreen() {
+               onPress={handleOpenProviders}
+               testID="open-project-setup-providers"
+             />
+-            {localServerId ? (
++            {localServerId && SHOW_FEATURES.relayPairing ? (
+               <HomeTile
+                 icon={Smartphone}
+                 title={t("openProject.tiles.pairDevice.title")}
+@@ -109,12 +110,14 @@ export function OpenProjectScreen() {
+           <CommunityLinks />
+         </View>
+       </ScrollView>
+-      <PairDeviceModal
+-        serverId={localServerId ?? ""}
+-        visible={isPairDeviceOpen}
+-        onClose={handleClosePairDevice}
+-        testID="open-project-pair-device-modal"
+-      />
++      {SHOW_FEATURES.relayPairing ? (
++        <PairDeviceModal
++          serverId={localServerId ?? ""}
++          visible={isPairDeviceOpen}
++          onClose={handleClosePairDevice}
++          testID="open-project-pair-device-modal"
++        />
++      ) : null}
+       {importSession.sheet}
+     </View>
+   );
+diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
+index 87571a1..b7833a7 100644
+--- a/packages/app/src/screens/settings-screen.tsx
++++ b/packages/app/src/screens/settings-screen.tsx
+@@ -99,6 +99,7 @@ import {
+ } from "@/i18n/locales";
+ import { retryLanguage } from "@/i18n/provider";
+ import { PairDeviceHeaderAction } from "@/devices";
++import { SHOW_FEATURES } from "@/feature-flags";
+ import {
+   HostDevicesPage,
+   HostToolsPage,
+@@ -1626,7 +1627,8 @@ export default function SettingsScreen({ view }: SettingsScreenProps) {
+   const devicesServerId = view.kind === "host" && view.section === "devices" ? view.serverId : null;
+   const detailActions = useMemo(() => {
+     if (pluginGalleryServerId) return <PluginGalleryMenu serverId={pluginGalleryServerId} />;
+-    if (devicesServerId) return <PairDeviceHeaderAction serverId={devicesServerId} />;
++    if (devicesServerId && SHOW_FEATURES.relayPairing)
++      return <PairDeviceHeaderAction serverId={devicesServerId} />;
+     return undefined;
+   }, [devicesServerId, pluginGalleryServerId]);
+   // The gallery and a plugin's page share one width, so opening a plugin keeps the page edges put.
+diff --git a/packages/server/src/server/config.ts b/packages/server/src/server/config.ts
+index 1dc39c2..643dc41 100644
+--- a/packages/server/src/server/config.ts
++++ b/packages/server/src/server/config.ts
+@@ -637,8 +637,9 @@ export function resolveConfigFromPersisted(
+ ): PaseoDaemonConfig {
+   const env = configurationEnvironment(options?.env ?? process.env);
+   const cli = options?.cli;
+-  const relayEnabledFallback =
+-    options?.relayEnabledFallback ?? persisted.daemon?.relay?.enabled === undefined;
++  // Star Desktop ships with the relay off. A persisted value still wins, and
++  // an explicit override still wins; only the silent default changes.
++  const relayEnabledFallback = options?.relayEnabledFallback ?? false;
+   const { overrideControlledPaths, ...settings } = resolveReloadableConfig(persisted, options);
+   const relay = resolveRelayConfig({
+     env,
+@@ -698,8 +699,7 @@ export function resolveReloadableConfig(
+     persisted,
+     cliRelayEnabled: cli?.relayEnabled,
+     cliRelayUseTls: cli?.relayUseTls,
+-    enabledFallback:
+-      options?.relayEnabledFallback ?? persisted.daemon?.relay?.enabled === undefined,
++    enabledFallback: options?.relayEnabledFallback ?? false,
+   });
+   return {
+     ...resolveStaticLoadConfigSettings(env, cli, persisted),
+diff --git a/packages/server/src/server/pairing-offer.ts b/packages/server/src/server/pairing-offer.ts
+index cdf2b21..8d3da9e 100644
+--- a/packages/server/src/server/pairing-offer.ts
++++ b/packages/server/src/server/pairing-offer.ts
+@@ -24,7 +24,7 @@ export async function generateLocalPairingOffer(args: {
+   includeQr?: boolean;
+   logger?: Logger;
+ }): Promise<LocalPairingOffer> {
+-  const relayEnabled = args.relayEnabled ?? true;
++  const relayEnabled = args.relayEnabled ?? false;
+   if (!relayEnabled) {
+     return {
+       relayEnabled: false,

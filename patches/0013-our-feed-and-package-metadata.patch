@@ -1,0 +1,87 @@
+diff --git a/packages/app/src/desktop/updates/desktop-updates.test.ts b/packages/app/src/desktop/updates/desktop-updates.test.ts
+index c8db260..5eaa386 100644
+--- a/packages/app/src/desktop/updates/desktop-updates.test.ts
++++ b/packages/app/src/desktop/updates/desktop-updates.test.ts
+@@ -115,7 +115,7 @@ describe("desktop-updates helpers", () => {
+     const { buildMacAppleSiliconDownloadUrl } = await loadModuleForPlatform("web");
+ 
+     expect(buildMacAppleSiliconDownloadUrl("v0.1.64")).toBe(
+-      "https://github.com/getpaseo/paseo/releases/download/v0.1.64/Paseo-0.1.64-arm64.dmg",
++      "https://github.com/GenLabsAI/star/releases/download/v0.1.64/Star-Desktop-0.1.64-arm64.dmg",
+     );
+     expect(buildMacAppleSiliconDownloadUrl(null)).toBeNull();
+   });
+diff --git a/packages/app/src/desktop/updates/desktop-updates.ts b/packages/app/src/desktop/updates/desktop-updates.ts
+index 526cda7..6f62ec1 100644
+--- a/packages/app/src/desktop/updates/desktop-updates.ts
++++ b/packages/app/src/desktop/updates/desktop-updates.ts
+@@ -49,7 +49,7 @@ export interface LocalDaemonVersionResult {
+   error: string | null;
+ }
+ 
+-const RELEASE_DOWNLOAD_BASE_URL = "https://github.com/getpaseo/paseo/releases/download";
++const RELEASE_DOWNLOAD_BASE_URL = "https://github.com/GenLabsAI/star/releases/download";
+ 
+ function isRecord(value: unknown): value is Record<string, unknown> {
+   return typeof value === "object" && value !== null;
+@@ -241,7 +241,7 @@ export function buildMacAppleSiliconDownloadUrl(version: string | null | undefin
+     return null;
+   }
+ 
+-  return `${RELEASE_DOWNLOAD_BASE_URL}/v${normalizedVersion}/Paseo-${normalizedVersion}-arm64.dmg`;
++  return `${RELEASE_DOWNLOAD_BASE_URL}/v${normalizedVersion}/Star-Desktop-${normalizedVersion}-arm64.dmg`;
+ }
+ 
+ export function buildDaemonUpdateDiagnostics(result: LocalDaemonUpdateResult): string {
+diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
+index 472361d..27cbd51 100644
+--- a/packages/desktop/electron-builder.yml
++++ b/packages/desktop/electron-builder.yml
+@@ -5,7 +5,7 @@ executableName: Star Desktop
+ protocols:
+   - name: Star Desktop agent link
+     schemes:
+-      - paseo
++      - star
+ afterPack: ./scripts/after-pack.js
+ afterSign: ./scripts/after-sign.js
+ directories:
+@@ -37,8 +37,8 @@ extraResources:
+     to: editor-target-icons
+ publish:
+   provider: github
+-  owner: getpaseo
+-  repo: paseo
++  owner: GenLabsAI
++  repo: star
+ mac:
+   artifactName: "Star-Desktop-${version}-${arch}.${ext}"
+   minimumSystemVersion: "13.0.0"
+@@ -65,7 +65,7 @@ linux:
+   category: Development
+   icon: assets
+   artifactName: "Star-Desktop-${version}-${arch}.${ext}"
+-  maintainer: "Mohamed Boudra <hello@moboudra.com>"
++  maintainer: "GenLabs <help@genlabs.dev>"
+   vendor: "Star Desktop"
+   extraResources:
+     - from: bin/stard
+diff --git a/packages/desktop/package.json b/packages/desktop/package.json
+index e82a7e6..2e994cd 100644
+--- a/packages/desktop/package.json
++++ b/packages/desktop/package.json
+@@ -3,11 +3,11 @@
+   "version": "0.20.2",
+   "private": true,
+   "description": "Star Desktop app (Electron wrapper)",
+-  "homepage": "https://paseo.sh",
++  "homepage": "https://deca.genlabs.dev",
+   "license": "Apache-2.0",
+   "author": {
+-    "name": "Mohamed Boudra",
+-    "email": "hello@moboudra.com"
++    "name": "GenLabs",
++    "email": "help@genlabs.dev"
+   },
+   "repository": {
+     "type": "git",

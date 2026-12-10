@@ -4,6 +4,10 @@
 > projects, the two-entry host picker with Cloud, Star first in every list, and
 > the fix for the blocked `initialize` handshake.
 
+> Stage 6 (`docs/star-desktop-stage6.md`) applies the owner's seven decisions:
+> `star://`, the `stard` CLI, the relay off, our feed and package metadata. Where
+> this stage-1 document says a name must stay, stage 6 is the current answer.
+
 Issue: [#51 "Star Desktop is our app, not Paseo"](https://github.com/GenLabsAI/star/issues/51).
 Plan: the issue's first comment (id 7532196604, approved by ccocks).
 

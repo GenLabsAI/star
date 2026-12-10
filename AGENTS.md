@@ -341,25 +341,29 @@ cd launcher && cargo build --release
 # (bin/star-core.exe next to star.exe)
 ```
 
-## Desktop and Web UI (Paseo)
+## Desktop and Web UI (Star Desktop)
 
-The GUI is upstream [`getpaseo/paseo`](https://github.com/getpaseo/paseo), not
-code in this repo: no submodule, no patch overlay and no installer build here.
-Star is one ACP provider in Paseo's config, so the desktop app and the web UI
-the daemon serves both list it from that single entry.
+Star Desktop is our app. Its source is a pinned upstream commit plus the patch
+set in `patches/` (Paseo v0.20.2, `6d9c2f71`); the patches are the desktop code
+in this repository. Star is one ACP provider in the app's config, so the
+desktop app and the web UI the daemon serves both list it from that one entry.
 
-- `internal/cmd/paseo.go` — `star paseo` merges that entry into
+- `internal/cmd/paseo.go` — `star desktop` merges that entry into
   `$PASEO_HOME/config.json`, naming the launcher by its absolute path so no
-  PATH setup is needed; `--check` and `--print` never write.
-- `launcher/src/desktop.rs` — runs `star-core paseo` on every launch (before
-  any network lookup, so it is local and never skipped), installs Paseo's latest
-  desktop app silently per-user from Paseo's releases, and owns the Windows
-  Start Menu shortcut. Everything logs to `~/bin/desktop.log`.
-- `clients/paseo-star/README.md` — the wiring, and what both clients read.
-- `demo/paseo-star/` — a Star-scoped daemon plus its web UI.
+  PATH setup is needed; `--check` and `--print` never write. A fresh config
+  also gets `daemon.relay.enabled: false`; an existing choice is kept.
+- `launcher/src/desktop.rs` — runs `star-core desktop` on every launch (before
+  any network lookup, so it is local and never skipped), installs Star Desktop
+  silently per-user from this repository's releases, migrates the old app once,
+  and owns the Windows Start Menu shortcut. Everything logs to
+  `~/bin/desktop.log`.
+- `patches/` — the 18 patches that turn the pinned upstream tree into Star
+  Desktop, including `star://`, the `stard` CLI, and the relay-off default.
+- `clients/star-desktop/README.md` — the wiring, and what both clients read.
+- `demo/star-desktop/` — a Star-scoped daemon plus its web UI.
 
 Keep the config merge in Go, not in the launcher: the launcher only spawns
-`star-core paseo`, so the core owns the JSON surgery and its tests.
+`star-core desktop`, so the core owns the JSON surgery and its tests.
 
 ### Important Notes
 

@@ -1,0 +1,40 @@
+diff --git a/packages/app/public/index.html b/packages/app/public/index.html
+index 8a473aa..5127125 100644
+--- a/packages/app/public/index.html
++++ b/packages/app/public/index.html
+@@ -6,7 +6,7 @@
+     <meta name="robots" content="noindex,nofollow" />
+     <meta name="theme-color" content="#181B1A" />
+     <meta name="apple-mobile-web-app-capable" content="yes" />
+-    <meta name="apple-mobile-web-app-title" content="Paseo" />
++    <meta name="apple-mobile-web-app-title" content="Star Desktop" />
+     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+     <meta
+       name="viewport"
+diff --git a/packages/app/public/manifest.json b/packages/app/public/manifest.json
+index 6a688ec..9c308fa 100644
+--- a/packages/app/public/manifest.json
++++ b/packages/app/public/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "id": "/",
+-  "name": "Paseo",
+-  "short_name": "Paseo",
++  "name": "Star Desktop",
++  "short_name": "Star Desktop",
+   "description": "Monitor and control local AI coding agents from anywhere.",
+   "start_url": "/",
+   "scope": "/",
+@@ -9,7 +9,11 @@
+   "orientation": "portrait",
+   "theme_color": "#181B1A",
+   "background_color": "#181B1A",
+-  "categories": ["developer", "productivity", "utilities"],
++  "categories": [
++    "developer",
++    "productivity",
++    "utilities"
++  ],
+   "icons": [
+     {
+       "src": "/pwa-icon-192.png",

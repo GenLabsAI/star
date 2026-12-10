@@ -321,6 +321,6 @@ Get-ChildItem -Path $InstallDir -Filter "*.exe" | ForEach-Object {
 Write-Host ""
 Write-Host "Next steps:"
 Write-Host "  1. Open a NEW terminal (so it picks up PATH) and run: star"
-Write-Host "  2. The first run uses the new core immediately; the Paseo desktop"
+Write-Host "  2. The first run uses the new core immediately; the Star Desktop"
 Write-Host "     app installs itself in the background, with Star wired in and a"
 Write-Host "     Start Menu entry."

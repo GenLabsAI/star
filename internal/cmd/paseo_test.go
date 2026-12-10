@@ -30,6 +30,9 @@ func TestWritePaseoProviderCreatesFreshConfig(t *testing.T) {
 				"star": paseoProvider(),
 			},
 		},
+		"daemon": map[string]any{
+			"relay": map[string]any{"enabled": false},
+		},
 		"version": float64(1),
 	}, config)
 
@@ -66,7 +69,7 @@ func TestWritePaseoProviderKeepsEverythingElse(t *testing.T) {
 	var config map[string]any
 	require.NoError(t, json.Unmarshal(body, &config))
 
-	require.Equal(t, map[string]any{"listen": "127.0.0.1:6767", "password": "keep-me"}, config["daemon"])
+	require.Equal(t, map[string]any{"listen": "127.0.0.1:6767", "password": "keep-me", "relay": map[string]any{"enabled": false}}, config["daemon"])
 	require.Equal(t, true, config["features"].(map[string]any)["webUi"].(map[string]any)["enabled"])
 	agents := config["agents"].(map[string]any)
 	require.Equal(t, "my-agent", agents["default"])
@@ -212,14 +215,35 @@ func TestWritePaseoProviderKeepsAWorkingAbsoluteEntry(t *testing.T) {
 
 	changed, err := writePaseoProvider(path)
 	require.NoError(t, err)
-	require.False(t, changed, "a bare name never replaces a working path")
+	require.True(t, changed, "the relay-off default is added")
 	wired, err := paseoWired(path)
 	require.NoError(t, err)
 	require.True(t, wired, "the kept entry counts as wired")
 
 	body, err := os.ReadFile(path)
 	require.NoError(t, err)
-	require.Equal(t, original, string(body))
+	require.Contains(t, string(body), string(quoted),
+		"a bare name never replaces a working path")
+	require.Contains(t, string(body), `"relay": {`)
+}
+
+func TestWritePaseoProviderKeepsAnEnabledRelay(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.json")
+	original := `{"version":1,"daemon":{"relay":{"enabled":true}}}`
+	require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+	changed, err := writePaseoProvider(path)
+	require.NoError(t, err)
+	require.True(t, changed, "the provider is added")
+
+	body, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var config map[string]any
+	require.NoError(t, json.Unmarshal(body, &config))
+	relay := config["daemon"].(map[string]any)["relay"].(map[string]any)
+	require.Equal(t, true, relay["enabled"], "a user's relay choice is never undone")
 }
 
 // coreName is the core file name this platform ships.

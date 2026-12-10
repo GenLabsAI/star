@@ -35,23 +35,32 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0007-hide-tailscale-claude-theme-and-terminal-profiles.patch` | One flag file, `packages/app/src/feature-flags.ts`, hides Tailscale, the Claude theme, and terminal profiles; all three stay in the code and come back by flipping a flag |
 | `0008-import-past-star-conversations.patch` | Imports Star's `crush.db` conversations as read-only Paseo threads once per machine, keeps them out of Star's files, lists them in History with title, folder and last-used time, and marks a folder that is gone |
 | `0009-account-area-and-star-help-links.patch` | Adds a Settings > Account area behind a flag that is off, says "Not signed in" with the missing GenLabs profile data, and points the Settings help links at Star docs and releases instead of `paseo.sh` |
+| `0010-star-url-scheme.patch` | `paseo://` becomes `star://` in the protocol, the desktop bundle origin, the installer protocol registration and the tests |
+| `0011-stard-cli-and-service.patch` | CLI binary, shims and packaged names become `stard`; the desktop starts `stard daemon run` and supervises it |
+| `0012-relay-off-by-default.patch` | Relay defaults off, pairing offers default off, and a `relayPairing` feature flag hides the pairing UI |
+| `0013-our-feed-and-package-metadata.patch` | Release feed, download URL, Linux maintainer and homepage point at GenLabsAI/star and deca.genlabs.dev |
+| `0014-docs-links-stay-upstream.patch` | Help/About and settings docs links stay on the Paseo docs site, as decided |
+| `0015-web-manifest-branding.patch` | Web app manifest and iOS web-app title say Star Desktop |
+| `0016-cli-help-branding.patch` | `stard --help` says Star Desktop CLI; onboarding, pairing and hub commands hidden from help |
+| `0017-empty-state-wording.patch` | Empty workspace cards say Setup Star and Open a Star session |
+| `0018-scheme-classification.patch` | Link classification uses `STAR_LINK_SCHEME` everywhere |
 
-## Not in a patch, on purpose
 
-These need a decision from ccocks, or a build:
+## Kept on purpose
 
-- `appId: sh.paseo.desktop` and the `paseo://` scheme — stage 1 keeps them.
-- The update feed: `publish.owner/repo` in `packages/desktop/electron-builder.yml`
-  and `RELEASE_DOWNLOAD_BASE_URL` in
-  `packages/app/src/desktop/updates/desktop-updates.ts`.
-- `maintainer` and `homepage` metadata: need our support address and site.
-- The relay defaults (`relay.paseo.sh`, `app.paseo.sh`).
-- `PASEO_HOME`, `~/.paseo`, port 6767 and the bundled `paseo` CLI.
+`PASEO_HOME`, `~/.paseo`, `PASEO_*`, port 6767 and `paseo.json` hold user state
+or an upstream format, so they keep their names. `appId: sh.paseo.desktop` is
+kept as the upgrade identity: our installer can replace the old app in place,
+with one app and one shortcut. It is not shown to the user. The npm package
+names `@getpaseo/*` and the IPC channel prefix `paseo:` are internal too.
+
+Still needed before a release:
+
 - Icon binaries (`icon.icns`, `icon.ico`, the PNGs): regenerate with
-  `node assets/brand/build-app-icons.mjs`. The desktop build script now runs it.
+  `node assets/brand/build-app-icons.mjs`. The desktop build script runs it.
 - The placeholder star mark: our designers must approve or replace it.
-- Everything in the Star repo (launcher, docs): done in stage 2, except the
-  decisions above.
+- A release CI job for the Electron app in `GenLabsAI/star`.
 - A cloud host transport: `star cloud session` holds a real cloud session, but
-  Paseo cannot attach a session as a host until the account API returns a host
+  the app cannot attach a session as a host until the account API returns a host
   endpoint or Star runs a daemon in the cloud.
+- Signing: none, by decision.

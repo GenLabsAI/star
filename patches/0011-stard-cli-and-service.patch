@@ -1,0 +1,560 @@
+diff --git a/packages/app/src/i18n/resources/ar.ts b/packages/app/src/i18n/resources/ar.ts
+index b8515b3..d204f1d 100644
+--- a/packages/app/src/i18n/resources/ar.ts
++++ b/packages/app/src/i18n/resources/ar.ts
+@@ -1654,7 +1654,7 @@ export const ar: TranslationResources = {
+       fullStatus: {
+         title: "الوضع الكامل",
+         modalTitle: "حالة Daemon",
+-        hint: "يقوم بتشغيل`paseo daemon status`ويظهر الإخراج",
++        hint: "يقوم بتشغيل`stard daemon status`ويظهر الإخراج",
+         view: "عرض الحالة",
+         copied: "تم نسخ الحالة إلى الحافظة.",
+         fetchFailed: "فشل جلب حالة البرنامج الخفي:{{message}}",
+@@ -1776,7 +1776,7 @@ export const ar: TranslationResources = {
+         statusFailed: "غير قادر على التحقق من حالة تثبيت CLI.",
+         installFailed: "غير قادر على تثبيت Star DesktopCLI.",
+         uninstallFailed: "تعذر إلغاء تثبيت Paseo CLI.",
+-        keptForeign: "تم الإبقاء على أمر paseo لم يثبته Star Desktop. احذفه بنفسك لإلغاء تثبيته.",
++        keptForeign: "تم الإبقاء على أمر stard لم يثبته Star Desktop. احذفه بنفسك لإلغاء تثبيته.",
+       },
+     },
+   },
+diff --git a/packages/app/src/i18n/resources/en.ts b/packages/app/src/i18n/resources/en.ts
+index 05f1ff7..71ceadc 100644
+--- a/packages/app/src/i18n/resources/en.ts
++++ b/packages/app/src/i18n/resources/en.ts
+@@ -1681,7 +1681,7 @@ export const en = {
+       fullStatus: {
+         title: "Full status",
+         modalTitle: "Daemon status",
+-        hint: "Runs `paseo daemon status` and shows the output",
++        hint: "Runs `stard daemon status` and shows the output",
+         view: "View status",
+         copied: "Status copied to clipboard.",
+         fetchFailed: "Failed to fetch daemon status: {{message}}",
+@@ -1804,7 +1804,7 @@ export const en = {
+         installFailed: "Unable to install the Paseo CLI.",
+         uninstallFailed: "Unable to uninstall the Paseo CLI.",
+         keptForeign:
+-          "Kept a paseo command that Paseo didn't install. Remove it yourself to uninstall it.",
++          "Kept a stard command that Star Desktop didn't install. Remove it yourself to uninstall it.",
+       },
+     },
+   },
+diff --git a/packages/app/src/i18n/resources/es.ts b/packages/app/src/i18n/resources/es.ts
+index ea418e5..04bf4ee 100644
+--- a/packages/app/src/i18n/resources/es.ts
++++ b/packages/app/src/i18n/resources/es.ts
+@@ -1691,7 +1691,7 @@ export const es: TranslationResources = {
+       fullStatus: {
+         title: "Estado completo",
+         modalTitle: "EstadoDaemon",
+-        hint: "Ejecuta`paseo daemon status`y muestra la salida.",
++        hint: "Ejecuta`stard daemon status`y muestra la salida.",
+         view: "Ver estado",
+         copied: "Estado copiado al portapapeles.",
+         fetchFailed: "No se pudo recuperar el estado del demonio:{{message}}",
+@@ -1825,7 +1825,7 @@ export const es: TranslationResources = {
+         installFailed: "No se puede instalar elStar DesktopCLI.",
+         uninstallFailed: "No se pudo desinstalar la CLI de Star Desktop.",
+         keptForeign:
+-          "Se conservó un comando paseo que Star Desktop no instaló. Elimínalo tú mismo para desinstalarlo.",
++          "Se conservó un comando stard que Star Desktop no instaló. Elimínalo tú mismo para desinstalarlo.",
+       },
+     },
+   },
+diff --git a/packages/app/src/i18n/resources/fr.ts b/packages/app/src/i18n/resources/fr.ts
+index ae571de..0c5ef6b 100644
+--- a/packages/app/src/i18n/resources/fr.ts
++++ b/packages/app/src/i18n/resources/fr.ts
+@@ -1684,7 +1684,7 @@ export const fr: TranslationResources = {
+       fullStatus: {
+         title: "Statut complet",
+         modalTitle: "Statut du daemon",
+-        hint: "Exécute `paseo daemon status` et affiche la sortie",
++        hint: "Exécute `stard daemon status` et affiche la sortie",
+         view: "Afficher le statut",
+         copied: "Statut copié dans le presse-papiers.",
+         fetchFailed: "Impossible de récupérer le statut du daemon : {{message}}",
+@@ -1820,7 +1820,7 @@ export const fr: TranslationResources = {
+         installFailed: "Impossible d’installer la CLI Star Desktop.",
+         uninstallFailed: "Impossible de désinstaller la CLI Star Desktop.",
+         keptForeign:
+-          "Une commande paseo qui n’a pas été installée par Star Desktop a été conservée. Supprimez-la vous-même pour la désinstaller.",
++          "Une commande stard qui n’a pas été installée par Star Desktop a été conservée. Supprimez-la vous-même pour la désinstaller.",
+       },
+     },
+   },
+diff --git a/packages/app/src/i18n/resources/ja.ts b/packages/app/src/i18n/resources/ja.ts
+index 484a293..b0e488e 100644
+--- a/packages/app/src/i18n/resources/ja.ts
++++ b/packages/app/src/i18n/resources/ja.ts
+@@ -1669,7 +1669,7 @@ export const ja: TranslationResources = {
+       fullStatus: {
+         title: "詳細ステータス",
+         modalTitle: "デーモンのステータス",
+-        hint: "`paseo daemon status`を実行して出力を表示します",
++        hint: "`stard daemon status`を実行して出力を表示します",
+         view: "ステータスを表示",
+         copied: "ステータスをクリップボードにコピーしました。",
+         fetchFailed: "デーモンのステータスの取得に失敗しました: {{message}}",
+@@ -1795,7 +1795,7 @@ export const ja: TranslationResources = {
+         installFailed: "Paseo CLIをインストールできません。",
+         uninstallFailed: "Paseo CLI をアンインストールできません。",
+         keptForeign:
+-          "Star Desktopがインストールしていないpaseoコマンドは残しました。アンインストールするには手動で削除してください。",
++          "Star Desktopがインストールしていないstardコマンドは残しました。アンインストールするには手動で削除してください。",
+       },
+     },
+   },
+diff --git a/packages/app/src/i18n/resources/ko.ts b/packages/app/src/i18n/resources/ko.ts
+index a1290d7..72fdc77 100644
+--- a/packages/app/src/i18n/resources/ko.ts
++++ b/packages/app/src/i18n/resources/ko.ts
+@@ -1660,7 +1660,7 @@ export const ko: TranslationResources = {
+       fullStatus: {
+         title: "전체 상태",
+         modalTitle: "데몬 상태",
+-        hint: "`paseo daemon status`를 실행하고 출력을 표시합니다",
++        hint: "`stard daemon status`를 실행하고 출력을 표시합니다",
+         view: "상태 보기",
+         copied: "상태가 클립보드에 복사되었습니다.",
+         fetchFailed: "데몬 상태를 가져오지 못했습니다: {{message}}",
+@@ -1787,7 +1787,7 @@ export const ko: TranslationResources = {
+         installFailed: "Paseo CLI를 설치할 수 없습니다.",
+         uninstallFailed: "Paseo CLI를 제거할 수 없습니다.",
+         keptForeign:
+-          "Star Desktop가 설치하지 않은 paseo 명령은 그대로 두었습니다. 제거하려면 직접 삭제하세요.",
++          "Star Desktop가 설치하지 않은 stard 명령은 그대로 두었습니다. 제거하려면 직접 삭제하세요.",
+       },
+     },
+   },
+diff --git a/packages/app/src/i18n/resources/pt-BR.ts b/packages/app/src/i18n/resources/pt-BR.ts
+index 8d09aed..850e0e1 100644
+--- a/packages/app/src/i18n/resources/pt-BR.ts
++++ b/packages/app/src/i18n/resources/pt-BR.ts
+@@ -1681,7 +1681,7 @@ export const ptBR: TranslationResources = {
+       fullStatus: {
+         title: "Status completo",
+         modalTitle: "Status do daemon",
+-        hint: "Executa `paseo daemon status` e mostra a saída",
++        hint: "Executa `stard daemon status` e mostra a saída",
+         view: "Ver status",
+         copied: "Status copiado para a área de transferência.",
+         fetchFailed: "Falha ao buscar status do daemon: {{message}}",
+@@ -1809,7 +1809,7 @@ export const ptBR: TranslationResources = {
+         installFailed: "Não foi possível instalar a CLI do Star Desktop.",
+         uninstallFailed: "Não foi possível desinstalar a CLI do Star Desktop.",
+         keptForeign:
+-          "Um comando paseo que o Star Desktop não instalou foi mantido. Remova-o manualmente para desinstalar.",
++          "Um comando stard que o Star Desktop não instalou foi mantido. Remova-o manualmente para desinstalar.",
+       },
+     },
+   },
+diff --git a/packages/app/src/i18n/resources/ru.ts b/packages/app/src/i18n/resources/ru.ts
+index 979f414..7dcb2e8 100644
+--- a/packages/app/src/i18n/resources/ru.ts
++++ b/packages/app/src/i18n/resources/ru.ts
+@@ -1675,7 +1675,7 @@ export const ru: TranslationResources = {
+       fullStatus: {
+         title: "Полный статус",
+         modalTitle: "Статус демона",
+-        hint: "Выполняет команду `paseo daemon status` и показывает результат",
++        hint: "Выполняет команду `stard daemon status` и показывает результат",
+         view: "Посмотреть статус",
+         copied: "Статус скопирован в буфер обмена.",
+         fetchFailed: "Не удалось получить статус демона: {{message}}",
+@@ -1807,7 +1807,7 @@ export const ru: TranslationResources = {
+         installFailed: "Не удалось установить Paseo CLI.",
+         uninstallFailed: "Не удалось удалить Paseo CLI.",
+         keptForeign:
+-          "Команда paseo, установленная не Star Desktop, оставлена. Чтобы удалить её, сделайте это вручную.",
++          "Команда stard, установленная не Star Desktop, оставлена. Чтобы удалить её, сделайте это вручную.",
+       },
+     },
+   },
+diff --git a/packages/app/src/i18n/resources/zh-CN.ts b/packages/app/src/i18n/resources/zh-CN.ts
+index b365810..6ebe207 100644
+--- a/packages/app/src/i18n/resources/zh-CN.ts
++++ b/packages/app/src/i18n/resources/zh-CN.ts
+@@ -1642,7 +1642,7 @@ export const zhCN: TranslationResources = {
+       fullStatus: {
+         title: "完整状态",
+         modalTitle: "Daemon 状态",
+-        hint: "运行 `paseo daemon status` 并显示输出",
++        hint: "运行 `stard daemon status` 并显示输出",
+         view: "查看状态",
+         copied: "状态已复制到剪贴板。",
+         fetchFailed: "获取 daemon 状态失败：{{message}}",
+@@ -1760,7 +1760,7 @@ export const zhCN: TranslationResources = {
+         statusFailed: "无法检查 CLI 安装状态。",
+         installFailed: "无法安装 Paseo CLI。",
+         uninstallFailed: "无法卸载 Paseo CLI。",
+-        keptForeign: "已保留一个不是由 Star Desktop 安装的 paseo 命令。如需卸载，请手动删除。",
++        keptForeign: "已保留一个不是由 Star Desktop 安装的 stard 命令。如需卸载，请手动删除。",
+       },
+     },
+   },
+diff --git a/packages/cli/bin/paseo b/packages/cli/bin/stard
+similarity index 100%
+rename from packages/cli/bin/paseo
+rename to packages/cli/bin/stard
+diff --git a/packages/cli/package.json b/packages/cli/package.json
+index 6853d6a..30c0df2 100644
+--- a/packages/cli/package.json
++++ b/packages/cli/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "@getpaseo/cli",
+   "version": "0.20.2",
+-  "description": "Paseo CLI - control your AI coding agents from the command line",
++  "description": "Star Desktop CLI - control your AI coding agents from the command line",
+   "license": "Apache-2.0",
+   "repository": {
+     "type": "git",
+@@ -9,7 +9,7 @@
+     "directory": "packages/cli"
+   },
+   "bin": {
+-    "paseo": "bin/paseo"
++    "stard": "bin/stard"
+   },
+   "files": [
+     "bin",
+diff --git a/packages/cli/src/cli.ts b/packages/cli/src/cli.ts
+index a5898fe..abbbe87 100644
+--- a/packages/cli/src/cli.ts
++++ b/packages/cli/src/cli.ts
+@@ -317,7 +317,7 @@ function createRootProgram(): Command {
+   const program = new Command();
+ 
+   program
+-    .name("paseo")
++    .name("stard")
+     .description("Paseo CLI - control your AI coding agents from the command line")
+     .version(VERSION, "-v, --version", "output the version number")
+     // Global output options
+diff --git a/packages/cli/src/run.ts b/packages/cli/src/run.ts
+index 0efb935..5aee58c 100644
+--- a/packages/cli/src/run.ts
++++ b/packages/cli/src/run.ts
+@@ -22,7 +22,7 @@ export function createCliParseArgv(input: {
+     return invocation;
+   }
+ 
+-  const nodeArgv = input.nodeArgv ?? ["paseo", "paseo"];
++  const nodeArgv = input.nodeArgv ?? ["stard", "stard"];
+   const isOnboardRootFlag = invocation.argv[0] === "--relay" || invocation.argv[0] === "--no-relay";
+   let cliArgv = invocation.argv;
+   if (invocation.argv.length === 0) {
+@@ -34,7 +34,7 @@ export function createCliParseArgv(input: {
+ }
+ 
+ // The program that started the CLI can close its end of stdout before the output
+-// is written, as `paseo ls | head -1` or a launcher that discards output does.
++// is written, as `stard ls | head -1` or a launcher that discards output does.
+ // Drop the output nobody reads and let the command finish, instead of surfacing
+ // the failed write as an uncaught error.
+ function ignoreClosedStdout(error: NodeJS.ErrnoException): void {
+diff --git a/packages/desktop/bin/paseo b/packages/desktop/bin/stard
+similarity index 74%
+rename from packages/desktop/bin/paseo
+rename to packages/desktop/bin/stard
+index c26b65e..07ea479 100755
+--- a/packages/desktop/bin/paseo
++++ b/packages/desktop/bin/stard
+@@ -7,7 +7,7 @@ case "$SCRIPT_PATH" in
+   *) SCRIPT_PATH="$(pwd)/$SCRIPT_PATH" ;;
+ esac
+ 
+-# Follow symlinks so `/usr/local/bin/paseo` resolves back into the app bundle.
++# Follow symlinks so `/usr/local/bin/stard` resolves back into the app bundle.
+ while [ -L "$SCRIPT_PATH" ]; do
+   SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)
+   LINK_TARGET=$(readlink "$SCRIPT_PATH")
+@@ -21,7 +21,7 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)
+ RESOURCES_DIR=$(CDPATH= cd -- "${SCRIPT_DIR}/.." && pwd)
+ 
+ MACOS_DIR="${RESOURCES_DIR}/../MacOS"
+-MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/Paseo Helper (Plugin).app/Contents/MacOS/Paseo Helper (Plugin)"
++MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/Star Desktop Helper (Plugin).app/Contents/MacOS/Paseo Helper (Plugin)"
+ 
+ # macOS CLI invocations must enter Electron through the Plugin Helper: it runs
+ # as an LSUIElement agent (avoiding main APPL Dock/UI lifecycle inheritance)
+@@ -29,16 +29,16 @@ MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/Paseo Helper (Plugin).ap
+ # forked plugin workers can load third-party native .node addons.
+ if [ -d "${MACOS_DIR}" ]; then
+   if [ ! -x "${MACOS_HELPER_EXECUTABLE}" ]; then
+-    echo "Bundled Paseo Helper (Plugin) executable not found at ${MACOS_HELPER_EXECUTABLE}" >&2
++    echo "Bundled Star Desktop Helper (Plugin) executable not found at ${MACOS_HELPER_EXECUTABLE}" >&2
+     exit 1
+   fi
+   APP_EXECUTABLE="${MACOS_HELPER_EXECUTABLE}"
+-elif [ -x "${RESOURCES_DIR}/../Paseo.bin" ]; then
+-  APP_EXECUTABLE="${RESOURCES_DIR}/../Paseo.bin"
++elif [ -x "${RESOURCES_DIR}/../Star Desktop.bin" ]; then
++  APP_EXECUTABLE="${RESOURCES_DIR}/../Star Desktop.bin"
+ elif [ -x "${RESOURCES_DIR}/../Paseo" ]; then
+   APP_EXECUTABLE="${RESOURCES_DIR}/../Paseo"
+ else
+-  echo "Bundled Paseo executable not found relative to ${RESOURCES_DIR}" >&2
++  echo "Bundled Star Desktop executable not found relative to ${RESOURCES_DIR}" >&2
+   exit 1
+ fi
+ 
+diff --git a/packages/desktop/bin/paseo.cmd b/packages/desktop/bin/stard.cmd
+similarity index 76%
+rename from packages/desktop/bin/paseo.cmd
+rename to packages/desktop/bin/stard.cmd
+index 2dac445..d31a6b9 100644
+--- a/packages/desktop/bin/paseo.cmd
++++ b/packages/desktop/bin/stard.cmd
+@@ -3,9 +3,9 @@ setlocal
+ 
+ set "SCRIPT_DIR=%~dp0"
+ set "RESOURCES_DIR=%SCRIPT_DIR%.."
+-set "APP_EXECUTABLE=%RESOURCES_DIR%\..\Paseo.exe"
++set "APP_EXECUTABLE=%RESOURCES_DIR%\..\Star Desktop.exe"
+ if not exist "%APP_EXECUTABLE%" (
+-  echo Bundled Paseo executable not found at %APP_EXECUTABLE% 1>&2
++  echo Bundled Star Desktop executable not found at %APP_EXECUTABLE% 1>&2
+   exit /b 1
+ )
+ 
+diff --git a/packages/desktop/e2e/packaged-app-smoke.js b/packages/desktop/e2e/packaged-app-smoke.js
+index 99a8e54..42cc2af 100644
+--- a/packages/desktop/e2e/packaged-app-smoke.js
++++ b/packages/desktop/e2e/packaged-app-smoke.js
+@@ -85,7 +85,7 @@ function getCliShimPath(appPath) {
+   }
+ 
+   if (process.platform === "win32") {
+-    return path.join(appPath, "resources", "bin", "paseo.cmd");
++    return path.join(appPath, "resources", "bin", "stard.cmd");
+   }
+ 
+   return path.join(appPath, "resources", "bin", "paseo");
+diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
+index 25c3fbb..472361d 100644
+--- a/packages/desktop/electron-builder.yml
++++ b/packages/desktop/electron-builder.yml
+@@ -51,8 +51,8 @@ mac:
+   entitlements: build/entitlements.mac.plist
+   entitlementsInherit: build/entitlements.mac.inherit.plist
+   extraResources:
+-    - from: bin/paseo
+-      to: bin/paseo
++    - from: bin/stard
++      to: bin/stard
+     - from: assets/icon.png
+       to: icon.png
+   target:
+@@ -68,8 +68,8 @@ linux:
+   maintainer: "Mohamed Boudra <hello@moboudra.com>"
+   vendor: "Star Desktop"
+   extraResources:
+-    - from: bin/paseo
+-      to: bin/paseo
++    - from: bin/stard
++      to: bin/stard
+     - from: assets/icon.png
+       to: icon.png
+   target:
+@@ -90,15 +90,15 @@ appImage:
+   # Keep the AppImage filename stable across versions (no ${version}) so
+   # electron-updater overwrites the file in place instead of renaming it to a new
+   # versioned path. A rename orphans the old binary, breaks desktop shortcuts, and
+-  # dangles the ~/.local/bin/paseo CLI symlink, which points at $APPIMAGE. The
++  # dangles the ~/.local/bin/stard CLI symlink, which points at $APPIMAGE. The
+   # version stays discoverable via the release tag and the in-app version.
+   artifactName: "Star-Desktop-${arch}.${ext}"
+ win:
+   artifactName: "Star-Desktop-Setup-${version}-${arch}.${ext}"
+   icon: assets/icon.ico
+   extraResources:
+-    - from: bin/paseo.cmd
+-      to: bin/paseo.cmd
++    - from: bin/stard.cmd
++      to: bin/stard.cmd
+   target:
+     - target: nsis
+       arch:
+diff --git a/packages/desktop/src/daemon/cli/entrypoints.ts b/packages/desktop/src/daemon/cli/entrypoints.ts
+index 9b983c4..9eb6a28 100644
+--- a/packages/desktop/src/daemon/cli/entrypoints.ts
++++ b/packages/desktop/src/daemon/cli/entrypoints.ts
+@@ -10,7 +10,7 @@ import {
+ } from "../package-paths.js";
+ 
+ const CLI_PACKAGE_NAME = "@getpaseo/cli";
+-const CLI_BIN_ENTRY = `${CLI_PACKAGE_NAME}/bin/paseo`;
++const CLI_BIN_ENTRY = `${CLI_PACKAGE_NAME}/bin/stard`;
+ const CLI_RUN_ENTRY = `${CLI_PACKAGE_NAME}/dist/run.js`;
+ 
+ const esmRequire = createRequire(__filename);
+diff --git a/packages/desktop/src/daemon/daemon-manager.ts b/packages/desktop/src/daemon/daemon-manager.ts
+index 774e9b9..caf4fc2 100644
+--- a/packages/desktop/src/daemon/daemon-manager.ts
++++ b/packages/desktop/src/daemon/daemon-manager.ts
+@@ -33,7 +33,8 @@ import {
+   sendLocalTransportMessage,
+   closeLocalTransportSession,
+ } from "./local-transport.js";
+-import { createNodeEntrypointInvocation, resolveDaemonRunnerEntrypoint } from "./runtime-paths.js";
++import { createNodeEntrypointInvocation } from "./runtime-paths.js";
++import { resolveExternalCliEntrypoint } from "./cli/entrypoints.js";
+ import {
+   ExternalCliCommandError,
+   runExternalCliJsonCommand,
+@@ -309,10 +310,12 @@ async function startDaemon(): Promise<DesktopDaemonStatus> {
+   }
+ 
+   const home = getPaseoHome();
++  // The background service is `stard`: the desktop starts the renamed CLI in
++  // the foreground, and the CLI starts and supervises the daemon under it.
+   const invocation = createNodeEntrypointInvocation({
+-    entrypoint: resolveDaemonRunnerEntrypoint(),
++    entrypoint: resolveExternalCliEntrypoint(),
+     argvMode: "node-script",
+-    args: [],
++    args: ["daemon", "run", "--home", home],
+     baseEnv: process.env,
+   });
+   try {
+diff --git a/packages/desktop/src/daemon/desktop-packaging.test.ts b/packages/desktop/src/daemon/desktop-packaging.test.ts
+index 2390d91..5fcdf43 100644
+--- a/packages/desktop/src/daemon/desktop-packaging.test.ts
++++ b/packages/desktop/src/daemon/desktop-packaging.test.ts
+@@ -157,7 +157,7 @@ describe("desktop packaging", () => {
+   });
+ 
+   // electron-builder packs production dependencies declared in package.json into
+-  // app.asar. Runtime code in runtime-paths.ts and bin/paseo dynamically resolves
++  // app.asar. Runtime code in runtime-paths.ts and bin/stard dynamically resolves
+   // these workspace packages by string, so static analysis (TypeScript, Knip) cannot
+   // see the link. If a runtime-required workspace dep is dropped from
+   // dependencies, the build still succeeds but ships a broken bundle. This
+diff --git a/packages/desktop/src/integrations/cli-install/install.ts b/packages/desktop/src/integrations/cli-install/install.ts
+index ac5aac7..9aa8efc 100644
+--- a/packages/desktop/src/integrations/cli-install/install.ts
++++ b/packages/desktop/src/integrations/cli-install/install.ts
+@@ -67,7 +67,7 @@ export async function installCli(): Promise<InstallStatus> {
+ }
+ 
+ /**
+- * Removes the CLI only when the file at the target is the one this app installs, so a `paseo` the
++ * Removes the CLI only when the file at the target is the one this app installs, so a `stard` the
+  * user put there some other way survives. The shell rc PATH line stays: it is harmless and other
+  * tools in ~/.local/bin rely on it.
+  */
+@@ -76,7 +76,7 @@ export async function uninstallCli(): Promise<InstallStatus> {
+   if (await isOwnInstall(targetPath)) {
+     await fs.unlink(targetPath);
+   } else if (await pathOrSymlinkExists(targetPath)) {
+-    log.warn("[integrations] Left a paseo CLI this app did not install", { targetPath });
++    log.warn("[integrations] Left a stard CLI this app did not install", { targetPath });
+   }
+   return getCliInstallStatus();
+ }
+diff --git a/packages/desktop/src/integrations/cli-install/path.test.ts b/packages/desktop/src/integrations/cli-install/path.test.ts
+index 77d340b..5504b9b 100644
+--- a/packages/desktop/src/integrations/cli-install/path.test.ts
++++ b/packages/desktop/src/integrations/cli-install/path.test.ts
+@@ -10,9 +10,9 @@ describe("cli-install-path", () => {
+         platform: "darwin",
+         isPackaged: true,
+         executablePath: "/Applications/Paseo.app/Contents/MacOS/Paseo",
+-        shimPath: "/Applications/Paseo.app/Contents/Resources/bin/paseo",
++        shimPath: "/Applications/Paseo.app/Contents/Resources/bin/stard",
+       }),
+-    ).toBe("/Applications/Paseo.app/Contents/Resources/bin/paseo");
++    ).toBe("/Applications/Paseo.app/Contents/Resources/bin/stard");
+   });
+ 
+   it("prefers the original AppImage path on linux", () => {
+@@ -21,7 +21,7 @@ describe("cli-install-path", () => {
+         platform: "linux",
+         isPackaged: true,
+         executablePath: "/tmp/.mount_paseo123/paseo",
+-        shimPath: "/tmp/.mount_paseo123/resources/bin/paseo",
++        shimPath: "/tmp/.mount_paseo123/resources/bin/stard",
+         appImagePath: "/home/user/Applications/Paseo.AppImage",
+       }),
+     ).toBe("/home/user/Applications/Paseo.AppImage");
+@@ -33,9 +33,9 @@ describe("cli-install-path", () => {
+         platform: "linux",
+         isPackaged: true,
+         executablePath: "/opt/Paseo/Paseo",
+-        shimPath: "/opt/Paseo/resources/bin/paseo",
++        shimPath: "/opt/Paseo/resources/bin/stard",
+       }),
+-    ).toBe("/opt/Paseo/resources/bin/paseo");
++    ).toBe("/opt/Paseo/resources/bin/stard");
+   });
+ 
+   it("falls back to the shim on windows and in development", () => {
+@@ -44,24 +44,24 @@ describe("cli-install-path", () => {
+         platform: "win32",
+         isPackaged: true,
+         executablePath: "C:\\Users\\user\\AppData\\Local\\Programs\\Paseo\\Paseo.exe",
+-        shimPath: "C:\\Users\\user\\AppData\\Local\\Programs\\Paseo\\resources\\bin\\paseo.cmd",
++        shimPath: "C:\\Users\\user\\AppData\\Local\\Programs\\Paseo\\resources\\bin\\stard.cmd",
+       }),
+-    ).toBe("C:\\Users\\user\\AppData\\Local\\Programs\\Paseo\\resources\\bin\\paseo.cmd");
++    ).toBe("C:\\Users\\user\\AppData\\Local\\Programs\\Paseo\\resources\\bin\\stard.cmd");
+ 
+     expect(
+       resolveCliInstallSourcePath({
+         platform: "linux",
+         isPackaged: false,
+         executablePath: "/opt/Paseo/paseo",
+-        shimPath: "/opt/Paseo/resources/bin/paseo",
++        shimPath: "/opt/Paseo/resources/bin/stard",
+       }),
+-    ).toBe("/opt/Paseo/resources/bin/paseo");
++    ).toBe("/opt/Paseo/resources/bin/stard");
+   });
+ });
+ 
+ describe("CLI executable selection", () => {
+   const resolveWorkspaceCli = () =>
+-    createRequire(import.meta.url).resolve("@getpaseo/cli/bin/paseo");
++    createRequire(import.meta.url).resolve("@getpaseo/cli/bin/stard");
+ 
+   it("uses the workspace CLI for an unpackaged Electron launcher", () => {
+     expect(
+diff --git a/packages/desktop/src/integrations/cli-install/path.ts b/packages/desktop/src/integrations/cli-install/path.ts
+index 0cad7fc..ed653f9 100644
+--- a/packages/desktop/src/integrations/cli-install/path.ts
++++ b/packages/desktop/src/integrations/cli-install/path.ts
+@@ -38,7 +38,7 @@ export function resolveCliShimPath(input: {
+ }): string {
+   if (!input.isPackaged) return input.resolveWorkspaceCli();
+ 
+-  const filename = input.platform === "win32" ? "paseo.cmd" : "paseo";
++  const filename = input.platform === "win32" ? "stard.cmd" : "stard";
+   if (input.platform === "darwin") {
+     const bundle = input.executablePath.replace(/\/Contents\/MacOS\/.+$/, "");
+     return path.join(bundle, "Contents", "Resources", "bin", filename);
+diff --git a/packages/desktop/src/integrations/cli-install/paths.ts b/packages/desktop/src/integrations/cli-install/paths.ts
+index 1f7bf98..ce3fb2d 100644
+--- a/packages/desktop/src/integrations/cli-install/paths.ts
++++ b/packages/desktop/src/integrations/cli-install/paths.ts
+@@ -9,7 +9,7 @@ export function getLocalBinDir(): string {
+ }
+ 
+ export function getCliTargetPath(): string {
+-  const filename = process.platform === "win32" ? "paseo.cmd" : "paseo";
++  const filename = process.platform === "win32" ? "stard.cmd" : "stard";
+   return path.join(getLocalBinDir(), filename);
+ }
+ 
+@@ -18,6 +18,6 @@ export function getBundledCliShimPath(): string {
+     platform: process.platform,
+     isPackaged: app.isPackaged,
+     executablePath: app.getPath("exe"),
+-    resolveWorkspaceCli: () => createRequire(__filename).resolve("@getpaseo/cli/bin/paseo"),
++    resolveWorkspaceCli: () => createRequire(__filename).resolve("@getpaseo/cli/bin/stard"),
+   });
+ }
