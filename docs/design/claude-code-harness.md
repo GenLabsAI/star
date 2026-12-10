@@ -90,7 +90,7 @@ If the loop moved out, these would go:
 - `internal/agent/agent.go` and `coordinator.go`: 5,657 lines.
 - `internal/agent/tools`: 10,667 lines in 53 files.
 - `internal/agent/templates`: 768 lines.
-- Most of `internal/permission`: 2,034 lines, which exists to approve Star's
+- Most of `internal/permission`: 773 lines, which exists to approve Star's
   own tool calls.
 
 That is about 17,000 to 19,000 lines and roughly 30 tool registrations. Six
@@ -105,7 +105,7 @@ MCP client code, hooks, and the config.
 
 Star has two separate ACP parts. They point in opposite directions.
 
-**Star as an ACP agent (server).** `internal/acp` (2,011 lines) makes Star
+**Star as an ACP agent (server).** `internal/acp` (1,579 lines) makes Star
 itself an ACP agent over stdio. `star acp` starts it. Paseo, the desktop and
 web UI, drives Star that way. This part has nothing to do with running a
 harness: it is Star offering itself to someone else.
