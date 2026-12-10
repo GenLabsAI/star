@@ -89,6 +89,11 @@ type KeyMap struct {
 	Tab        key.Binding
 	ToggleYolo key.Binding
 	ShiftTab   key.Binding
+	// CloudTerminal opens a shell on the cloud machine the session's run
+	// lives on; CloudTerminalClose returns to the TUI from it.
+	CloudTerminal          key.Binding
+	CloudTerminalClose     key.Binding
+	CloudTerminalReconnect key.Binding
 }
 
 func DefaultKeyMap() KeyMap {
@@ -332,6 +337,18 @@ func DefaultKeyMap() KeyMap {
 	km.Initialize.Enter = key.NewBinding(
 		key.WithKeys("enter"),
 		key.WithHelp("enter", "select"),
+	)
+	km.CloudTerminal = key.NewBinding(
+		key.WithKeys("alt+t"),
+		key.WithHelp("alt+t", "cloud terminal"),
+	)
+	km.CloudTerminalClose = key.NewBinding(
+		key.WithKeys("ctrl+]"),
+		key.WithHelp("ctrl+]", "close terminal"),
+	)
+	km.CloudTerminalReconnect = key.NewBinding(
+		key.WithKeys("alt+r"),
+		key.WithHelp("alt+r", "reconnect terminal"),
 	)
 
 	return km

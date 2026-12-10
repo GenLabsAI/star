@@ -45,6 +45,11 @@ type AppWorkspace struct {
 	// are never written to disk or logged.
 	cloudTokens    map[string]string
 	cloudTokenSkip map[string]bool
+	// cloudThreads and cloudRunIDs map a chat to the account thread and
+	// run behind its cloud terminal, so every open and close lands on one
+	// run record instead of a new one per key press.
+	cloudThreads map[string]string
+	cloudRunIDs  map[string]string
 }
 
 // NewAppWorkspace creates a new AppWorkspace wrapping the given app
