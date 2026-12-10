@@ -1,6 +1,6 @@
 # Claude Code harness spike: Star draws a real adapter turn
 
-`claude-harness-spike.gif` and `frames/*.png` are a recording of the real Star
+`claude-harness-spike.gif` (in this folder) and `frames/*.png` are a recording of the real Star
 TUI drawing one turn from the real adapter,
 `@agentclientprotocol/claude-agent-acp` 0.116.0. Three frames, about eighteen
 seconds, 170x45 cells (1700x1000) with truecolour.
