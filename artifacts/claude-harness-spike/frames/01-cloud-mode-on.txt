@@ -1,0 +1,44 @@
+                                                                                                                                                                          
+                                                                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                                                          
+                                                                                                                                          New Session                     
+                                                                                                                                                                          
+                                                                                                                                          ~/work                          
+                                                                                                                                                                          
+                                                                                                                                          ◇ Cloud Demo via Local Mock     
+                                                                                                                                            0% (0) $0.00                  
+                                                                                                                                                                          
+                                                                                                                                          Modified Files ──────────────   
+                                                                                                                                                                          
+                                                                                                                                          None                            
+                                                                                                                                                                          
+                                                                                                                                          LSPs ────────────────────────   
+                                                                                                                                                                          
+                                                                                                                                          None                            
+                                                                                                                                                                          
+                                                                                                                                          MCPs ────────────────────────   
+                                                                                                                                                                          
+                                                                                                                                          None                            
+                                                                                                                                                                          
+                                                                                                                                          Skills ──────────────────────   
+                                                                                                                                                                          
+                                                                                                                                          ● crush-config                  
+                                                                                                                                          ● crush-hooks                   
+                                                                                                                                          ● jq                            
+                                                                                                                                                                          
+                                                                                                                                                                          
+                                                                                                                                                                          
+                                                                                                                                                                          
+                                                                                                                                                                          
+                                                                                                                                                                          
+   > Ready...                                                                                                                                                             
+ :::                                                                                                                                                                      
+ :::                                                                                                                                                                      
+                                                                                                                                                                          
+  CLOUD   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar • ctrl+j newline • ctrl+c quit •

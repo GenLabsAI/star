@@ -1,0 +1,19 @@
+{
+  "output": "claude-harness-spike",
+  "width": 1700,
+  "duration_ms": 2600,
+  "frames": [
+    {
+      "image": "frames/01-cloud-mode-on.png",
+      "caption": "Cloud mode on: the CLOUD badge is set, nothing sent yet."
+    },
+    {
+      "image": "frames/02-tool-call-from-harness.png",
+      "caption": "The harness runs a Bash tool; Star draws the row while it runs."
+    },
+    {
+      "image": "frames/03-turn-answered.png",
+      "caption": "The turn from the real adapter: tool result, answer, footer."
+    }
+  ]
+}
