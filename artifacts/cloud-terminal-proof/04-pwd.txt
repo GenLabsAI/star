@@ -1,0 +1,57 @@
+caption: Typed pwd: the shell starts in the run's working tree
+size: 200x54 cells
+
+ CLOUD   Terminal on work    run 324c28de-0e3e-485c-88d4-c8a8aa36aa34
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/tmp/star-cloud-54/workspace $ pwd
+/tmp/star-cloud-54/workspace
+/tmp/star-cloud-54/workspace $
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ctrl+] close · alt+r reconnect

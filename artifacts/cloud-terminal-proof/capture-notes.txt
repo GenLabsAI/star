@@ -1,0 +1,13 @@
+frames: 10
+cells: 200x54
+render: 1700x1000
+- tui-ready: Star TUI ready at 1700x1000 (200x54 cells)
+- cloud-mode: Cloud mode on: the CLOUD badge is in the status bar
+- opened: Cloud terminal open: a real PTY on the run's machine, marked CLOUD
+- pwd: Typed pwd: the shell starts in the run's working tree
+- ls: Typed ls: real files on the cloud machine
+- git-status: Typed git status: a real git working tree
+- cat-readme: Typed cat README.md: real file contents
+- fullscreen: less runs full-screen in the cloud terminal: a real PTY with cursor addressing
+- resized: Pane resized to 150x40: the PTY and the full TUI reflow
+- closed: Closed the cloud terminal and returned to the chat

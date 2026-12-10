@@ -1,0 +1,57 @@
+caption: less runs full-screen in the cloud terminal: a real PTY with cursor addressing
+size: 200x54 cells
+
+ CLOUD   Terminal on work    run 324c28de-0e3e-485c-88d4-c8a8aa36aa34
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# Cloud terminal proof
+
+This tree is on the run's machine.
+README.md (END)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ctrl+] close · alt+r reconnect

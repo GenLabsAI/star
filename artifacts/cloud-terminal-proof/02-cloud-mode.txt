@@ -1,0 +1,57 @@
+caption: Cloud mode on: the CLOUD badge is in the status bar
+size: 200x54 cells
+
+
+                                                                                                                                                                        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                                                        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                                                        de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                                                        ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                                                        ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                                                        ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                                                        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+                                                                                                                                                                        New Session
+
+                                                                                                                                                                        ~/work
+
+                                                                                                                                                                        ◇ Cloud Demo via Local Mock
+                                                                                                                                                                          0% (0) $0.00
+
+                                                                 ╭────────────────────────────────────────────────────────────────────╮                                 Modified Files ──────────────
+                                                                 │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
+                                                                 │                                                                    │                                 None
+                                                                 │ > cloud                                                            │
+                                                                 │                                                                    │                                 LSPs ────────────────────────
+                                                                 │ Cloud Mode                                                         │
+                                                                 │ Run prompts on a cloud machine                                     │                                 None
+                                                                 │ Push Cloud Work                                                    │
+                                                                 │ Commit and push this session's cloud changes                       │                                 MCPs ────────────────────────
+                                                                 │ Open Cloud Terminal                                                │
+                                                                 │ A shell on the cloud machine this thread runs on                   │                                 None
+                                                                 │                                                                    │
+                                                                 │                                                                    │                                 Skills ──────────────────────
+                                                                 │                                                                    │
+                                                                 │                                                                    │                                 ● crush-config
+                                                                 │                                                                    │                                 ● crush-hooks
+                                                                 │                                                                    │                                 ● jq
+                                                                 │                                                                    │
+                                                                 │                                                                    │
+                                                                 │                                                                    │
+                                                                 │ enter confirm • esc exit • ↑/↓ choose                              │
+                                                                 ╰────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+   > Ready for instructions
+ :::
+ :::
+
+  CLOUD   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar • ctrl+j newline • ctrl+c quit • ctrl+g more
+
