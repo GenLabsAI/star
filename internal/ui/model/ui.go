@@ -1390,10 +1390,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.closeWakeupToast()
 	case pubsub.Event[pubsub.WakeupCanceledEvent]:
 		m.closeWakeupToast()
-	case monitorToastTickMsg:
-		if cmd := m.monitorToastTick(); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
 	case busyStateMsg:
 		cmds = append(cmds, m.applyBusyState(msg)...)
 	case promptQueueMsg:
@@ -4352,16 +4348,9 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 
 	// Route keys to the dialog when one is open. A terminal the user has
 	// tabbed away from no longer swallows keys; its own shortcuts were
-	// handled above and everything else belongs to the focused view. A
-	// pass-through toast, such as the monitor toast, only claims its own
-	// keys: typing keeps going to the composer while Star watches a command.
+	// handled above and everything else belongs to the focused view.
 	if m.dialog.HasDialogs() && m.frontTerminal() == nil {
-		if _, ok := m.dialog.DialogLast().(dialog.KeyPassThrough); !ok {
-			return m.handleDialogMsg(msg)
-		}
-		if cmd := m.handleDialogMsg(msg); cmd != nil {
-			return cmd
-		}
+		return m.handleDialogMsg(msg)
 	}
 
 	// Tab always toggles focus between editor and chat, even when
