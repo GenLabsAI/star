@@ -1,0 +1,12 @@
+Cloud Claude Code turn failed: The Claude Code harness needs a Claude credential on this cloud machine. Set ANTHROPIC_API_KEY (or a Claude Code login token) on the machine that starts the cloud turn.
+relay: waiting for the runner
+relay: waiting for the runner
+relay: waiting for the runner
+relay: waiting for the runner
+relay: waiting for the runner
+relay: waiting for the runner
+relay: waiting for the runner
+relay: waiting for the runner
+relay: waiting for the runner
+
+initialize failed: null

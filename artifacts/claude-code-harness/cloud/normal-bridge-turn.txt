@@ -1,0 +1,10 @@
+create: HTTP 200 {"memory_expires_at":"2026-12-12T10:55:45+00:00","memory_project_key":"","memory_token":"deca_mem_eyJleHAiOjE3OTcwNzI5NDUsInBrIjoiIiwic2lkIjoiODRlYWQ0YzgtZGFiOS00OWY0LTgwMTYtMWEwYTIyOWU1YzE0Iiwic3ViIjoib3BlbmNvZGVAZ2VubGFicy1tYW5hZ2VkLWFjY291bnQuY29tIiwidHlwIjoibWVtb3J5IiwidiI6MX0.b8a8782802e5fb61e3
+relay: connected
+relay: waiting for the runner
+relay: waiting for the runner
+
+initialize: ok
+session: sess-cloud-1
+2 + 2 = 4.
+prompt result: {"jsonrpc": "2.0", "id": "session/prompt", "result": {"stopReason": "end_turn", "usage": {"inputTokens": 1326, "outputTokens": 10, "totalTokens": 1336}}, "seq": 10, "epoch": "1b7c7def"}
+delete: HTTP 200

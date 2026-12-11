@@ -123,20 +123,30 @@ A `harness` value on the session-create call only chooses which workflow
 starts, because the sealed bridge cannot choose an agent for itself. The
 value in `acp_init` stays the authority the worker checks, so a turn that
 lands on the wrong worker fails loudly instead of silently using a
-different agent.
+different agent. A live runner is reused only for the same harness.
 
-Proven locally against a relay stand-in: a real prompt ran `echo` through
-Claude Code and returned `cloud-harness-ok`, and a turn with no credential
-was refused with the message above. Proof:
-`artifacts/claude-code-harness/cloud-worker-local.txt` and
-`cloud-worker-no-credential.txt`.
+### Live
+
+The worker and the route are on the default branch of both repos, and the
+API is deployed. Measured on 2026-12-11:
+
+- An unknown harness value is refused: `HTTP 400 {"error": "Unknown
+  harness: bogus"}`.
+- A turn with `"harness": "claude-code"` dispatches `acp-session-claude.yml`
+  and runs on a real runner. Without a credential it ends with "The Claude
+  Code harness needs a Claude credential on this cloud machine", as above.
+- A normal turn, with no harness, still runs on the sealed bridge and
+  answered "2 + 2 = 4." with `end_turn`.
+- On one chat id, alternating Claude and normal turns never reused a runner
+  of the other kind.
+
+Proof: `artifacts/claude-code-harness/cloud/` and
+`cloud-worker-local.txt`, `cloud-worker-no-credential.txt`.
 
 ## What is still missing
 
-- Cloud side: the worker branch is not merged to its default branch, so no
-  dispatched job runs it; the API route that picks the Claude workflow is
-  not deployed; and star's cloud mode is not built, because the rule is
-  that the backend goes live first.
+- Star's cloud mode is not built. It waits for a Claude credential, and the
+  rule is that the backend goes live before star depends on it.
 - The live cloud proof needs a Claude credential for the cloud machine
   (`ANTHROPIC_API_KEY` or a Claude Code login token). The worker and star
   both say so plainly when it is absent.
