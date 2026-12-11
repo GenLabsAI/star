@@ -1777,6 +1777,8 @@ func protoToSession(s proto.Session) session.Session {
 		Cost:             s.Cost,
 		Todos:            protoToTodos(s.Todos),
 		Channel:          s.Channel,
+		Machine:          s.Machine,
+		WorkingDir:       s.WorkingDir,
 		CreatedAt:        s.CreatedAt,
 		UpdatedAt:        s.UpdatedAt,
 	}

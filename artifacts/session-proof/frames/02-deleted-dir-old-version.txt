@@ -1,0 +1,6 @@
+[>4m[?1049h[?25l[?5W[?2004h[?1002h[?1006h]2;Star[>4;2m[>1u[H[2J[>4m[<1u[H[?1049l[?25h[?2004l[?1002l[?1003l[?1006l]2;[?2026$p[?2027$p[c]11;?[c]11;?[c          
+  [101m [m[1;97;101mERROR[m[101m [m 
+          
+  Failed to change directory: chdir /workspace/chats/ed391b449c579d02ecf63a92/.proofwork/session-proof/lost-dir: no such file or directory.
+
+older version exit: 1

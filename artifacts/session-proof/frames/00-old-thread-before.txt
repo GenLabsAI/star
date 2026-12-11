@@ -1,0 +1,2 @@
+columns: id, parent_session_id, title, message_count, prompt_tokens, completion_tokens, cost, updated_at, created_at, summary_message_id, todos, channel
+no machine/working_dir columns: written by the older version

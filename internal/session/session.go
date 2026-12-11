@@ -50,9 +50,15 @@ func HasIncompleteTodos(todos []Todo) bool {
 }
 
 type Session struct {
-	ID               string
-	ParentSessionID  string
-	Title            string
+	ID              string
+	ParentSessionID string
+	Title           string
+	// Machine names the computer that created the thread, and WorkingDir
+	// the directory it was working in. Both are recorded so a thread can
+	// say where it came from and so its directory can be recreated if it
+	// is deleted.
+	Machine          string
+	WorkingDir       string
 	MessageCount     int64
 	PromptTokens     int64
 	CompletionTokens int64
@@ -104,12 +110,18 @@ type service struct {
 	// SQLite and incorrectly clear the UI "~" marker.
 	estimatedUsageMu sync.RWMutex
 	estimatedUsage   map[string]bool
+
+	// machine and workingDir are stamped on every new session.
+	machine    string
+	workingDir string
 }
 
 func (s *service) Create(ctx context.Context, title string) (Session, error) {
 	dbSession, err := s.q.CreateSession(ctx, db.CreateSessionParams{
-		ID:    uuid.New().String(),
-		Title: title,
+		ID:         uuid.New().String(),
+		Title:      title,
+		Machine:    s.machine,
+		WorkingDir: s.workingDir,
 	})
 	if err != nil {
 		return Session{}, err
@@ -125,6 +137,8 @@ func (s *service) CreateTaskSession(ctx context.Context, toolCallID, parentSessi
 		ID:              toolCallID,
 		ParentSessionID: sql.NullString{String: parentSessionID, Valid: true},
 		Title:           title,
+		Machine:         s.machine,
+		WorkingDir:      s.workingDir,
 	})
 	if err != nil {
 		return Session{}, err
@@ -253,6 +267,8 @@ func (s *service) CreateTitleSession(ctx context.Context, parentSessionID string
 		ID:              "title-" + parentSessionID,
 		ParentSessionID: sql.NullString{String: parentSessionID, Valid: true},
 		Title:           "Generate a title",
+		Machine:         s.machine,
+		WorkingDir:      s.workingDir,
 	})
 	if err != nil {
 		return Session{}, err
@@ -471,6 +487,8 @@ func (s *service) fromDBItem(item db.Session) Session {
 		ID:               item.ID,
 		ParentSessionID:  item.ParentSessionID.String,
 		Title:            item.Title,
+		Machine:          item.Machine,
+		WorkingDir:       item.WorkingDir,
 		MessageCount:     item.MessageCount,
 		PromptTokens:     item.PromptTokens,
 		CompletionTokens: item.CompletionTokens,
@@ -587,14 +605,30 @@ func (s *service) SkillsEnabled(ctx context.Context) ([]string, error) {
 	return s.q.ListSkillsEnabled(ctx)
 }
 
-func NewService(q *db.Queries, conn *sql.DB) Service {
+// Option configures a session service.
+type Option func(*service)
+
+// WithOrigin sets the machine and working directory recorded on new
+// sessions, so each thread knows where it came from.
+func WithOrigin(machine, workingDir string) Option {
+	return func(s *service) {
+		s.machine = machine
+		s.workingDir = workingDir
+	}
+}
+
+func NewService(q *db.Queries, conn *sql.DB, opts ...Option) Service {
 	broker := pubsub.NewBroker[Session]()
-	return &service{
+	s := &service{
 		Broker:         broker,
 		db:             conn,
 		q:              q,
 		estimatedUsage: make(map[string]bool),
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // CreateAgentToolSessionID creates a session ID for agent tool sessions using the format "messageID$$toolCallID"

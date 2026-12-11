@@ -34,6 +34,7 @@ import (
 	"github.com/charmbracelet/crush/internal/hooks"
 	"github.com/charmbracelet/crush/internal/log"
 	"github.com/charmbracelet/crush/internal/lsp"
+	"github.com/charmbracelet/crush/internal/machine"
 	"github.com/charmbracelet/crush/internal/mcpname"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/permission"
@@ -145,7 +146,7 @@ type App struct {
 // interactive, so it calls InitCoderAgent or InitCoderAgentNonInteractive.
 func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr *skills.Manager) *App {
 	q := db.New(conn)
-	sessions := session.NewService(q, conn)
+	sessions := session.NewService(q, conn, session.WithOrigin(machine.Name(), store.WorkingDir()))
 	messages := message.NewService(q)
 	searchSvc := search.NewService(conn, messages)
 	files := history.NewService(q, conn)

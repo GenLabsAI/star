@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/charmbracelet/crush/internal/agent"
 	mcptools "github.com/charmbracelet/crush/internal/agent/tools/mcp"
@@ -50,7 +51,16 @@ func (b *Backend) GetSession(ctx context.Context, workspaceID, sessionID string)
 		return session.Session{}, err
 	}
 
-	return ws.Sessions.Get(ctx, sessionID)
+	sess, err := ws.Sessions.Get(ctx, sessionID)
+	if err != nil {
+		return sess, err
+	}
+	// Opening a thread whose directory was deleted recreates it empty, so
+	// the thread carries on instead of locking the user out.
+	if err := session.EnsureWorkingDir(sess); err != nil {
+		slog.Warn("Failed to recreate the thread's directory", "session", sessionID, "error", err)
+	}
+	return sess, nil
 }
 
 // ListSessions returns all sessions in the given workspace.

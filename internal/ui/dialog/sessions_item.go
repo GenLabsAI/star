@@ -88,6 +88,16 @@ func (s *SessionItem) InfoText() string {
 	return humanize.Time(time.Unix(s.UpdatedAt, 0))
 }
 
+// rowTitle returns the title drawn for the row. A thread from another
+// machine carries the machine's name in the title, so a read-only thread is
+// never a silent surprise even when the info column is hidden.
+func (s *SessionItem) rowTitle() string {
+	if session.ReadOnlyReason(s.Session) != "" {
+		return s.Title + " · from " + s.Session.Machine
+	}
+	return s.Title
+}
+
 // SetHideInfo controls whether the timestamp info column is shown. The
 // dialog hides it uniformly when it would crowd the title.
 func (s *SessionItem) SetHideInfo(v bool) {
@@ -127,7 +137,7 @@ func (s *SessionItem) Render(width int) string {
 		}
 	}
 
-	return s.renderSessionRow(styles, s.Title, info, width)
+	return s.renderSessionRow(styles, s.rowTitle(), info, width)
 }
 
 // busyText returns the styled busy glyph drawn left of the title, or "" when

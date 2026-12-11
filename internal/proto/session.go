@@ -30,10 +30,15 @@ type Session struct {
 	Cost             float64 `json:"cost"`
 	Todos            []Todo  `json:"todos,omitempty"`
 	Channel          string  `json:"channel,omitempty"`
-	CreatedAt        int64   `json:"created_at"`
-	UpdatedAt        int64   `json:"updated_at"`
-	IsBusy           bool    `json:"is_busy"`
-	AttachedClients  int     `json:"attached_clients"`
+	// Machine names the computer the thread was created on, and
+	// WorkingDir the directory it works in. A thread from another
+	// machine is readable here but read-only.
+	Machine         string `json:"machine,omitempty"`
+	WorkingDir      string `json:"working_dir,omitempty"`
+	CreatedAt       int64  `json:"created_at"`
+	UpdatedAt       int64  `json:"updated_at"`
+	IsBusy          bool   `json:"is_busy"`
+	AttachedClients int    `json:"attached_clients"`
 }
 
 // Todo represents a single todo entry on a session in the proto layer.

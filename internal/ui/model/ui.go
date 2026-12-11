@@ -6350,6 +6350,14 @@ func (m *UI) sendMessageInternal(content string, hidden, queue bool, attachments
 		return util.ReportError(err)
 	}
 
+	// Only a thread from another computer is read-only. Say why instead of
+	// masking it or hiding the thread.
+	if m.session != nil {
+		if reason := session.ReadOnlyReason(*m.session); reason != "" {
+			return util.ReportError(errors.New(reason))
+		}
+	}
+
 	// Any new prompt supersedes a pending, unconfirmed plan.
 	m.setPlanReadyPending("")
 	m.turnOutcome = ""

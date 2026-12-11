@@ -1,0 +1,2 @@
+columns: id, parent_session_id, title, message_count, prompt_tokens, completion_tokens, cost, updated_at, created_at, summary_message_id, todos, channel, machine, working_dir
+row: ('c3a9bb9c-d83e-4f1a-94ce-5c151cf302f3', '', '')

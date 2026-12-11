@@ -1599,6 +1599,11 @@ func ResolveCwd(cmd *cobra.Command) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("failed to resolve directory: %v", err)
 		}
+		// A thread whose directory was deleted still opens: recreate the
+		// directory empty instead of locking the user out.
+		if err := os.MkdirAll(abs, 0o755); err != nil {
+			return "", fmt.Errorf("failed to create directory: %v", err)
+		}
 		err = os.Chdir(abs)
 		if err != nil {
 			return "", fmt.Errorf("failed to change directory: %v", err)

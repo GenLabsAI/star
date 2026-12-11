@@ -1,0 +1,41 @@
+                                                                                                                                                      
+ │ hello from the older star                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                           de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                      ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   Done. I ran  pwd ; this thread is working in the directory shown above.                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                      ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+   ◇ Mock via Mock in 0s • 22:29 ──────────────────────────────────────────────────────────────────────────────────   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                                      
+                                                                                                                      Thread proof                    
+                                                                                                                                                      
+                                                                                                                      freebuff/ed391b449c579d02ecf6   
+                                                                                                                      3a92                            
+                                                                                                                      /workspace/chats/ed391b449c57   
+                                                                                                                      9d02ecf63a92/.proofwork/sessi   
+                                                                                                                      on-proof/old-thread             
+                                                                                                                                                      
+                                                                                                                      ◇ Mock via Mock                 
+                                                                                                                        3% (6.2K) $0.00               
+                                                                                                                                                      
+                                                                                                                      Modified Files ──────────────   
+                                                                                                                                                      
+                                                                                                                      None                            
+                                                                                                                                                      
+                                                                                                                      LSPs ────────────────────────   
+                                                                                                                                                      
+                                                                                                                      ● gopls unstarted               
+                                                                                                                                                      
+                                                                                                                      MCPs ────────────────────────   
+                                                                                                                                                      
+                                                                                                                      None                            
+                                                                                                                                                      
+                                                                                                                      Skills ──────────────────────   
+                                                                                                                                                      
+                                                                                                                      ● builtin-skills                
+                                                                                                                      ● crush-config                  
+  !  Where is this thread working?                                                                                    ● crush-hooks                   
+ :::                                                                                                                  ● jq                            
+ :::                                                                                                                  ● shell-builtins                
+                                                                                                                      ● tui-walkthrough               
+  YOLO MODE   tab focus chat • shift+tab mode • ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …

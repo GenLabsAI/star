@@ -146,7 +146,7 @@ func (h *header) drawHeader(
 // renderHeaderDetails renders the details section of the header.
 func renderHeaderDetails(
 	com *common.Common,
-	session *session.Session,
+	sess *session.Session,
 	lspErrorCount int,
 	detailsOpen bool,
 	availWidth int,
@@ -160,6 +160,12 @@ func renderHeaderDetails(
 	t := com.Styles
 
 	var parts []string
+
+	// A thread from another computer is read-only here: name the machine
+	// it came from, so the reason is plain on screen.
+	if reason := session.ReadOnlyReason(*sess); reason != "" {
+		parts = append(parts, t.Header.Percentage.Render("read-only · from "+sess.Machine))
+	}
 
 	// Subagents work out of sight in compact mode, so the header carries
 	// a live count of how many are still going.
@@ -179,9 +185,9 @@ func renderHeaderDetails(
 
 	// The window of the current session's model, which may not be the default.
 	if contextWindow > 0 {
-		percentage := (float64(session.CompletionTokens+session.PromptTokens) / float64(contextWindow)) * 100
+		percentage := (float64(sess.CompletionTokens+sess.PromptTokens) / float64(contextWindow)) * 100
 		percentageText := fmt.Sprintf("%d%%", int(percentage))
-		if session.EstimatedUsage {
+		if sess.EstimatedUsage {
 			percentageText = "~" + percentageText
 		}
 		formattedPercentage := t.Header.Percentage.Render(percentageText)

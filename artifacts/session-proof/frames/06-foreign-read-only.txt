@@ -1,0 +1,41 @@
+                                                                                                                                                      
+ │ hello from the other laptop                                                                                        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                           de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                      ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   Done. I ran  pwd ; this thread is working in the directory shown above.                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                      ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+   ◇ Mock via Mock in 0s • 22:30 ──────────────────────────────────────────────────────────────────────────────────   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                                      
+                                                                                                                      Thread proof                    
+                                                                                                                                                      
+                                                                                                                      read-only · from other-laptop   
+                                                                                                                                                      
+                                                                                                                      freebuff/ed391b449c579d02ecf6   
+                                                                                                                      3a92                            
+                                                                                                                      /workspace/chats/ed391b449c57   
+                                                                                                                      9d02ecf63a92/.proofwork/sessi   
+                                                                                                                      on-proof/other-laptop           
+                                                                                                                                                      
+                                                                                                                      ◇ Mock via Mock                 
+                                                                                                                        3% (6.2K) $0.00               
+                                                                                                                                                      
+                                                                                                                      Modified Files ──────────────   
+                                                                                                                                                      
+                                                                                                                      None                            
+                                                                                                                                                      
+                                                                                                                      LSPs ────────────────────────   
+                                                                                                                                                      
+                                                                                                                      ● gopls unstarted               
+                                                                                                                                                      
+                                                                                                                      MCPs ────────────────────────   
+                                                                                                                                                      
+                                                                                                                      None                            
+                                                                                                                                                      
+                                                                                                                      Skills ──────────────────────   
+                                                                                                                                                      
+  !  Go crazy                                                                                                         ● builtin-skills                
+ :::                                                                                                                  ● crush-config                  
+ :::                                                                                                                  ● crush-hooks                   
+                                                                                                                      ● jq                            
+ ERROR  This thread is from other-laptop. It is readable here, but it can only continue on other-laptop.              ● shell-builtins

@@ -1,0 +1,2 @@
+columns: id, parent_session_id, title, message_count, prompt_tokens, completion_tokens, cost, updated_at, created_at, summary_message_id, todos, channel, machine, working_dir
+row: ('4a2e78d6-1c29-4539-9326-f01ab2fa5e75', 'k2dusdo699', '/workspace/chats/ed391b449c579d02ecf63a92/.proofwork/session-proof/lost-dir')

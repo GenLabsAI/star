@@ -521,6 +521,11 @@ func (b *Backend) CreateWorkspace(args proto.Workspace) (*Workspace, proto.Works
 	}
 
 	id := uuid.New().String()
+	// A workspace whose directory was deleted still opens: Star recreates
+	// it empty instead of refusing the workspace and its threads.
+	if err := os.MkdirAll(args.Path, 0o755); err != nil {
+		return nil, proto.Workspace{}, fmt.Errorf("failed to create workspace directory: %w", err)
+	}
 	cfg, err := config.Init(context.Background(), args.Path, args.DataDir, args.Debug)
 	if err != nil {
 		return nil, proto.Workspace{}, fmt.Errorf("failed to initialize config: %w", err)

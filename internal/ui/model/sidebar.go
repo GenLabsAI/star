@@ -12,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 	mcp "github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/logo"
 	"github.com/charmbracelet/crush/internal/ui/styles"
@@ -140,6 +141,13 @@ func (m *UI) updateSidebarScrollState() {
 	contentWidth := max(width-2, 1)
 
 	title := t.Sidebar.SessionTitle.Width(contentWidth).MaxHeight(2).Render(m.session.Title)
+
+	// A thread from another machine is read-only: say which machine it
+	// came from, right under the title.
+	readOnly := ""
+	if session.ReadOnlyReason(*m.session) != "" {
+		readOnly = t.Resource.AdditionalText.Render("read-only · from " + m.session.Machine)
+	}
 	cwd := common.PrettyPathWithBranch(t, m.com.Workspace.WorkingDir(), m.gitBranchLabel(), contentWidth)
 	sidebarLogo := m.sidebarLogo
 	if height < logoHeightBreakpoint {
@@ -166,14 +174,16 @@ func (m *UI) updateSidebarScrollState() {
 	// Build the scrollable content. The subagent section renders empty
 	// until something is dispatched, so it takes no space in a session
 	// that never uses them.
-	sections := []string{
-		title,
-		"",
+	sections := []string{title, ""}
+	if readOnly != "" {
+		sections = append(sections, readOnly, "")
+	}
+	sections = append(sections,
 		cwd,
 		"",
 		m.modelInfo(contentWidth),
 		"",
-	}
+	)
 	subAgents := m.subAgentStatuses()
 	if subAgentSection := m.subAgentsInfo(subAgents, contentWidth, len(subAgents), true); subAgentSection != "" {
 		sections = append(sections, subAgentSection, "")

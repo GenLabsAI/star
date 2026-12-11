@@ -1,0 +1,4 @@
+$ ls -la /workspace/chats/ed391b449c579d02ecf63a92/.proofwork/session-proof/lost-dir
+total 8
+drwxr-xr-x 2 fbed391b449c579d02ecf63a92 freebuff 4096 Dec 11 22:30 .
+drwxr-xr-x 8 fbed391b449c579d02ecf63a92 freebuff 4096 Dec 11 22:30 ..

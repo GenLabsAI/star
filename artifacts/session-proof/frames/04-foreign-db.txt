@@ -1,0 +1,2 @@
+columns: id, parent_session_id, title, message_count, prompt_tokens, completion_tokens, cost, updated_at, created_at, summary_message_id, todos, channel, machine, working_dir
+row: ('a4e1d71b-aba1-4eda-bd77-b9284659c967', 'other-laptop', '/workspace/chats/ed391b449c579d02ecf63a92/.proofwork/session-proof/other-laptop')

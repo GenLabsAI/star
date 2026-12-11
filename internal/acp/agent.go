@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/csync"
 	"github.com/charmbracelet/crush/internal/message"
+	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/version"
 	"github.com/coder/acp-go-sdk"
 )
@@ -130,6 +131,11 @@ func (a *Agent) NewSession(ctx context.Context, params acp.NewSessionRequest) (a
 	if !filepath.IsAbs(params.Cwd) {
 		return acp.NewSessionResponse{}, acp.NewInvalidParams("cwd must be an absolute path")
 	}
+	// The client names the directory the new thread works in. Recreate it
+	// if it is gone, so the thread opens instead of being locked out.
+	if err := os.MkdirAll(params.Cwd, 0o755); err != nil {
+		return acp.NewSessionResponse{}, fmt.Errorf("failed to create the thread's directory: %w", err)
+	}
 
 	sess, err := a.app.Sessions.Create(ctx, "ACP Session")
 	if err != nil {
@@ -167,24 +173,34 @@ func (a *Agent) LoadSession(ctx context.Context, params acp.LoadSessionRequest) 
 	}
 
 	// Verify the session exists.
-	session, err := a.app.Sessions.Get(ctx, sessionID)
+	sess, err := a.app.Sessions.Get(ctx, sessionID)
 	if err != nil {
 		return acp.LoadSessionResponse{}, err
 	}
 
-	if _, ok := a.sessionModes.Get(session.ID); !ok {
-		a.sessionModes.Set(session.ID, modeAsk)
+	// A thread whose directory was deleted still opens: recreate it empty
+	// so the thread carries on. A thread from another computer stays
+	// readable; only a prompt is refused, in Prompt below.
+	if err := os.MkdirAll(params.Cwd, 0o755); err != nil {
+		slog.Warn("Failed to create the thread's directory", "dir", params.Cwd, "error", err)
+	}
+	if err := session.EnsureWorkingDir(sess); err != nil {
+		slog.Warn("Failed to recreate the thread's directory", "session", sessionID, "error", err)
+	}
+
+	if _, ok := a.sessionModes.Get(sess.ID); !ok {
+		a.sessionModes.Set(sess.ID, modeAsk)
 	}
 
 	// Stop any previous sink for this session before creating a new one.
-	if prev, ok := a.sinks.Take(session.ID); ok {
+	if prev, ok := a.sinks.Take(sess.ID); ok {
 		prev.Stop()
 	}
 
 	// Create and start the event sink for future updates.
-	sink := NewSink(context.Background(), a.conn, session.ID, a.app.Store())
+	sink := NewSink(context.Background(), a.conn, sess.ID, a.app.Store())
 	sink.Start(a.app.Messages, a.app.Permissions, a.app.Sessions)
-	a.sinks.Set(session.ID, sink)
+	a.sinks.Set(sess.ID, sink)
 
 	// Load and replay historical messages to the client.
 	messages, err := a.app.Messages.List(ctx, sessionID)
@@ -196,6 +212,13 @@ func (a *Agent) LoadSession(ctx context.Context, params acp.LoadSessionRequest) 
 		if err := a.replayMessage(ctx, sessionID, msg); err != nil {
 			slog.Error("Failed to replay message", "message_id", msg.ID, "error", err)
 		}
+	}
+
+	// A thread from another computer is readable but read-only: tell the
+	// client which machine it came from, so the reason is on screen there
+	// too.
+	if reason := session.ReadOnlyReason(sess); reason != "" {
+		a.sendCommandResponse(ctx, sessionID, reason)
 	}
 
 	return acp.LoadSessionResponse{
@@ -292,6 +315,15 @@ func (a *Agent) Prompt(ctx context.Context, params acp.PromptRequest) (acp.Promp
 	sessionID := string(params.SessionId)
 	if !a.sessionExists(ctx, sessionID) {
 		return acp.PromptResponse{}, acp.NewInvalidParams(fmt.Sprintf("unknown session %q", sessionID))
+	}
+
+	// A thread from another computer is readable but read-only: say so
+	// plainly instead of dropping the thread or failing the turn.
+	if sess, err := a.app.Sessions.Get(ctx, sessionID); err == nil {
+		if reason := session.ReadOnlyReason(sess); reason != "" {
+			a.sendCommandResponse(ctx, sessionID, reason)
+			return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+		}
 	}
 
 	// Extract text and attachments from content blocks.

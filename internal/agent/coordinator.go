@@ -484,6 +484,18 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *mess
 		return nil, err
 	}
 
+	// A thread carries the computer and directory it came from. Only a
+	// thread from another computer is read-only here; one whose directory
+	// was deleted gets an empty one back and carries on.
+	if sess, err := c.sessions.Get(ctx, sessionID); err == nil {
+		if reason := session.ReadOnlyReason(sess); reason != "" {
+			return nil, errors.New(reason)
+		}
+		if err := session.EnsureWorkingDir(sess); err != nil {
+			return nil, err
+		}
+	}
+
 	// MCP servers connect asynchronously (see mcp.Initialize).
 	//
 	// Interactive runs never wait for that to finish: the tool list below

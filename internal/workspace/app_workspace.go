@@ -77,7 +77,16 @@ func (w *AppWorkspace) ForkSession(ctx context.Context, sessionID, upToMessageID
 }
 
 func (w *AppWorkspace) GetSession(ctx context.Context, sessionID string) (session.Session, error) {
-	return w.app.Sessions.Get(ctx, sessionID)
+	sess, err := w.app.Sessions.Get(ctx, sessionID)
+	if err != nil {
+		return sess, err
+	}
+	// Opening a thread whose directory was deleted recreates it empty, so
+	// the thread carries on instead of locking the user out.
+	if err := session.EnsureWorkingDir(sess); err != nil {
+		slog.Warn("Failed to recreate the thread's directory", "session", sessionID, "error", err)
+	}
+	return sess, nil
 }
 
 func (w *AppWorkspace) ListSessions(ctx context.Context) ([]session.Session, error) {
