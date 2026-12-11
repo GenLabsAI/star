@@ -68,14 +68,24 @@ func main() {
 			if run.SessionID != sess.ID {
 				continue
 			}
-			_ = instance.Threads.Flush(context.Background(), sess.ID)
 			fmt.Printf("result=done\n")
 			fmt.Printf("seconds=%.1f\n", time.Since(start).Seconds())
 			fmt.Printf("run_error=%q\n", run.Error)
 			fmt.Printf("run_cancelled=%v\n", run.Cancelled)
+			// The recorder writes the final state on its own goroutine, so
+			// the completion can arrive first. Wait for the write before
+			// printing or exiting: a run left running is later closed as
+			// failed, which is not what happened.
+			state := instance.Threads.RunState(sess.ID)
+			deadline := time.Now().Add(10 * time.Second)
+			for state != "done" && state != "failed" && state != "stopped" && time.Now().Before(deadline) {
+				time.Sleep(50 * time.Millisecond)
+				state = instance.Threads.RunState(sess.ID)
+			}
+			_ = instance.Threads.Flush(context.Background(), sess.ID)
 			fmt.Printf("thread_id=%s\n", instance.Threads.ThreadID(ctx, sess.ID))
 			fmt.Printf("run_id=%s\n", instance.Threads.RunID(sess.ID))
-			fmt.Printf("run_state=%s\n", instance.Threads.RunState(sess.ID))
+			fmt.Printf("run_state=%s\n", state)
 			return
 		}
 	}

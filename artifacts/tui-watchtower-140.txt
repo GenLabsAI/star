@@ -20,12 +20,12 @@
           │       └  ●  auth-review   running                                                                                    │───────
  line 191 │       └  ○  retry-tests   waiting                                                                                    │
           │       └  ✓  docs-check   done                                                                                        │
- line 192 │  ○  Cloud release check                                                                    cloud · deca-2.5-min      │
+ line 192 │  ○ Cloud release check                                                                   cloud · deca-2.5-mini       │
           │     Build the release bundle on a cloud machine and report the checksums.  ▃▆                                        │───────
  line 193 │       └  ○  bundle-build   waiting                                                                                   │
-          │  ✓  Login page copy                                                                 this machine · deca-2.6-min      │
+          │  ✓ Login page copy                                                                this machine · deca-2.6-mini       │
  line 194 │     Fix the login page wording and run the frontend tests.  ▃                                                        │
-          │  ×  Migrate staging schema                                                 cloud · deca-2.5-pro · 22 minutes ag      │───────
+          │  × Migrate staging schema                                                cloud · deca-2.5-pro · 22 minutes ago       │───────
  line 195 │     Apply the staging migration and verify the users table.  ▃                                                       │
           │ enter open • esc exit • ↑/↓ choose                                                                                   │
  line 196 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

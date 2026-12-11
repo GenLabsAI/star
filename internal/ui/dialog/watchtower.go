@@ -390,7 +390,10 @@ func (w *Watchtower) sessionLines(index int, row watchtower.Session, innerWidth 
 	// One column is the marker that replaces the leading space.
 	gap := strings.Repeat(" ", max(0, innerWidth-1-lipgloss.Width(lead)-lipgloss.Width(place)))
 	marker := " "
-	titleStyle := style
+	// The row adds its own marker and spacing. The item style carries one
+	// column of padding on each side, which would push the right end past
+	// the frame and cut the last letters of the place text.
+	titleStyle := style.Padding(0)
 	if selected {
 		marker = "▌"
 		titleStyle = lipgloss.NewStyle().Bold(true).Underline(true)

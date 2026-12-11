@@ -1,0 +1,27 @@
+2026/12/11 23:52:36 INFO Loading shell config path=/tmp/starwatch/home/.config/crush/crushrc
+2026/12/11 23:52:36 INFO Provider defined in shell config provider=deca
+2026/12/11 23:52:36 INFO Model added in shell config provider=deca model=deca-2.6-mini
+2026/12/11 23:52:36 INFO Model selected in shell config slot=large provider=deca model=deca-2.6-mini
+2026/12/11 23:52:36 INFO Model selected in shell config slot=small provider=deca model=deca-2.6-mini
+2026/12/11 23:52:36 INFO Shell config loaded successfully path=/tmp/starwatch/home/.config/crush/crushrc bytes=362
+2026/12/11 23:52:36 INFO Using cached Hyper provider
+2026/12/11 23:52:36 INFO Using cached Catwalk providers
+2026/12/11 23:52:36 goose: no migrations to run. current version: 20261130000000
+2026/12/11 23:52:36 WARN Clipboard initialization failed error="clipboard: unavailable: Failed to connect to the X11 display, so the clipboard\npackage will not work properly. Make sure an X server is running and the\nDISPLAY environment variable is set.\n\nIf the clipboard package runs in an environment without a frame buffer,\nsuch as a cloud server, it may be necessary to install xvfb:\n\n\tapt install -y xvfb\n\nand initialize a virtual frame buffer:\n\n\tXvfb :99 -screen 0 1024x768x24 > /dev/null 2>&1 &\n\texport DISPLAY=:99.0\n\nThen this package should be ready to use.\n"
+2026/12/11 23:52:36 INFO Initializing MCP clients
+2026/12/11 23:52:36 INFO Fetching Hyper provider
+2026/12/11 23:52:36 INFO Fetching Catwalk providers
+session=c29e2c4d-c16c-448c-968d-c04031612954
+thread_signed_in=true
+2026/12/11 23:52:36 INFO Hyper provider not modified
+2026/12/11 23:52:36 INFO Catwalk providers not modified
+2026/12/11 23:52:51 INFO Cloud session created cloudSession=2e78fac9-2872-43d7-9060-5b703a4fd18e
+2026/12/11 23:52:52 INFO Cloud relay stream open resume=false since=0 attempt=0
+result=done
+seconds=68.2
+run_error=""
+run_cancelled=false
+thread_id=79eeabe5-943b-46d3-8c66-d4fce8bd7074
+run_id=43678770-b043-4f82-bd5a-5772ab97b029
+run_state=done
+2026/12/11 23:53:54 WARN Timed out waiting for service events to shut down

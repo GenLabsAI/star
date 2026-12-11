@@ -946,6 +946,16 @@ func (r *Recorder) setRunStateLocked(ctx context.Context, st *sessionThread, sta
 	if st.run == nil || st.run.state == state {
 		return
 	}
+	// A final state must land even when the turn ends because the app
+	// is shutting down: the caller's context is often canceled by then,
+	// and a run left running is later closed as failed. Keep the write
+	// alive on its own, with a short bound.
+	switch state {
+	case RunDone, RunFailed, RunStopped:
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		ctx = detached
+	}
 	client, _ := r.accountClient()
 	run, err := client.PatchRun(ctx, st.run.id, state)
 	if err != nil {
