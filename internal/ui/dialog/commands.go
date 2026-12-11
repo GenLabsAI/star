@@ -452,6 +452,8 @@ func (c *Commands) defaultCommands() []*CommandItem {
 	commands := []*CommandItem{
 		NewCommandItem(c.com.Styles, "new_session", "New Session", "ctrl+n", ActionNewSession{}).WithAliases("clear"),
 		NewCommandItem(c.com.Styles, "switch_session", "Sessions", "ctrl+s", ActionOpenDialog{SessionsID}),
+		NewCommandItem(c.com.Styles, "watchtower", "Watchtower", "", ActionOpenDialog{WatchtowerID}).
+			WithDescription("Everything running, here and in the cloud"),
 		NewCommandItem(c.com.Styles, "search", "Search", "ctrl+shift+f", ActionOpenDialog{SearchID}),
 		NewCommandItem(c.com.Styles, "memory", "Memory", "", ActionOpenDialog{MemoryID}).
 			WithDescription("What the agent remembers about this project"),

@@ -1,0 +1,44 @@
+
+                                                                                                         │  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ line 182                                                                                                │  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                         │  de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ line 183                                                                                                │  ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                         │  ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+ line 184                                                                                                │  ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                         │  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ line 185                                                                                                │
+                                                                                                         │
+ line 186                                                                                                │
+                                                                                                         │  /tmp/crush-test
+ line 187                                                                                                │
+          ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ line 188 │ Watchtower ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱  1 running  ·  1 waiting  ·   4 sessions  │
+          │ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────     │───────
+ line 189 │                                                                                                                      │
+          │▌ ● Fix checkout retry                                                       this machine · deca-2.6-mini · now       │
+ line 190 │     Our checkout retries are double-charging customers. Trace where the retry is scheduled.  ▃▆                      │
+          │       └  ●  auth-review   running                                                                                    │───────
+ line 191 │       └  ○  retry-tests   waiting                                                                                    │
+          │       └  ✓  docs-check   done                                                                                        │
+ line 192 │  ○  Cloud release check                                                                    cloud · deca-2.5-min      │
+          │     Build the release bundle on a cloud machine and report the checksums.  ▃▆                                        │───────
+ line 193 │       └  ○  bundle-build   waiting                                                                                   │
+          │  ✓  Login page copy                                                                 this machine · deca-2.6-min      │
+ line 194 │     Fix the login page wording and run the frontend tests.  ▃                                                        │
+          │  ×  Migrate staging schema                                                 cloud · deca-2.5-pro · 22 minutes ag      │───────
+ line 195 │     Apply the staging migration and verify the users table.  ▃                                                       │
+          │ enter open • esc exit • ↑/↓ choose                                                                                   │
+ line 196 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                                                                                         │  ● jq
+ line 197                                                                                                │
+                                                                                                         ┃
+ line 198                                                                                                ┃
+                                                                                                         ┃
+ line 199
+
+
+ ┃ Refactor the auth module                                                                                
+ ┃                                                                                                         
+ ┃                                                                                                         
+
+ tab focus editor • shift+tab mode • ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar • ↑↓ scroll • 

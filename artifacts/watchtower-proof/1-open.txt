@@ -1,0 +1,45 @@
+
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╭╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰│ Watchtower ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   28 sessions  │╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰│ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────     │╱╱╱╱╱
+          │                                                                                                                      │
+  feat/wat│ ▌     •    Star Desktop terminal — 1834a6eb41fd9f86ddcf40c4                                    cloud · deca-2.5      │
+          │     waiting for its first prompt                                                                                     │
+  ◇  via D│       •     relay probe                                                                          cloud · deca-2      │
+          │     waiting for its first prompt                                                                                     │
+  LSPs    │       •     relay probe                                                                          cloud · deca-2      │
+          │     waiting for its first prompt                                                                                     │
+  ● gopls │       •     relay probe                                                                          cloud · deca-2      │
+          │     waiting for its first prompt                                                                                     │
+          │       •     Issue 54 live test                                                                   cloud · deca-2      │
+          │     waiting for its first prompt                                                                                     │
+          │       •     probe                                                                   cloud · deca-2.5-mini · 1 h      │
+          │     waiting for its first prompt                                                                                     │
+          │       •     helper probe                                                                   laptop · probe · 1 h      │
+          │     waiting for its first prompt                                                                                     │
+          │  ×  cloud proof                                                                            cloud · deca-2.6-min      │
+          │     Reply with the single word WATCHTOWER-PROOF. Do not use any tools.  ▃                                            │
+          │  ×  Untitled Session                                                                this machine · deca-2.6-min      │
+          │     no prompt on the account yet                                                                                     │
+          │  ×  cloud proof                                                               cloud · deca-2.6-mini · 1 hour ag      │
+          │     no prompt on the account yet                                                                                     │
+          │  ×  New Session                                                               cloud · deca-2.6-mini · 1 hour ag      │
+          │     no prompt on the account yet                                                                                     │
+          │  ×  Untitled Session                                                                   this machine · 1 hour ag      │
+          │     no prompt on the account yet                                                                                     │
+          │  ✓  cloud proof                                                            cloud · deca-2.6-mini · 4 minutes ag      │
+          │     no prompt on the account yet                                                                                     │
+          │  ✓  cloud proof                                                            cloud · deca-2.6-mini · 8 minutes ag      │
+          │     Reply with the single word WATCHTOWER-PROOF. Do not use any tools.  ▃▆                                           │
+          │  ✓  cloud proof                                                                            cloud · deca-2.6-min      │
+          │     no prompt on the account yet                                                                                     │
+          │  ✓  cloud proof                                                                            cloud · deca-2.6-min      │
+          │     Reply with the single word WATCHTOWER-LIVE. Do not use any tools.  ▃▆                                            │
+          │  ✓  cloud proof                                                                            cloud · deca-2.6-min      │
+   > Ready│     Reply with the single word WATCHTOWER-CLOUD. Do not use any tools.  ▃▆                                           │
+ :::      │  ✓  WATCHTOWER                                                                      this machine · deca-2.6-min      │
+ :::      │ enter open • esc exit • ↑/↓ choose                                                                                   │
+          ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more
+

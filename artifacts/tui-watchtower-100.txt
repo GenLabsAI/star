@@ -1,0 +1,29 @@
+
+  ╱╱╱ STAR ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ /tmp/crush-test • ctrl+d open 
+
+ line 190                                                                                        │
+                                                                                                 │
+ line 191                                                                                        │
+    ╭──────────────────────────────────────────────────────────────────────────────────────────╮ │
+ lin│ Watchtower ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱  1 running  ·  1 waiting  ·   4 sessions  │ │
+    │ ────────────────────────────────────────────────────────────────────────────────────     │ │
+ lin│                                                                                          │ │
+    │▌ ● Fix checkout retry                                 this machine · deca-2.6-mini       │ │
+ lin│     Our checkout retries are double-charging customers. Trace where the retry is …       │ │
+    │       └  ●  auth-review   running                                                        │ │
+ lin│       └  ○  retry-tests   waiting                                                        │ │
+    │       └  ✓  docs-check   done                                                            │ │
+ lin│  ○  Cloud release check                                        cloud · deca-2.5-min      │ │
+    │     Build the release bundle on a cloud machine and report the checksums.  ▃▆            │ │
+ lin│       └  ○  bundle-build   waiting                                                       │ │
+    │  ✓  Login page copy                                     this machine · deca-2.6-min      │ │
+ lin│     Fix the login page wording and run the frontend tests.  ▃                            │ │
+    │  ×  Migrate staging schema                                      cloud · deca-2.5-pr      │ ┃
+ lin│     Apply the staging migration and verify the users table.  ▃                           │
+    │ enter open • esc exit • ↑/↓ choose                                                       │
+    ╰──────────────────────────────────────────────────────────────────────────────────────────╯
+ ┃ Refactor the auth module                                                                        
+ ┃                                                                                                 
+ ┃                                                                                                 
+
+ tab focus editor • shift+tab mode • ctrl+p commands • ctrl+l models • ↑↓ scroll …
