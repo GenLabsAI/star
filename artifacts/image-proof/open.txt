@@ -1,0 +1,2 @@
+/tmp/star-images/star-image-1530867068.png
+/tmp/star-images/star-image-1530867068.png: PNG image data, 1280 x 4000, 8-bit/color RGB, non-interlaced

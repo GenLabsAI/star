@@ -12,7 +12,9 @@ WORK="${WORK:-/tmp/ccocks-img/proof}"
 MODEL_PORT="${MODEL_PORT:-8899}"
 STAR_CORE="${STAR_CORE:-/tmp/ccocks-img/star-core}"
 
-mkdir -p "$WORK/conf" "$WORK/data" "$WORK/work/screenshots" "$WORK/out"
+PYTHON="${PYTHON:-python3}"
+
+mkdir -p "$WORK/conf" "$WORK/data" "$WORK/work/screenshots" "$WORK/out" "$WORK/bin"
 cd "$WORK/work"
 
 cleanup() {
@@ -20,8 +22,33 @@ cleanup() {
 }
 trap cleanup EXIT
 
-python3 "$HERE/make-screenshot.py" screenshots/tall-screenshot.png
-python3 "$HERE/scripted-model.py" "$MODEL_PORT" "screenshots/tall-screenshot.png" \
+# A double click reaches the platform's file handler. Put a small
+# xdg-open in front of PATH: it records the file the way a browser launch
+# would, and, when Playwright is set up, opens that file in real Chromium and
+# saves what the browser shows.
+cat >"$WORK/bin/xdg-open" <<'SH'
+#!/bin/sh
+set -eu
+file="${1:-}"
+[ -n "$file" ] || exit 2
+echo "$file" >>"${OPEN_LOG:-/tmp/star-opened.log}"
+file "$file" >>"${OPEN_LOG:-/tmp/star-opened.log}" 2>&1 || true
+if [ -n "${BROWSER_SHOT:-}" ] && [ -n "${PW_MODULE:-}" ] && [ -d "${PW_MODULE}" ]; then
+  PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-}" \
+    node "${HERE:?}/open-in-browser.js" "$file" "$BROWSER_SHOT" \
+    "${BROWSER_REPORT:-}" >>"${OPEN_LOG:-/tmp/star-opened.log}" 2>&1 &
+fi
+exit 0
+SH
+chmod +x "$WORK/bin/xdg-open"
+export PATH="$WORK/bin:$PATH"
+export HERE OPEN_LOG="$WORK/out/open.log"
+export BROWSER_SHOT="$WORK/out/browser-shot.png"
+export BROWSER_REPORT="$WORK/out/browser-report.json"
+: >"$OPEN_LOG"
+
+"$PYTHON" "$HERE/make-screenshot.py" screenshots/tall-screenshot.png
+"$PYTHON" "$HERE/scripted-model.py" "$MODEL_PORT" "screenshots/tall-screenshot.png" \
   >"$WORK/model.log" 2>&1 &
 MODEL_PID=$!
 
@@ -30,7 +57,7 @@ for _ in $(seq 1 50); do
   sleep 0.2
 done
 
-python3 - "$WORK/conf/crush.json" "$MODEL_PORT" "$WORK" <<'PY'
+"$PYTHON" - "$WORK/conf/crush.json" "$MODEL_PORT" "$WORK" <<'PY'
 import json, sys
 path, model_port, work = sys.argv[1], sys.argv[2], sys.argv[3]
 cfg = {
@@ -67,5 +94,5 @@ PY
 export CRUSH_GLOBAL_CONFIG="$WORK/conf"
 export CRUSH_GLOBAL_DATA="$WORK/data"
 
-STAR_CORE="$STAR_CORE" OUT="$WORK/out" python3 "$HERE/record.py"
+STAR_CORE="$STAR_CORE" OUT="$WORK/out" "$PYTHON" "$HERE/record.py"
 echo "frames in $WORK/out"

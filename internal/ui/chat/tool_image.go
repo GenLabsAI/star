@@ -27,13 +27,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// An image in the transcript must not swallow the screen: the collapsed
-// block is a one-line header plus a thumbnail no taller than these rows.
+// An image in the transcript must not swallow the screen: the block is a
+// one-line header plus a small thumbnail no taller than these rows. The
+// picture is only a preview; a double click opens the original in the
+// browser.
 const (
-	imageCollapsedRows = 7
-	imageCollapsedCols = 32
-	imageExpandedRows  = 200
-	imageExpandedCols  = 120
+	imageThumbnailRows = 7
+	imageThumbnailCols = 32
 	imageMinDrawCols   = 16
 	// The block renderer needs a cell aspect ratio. Terminals that do not
 	// report their pixel size get this common one.
@@ -90,8 +90,7 @@ func imageCellSize() (width, height int) {
 }
 
 // imageBlock is the state of one image in the transcript. It belongs to its
-// own tool call, so expanding one image never touches another, and the
-// expanded flag is read from the item that owns it.
+// own tool call, and it has one look: a thumbnail under a one-line header.
 type imageBlock struct {
 	id       string
 	name     string
@@ -181,11 +180,11 @@ func (b *imageBlock) decode() image.Image {
 	return img
 }
 
-// render draws the block: the header always, the picture when the terminal
+// render draws the block: the header always, the thumbnail when the terminal
 // can show it, and the last browser notice when there is one.
-func (b *imageBlock) render(sty *styles.Styles, width int, expanded bool) string {
-	parts := []string{b.header(sty, width, expanded)}
-	if picture := b.picture(sty, width, expanded); picture != "" {
+func (b *imageBlock) render(sty *styles.Styles, width int) string {
+	parts := []string{b.header(sty, width)}
+	if picture := b.picture(sty, width); picture != "" {
 		parts = append(parts, picture)
 	}
 	if notice := b.noticeLine(sty, width); notice != "" {
@@ -194,17 +193,14 @@ func (b *imageBlock) render(sty *styles.Styles, width int, expanded bool) string
 	return strings.Join(parts, "\n")
 }
 
-// header builds the one-line header. On a narrow terminal the pixel size is
-// dropped first, then the name is truncated, so the keys stay readable.
-func (b *imageBlock) header(sty *styles.Styles, width int, expanded bool) string {
-	arrow, action := "▶ ", "expand"
-	if expanded {
-		arrow, action = "▼ ", "collapse"
-	}
-
+// header builds the one-line header. There is no expand arrow, because the
+// block has no second, full-size state: a double click opens the original in
+// the browser. On a narrow terminal the pixel size is dropped first, then
+// the name is truncated, so the hint stays readable.
+func (b *imageBlock) header(sty *styles.Styles, width int) string {
 	title := "image " + b.name
-	prefix := sty.Tool.ImageMeta.Render(arrow) + sty.Tool.ImageHeader.Render(title)
-	hint := sty.Tool.ImageHint.Render(" · space to " + action + " · o to open")
+	prefix := sty.Tool.ImageHeader.Render(title)
+	hint := sty.Tool.ImageHint.Render(" · double-click to open")
 
 	var meta string
 	if b.decode() != nil && b.pixelWidth > 0 && b.pixelHeight > 0 {
@@ -218,20 +214,15 @@ func (b *imageBlock) header(sty *styles.Styles, width int, expanded bool) string
 		return prefix + hint
 	}
 
-	// Too narrow for everything: keep the arrow and as much of the name as
-	// fits. Never wrap, never leave the row unbalanced.
-	room := width - lipgloss.Width(arrow)
-	if room < 4 {
-		return sty.Tool.ImageMeta.Render(ansi.Truncate(arrow+title, max(1, width), "…"))
-	}
-	return sty.Tool.ImageMeta.Render(arrow) +
-		sty.Tool.ImageHeader.Render(ansi.Truncate(title, room, "…"))
+	// Too narrow for everything: keep as much of the name as fits. Never
+	// wrap, never leave the row unbalanced.
+	return sty.Tool.ImageHeader.Render(ansi.Truncate(title, max(1, width), "…"))
 }
 
-// picture paints the thumbnail or the full drawing. It returns an empty
-// string when the terminal cannot paint, when the image does not decode, or
-// when the row is too narrow to show anything readable.
-func (b *imageBlock) picture(sty *styles.Styles, width int, expanded bool) string {
+// picture paints the small thumbnail. It returns an empty string when the
+// terminal cannot paint, when the image does not decode, or when the row is
+// too narrow to show anything readable.
+func (b *imageBlock) picture(sty *styles.Styles, width int) string {
 	if !imageColors() {
 		return ""
 	}
@@ -244,11 +235,7 @@ func (b *imageBlock) picture(sty *styles.Styles, width int, expanded bool) strin
 		return ""
 	}
 
-	maxCols, maxRows := imageCollapsedCols, imageCollapsedRows
-	if expanded {
-		maxCols, maxRows = imageExpandedCols, imageExpandedRows
-	}
-	cols := min(width-2, maxCols)
+	cols := min(width-2, imageThumbnailCols)
 	if cols < imageMinDrawCols {
 		return ""
 	}
@@ -256,7 +243,7 @@ func (b *imageBlock) picture(sty *styles.Styles, width int, expanded bool) strin
 	cellWidth, cellHeight := imageCellSize()
 	ratio := float64(bounds.Dy()) * float64(cellWidth) / (float64(bounds.Dx()) * float64(cellHeight))
 	rows := max(1, int(math.Round(float64(cols)*ratio)))
-	rows = min(rows, maxRows)
+	rows = min(rows, imageThumbnailRows)
 
 	geometry := imageGeometry{cols: cols, rows: rows}
 	if cached, ok := b.art[geometry]; ok {
@@ -402,19 +389,37 @@ func (v *ViewToolMessageItem) imageBlock() *imageBlock {
 	return rc.imageFor(v.ToolCall(), v.Result())
 }
 
-// HandleKeyEvent implements KeyEventHandler. "o" opens the image in the
-// browser at full resolution; every other key keeps the normal tool
-// behaviour, so "c"/"y" still copy the call.
-func (v *ViewToolMessageItem) HandleKeyEvent(key tea.KeyMsg) (bool, tea.Cmd) {
-	if key.String() == "o" {
-		if b := v.imageBlock(); b != nil {
-			id := v.ToolCall().ID
-			return true, func() tea.Msg {
-				return ImageOpenResultMsg{ItemID: id, Notice: b.open()}
-			}
-		}
+// HandleDoubleClick implements MouseDoubleClickHandler. A double click on an
+// image block opens the original picture in the browser; the row has no other
+// click action. A view without an image keeps the chat's normal word
+// selection.
+func (v *ViewToolMessageItem) HandleDoubleClick(x, y int) (bool, tea.Cmd) {
+	b := v.imageBlock()
+	if b == nil {
+		return false, nil
 	}
-	return v.baseToolMessageItem.HandleKeyEvent(key)
+	id := v.ToolCall().ID
+	return true, func() tea.Msg {
+		return ImageOpenResultMsg{ItemID: id, Notice: b.open()}
+	}
+}
+
+// ToggleExpanded implements Expandable. An image block is always a
+// thumbnail, so there is no full-size terminal view to open.
+func (v *ViewToolMessageItem) ToggleExpanded() bool {
+	if v.imageBlock() != nil {
+		return false
+	}
+	return v.baseToolMessageItem.ToggleExpanded()
+}
+
+// SetExpanded implements the group's expandable contract. It is a no-op for
+// an image block, which has no second, full-size state.
+func (v *ViewToolMessageItem) SetExpanded(expanded bool) {
+	if v.imageBlock() != nil {
+		return
+	}
+	v.baseToolMessageItem.SetExpanded(expanded)
 }
 
 // SetImageNotice stores the result of opening an image and invalidates the
@@ -436,8 +441,8 @@ func (v *ViewToolMessageItem) OwnRow() bool {
 }
 
 // imageFor returns the block for an image result, reusing the state already
-// held for this call. A repaint must not drop the decoded image, the
-// expanded flag's view, or the last browser notice.
+// held for this call. A repaint must not drop the decoded image or the last
+// browser notice.
 func (v *ViewToolRenderContext) imageFor(tc message.ToolCall, result *message.ToolResult) *imageBlock {
 	fresh := newImageBlock(tc, result)
 	if fresh == nil {

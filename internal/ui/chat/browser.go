@@ -69,10 +69,10 @@ func (b *BrowserToolRenderContext) RenderTool(sty *styles.Styles, width int, opt
 	}
 
 	// A screenshot is drawn in the transcript, not described: the same image
-	// block a view of a picture uses, collapsed to a thumbnail until space is
-	// pressed. It stays visible while the call is collapsed.
+	// block a view of a picture uses, and only as a thumbnail. A double click
+	// opens the original in the browser.
 	if image := b.imageFor(opts.ToolCall, opts.Result); image != nil {
-		return image.render(sty, cappedWidth, opts.ExpandedContent)
+		return image.render(sty, cappedWidth)
 	}
 
 	if opts.HasEmptyResult() || !opts.ExpandedContent {
@@ -93,19 +93,36 @@ func (b *BrowserToolMessageItem) imageBlock() *imageBlock {
 	return rc.imageFor(b.ToolCall(), b.Result())
 }
 
-// HandleKeyEvent implements KeyEventHandler. "o" opens the screenshot in the
-// browser at full resolution; every other key keeps the normal tool
-// behaviour, so "c"/"y" still copy the call.
-func (b *BrowserToolMessageItem) HandleKeyEvent(key tea.KeyMsg) (bool, tea.Cmd) {
-	if key.String() == "o" {
-		if image := b.imageBlock(); image != nil {
-			id := b.ToolCall().ID
-			return true, func() tea.Msg {
-				return ImageOpenResultMsg{ItemID: id, Notice: image.open()}
-			}
-		}
+// HandleDoubleClick implements MouseDoubleClickHandler. A double click on a
+// screenshot block opens the original picture in the browser. A browser call
+// without a screenshot keeps the chat's normal word selection.
+func (b *BrowserToolMessageItem) HandleDoubleClick(x, y int) (bool, tea.Cmd) {
+	image := b.imageBlock()
+	if image == nil {
+		return false, nil
 	}
-	return b.baseToolMessageItem.HandleKeyEvent(key)
+	id := b.ToolCall().ID
+	return true, func() tea.Msg {
+		return ImageOpenResultMsg{ItemID: id, Notice: image.open()}
+	}
+}
+
+// ToggleExpanded implements Expandable. A screenshot block is always a
+// thumbnail, so there is no full-size terminal view to open.
+func (b *BrowserToolMessageItem) ToggleExpanded() bool {
+	if b.imageBlock() != nil {
+		return false
+	}
+	return b.baseToolMessageItem.ToggleExpanded()
+}
+
+// SetExpanded implements the group's expandable contract. It is a no-op for a
+// screenshot block, which has no second, full-size state.
+func (b *BrowserToolMessageItem) SetExpanded(expanded bool) {
+	if b.imageBlock() != nil {
+		return
+	}
+	b.baseToolMessageItem.SetExpanded(expanded)
 }
 
 // SetImageNotice stores the result of opening a screenshot and invalidates the

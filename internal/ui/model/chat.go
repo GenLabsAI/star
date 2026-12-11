@@ -1340,8 +1340,9 @@ func (m *Chat) HandleMouseDown(x, y int) (bool, tea.Cmd) {
 		// Items that own a double-click gesture (like the Bash group)
 		// consume it instead of selecting a word.
 		if handler, ok := m.list.ItemAt(itemIdx).(chat.MouseDoubleClickHandler); ok {
-			if handler.HandleDoubleClick(x, itemY) {
+			if handled, openCmd := handler.HandleDoubleClick(x, itemY); handled {
 				m.clickCount = 0
+				cmd = openCmd
 				if m.follow {
 					m.ScrollToBottom()
 				}

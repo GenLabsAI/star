@@ -49,9 +49,10 @@ type Expandable interface {
 
 // MouseDoubleClickHandler is implemented by items that own a double-click
 // gesture on their row. Returning true consumes the click so the chat does
-// not fall back to selecting a word.
+// not fall back to selecting a word. The command is the click's side effect,
+// such as opening an image in the browser.
 type MouseDoubleClickHandler interface {
-	HandleDoubleClick(x, y int) bool
+	HandleDoubleClick(x, y int) (bool, tea.Cmd)
 }
 
 // KeyEventHandler is an interface for items that can handle key events.

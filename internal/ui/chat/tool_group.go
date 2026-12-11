@@ -131,9 +131,9 @@ func (g *ToolGroupItem) HandleMouseClick(btn ansi.MouseButton, x, y int) bool {
 }
 
 // HandleDoubleClick implements MouseDoubleClickHandler.
-func (g *ToolGroupItem) HandleDoubleClick(x, y int) bool {
+func (g *ToolGroupItem) HandleDoubleClick(x, y int) (bool, tea.Cmd) {
 	g.ToggleExpanded()
-	return true
+	return true, nil
 }
 
 // HandleKeyEvent implements KeyEventHandler for copying the whole run.

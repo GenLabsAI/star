@@ -70,11 +70,11 @@ func (v *ViewToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 		return joinToolParts(header, earlyState)
 	}
 
-	// An image result is a block with its own header, thumbnail and keys,
-	// shown whether the call is expanded or not: the thumbnail is small by
-	// design, and the full drawing is one key away.
+	// An image result is a block with its own header and thumbnail. The
+	// block has no full-size terminal view: a double click opens the
+	// original in the browser.
 	if b := v.imageFor(opts.ToolCall, opts.Result); b != nil {
-		return b.render(sty, cappedWidth, opts.ExpandedContent)
+		return b.render(sty, cappedWidth)
 	}
 
 	if !opts.HasResult() || !opts.ExpandedContent {
