@@ -102,7 +102,9 @@ func TestWirePromptKeepsTheUserRequest(t *testing.T) {
 	wire := WirePrompt("fix the bug", opts)
 	require.Contains(t, wire, "Cloud workspace brief")
 	require.True(t, strings.HasSuffix(wire, "User request:\nfix the bug"))
-	require.Equal(t, "fix the bug", WirePrompt("fix the bug", RunOptions{}))
+	bare := WirePrompt("fix the bug", RunOptions{})
+	require.Contains(t, bare, "remote cloud machine")
+	require.True(t, strings.HasSuffix(bare, "User request:\nfix the bug"))
 }
 
 func TestDetectRepoReadsOrigin(t *testing.T) {

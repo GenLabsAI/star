@@ -136,6 +136,11 @@ func (m *UI) toggleCloudMode(arg string) tea.Cmd {
 	m.status.SetCloudMode(on)
 	if on {
 		cmds = append(cmds, util.ReportInfo("Cloud mode on — prompts run on a cloud machine"))
+		// A preview appears by itself when a server starts up there, so
+		// watch from the moment the machine is in use.
+		if cmd := m.startPreviewWatch(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	} else {
 		cmds = append(cmds, util.ReportInfo("Cloud mode off — prompts run locally"))
 	}

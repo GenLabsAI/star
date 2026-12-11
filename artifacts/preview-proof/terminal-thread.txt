@@ -1,0 +1,55 @@
+
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   ✓ Ran 1 command (double-click to expand)                                                                 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   Preview is open on port 4173                                                                             ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+   https://api.genlabs.dev/p/w75HVc82zUwzLkA_m6_vFgYFIa1-wkernyowyDjMs9Q/                                   ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   Served from your cloud machine. It stays up while this session runs, and it goes away when the session
+   ends.                                                                                                    New Session
+
+   ✓ Browser (double-click to expand)                                                                       /tmp/demo2/app
+
+   ✓ Browser (double-click to expand)                                                                       ◇ deca-2.6-mini via Deca
+                                                                                                              0% (24.2K) $0.01
+   Let me verify the screenshot looks right.
+                                                                                                            Modified Files ──────────────
+   ✓ Ran 1 command (double-click to expand)
+                                                                                                            None
+   ✓ Browser (double-click to expand)
+                                                                                                            LSPs ────────────────────────
+   Done! I built a Pomodoro timer and captured how it looks.
+                                                                                                            None
+   Here's what you're looking at:
+                                                                                                            MCPs ────────────────────────
+   The page — a clean, dark-themed card centered on the screen with:
+                                                                                                            None
+   • Mode tabs at the top:  Focus 25  (active, coral accent) and  Break 5  (teal accent)
+   • A circular progress dial with a 25:00 readout in the middle and the phase label ("Focus") beneath it   Skills ──────────────────────
+   • Start / Pause button (coral) and a Reset button
+   • A session counter at the bottom ("Sessions completed: 0")                                              ● crush-config
+                                                                                                            ● crush-hooks
+   How it behaves:                                                                                          ● jq
+
+   • Click Start to begin; the ring depletes as time passes and the title bar shows the live countdown
+   • When a 25-min focus ends it beeps, bumps the session count, and auto-switches to the 5-min break
+   (teal). Breaks switch back to focus.
+   • Pause/Resume and Reset are wired up; tapping the tabs jumps between modes instantly.
+
+   The preview screenshot is saved at  /tmp/agent-workspace/pomodoro-preview.png  (and the page is live
+   on the machine). I left the server running so you can open it whenever you want. Want me to add
+   anything — like a configurable time, a longer "long break", or sound-on/off?
+
+   shot-20261211-224108-074.png file:///tmp/demo2/data/crush/cloud-images/0dba4cb1-ee19-4619-8621-
+   99321d25a9cf/shot-20261211-224108-074.png
+
+   ◇ deca-2.6-mini via Deca in 1m30s • 22:41 ────────────────────────────────────────────────────────────
+
+
+   > Ready!
+ :::
+ :::
+
+  CLOUD   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar •
+
