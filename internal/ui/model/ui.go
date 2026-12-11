@@ -51,6 +51,7 @@ import (
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/pinentry"
 	"github.com/charmbracelet/crush/internal/plan"
+	"github.com/charmbracelet/crush/internal/preview"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/review"
@@ -471,6 +472,10 @@ type UI struct {
 	// lastTerminalBell is the last child bell the status bar surfaced.
 	lastTerminalBell time.Time
 
+	// previews keeps the links a cloud machine published for each
+	// thread, including the ones that ended, so opening the thread
+	// again shows them with a plain statement of what they are.
+	previews map[string][]preview.Record
 	// liveBangRuns counts the bang commands and user terminals this UI ran,
 	// and so shows live, whose stored copy has not arrived yet. That copy is
 	// skipped so the command shows once; any other stored one, such as a
@@ -856,6 +861,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		skillStates:         skills.GetLatestStates(),
 		cloudSessions:       make(map[string]bool),
 		cloudActive:         make(map[string]bool),
+		previews:            make(map[string][]preview.Record),
 	}
 
 	status := NewStatus(com, ui)
@@ -1435,6 +1441,18 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.sessionID != "" {
 			cmds = append(cmds, m.loadSession(msg.sessionID))
 		}
+	case previewPollMsg:
+		if cmd := m.handlePreviewPoll(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case previewListMsg:
+		if cmd := m.handlePreviewList(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case previewRestoreMsg:
+		if cmd := m.handlePreviewRestore(msg); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case cloudTokenCheckMsg:
 		if msg.need {
 			m.cloudPrompt = &cloudPromptPending{
@@ -1536,6 +1554,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The nested agent transcripts are read now, after the transcript
 		// is up, and attached when they land.
 		if cmd := m.loadNestedTranscriptsCmd(msgs); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		// Previews live with the thread: put the saved links back, and keep
+		// watching while this session runs on a cloud machine.
+		if cmd := m.restorePreviews(m.currentSessionID()); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		if cmd := m.startPreviewWatch(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 		if cmd := m.autoExpandPillsIfReasonable(); cmd != nil {
