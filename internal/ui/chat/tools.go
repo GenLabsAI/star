@@ -296,6 +296,8 @@ func NewToolMessageItem(
 		item = NewJobKillToolMessageItem(sty, toolCall, result, canceled)
 	case tools.JobListToolName:
 		item = NewJobListToolMessageItem(sty, toolCall, result, canceled)
+	case tools.MonitorToolName:
+		item = NewMonitorToolMessageItem(sty, toolCall, result, canceled)
 	case tools.ViewToolName:
 		item = NewViewToolMessageItem(sty, toolCall, result, canceled)
 	case tools.WriteToolName:

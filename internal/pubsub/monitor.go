@@ -5,11 +5,13 @@ import "time"
 // MonitorEvent reports the state of a monitor the agent started: the command
 // it watches, how long it has run, the output it produced and how it exited.
 //
-// The TUI renders these as a small toast, so a watched command is something
-// Star is doing, not a turn in the transcript. Nothing here reaches the model:
-// the model is woken once, on exit, through a hidden wakeup.
+// The TUI updates the monitor's line in the transcript from these events, so
+// a watched command reads as something Star is doing. Nothing here reaches
+// the model: the model is woken once, on exit, by the job report.
 type MonitorEvent struct {
-	SessionID   string
+	SessionID string
+	// ToolCallID is the monitor tool call the line belongs to.
+	ToolCallID  string
 	MonitorID   string
 	Command     string
 	Description string

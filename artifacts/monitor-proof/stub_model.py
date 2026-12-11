@@ -9,7 +9,7 @@ recording can be audited afterwards.
 The script covers the issue #45 UI proof:
   - start a watch with the monitor tool;
   - answer a question the user asks while the watch runs;
-  - report the exit when Star wakes the agent with the hidden result.
+  - report the exit when Star wakes the agent with the job report.
 
 Usage: python3 stub_model.py <port> <log-path>
 """
@@ -47,9 +47,9 @@ def decide(request):
     if "generate a short title" in system.lower():
         return {"content": "Monitor proof"}, "title"
 
-    # The hidden wakeup: the model is told the watched command exited, and the
-    # transcript must not show this prompt.
-    if "Star's monitor" in last and "finished" in last:
+    # The wakeup: the model is told the watched command exited, and the
+    # transcript must not show this prompt as a user message.
+    if "<job-report" in last:
         return {
             "content": "The dev server exited: it was killed while I was watching "
             "it, so the server is gone. It had printed \"dev server listening on "

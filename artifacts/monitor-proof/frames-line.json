@@ -1,0 +1,1 @@
+[{"name": "01-monitoring-line", "required": ["Star is monitoring a command", "python3 -c"], "forbidden": ["<monitor"]}]

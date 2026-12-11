@@ -1,0 +1,1 @@
+[{"name": "04-clean-transcript", "required": ["Star watched a command", "Which port is it on?", "It listens on :3000", "The dev server exited", "Exit code 143"], "forbidden": ["<monitor"]}]
