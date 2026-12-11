@@ -1,0 +1,22 @@
+run 134450ba-6343-4bd1-8206-73a55f372cec 22:55:42
+session 5f692956-281f-424b-a500-34d2fb429c7e workdir /agent/workspace expires 23:10:46
+22:56:07 15s with no frame
+22:56:22 15s with no frame
+22:56:31 got 242 bytes: "\x1b]3008;start=138520a1-ff96-4234-b2f3-8e14aa1d3341;type=shell;machineid=88bf76acbc8c4b1db5b59f7a17812259;user=runner;hostname=runnervm5g69j;bootid=0d6f7d70-0eda-4fdc-996a-298e069aa5ad;pid=2328;cwd=/home/runner\x1b\\\x1b[?2004hrunner@runnervm5g69j:~$ "
+22:56:32 got 52 bytes: "hostname; pwd; uname -sr; echo PROBE-DONE\r\n\x1b[?2004l\r"
+22:56:32 got 212 bytes: "\x1b]3008;start=977eb0dd-3f19-453f-b104-9331d749ffcc;type=command;machineid=88bf76acbc8c4b1db5b59f7a17812259;user=runner;hostname=runnervm5g69j;bootid=0d6f7d70-0eda-4fdc-996a-298e069aa5ad;pid=2328;cwd=/home/runner\x1b\\"
+22:56:32 got 15 bytes: "runnervm5g69j\r\n"
+22:56:32 got 14 bytes: "/home/runner\r\n"
+22:56:32 got 24 bytes: "Linux 7.0.0-1020-azure\r\n"
+22:56:32 got 12 bytes: "PROBE-DONE\r\n"
+22:56:32 got 62 bytes: "\x1b]3008;end=977eb0dd-3f19-453f-b104-9331d749ffcc;exit=success\x1b\\"
+22:56:32 got 210 bytes: "\x1b]3008;start=138520a1-ff96-4234-b2f3-8e14aa1d3341;type=shell;machineid=88bf76acbc8c4b1db5b59f7a17812259;user=runner;hostname=runnervm5g69j;bootid=0d6f7d70-0eda-4fdc-996a-298e069aa5ad;pid=2328;cwd=/home/runner\x1b\\"
+22:56:32 got 8 bytes: "\x1b[?2004h"
+22:56:32 got 24 bytes: "runner@runnervm5g69j:~$ "
+22:56:47 15s with no frame
+22:57:02 15s with no frame
+22:57:17 15s with no frame
+22:57:32 15s with no frame
+22:57:47 15s with no frame
+22:58:02 15s with no frame
+read ended: failed to get reader: failed to read frame header: EOF 22:58:13
