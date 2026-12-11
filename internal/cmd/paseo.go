@@ -217,11 +217,97 @@ func paseoExistingLauncher(entry any) string {
 	return name
 }
 
+// paseoTerminalProfileID is the terminal Paseo lists for the cloud machine.
+const paseoTerminalProfileID = "star-cloud"
+
+// paseoTerminalProfile is the extra terminal Paseo shows. It runs the Star
+// binary in its bridge mode, so a terminal opened from Star Desktop is a
+// shell on the cloud machine the thread runs on, not on this computer.
+func paseoTerminalProfile() map[string]any {
+	command := "star"
+	if entry := paseoCommand(); len(entry) > 0 {
+		if name, ok := entry[0].(string); ok && name != "" {
+			command = name
+		}
+	}
+	return map[string]any{
+		"id":      paseoTerminalProfileID,
+		"name":    "Star cloud machine",
+		"command": command,
+		"args":    []any{"cloud-terminal"},
+	}
+}
+
+// mergePaseoTerminalProfile adds the Star cloud terminal to the daemon's
+// terminal profiles and leaves every other profile alone. It reports
+// whether the document changed.
+func mergePaseoTerminalProfile(config map[string]any) (bool, error) {
+	daemon, err := paseoObject(config, "daemon")
+	if err != nil {
+		return false, err
+	}
+	var profiles []any
+	switch existing := daemon["terminalProfiles"].(type) {
+	case nil:
+	case []any:
+		profiles = existing
+	default:
+		return false, fmt.Errorf("daemon.terminalProfiles is not a list, so the Star cloud terminal was not added")
+	}
+
+	desired := paseoTerminalProfile()
+	out := make([]any, 0, len(profiles)+1)
+	placed := false
+	for _, item := range profiles {
+		profile, ok := item.(map[string]any)
+		if !ok || profile["id"] != paseoTerminalProfileID {
+			out = append(out, item)
+			continue
+		}
+		if placed {
+			continue
+		}
+		out = append(out, desired)
+		placed = true
+	}
+	if !placed {
+		out = append(out, desired)
+	}
+	if placed && reflect.DeepEqual(profiles, out) {
+		return false, nil
+	}
+	daemon["terminalProfiles"] = out
+	return true, nil
+}
+
+// paseoTerminalProfileWired reports whether the config already carries the
+// Star cloud terminal exactly as this command writes it.
+func paseoTerminalProfileWired(config map[string]any) bool {
+	daemon, err := paseoObject(config, "daemon")
+	if err != nil {
+		return false
+	}
+	profiles, ok := daemon["terminalProfiles"].([]any)
+	if !ok {
+		return false
+	}
+	desired := paseoTerminalProfile()
+	for _, item := range profiles {
+		if reflect.DeepEqual(item, any(desired)) {
+			return true
+		}
+	}
+	return false
+}
+
 // paseoEntry is the config document Star adds, on its own.
 func paseoEntry() map[string]any {
 	return map[string]any{
 		"agents": map[string]any{
 			"providers": map[string]any{paseoProviderID: paseoProvider()},
+		},
+		"daemon": map[string]any{
+			"terminalProfiles": []any{paseoTerminalProfile()},
 		},
 	}
 }
@@ -304,10 +390,10 @@ func paseoWired(path string) (bool, error) {
 	}
 	existing := providers[paseoProviderID]
 	desired := paseoProvider()
-	if reflect.DeepEqual(existing, any(desired)) {
-		return true, nil
+	if !reflect.DeepEqual(existing, any(desired)) && !(paseoBare(desired) && paseoExistingLauncher(existing) != "") {
+		return false, nil
 	}
-	return paseoBare(desired) && paseoExistingLauncher(existing) != "", nil
+	return paseoTerminalProfileWired(config), nil
 }
 
 // writePaseoProvider merges the Star provider into the config at path and
@@ -325,18 +411,28 @@ func writePaseoProvider(path string) (bool, error) {
 	}
 	existing := providers[paseoProviderID]
 	desired := paseoProvider()
-	if reflect.DeepEqual(existing, any(desired)) {
-		return false, nil
-	}
+	changed := false
 	// A bare `star` name is all a core without launcher information can
 	// offer, and Paseo resolves it through its own PATH. Replacing an entry
 	// that already names a real file with that name would turn a working
 	// spawn into "Failed to spawn agent" just because Star ran from a
 	// checkout, so the existing entry stays.
-	if paseoBare(desired) && paseoExistingLauncher(existing) != "" {
+	if !reflect.DeepEqual(existing, any(desired)) && !(paseoBare(desired) && paseoExistingLauncher(existing) != "") {
+		providers[paseoProviderID] = desired
+		changed = true
+	}
+	// The cloud terminal is a daemon terminal profile: the desktop app lists
+	// it beside its own shells, and it opens a shell on the cloud machine.
+	profileChanged, err := mergePaseoTerminalProfile(config)
+	if err != nil {
+		return false, err
+	}
+	if profileChanged {
+		changed = true
+	}
+	if !changed {
 		return false, nil
 	}
-	providers[paseoProviderID] = desired
 	if !existed {
 		// Paseo stamps this into a config it creates itself.
 		config["version"] = 1
