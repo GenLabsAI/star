@@ -5,7 +5,7 @@ There is no model credential on this machine, so this server stands in for
 the LLM. It speaks the OpenAI Responses API (what Star's openai provider
 calls) and answers with one `view` tool call on the tall screenshot, then a
 closing sentence. Everything below the model is real: Star's agent loop, the
-view tool, the image block and the keys.
+view tool, the image block and the mouse.
 """
 
 import json
@@ -25,8 +25,8 @@ STEP = (
 
 FINAL = (
     "The screenshot is a tall deployments dashboard, 1280 by 4000 pixels. "
-    "It stays a small thumbnail in the transcript until I press space; o "
-    "opens the full-resolution file in the browser."
+    "It stays a small thumbnail in the transcript, and a double click opens "
+    "the full-resolution file in the browser."
 )
 
 

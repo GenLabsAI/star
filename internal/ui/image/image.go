@@ -115,11 +115,9 @@ func Store(id string, img image.Image, cs CellSize, cols, rows int) {
 	if img == nil || cols <= 0 || rows <= 0 {
 		return
 	}
-	fitted := fitImage(id, img, cs, cols, rows)
+	fitted := fitImage(img, cs, cols, rows)
 	key := imageKey{id: id, cols: cols, rows: rows}
-	cachedMutex.Lock()
-	cachedImages[key] = cachedImage{img: fitted, cols: cols, rows: rows}
-	cachedMutex.Unlock()
+	storeCached(key, cachedImage{blocks: paintBlocksFunc(fitted, cols, rows)})
 }
 
 // HasTransmitted checks if the image with the given ID has already been

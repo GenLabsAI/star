@@ -21,8 +21,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// tallImage returns a PNG taller than the collapsed block, with coloured
-// bands so the thumbnail is a real picture and not one flat cell.
+// tallImage returns a PNG taller than the thumbnail, with coloured bands so
+// the thumbnail is a real picture and not one flat cell.
 func tallImage(t *testing.T, width, height int) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
@@ -59,6 +59,23 @@ func viewImageItem(t *testing.T, pngData []byte) ToolMessageItem {
 	}, false, "/work")
 }
 
+// browserScreenshotItem returns a finished browser screenshot call whose
+// result is an image.
+func browserScreenshotItem(t *testing.T, pngData []byte) ToolMessageItem {
+	t.Helper()
+	sty := styles.CharmtonePantera()
+	return NewToolMessageItem(&sty, "msg-browser", message.ToolCall{
+		ID:       "call-browser",
+		Name:     tools.BrowserToolName,
+		Input:    `{"action":"screenshot"}`,
+		Finished: true,
+	}, &message.ToolResult{
+		ToolCallID: "call-browser",
+		MIMEType:   "image/png",
+		Data:       base64.StdEncoding.EncodeToString(pngData),
+	}, false, "/work")
+}
+
 // useTerminal sets the capabilities an image block reads. The record is
 // package level, so these tests run in order and restore it.
 func useTerminal(t *testing.T) {
@@ -78,66 +95,70 @@ func plainLines(rendered string) []string {
 	return strings.Split(rendered, "\n")
 }
 
-// The collapsed block is a header plus a thumbnail capped at eight rows, so a
+// The block is a one-line header plus a thumbnail capped at eight rows, so a
 // tall screenshot cannot swallow the screen.
-func TestImageBlockCollapsedIsCappedAtEightRows(t *testing.T) {
+func TestImageBlockThumbnailIsCappedAtEightRows(t *testing.T) {
 	useTerminal(t)
 	item := viewImageItem(t, tallImage(t, 800, 3000))
 
 	out := item.RawRender(100)
 	require.LessOrEqual(t, lipgloss.Height(out), 8,
-		"collapsed image block must not take more than 8 rows:\n%s", out)
+		"the image block must not take more than 8 rows:\n%s", out)
 
 	header := plainLines(out)[0]
 	require.Contains(t, header, "image screenshot.png")
 	require.Contains(t, header, "800x3000")
-	require.Contains(t, header, "space to expand")
-	require.Contains(t, header, "o to open")
-	require.Contains(t, header, "▶")
+	require.Contains(t, header, "double-click to open")
+	require.NotContains(t, header, "space to")
+	require.NotContains(t, header, "o to open")
+	require.NotContains(t, header, "▶")
+	require.NotContains(t, header, "▼")
 }
 
-// One key expands the selected image to the full drawing and the same key
-// collapses it back to the exact layout it had before.
-func TestImageBlockExpandsAndCollapsesToSameLayout(t *testing.T) {
+// The block has one look. Neither space nor the old "o" key changes the
+// picture, so there is no way to reach a full-size terminal view.
+func TestImageBlockHasNoFullSizeView(t *testing.T) {
 	useTerminal(t)
-	item := viewImageItem(t, tallImage(t, 800, 3000))
+	t.Setenv("TMPDIR", t.TempDir())
 
-	collapsed := item.RawRender(100)
+	var opened string
+	openImage = func(path string) error {
+		opened = path
+		return nil
+	}
+	t.Cleanup(func() { openImage = defaultOpenImage })
+
+	item := viewImageItem(t, tallImage(t, 800, 3000))
+	thumbnail := item.RawRender(100)
+
 	expandable, ok := item.(Expandable)
-	require.True(t, ok, "a view image must be expandable")
+	require.True(t, ok)
+	require.False(t, expandable.ToggleExpanded(), "an image block must not expand")
+	require.Equal(t, thumbnail, item.RawRender(100),
+		"space must not change the thumbnail")
 
-	require.True(t, expandable.ToggleExpanded())
-	expanded := item.RawRender(100)
-	require.Greater(t, lipgloss.Height(expanded), lipgloss.Height(collapsed),
-		"the expanded drawing must be taller than the thumbnail")
-	require.Contains(t, plainLines(expanded)[0], "space to collapse")
-	require.Contains(t, plainLines(expanded)[0], "▼")
-
-	require.False(t, expandable.ToggleExpanded())
-	require.Equal(t, collapsed, item.RawRender(100),
-		"collapsing again must restore the same layout")
+	handled, cmd := item.(KeyEventHandler).HandleKeyEvent(tea.KeyPressMsg{Code: 'o', Text: "o"})
+	require.False(t, handled, `"o" must no longer open an image`)
+	require.Nil(t, cmd)
+	require.Empty(t, opened)
 }
 
-// A repaint drops the cached render; the expanded state belongs to the item,
-// so the next draw is still expanded.
-func TestImageExpandedStateSurvivesRepaint(t *testing.T) {
+// A repaint drops the cached render; the thumbnail must come back the same.
+func TestImageThumbnailSurvivesRepaint(t *testing.T) {
 	useTerminal(t)
 	item := viewImageItem(t, tallImage(t, 800, 3000))
 
-	item.(Expandable).ToggleExpanded()
-	expanded := item.RawRender(100)
-
+	thumbnail := item.RawRender(100)
 	ClearItemCache(item)
 	repainted := item.RawRender(100)
 
-	require.Equal(t, expanded, repainted)
-	require.Contains(t, plainLines(repainted)[0], "space to collapse")
-	require.Greater(t, lipgloss.Height(repainted), 8)
+	require.Equal(t, thumbnail, repainted)
+	require.Contains(t, plainLines(repainted)[0], "double-click to open")
 }
 
-// "o" writes the image at full resolution to a temporary file, opens it, and
-// the block reports the path in one line.
-func TestImageOpenWritesTempFileAndReportsPath(t *testing.T) {
+// A double click writes the image at full resolution to a temporary file,
+// opens it, and the block reports the path in one line.
+func TestImageDoubleClickWritesFullFileAndReportsPath(t *testing.T) {
 	useTerminal(t)
 	t.Setenv("TMPDIR", t.TempDir())
 
@@ -152,10 +173,10 @@ func TestImageOpenWritesTempFileAndReportsPath(t *testing.T) {
 	item := viewImageItem(t, pngData)
 	item.RawRender(100)
 
-	handler, ok := item.(KeyEventHandler)
-	require.True(t, ok, "a view image must handle keys")
-	handled, cmd := handler.HandleKeyEvent(tea.KeyPressMsg{Code: 'o', Text: "o"})
-	require.True(t, handled, "o must be handled by a view image")
+	handler, ok := item.(MouseDoubleClickHandler)
+	require.True(t, ok, "a view image must handle a double click")
+	handled, cmd := handler.HandleDoubleClick(5, 0)
+	require.True(t, handled, "a double click must open the image")
 	require.NotNil(t, cmd)
 
 	msg, ok := cmd().(ImageOpenResultMsg)
@@ -177,8 +198,34 @@ func TestImageOpenWritesTempFileAndReportsPath(t *testing.T) {
 		"the block must say where the file went")
 }
 
+// A double click on a browser screenshot opens the picture the same way.
+func TestBrowserScreenshotDoubleClickOpens(t *testing.T) {
+	useTerminal(t)
+	t.Setenv("TMPDIR", t.TempDir())
+
+	var opened string
+	openImage = func(path string) error {
+		opened = path
+		return nil
+	}
+	t.Cleanup(func() { openImage = defaultOpenImage })
+
+	item := browserScreenshotItem(t, tallImage(t, 32, 64))
+	require.Contains(t, plainLines(item.RawRender(100))[0], "double-click to open")
+
+	handled, cmd := item.(MouseDoubleClickHandler).HandleDoubleClick(5, 0)
+	require.True(t, handled)
+	require.NotNil(t, cmd)
+
+	msg, ok := cmd().(ImageOpenResultMsg)
+	require.True(t, ok)
+	require.Equal(t, "call-browser", msg.ItemID)
+	require.Contains(t, msg.Notice, "opened in your browser")
+	require.FileExists(t, opened)
+}
+
 // When no browser opens, the block says so plainly and still prints the path.
-func TestImageOpenFailurePrintsPath(t *testing.T) {
+func TestImageDoubleClickFailurePrintsPath(t *testing.T) {
 	useTerminal(t)
 	t.Setenv("TMPDIR", t.TempDir())
 
@@ -188,7 +235,8 @@ func TestImageOpenFailurePrintsPath(t *testing.T) {
 	item := viewImageItem(t, tallImage(t, 32, 64))
 	item.RawRender(100)
 
-	_, cmd := item.(KeyEventHandler).HandleKeyEvent(tea.KeyPressMsg{Code: 'o', Text: "o"})
+	handled, cmd := item.(MouseDoubleClickHandler).HandleDoubleClick(5, 0)
+	require.True(t, handled)
 	require.NotNil(t, cmd)
 	msg, ok := cmd().(ImageOpenResultMsg)
 	require.True(t, ok)
@@ -198,8 +246,24 @@ func TestImageOpenFailurePrintsPath(t *testing.T) {
 	require.FileExists(t, path)
 }
 
+// A double click on a view without an image keeps the normal word selection.
+func TestDoubleClickOnTextDoesNotOpen(t *testing.T) {
+	useTerminal(t)
+	sty := styles.CharmtonePantera()
+	item := NewToolMessageItem(&sty, "msg-text", message.ToolCall{
+		ID:       "call-text",
+		Name:     tools.ViewToolName,
+		Input:    `{"file_path":"main.go"}`,
+		Finished: true,
+	}, &message.ToolResult{ToolCallID: "call-text", Content: "package main"}, false, "/work")
+
+	handled, cmd := item.(MouseDoubleClickHandler).HandleDoubleClick(5, 0)
+	require.False(t, handled)
+	require.Nil(t, cmd)
+}
+
 // A terminal without colour cannot paint the picture: the block is the same
-// one-line header with the same keys, never a broken frame.
+// one-line header with the same hint, never a broken frame.
 func TestImageBlockNoProtocolShowsOnlyHeader(t *testing.T) {
 	useTerminal(t)
 	t.Setenv("TERM", "dumb")
@@ -211,12 +275,11 @@ func TestImageBlockNoProtocolShowsOnlyHeader(t *testing.T) {
 
 	header := plainLines(out)[0]
 	require.Contains(t, header, "screenshot.png")
-	require.Contains(t, header, "space to expand")
-	require.Contains(t, header, "o to open")
+	require.Contains(t, header, "double-click to open")
 
-	item.(Expandable).ToggleExpanded()
+	require.False(t, item.(Expandable).ToggleExpanded())
 	require.Equal(t, 1, lipgloss.Height(item.RawRender(100)),
-		"expanding without an image protocol must not draw a frame")
+		"the block must not grow without an image protocol")
 }
 
 // A very narrow terminal keeps the header on one readable line.
@@ -229,7 +292,8 @@ func TestImageHeaderStaysReadableWhenNarrow(t *testing.T) {
 		header := plainLines(out)[0]
 		require.LessOrEqual(t, lipgloss.Width(header), cappedMessageWidth(width),
 			"width %d header must fit: %q", width, header)
-		require.Contains(t, header, "▶")
+		require.NotContains(t, header, "space to")
+		require.NotContains(t, header, "o to open")
 	}
 }
 
