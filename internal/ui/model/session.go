@@ -73,6 +73,12 @@ type SessionFile struct {
 // UI never blocks on the call.
 func (m *UI) loadSession(sessionID string) tea.Cmd {
 	load := func() tea.Msg {
+		// A cloud turn belongs to the account: pull anything that finished
+		// while this app was closed before the transcript is read, so the
+		// session opens complete (GenLabsAI/star#42).
+		if sync, ok := m.com.Workspace.(cloudSessionSync); ok {
+			sync.CloudSyncSession(context.Background(), sessionID)
+		}
 		session, err := m.com.Workspace.GetSession(context.Background(), sessionID)
 		if err != nil {
 			return util.ReportError(err)

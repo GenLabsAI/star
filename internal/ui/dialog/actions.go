@@ -37,6 +37,16 @@ type ActionSelectSession struct {
 	Session session.Session
 }
 
+// ActionOpenCloudWork opens one run from the account's cloud work list.
+type ActionOpenCloudWork struct {
+	ThreadID string
+	Title    string
+}
+
+// ActionOpenCloudWorkList asks the UI to read and show the account's
+// cloud runs.
+type ActionOpenCloudWorkList struct{}
+
 // ActionSelectModel is a message indicating a model has been selected.
 type ActionSelectModel struct {
 	Provider       catwalk.Provider

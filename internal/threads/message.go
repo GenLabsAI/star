@@ -40,6 +40,15 @@ func WrapMessages(service message.Service, recorder *Recorder) message.Service {
 	}
 }
 
+// Raw returns the store underneath the recorder. A turn restored from the
+// account is written here, so reading the record never appends to it.
+func Raw(service message.Service) message.Service {
+	if wrapped, ok := service.(*MessageService); ok {
+		return wrapped.Service
+	}
+	return service
+}
+
 // Create stores the message, then appends it to the thread. The append is
 // queued, so a slow account never holds a turn open.
 func (m *MessageService) Create(ctx context.Context, sessionID string, params message.CreateMessageParams) (message.Message, error) {
