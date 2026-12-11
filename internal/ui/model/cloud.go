@@ -8,7 +8,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/message"
+	"github.com/charmbracelet/crush/internal/session"
+	"github.com/charmbracelet/crush/internal/threads"
 	"github.com/charmbracelet/crush/internal/ui/common"
+	"github.com/charmbracelet/crush/internal/ui/dialog"
 	"github.com/charmbracelet/crush/internal/ui/util"
 )
 
@@ -93,6 +96,9 @@ func (m *UI) clearCloudTurn(sessionID string) {
 // submission; when false, the normal local path owns the content.
 func (m *UI) handleCloudSubmit(content string, attachments []message.Attachment) (bool, tea.Cmd) {
 	trimmed := strings.TrimSpace(content)
+	if trimmed == "/cloud work" || trimmed == "/cloud list" {
+		return true, m.openCloudWorkList()
+	}
 	if trimmed == "/cloud push" || strings.HasPrefix(trimmed, "/cloud push ") {
 		return true, m.handleCloudPush(strings.TrimSpace(strings.TrimPrefix(trimmed, "/cloud push")))
 	}
@@ -140,6 +146,66 @@ func (m *UI) toggleCloudMode(arg string) tea.Cmd {
 		cmds = append(cmds, util.ReportInfo("Cloud mode off — prompts run locally"))
 	}
 	return tea.Batch(cmds...)
+}
+
+// cloudWorkLister is the workspace capability behind the cloud work
+// list. The list and the transcripts come from the account record, so a
+// reopened app can show work that ran while it was closed.
+type cloudWorkLister interface {
+	CloudWork(ctx context.Context) ([]threads.Work, error)
+	OpenCloudWork(ctx context.Context, threadID, title string) (session.Session, error)
+}
+
+// cloudSessionSync pulls account events into a session that already
+// points at a thread; optional, so client/server mode still compiles.
+type cloudSessionSync interface {
+	CloudSyncSession(ctx context.Context, sessionID string)
+}
+
+// cloudWorkMsg carries the account's cloud runs into Update.
+type cloudWorkMsg struct {
+	items []threads.Work
+	err   error
+}
+
+// cloudWorkOpenedMsg carries the session a cloud turn now shows in.
+type cloudWorkOpenedMsg struct {
+	sessionID string
+	err       error
+}
+
+func (m *UI) cloudWorkFor() cloudWorkLister {
+	if m.com == nil || m.com.Workspace == nil {
+		return nil
+	}
+	lister, _ := m.com.Workspace.(cloudWorkLister)
+	return lister
+}
+
+// openCloudWorkList reads the account's cloud runs off the UI goroutine
+// and opens the list.
+func (m *UI) openCloudWorkList() tea.Cmd {
+	lister := m.cloudWorkFor()
+	if lister == nil {
+		return util.ReportError(errors.New("Cloud work needs a local workspace (unavailable in client/server mode)"))
+	}
+	return func() tea.Msg {
+		items, err := lister.CloudWork(context.Background())
+		dialog.SortCloudWork(items)
+		return cloudWorkMsg{items: items, err: err}
+	}
+}
+
+// openCloudWorkItem opens one cloud turn and imports its transcript.
+func (m *UI) openCloudWorkItem(threadID, title string) tea.Cmd {
+	lister := m.cloudWorkFor()
+	if lister == nil {
+		return util.ReportError(errors.New("Cloud work needs a local workspace (unavailable in client/server mode)"))
+	}
+	return func() tea.Msg {
+		sess, err := lister.OpenCloudWork(context.Background(), threadID, title)
+		return cloudWorkOpenedMsg{sessionID: sess.ID, err: err}
+	}
 }
 
 // cloudTokenCheckMsg asks whether a cloud prompt needs a GitHub token

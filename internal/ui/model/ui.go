@@ -1420,6 +1420,20 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.dispatchBusyRefresh(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case cloudWorkMsg:
+		if msg.err != nil {
+			cmds = append(cmds, util.ReportError(msg.err))
+			break
+		}
+		m.dialog.OpenDialog(dialog.NewCloudWork(m.com, msg.items))
+	case cloudWorkOpenedMsg:
+		if msg.err != nil {
+			cmds = append(cmds, util.ReportError(msg.err))
+			break
+		}
+		if msg.sessionID != "" {
+			cmds = append(cmds, m.loadSession(msg.sessionID))
+		}
 	case cloudTokenCheckMsg:
 		if msg.need {
 			m.cloudPrompt = &cloudPromptPending{
@@ -3234,6 +3248,10 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		}
 		cmds = append(cmds, m.loadSession(msg.Session.ID))
 
+	case dialog.ActionOpenCloudWork:
+		m.dialog.CloseDialog(dialog.CloudWorkID)
+		cmds = append(cmds, m.openCloudWorkItem(msg.ThreadID, msg.Title))
+
 	case dialog.ActionSearchJumpToMessage:
 		m.dialog.CloseDialog(dialog.SearchID)
 		cmds = append(cmds, m.loadSession(msg.SessionID))
@@ -3314,6 +3332,9 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		cmds = append(cmds, m.toggleCloudMode(""))
 	case dialog.ActionPushCloudWork:
 		cmds = append(cmds, m.handleCloudPush(""))
+	case dialog.ActionOpenCloudWorkList:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		cmds = append(cmds, m.openCloudWorkList())
 	case dialog.ActionCancelWakeup:
 		m.closeWakeupToast()
 		m.com.Workspace.AgentWakeupCancel(msg.SessionID)

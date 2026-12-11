@@ -1,0 +1,452 @@
+package threads
+
+// Cloud work is the account's record of cloud turns (GenLabsAI/star#42).
+//
+// A cloud turn belongs to the cloud: the bridge records it in its thread
+// with the run token Star mints, whether or not a client is watching.
+// This file reads that record back:
+//
+//   - CloudWork lists the cloud runs the account holds, with the state
+//     and the time each last did something, so a reopened app can show
+//     work that ran while it was closed.
+//   - ImportThread rebuilds a turn into a local session from the
+//     append-only event log, so the normal chat renders its steps. It
+//     only imports events past the cursor this machine already applied
+//     and skips a message the local store already holds, so reading the
+//     record twice never duplicates the transcript.
+//
+// The record is the truth. The laptop holds a copy, never the only copy.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/crush/internal/message"
+)
+
+// Work is one cloud run as a list shows it: what it was, its state, and
+// when it last did something.
+type Work struct {
+	ThreadID     string
+	RunID        string
+	Title        string
+	State        string
+	Model        string
+	Machine      string
+	StartedAt    string
+	EndedAt      string
+	LastActivity string
+}
+
+// Active reports whether the run has not reached a terminal state, so a
+// reader expects more to arrive.
+func (w Work) Active() bool {
+	switch w.State {
+	case RunCreated, RunRunning, RunWaiting:
+		return true
+	}
+	return false
+}
+
+// LastActiveTime is the best timestamp the record has for the run: the
+// thread's last event, then the run's end, then its start. A zero time
+// means the record carried none.
+func (w Work) LastActiveTime() time.Time {
+	for _, value := range []string{w.LastActivity, w.EndedAt, w.StartedAt} {
+		if t, ok := parseRecordTime(value); ok {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+// StateLabel is the word a list shows for the run's state.
+func (w Work) StateLabel() string {
+	switch w.State {
+	case RunRunning:
+		return "running"
+	case RunWaiting:
+		return "waiting on you"
+	case RunDone:
+		return "finished"
+	case RunFailed:
+		return "failed"
+	case RunStopped:
+		return "stopped"
+	case RunCreated:
+		return "starting"
+	}
+	if w.State == "" {
+		return "unknown"
+	}
+	return w.State
+}
+
+// parseRecordTime accepts the shapes the API uses: RFC 3339 with an
+// offset, and the same without one.
+func parseRecordTime(value string) (time.Time, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05.999999"} {
+		if t, err := time.Parse(layout, value); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// CloudWork lists the cloud runs in this project's account threads, with
+// their state and last activity, newest activity first. It is data for a
+// list screen; nothing here changes a run.
+func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
+	client, ok := r.accountClient()
+	if !ok {
+		return nil, nil
+	}
+	accountThreads, err := client.ListThreads(ctx, r.ProjectKey(), "")
+	if err != nil {
+		return nil, fmt.Errorf("Failed to list your cloud work: %w", err)
+	}
+	cloud := make(map[string]Thread, len(accountThreads))
+	for _, thread := range accountThreads {
+		if thread.Source == "cloud" {
+			cloud[thread.ID] = thread
+		}
+	}
+	if len(cloud) == 0 {
+		return nil, nil
+	}
+	runs, err := client.ListRuns(ctx, "", "")
+	if err != nil {
+		return nil, fmt.Errorf("Failed to list your cloud runs: %w", err)
+	}
+	work := make([]Work, 0, len(runs))
+	for _, run := range runs {
+		thread, ok := cloud[run.ThreadID]
+		if !ok {
+			continue
+		}
+		work = append(work, Work{
+			ThreadID:     run.ThreadID,
+			RunID:        run.ID,
+			Title:        thread.Title,
+			State:        run.State,
+			Model:        run.Model,
+			Machine:      run.Machine,
+			StartedAt:    run.StartedAt,
+			EndedAt:      run.EndedAt,
+			LastActivity: thread.LastEventAt,
+		})
+	}
+	sort.SliceStable(work, func(i, j int) bool {
+		return work[i].LastActiveTime().After(work[j].LastActiveTime())
+	})
+	return work, nil
+}
+
+// ThreadIDFor returns the account thread a local session already points
+// at, from the cursor file. Empty when the session has none.
+func (r *Recorder) ThreadIDFor(sessionID string) string {
+	if stored, ok := r.readIndex(sessionID); ok {
+		return stored.ThreadID
+	}
+	return ""
+}
+
+// SessionForThread finds the local session that points at an account
+// thread, by reading the cursor files this machine wrote. Empty when no
+// local session knows the thread.
+func (r *Recorder) SessionForThread(threadID string) string {
+	if threadID == "" || r.dataDir == "" {
+		return ""
+	}
+	dir := filepath.Join(r.dataDir, indexDirName)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			continue
+		}
+		var stored index
+		if err := json.Unmarshal(data, &stored); err != nil {
+			continue
+		}
+		if stored.ThreadID == threadID {
+			return strings.TrimSuffix(entry.Name(), ".json")
+		}
+	}
+	return ""
+}
+
+// BindThread points a local session at an existing account thread, so the
+// next reload of that session reads and writes the same record.
+func (r *Recorder) BindThread(sessionID, threadID, source string) error {
+	if sessionID == "" || threadID == "" {
+		return errors.New("a session and a thread are both needed")
+	}
+	if source == "" {
+		source = "cloud"
+	}
+	st := r.state(sessionID)
+	st.mu.Lock()
+	st.threadID = threadID
+	st.source = source
+	st.mu.Unlock()
+	return r.writeIndex(sessionID, index{
+		ThreadID:   threadID,
+		ProjectKey: r.ProjectKey(),
+		Source:     source,
+	})
+}
+
+// MessageStore is the part of the message store an import needs. It is
+// kept small so a test can stand in for it.
+type MessageStore interface {
+	List(ctx context.Context, sessionID string) ([]message.Message, error)
+	Create(ctx context.Context, sessionID string, params message.CreateMessageParams) (message.Message, error)
+}
+
+// ImportThread reads one account thread and writes the messages this
+// local session does not have yet, in sequence order. It returns how many
+// messages were added. The messages go straight into the given store, not
+// through the account recorder, so reading the record never appends to
+// it again.
+func (r *Recorder) ImportThread(ctx context.Context, msgs MessageStore, sessionID, threadID string) (int, error) {
+	if msgs == nil {
+		return 0, errors.New("a message store is needed to read a cloud turn")
+	}
+	client, ok := r.accountClient()
+	if !ok {
+		return 0, errors.New("Cloud work needs a sign-in: run `star login`, or set DECA_API_KEY")
+	}
+	if threadID == "" {
+		return 0, nil
+	}
+	snapshot, err := client.GetThread(ctx, threadID, transcriptWindow)
+	if err != nil {
+		return 0, fmt.Errorf("Failed to read the cloud turn: %w", err)
+	}
+
+	stored, _ := r.readIndex(sessionID)
+	existing, err := msgs.List(ctx, sessionID)
+	if err != nil {
+		return 0, fmt.Errorf("Failed to read the local transcript: %w", err)
+	}
+	seen := make(map[string]bool, len(existing))
+	for _, msg := range existing {
+		seen[signature(string(msg.Role), partsOf(msg))] = true
+	}
+
+	// The event log appends a message more than once as it streams, so
+	// keep the newest payload per message id and the order it first
+	// appeared in.
+	order := make([]string, 0, len(snapshot.Events))
+	newest := make(map[string]map[string]any, len(snapshot.Events))
+	for _, event := range snapshot.Events {
+		if event.Sequence <= stored.LastSequence || event.Kind != EventKindMessage {
+			continue
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(event.Payload, &payload); err != nil {
+			continue
+		}
+		id, _ := payload["message_id"].(string)
+		if id == "" {
+			continue
+		}
+		if _, seenBefore := newest[id]; !seenBefore {
+			order = append(order, id)
+		}
+		// The payload normally carries when the message was made. An older
+		// payload without it still gets the event's own timestamp.
+		if _, ok := payload["created_at"].(string); !ok && event.CreatedAt != "" {
+			payload["created_at"] = event.CreatedAt
+		}
+		newest[id] = payload
+	}
+
+	// A restored turn keeps its real step durations: the record's times
+	// are shifted onto this machine's clock by the gap between when the
+	// prompt was written up there and when it is read here.
+	var shift int64
+	var sawUser, haveShift bool
+	imported := 0
+	for _, id := range order {
+		payload := newest[id]
+		role, _ := payload["role"].(string)
+		parts := partsFromPayload(payload["parts"])
+		if len(parts) == 0 {
+			continue
+		}
+		sig := signature(role, parts)
+		if seen[sig] {
+			continue
+		}
+		// A turn restored from the record has already happened, so its
+		// steps are closed. Assistant messages get the finish part a
+		// completed step carries, timed from the record, so the chat shows
+		// when the step happened; other roles get one from Create.
+		if role == string(message.Assistant) {
+			// Stamp the step at its recorded time, moved onto this
+			// machine's clock. With no prompt to anchor the shift, the step
+			// is stamped when it was read, never with an impossible
+			// duration.
+			finishTime := time.Now().Unix()
+			if created, _ := payload["created_at"].(string); sawUser && haveShift {
+				if at, ok := parseRecordTime(created); ok {
+					finishTime = at.Unix() + shift
+				}
+			}
+			parts = append(parts, message.Finish{Reason: message.FinishReasonEndTurn, Time: finishTime})
+		}
+		model, _ := payload["model"].(string)
+		provider, _ := payload["provider"].(string)
+		stored, err := msgs.Create(ctx, sessionID, message.CreateMessageParams{
+			Role:     message.MessageRole(role),
+			Parts:    parts,
+			Model:    model,
+			Provider: provider,
+		})
+		if err != nil {
+			return imported, fmt.Errorf("Failed to write the cloud turn: %w", err)
+		}
+		if role == string(message.User) {
+			sawUser = true
+			if !haveShift && stored.CreatedAt > 0 {
+				if created, _ := payload["created_at"].(string); created != "" {
+					if at, ok := parseRecordTime(created); ok {
+						shift = stored.CreatedAt - at.Unix()
+						haveShift = true
+					}
+				}
+			}
+		}
+
+		seen[sig] = true
+		imported++
+	}
+
+	// The reader is now at the record's newest sequence, so reopening
+	// imports only what arrives next.
+	st := r.state(sessionID)
+	st.mu.Lock()
+	st.threadID = threadID
+	if snapshot.LastSequence > st.lastSeq {
+		st.lastSeq = snapshot.LastSequence
+		_ = r.writeIndex(sessionID, index{
+			ThreadID:     threadID,
+			ProjectKey:   r.ProjectKey(),
+			Source:       st.source,
+			LastSequence: st.lastSeq,
+		})
+	}
+	st.mu.Unlock()
+	return imported, nil
+}
+
+// signature is what "the same message" means for an import: its role and
+// the shape of its parts. Two different states of one message never share
+// it, and the same text restored twice always does.
+func signature(role string, parts []message.ContentPart) string {
+	var sb strings.Builder
+	sb.WriteString(role)
+	for _, part := range parts {
+		sb.WriteString("\x00")
+		switch p := part.(type) {
+		case message.TextContent:
+			sb.WriteString("text:" + p.Text)
+		case message.ReasoningContent:
+			sb.WriteString("reasoning:" + p.Thinking)
+		case message.ToolCall:
+			sb.WriteString("call:" + p.ID + ":" + p.Name + ":" + p.Input)
+		case message.ToolResult:
+			sb.WriteString("result:" + p.ToolCallID + ":" + p.Content)
+		case message.ShellCommand:
+			sb.WriteString("shell:" + p.Command + ":" + p.Output)
+		case message.SubAgentReport:
+			sb.WriteString("report:" + p.Label + ":" + p.Output)
+		}
+	}
+	return sb.String()
+}
+
+// partsOf lists the parts of a stored message that describe a transcript
+// step. Finish parts carry no content, so they are left out.
+func partsOf(msg message.Message) []message.ContentPart {
+	parts := make([]message.ContentPart, 0, len(msg.Parts))
+	for _, part := range msg.Parts {
+		if _, ok := part.(message.Finish); ok {
+			continue
+		}
+		parts = append(parts, part)
+	}
+	return parts
+}
+
+// partsFromPayload rebuilds content parts from the event payload's parts.
+func partsFromPayload(raw any) []message.ContentPart {
+	items, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	parts := make([]message.ContentPart, 0, len(items))
+	for _, item := range items {
+		part, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		kind, _ := part["type"].(string)
+		switch kind {
+		case "text":
+			text, _ := part["text"].(string)
+			if text != "" {
+				parts = append(parts, message.TextContent{Text: text})
+			}
+		case "reasoning":
+			text, _ := part["text"].(string)
+			if text != "" {
+				parts = append(parts, message.ReasoningContent{Thinking: text})
+			}
+		case "tool_call":
+			id, _ := part["id"].(string)
+			name, _ := part["name"].(string)
+			input, _ := part["input"].(string)
+			parts = append(parts, message.ToolCall{ID: id, Name: name, Input: input, Finished: true})
+		case "tool_result":
+			id, _ := part["tool_call_id"].(string)
+			name, _ := part["name"].(string)
+			content, _ := part["content"].(string)
+			isError, _ := part["is_error"].(bool)
+			parts = append(parts, message.ToolResult{ToolCallID: id, Name: name, Content: content, IsError: isError})
+		case "shell_command":
+			command, _ := part["command"].(string)
+			output, _ := part["output"].(string)
+			exitCode := 0
+			if raw, ok := part["exit_code"].(float64); ok {
+				exitCode = int(raw)
+			}
+			parts = append(parts, message.ShellCommand{Command: command, Output: output, ExitCode: exitCode})
+		case "subagent_report":
+			label, _ := part["label"].(string)
+			output, _ := part["output"].(string)
+			failed, _ := part["failed"].(bool)
+			parts = append(parts, message.SubAgentReport{Label: label, Output: output, Failed: failed})
+		}
+	}
+	return parts
+}
