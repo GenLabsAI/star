@@ -101,6 +101,11 @@ func ClearSessionID() error {
 	return nil
 }
 
+// SessionCredential is the signed-in credential Star sends on user-side
+// calls: the session id saved by `star login`, or an explicit
+// DECA_SESSION_ID. It is empty on a machine that never signed in.
+func SessionCredential() string { return sessionID() }
+
 // sessionID resolves the credential Star uses on user-side cloud calls: an
 // explicit DECA_SESSION_ID wins, then the one saved at login.
 func sessionID() string {
