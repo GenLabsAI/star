@@ -99,9 +99,47 @@ and repository fields it already sends:
 Star refuses to start a cloud harness turn when the local environment has
 no Claude credential, so the user sees the problem before the turn.
 
+### The worker as built
+
+`acp_claude.py` in `GenLabsAI/opencode-action-harness`, dispatched by the
+new `acp-session-claude.yml` with the same inputs, relay pairing, state
+stash and timeout as `acp-session.yml`. It:
+
+1. Waits for `acp_init` on the relay socket, which it owns as the runner.
+2. Fails loudly if `acp_init.harness` is not `claude-code`, or if there is
+   no `anthropic_api_key`, `claude_code_oauth_token` or matching env var.
+   It sends the reason as a turn update and exits non-zero. It never starts
+   another agent.
+3. Checks out `repo_url`/`repo_branch`/`repo_commit` with `git_token`, runs
+   the setup and resume scripts, then starts
+   `@agentclientprotocol/claude-agent-acp@0.117.1` in that project with the
+   Claude credential in its environment.
+4. Passes ACP frames both ways: the harness's stdout lines to the relay,
+   and the browser's requests to its stdin. Permission requests from the
+   harness reach star as JSON-RPC requests, so the user sees the same
+   Permission Required dialog as a local turn.
+
+A `harness` value on the session-create call only chooses which workflow
+starts, because the sealed bridge cannot choose an agent for itself. The
+value in `acp_init` stays the authority the worker checks, so a turn that
+lands on the wrong worker fails loudly instead of silently using a
+different agent.
+
+Proven locally against a relay stand-in: a real prompt ran `echo` through
+Claude Code and returned `cloud-harness-ok`, and a turn with no credential
+was refused with the message above. Proof:
+`artifacts/claude-code-harness/cloud-worker-local.txt` and
+`cloud-worker-no-credential.txt`.
+
 ## What is still missing
 
-- Cloud side: the worker change and the star cloud mode.
+- Cloud side: the worker branch is not merged to its default branch, so no
+  dispatched job runs it; the API route that picks the Claude workflow is
+  not deployed; and star's cloud mode is not built, because the rule is
+  that the backend goes live first.
+- The live cloud proof needs a Claude credential for the cloud machine
+  (`ANTHROPIC_API_KEY` or a Claude Code login token). The worker and star
+  both say so plainly when it is absent.
 - The harness's subagent transcripts, to-do/plan updates and session
   titles are ignored. They do not break a turn, but star does not show
   them.

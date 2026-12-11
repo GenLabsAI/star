@@ -1,0 +1,30 @@
+relay: worker connected
+init: {"protocolVersion": 1, "agentCapabilities": {"_meta": {"claudeCode": {"promptQueueing": true}, "authStatus": {}}, "promptCapabilities": {"image": true, "embeddedContext": true}, "mcpCapabilities": {"h
+session: b98144e9-e775-47c2-b495-44e74ecdf2d6
+tool: Terminal
+tool update: None
+tool update: None
+tool update: completed
+update: The outp
+update: ut is:
+
+```
+cloud-harn
+update: ess-
+update: ok
+```
+prompt result: {"stopReason": "end_turn", "usage": {"inputTokens": 0, "outputTokens": 79, "cachedReadTokens": 0, "cachedWriteTokens": 0, "totalTokens": 79}, "_meta": {"quota": {"token_count": {"totalTokens": 79, "inputTokens": 0, "cachedInputTokens": 0, "cachedWriteTokens": 0, "outputTokens": 79, "reasoningOutputT
+
+--- worker output ---
+acp_claude: starting the Claude Code harness: npx -y @agentclientprotocol/claude-agent-acp@0.117.1
+acp_claude: [session/create] sessionId=b98144e9-e775-47c2-b495-44e74ecdf2d6 phase=validate-cwd durationMs=0 totalMs=0
+acp_claude: [session/create] sessionId=b98144e9-e775-47c2-b495-44e74ecdf2d6 phase=settings durationMs=5 totalMs=5
+acp_claude: [session/query] sessionId=b98144e9-e775-47c2-b495-44e74ecdf2d6 resume=none apiType=native baseUrl=native
+acp_claude: [session/create] sessionId=b98144e9-e775-47c2-b495-44e74ecdf2d6 phase=prepare-query durationMs=13 totalMs=18
+acp_claude: [session/create] sessionId=b98144e9-e775-47c2-b495-44e74ecdf2d6 phase=sdk-initialize durationMs=70 totalMs=88
+acp_claude: [session/create] sessionId=b98144e9-e775-47c2-b495-44e74ecdf2d6 phase=cli-settings durationMs=3 totalMs=91
+acp_claude: [session/create] sessionId=b98144e9-e775-47c2-b495-44e74ecdf2d6 phase=models durationMs=3 totalMs=93
+acp_claude: [session/create] sessionId=b98144e9-e775-47c2-b495-44e74ecdf2d6 phase=modes durationMs=4 totalMs=97
+acp_claude: [session/create] sessionId=b98144e9-e775-47c2-b495-44e74ecdf2d6 phase=agents durationMs=0 totalMs=97
+acp_claude: [session/create] sessionId=b98144e9-e775-47c2-b495-44e74ecdf2d6 phase=ultracode durationMs=1 totalMs=99
+acp_claude: [session/create] sessionId=b98144e9-e775-47c2-b495-44e74ecdf2d6 phase=register durationMs=4 totalMs=102
