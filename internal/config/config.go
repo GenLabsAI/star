@@ -66,6 +66,10 @@ const (
 	AgentCoder string = "coder"
 	AgentPlan  string = "plan"
 	AgentTask  string = "task"
+	// AgentReview is the built-in read-only reviewer. It is a subagent: the
+	// TUI runs it on demand and the coder can dispatch it through the agent
+	// tool's read variant.
+	AgentReview string = "review"
 )
 
 type SelectedModel struct {
@@ -644,7 +648,7 @@ type PromptPaths map[string]string
 
 // PromptNames are the built-in prompts that options.prompts can replace. The
 // agent package owns the templates themselves and asserts it covers this list.
-var PromptNames = []string{"coder", "task", "plan", "summary", "title", "initialize"}
+var PromptNames = []string{"coder", "task", "plan", "review", "summary", "title", "initialize"}
 
 // DefaultRequestTimeout bounds each LLM API request when the user has not
 // configured a timeout. Slow or unreachable providers fail after it instead
@@ -1516,6 +1520,17 @@ func (c *Config) SetupAgents() {
 			AllowedTools: resolvePlanTools(allowedTools),
 			// NO MCPs or LSPs by default
 			AllowedMCP: map[string][]string{},
+		},
+
+		AgentReview: {
+			ID:          AgentReview,
+			Name:        "Review",
+			Description: "A read-only agent that reviews the working tree change and reports findings.",
+			Model:       SelectedModelTypeLarge,
+			// Read-only: no edit, write, or shell. A review that can change
+			// the code it is reviewing is not a review.
+			AllowedTools: resolveReadOnlyTools(allowedTools),
+			AllowedMCP:   map[string][]string{},
 		},
 	}
 	c.Agents = agents

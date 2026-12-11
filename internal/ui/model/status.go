@@ -56,6 +56,50 @@ type Status struct {
 	yeehaw    bool
 	cloud     bool
 	permMode  permission.Mode
+
+	// reviewing is the live review indicator. Unlike a toast it does not
+	// expire: it is on screen exactly as long as the review runs, and the
+	// elapsed time comes from the clock, so a repaint is enough to move it.
+	reviewing     bool
+	reviewLabel   string
+	reviewStarted time.Time
+}
+
+// reviewSpinnerFrames animate the review badge.
+var reviewSpinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+// SetReview turns the review indicator on or off. label names what is
+// being reviewed, e.g. "changes".
+func (s *Status) SetReview(label string, running bool) {
+	if running && !s.reviewing {
+		s.reviewStarted = time.Now()
+	}
+	s.reviewing = running
+	s.reviewLabel = label
+	if !running {
+		s.reviewStarted = time.Time{}
+	}
+}
+
+// Reviewing reports whether the review indicator is on, which tests use to
+// assert the running state without reading the screen.
+func (s *Status) Reviewing() bool { return s.reviewing }
+
+// reviewBadge renders the running review indicator, or nothing.
+func (s *Status) reviewBadge() string {
+	if !s.reviewing {
+		return ""
+	}
+	frame := reviewSpinnerFrames[time.Now().UnixNano()/int64(80*time.Millisecond)%int64(len(reviewSpinnerFrames))]
+	label := strings.ToUpper(s.reviewLabel)
+	if label == "" {
+		label = "CHANGES"
+	}
+	text := frame + " REVIEWING " + label
+	if !s.reviewStarted.IsZero() {
+		text += " " + time.Since(s.reviewStarted).Round(time.Second).String()
+	}
+	return s.com.Styles.Status.ModeBadgeReview.Render(text)
 }
 
 // NewStatus creates a new status bar and help model.
@@ -198,6 +242,9 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 		helpStyle := s.com.Styles.Status.Help
 		helpWidth := area.Dx() - helpStyle.GetPaddingLeft() - helpStyle.GetPaddingRight()
 		badge := s.modeBadge()
+		if review := s.reviewBadge(); review != "" {
+			badge = review + badge
+		}
 		// The submit hint shares the badge's slot: while a turn runs it
 		// answers the one question the composer leaves open, whether the
 		// next message steers the turn or waits behind it.

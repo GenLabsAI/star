@@ -49,6 +49,7 @@ import (
 	"github.com/charmbracelet/crush/internal/pinentry"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/question"
+	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/charmbracelet/crush/internal/sshaskpass"
@@ -595,6 +596,9 @@ type UI struct {
 	// pending is the turn this client sent; the placeholder items in the
 	// chat are derived from it by syncPendingItem.
 	pending pendingTurn
+
+	// review is the running review and the state the pane reads.
+	review reviewState
 
 	// preThemeStyles stores the styles before a theme preview so we can revert.
 	preThemeStyles *styles.Styles
@@ -1186,6 +1190,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.BlurMsg:
 		m.notifyWindowFocused = false
+	case reviewStartedMsg:
+		cmds = append(cmds, m.handleReviewStarted(msg))
+	case reviewRunDoneMsg:
+		cmds = append(cmds, m.handleReviewRunDone(msg))
+	case reviewTickMsg:
+		cmds = append(cmds, m.handleReviewTick(msg))
 	case dialog.CollapseInlineMsg:
 		m.focusActiveInline(uiFocusMain)
 	case pubsub.Event[notify.Notification]:
@@ -1454,6 +1464,13 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.autoExpandPillsIfReasonable()
 		}
 	case pubsub.Event[message.Message]:
+		// A live review reads its own child session, not the chat.
+		if m.review.running && msg.Payload.SessionID == m.review.sessionID {
+			if cmd := m.handleReviewMessage(msg.Payload); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+			break
+		}
 		// Check if this is a child session message for an agent tool.
 		if m.session == nil {
 			break
@@ -2858,6 +2875,19 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		}
 		m.dialog.CloseDialog(dialog.CommandsID)
 		cmds = append(cmds, m.loadForkPoints(msg.SessionID))
+	case dialog.ActionReview:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		if cmd := m.startReview(msg.Kind); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case dialog.ActionReviewCancel:
+		if cmd := m.cancelReview(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case dialog.ActionReviewFix:
+		if cmd := m.reviewFix(msg.Findings); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case dialog.ActionForkSession:
 		if m.isAgentBusy() {
 			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before forking..."))
@@ -4050,6 +4080,15 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 						m.openPlanHandoff()
 					}
 					return nil
+				}
+
+				// /review and /security-review are real composer commands, not
+				// ordinary prompts. They open the pane and start the review
+				// agent in a child session.
+				if kind, ok := review.ParseCommand(value); ok {
+					m.randomizePlaceholders()
+					m.historyReset()
+					return tea.Batch(m.startReview(kind), m.loadPromptHistory())
 				}
 
 				if handled, cmd := m.handleCloudSubmit(value, attachments); handled {
@@ -6599,6 +6638,12 @@ func cancelTimerCmd() tea.Cmd {
 func (m *UI) cancelAgent() tea.Cmd {
 	if !m.hasSession() {
 		return nil
+	}
+
+	// A review is its own run: esc stops it without touching a coder turn
+	// that happens to be running beside it.
+	if m.review.running {
+		return m.cancelReview()
 	}
 
 	// Gate on the memoized ready state: esc is a hot key and AgentIsReady

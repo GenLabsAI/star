@@ -1,0 +1,34 @@
+repo: /tmp/star-review-proof/repo (baseline commit 43daa7ff452b81dae445e6253d99b08e7249eaa2)
+
+== before (4 planted defects) ==
+8b8f771dd881de1b8474aacd0f54acfc14446028b264a754d76a7ab40c0e0062  catalog/service.go
+f1771d59ce761f7c5db665a352a173b963ef0f6cf4876d777530e7be7243470d  fileio/config.go
+55d037bc7deda44e1653513a8c52cf97398777a04bc44964e8e615a1fe293b57  httpapi/handler.go
+219172181c07c5732272eece1b2c523c6c1e8c707ed178660834f74fe748326a  paging/paging.go
+
+== after Fix Selected (catalog + paging) ==
+55ea9d6404a341ee211d0340ae229868eb90fe3788dbe92feddb0ff465f6043c  catalog/service.go
+f1771d59ce761f7c5db665a352a173b963ef0f6cf4876d777530e7be7243470d  fileio/config.go
+55d037bc7deda44e1653513a8c52cf97398777a04bc44964e8e615a1fe293b57  httpapi/handler.go
+eabaabda773179b3fa730ff0fb4ba4e262a64112fbe494e692d264fc7b540cf6  paging/paging.go
+
+== git diff --stat after Fix Selected ==
+ fileio/config.go   | 8 +++-----
+ httpapi/handler.go | 8 +-------
+ paging/paging.go   | 2 +-
+ 3 files changed, 5 insertions(+), 13 deletions(-)
+
+== targeted tests after the fix ==
+ok  	example.com/shop/catalog	(cached)
+ok  	example.com/shop/paging	(cached)
+
+== targeted tests on the before tree (selected findings present) ==
+--- FAIL: TestGetMissingReturnsError (0.00s)
+    service_test.go:12: Get(missing) error = <nil>, want ErrNotFound
+FAIL
+FAIL	example.com/shop/catalog	0.001s
+--- FAIL: TestWindowKeepsEveryItem (0.00s)
+    paging_test.go:8: Window = [1 2], want all three items
+FAIL
+FAIL	example.com/shop/paging	0.002s
+FAIL

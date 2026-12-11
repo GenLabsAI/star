@@ -669,6 +669,9 @@ type Styles struct {
 		ModeBadgeYeehaw   lipgloss.Style
 		ModeBadgeCloud    lipgloss.Style
 		ModeBadgeSysadmin lipgloss.Style
+		// ModeBadgeReview is the live review indicator: a spinner and the
+		// elapsed time, shown while the review subagent works.
+		ModeBadgeReview lipgloss.Style
 
 		// Full-width banners shown when switching modes.
 		ModeBannerPlan          lipgloss.Style

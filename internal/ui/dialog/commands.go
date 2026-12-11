@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/permission"
+	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/list"
 	"github.com/charmbracelet/crush/internal/ui/styles"
@@ -464,6 +465,16 @@ func (c *Commands) defaultCommands() []*CommandItem {
 
 	// Only show session-scoped commands if there's an active session.
 	if c.hasSession {
+		// Review runs in the session it was started from, so it is listed
+		// with the other session-scoped commands.
+		commands = append(commands,
+			NewCommandItem(c.com.Styles, "review_changes", "Review Changes", "", ActionReview{Kind: review.Changes}).
+				WithAliases("review").
+				WithDescription("Review the working tree diff and act on each finding"),
+			NewCommandItem(c.com.Styles, "review_security", "Security Review", "", ActionReview{Kind: review.Security}).
+				WithAliases("security-review").
+				WithDescription("Review the working tree diff for security problems"),
+		)
 		commands = append(commands, NewCommandItem(c.com.Styles, "fork_from", "Fork From...", "", ActionForkFrom{SessionID: c.sessionID}))
 		commands = append(commands, NewCommandItem(c.com.Styles, "summarize", "Summarize Session", "", ActionSummarize{SessionID: c.sessionID}))
 	}

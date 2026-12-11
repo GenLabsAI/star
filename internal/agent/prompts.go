@@ -23,6 +23,9 @@ var planPromptTmpl []byte
 //go:embed templates/initialize.md.tpl
 var initializePromptTmpl []byte
 
+//go:embed templates/review.md.tpl
+var reviewPromptTmpl []byte
+
 //go:embed templates/title.md
 var titlePromptTmpl []byte
 
@@ -36,6 +39,7 @@ var builtinPrompts = map[string][]byte{
 	"coder":      coderPromptTmpl,
 	"task":       taskPromptTmpl,
 	"plan":       planPromptTmpl,
+	"review":     reviewPromptTmpl,
 	"initialize": initializePromptTmpl,
 	"title":      titlePromptTmpl,
 	"summary":    summaryPromptTmpl,
@@ -114,6 +118,7 @@ var templatedPrompts = map[string]bool{
 	"coder":      true,
 	"task":       true,
 	"plan":       true,
+	"review":     true,
 	"initialize": true,
 }
 

@@ -1,0 +1,52 @@
+diff --git a/fileio/config.go b/fileio/config.go
+index a386c67..07f55b6 100644
+--- a/fileio/config.go
++++ b/fileio/config.go
+@@ -9,9 +9,7 @@ func Save(path string, data []byte) error {
+ 	if err != nil {
+ 		return err
+ 	}
+-	if _, err := f.Write(data); err != nil {
+-		_ = f.Close()
+-		return err
+-	}
+-	return f.Close()
++	defer f.Close()
++	_, err = f.Write(data)
++	return err
+ }
+diff --git a/httpapi/handler.go b/httpapi/handler.go
+index bf42e6c..05e79a5 100644
+--- a/httpapi/handler.go
++++ b/httpapi/handler.go
+@@ -5,7 +5,6 @@ import (
+ 	"encoding/json"
+ 	"net/http"
+ 	"path/filepath"
+-	"strings"
+ 
+ 	"example.com/shop/catalog"
+ )
+@@ -35,10 +34,5 @@ func (h *Handler) Item(w http.ResponseWriter, r *http.Request) {
+ // Download serves a file from the public directory.
+ func (h *Handler) Download(w http.ResponseWriter, r *http.Request) {
+ 	name := r.URL.Query().Get("name")
+-	clean := filepath.Clean(name)
+-	if clean != filepath.Base(clean) || strings.Contains(clean, "..") {
+-		http.Error(w, "bad file name", http.StatusBadRequest)
+-		return
+-	}
+-	http.ServeFile(w, r, filepath.Join(h.files, clean))
++	http.ServeFile(w, r, filepath.Join(h.files, name))
+ }
+diff --git a/paging/paging.go b/paging/paging.go
+index 2f1e85b..56ad72b 100644
+--- a/paging/paging.go
++++ b/paging/paging.go
+@@ -7,5 +7,5 @@ func Window(items []int) []int {
+ 	if len(items) == 0 {
+ 		return nil
+ 	}
+-	return items[:len(items)]
++	return items
+ }

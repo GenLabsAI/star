@@ -23,6 +23,7 @@ import (
 	"github.com/charmbracelet/crush/internal/pinentry"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/question"
+	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/shell"
@@ -329,6 +330,25 @@ func (w *AppWorkspace) AgentSummarize(ctx context.Context, sessionID string) err
 		return errors.New("agent coordinator not initialized")
 	}
 	return w.app.Agent().Summarize(ctx, sessionID)
+}
+
+// StartReview prepares the read-only review agent over the working tree
+// and returns its live run. It is deliberately not part of the Workspace
+// interface: the TUI discovers it by type assertion, so an implementation
+// without it (client/server mode) says review is unavailable instead of
+// failing at the call site.
+func (w *AppWorkspace) StartReview(ctx context.Context, sessionID string, kind review.Kind) (agent.ReviewRun, error) {
+	if w.app.AgentCoordinator == nil {
+		return nil, errors.New("agent coordinator not initialized")
+	}
+	// Review is optional on a coordinator (see agent.Reviewer), so a fake
+	// or a future implementation without it is a clear error here rather
+	// than a compile failure in every test double.
+	reviewer, ok := w.app.AgentCoordinator.(agent.Reviewer)
+	if !ok {
+		return nil, errors.New("this agent coordinator cannot run reviews")
+	}
+	return reviewer.StartReview(ctx, sessionID, kind)
 }
 
 func (w *AppWorkspace) UpdateAgentModel(ctx context.Context) error {
