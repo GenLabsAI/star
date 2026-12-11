@@ -131,6 +131,9 @@ func runCloudTerminal(cmd *cobra.Command, _ []string) error {
 		_ = client.CloseRunTerminal(context.Background(), session.RunID, session.SessionID)
 	}()
 
+	// Name the tab after the machine, so the pane says where it is even
+	// before the shell answers.
+	fmt.Fprint(os.Stdout, "\x1b]0;Star cloud machine\x07")
 	fmt.Fprint(os.Stdout, "\x1b[2mStar cloud machine.\x1b[0m Commands here run on the cloud, not on this computer.\r\nStart-up takes about a minute. Type exit to close.\r\n\r\n")
 
 	restore := func() {}
