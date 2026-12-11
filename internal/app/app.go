@@ -45,6 +45,7 @@ import (
 	"github.com/charmbracelet/crush/internal/shell"
 	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/charmbracelet/crush/internal/sshaskpass"
+	"github.com/charmbracelet/crush/internal/threads"
 	"github.com/charmbracelet/crush/internal/ui/anim"
 	"github.com/charmbracelet/crush/internal/ui/styles"
 	"github.com/charmbracelet/crush/internal/update"
@@ -118,6 +119,10 @@ type App struct {
 	// hookRunner runs user hooks for every event; it reads the config
 	// store on each event so reloads need no extra wiring.
 	hookRunner *hooks.Runner
+
+	// Threads is the account record for every conversation, and the run
+	// record for every turn. Nil only in tests that build App by hand.
+	Threads *threads.Recorder
 
 	// currentSessionID is the session the user is working in, reported
 	// by the TUI and the non-interactive runner, for SessionEnd.
@@ -206,7 +211,11 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		toolProgress:       pubsub.NewCoalescingBroker(toolProgressCoalesceKey),
 	}
 
+	// Every conversation is a thread the account owns. Signed out, the
+	// recorder is inert and the local store stays the whole transcript.
+	app.attachThreads(ctx)
 	app.setupEvents()
+	app.startThreadWatcher(ctx)
 	app.setupSearchIndexer(ctx)
 
 	// Start the pinentry watcher so terminal-based GPG passphrase prompts
@@ -1159,6 +1168,16 @@ func (app *App) Shutdown() {
 	// Shared shutdown context for all timeout-bounded cleanup.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+
+	// The account record is part of the shutdown: a turn that ended just
+	// before the app closed still reaches the thread, and a run with no
+	// turn left is stopped instead of staying running forever.
+	if app.Threads != nil {
+		recordCtx, recordCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		app.Threads.FlushAll(recordCtx)
+		app.Threads.StopOpenRuns(recordCtx)
+		recordCancel()
+	}
 
 	// Drain any debounced message updates before the DB-close cleanup
 	// runs in the parallel block below. message.Service buffers

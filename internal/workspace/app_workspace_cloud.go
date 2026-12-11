@@ -7,6 +7,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/envreport"
@@ -23,6 +24,15 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 		return fmt.Errorf("Cloud mode needs a local workspace")
 	}
 	model := w.AgentSessionModel(sessionID)
+	// The account records a cloud turn exactly like a local one. The
+	// thread and its run are created here, before the prompt lands in the
+	// message store, so the thread records its source as cloud. Signed
+	// out this does nothing.
+	if recorder := w.app.Threads; recorder != nil {
+		recordCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		recorder.StartCloudTurn(recordCtx, sessionID, model.ModelCfg.Model)
+		cancel()
+	}
 	opts, err := cloud.RunOptionsFromEnv(model.ModelCfg.Model, string(model.ModelCfg.Provider))
 	if err != nil {
 		return err

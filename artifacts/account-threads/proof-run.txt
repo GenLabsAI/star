@@ -1,0 +1,91 @@
+Observed on 11 December 2026 against https://api.genlabs.dev (GenlabsAPI 2fe6016).
+Machine 2a9e7br45r, project github.com/genlabsai/star.
+
+== The account routes exist (a 401 means the route is there) ==
+GET  /deca/v1/threads                    -> 200 {"threads":[]}
+GET  /deca/v1/runs                       -> 200 {"runs":[]}
+GET  /deca/v1/memory/export              -> 400 project_key required
+GET  /deca/v1/profile                    -> 401 Unauthorized
+
+== 1. Real local turn, as it happens ==
+$ star-core --data-dir /tmp/star-proof/data-proof run "Reply with the single word READY. Do not use any tools."
+READY
+
+GET /deca/v1/threads/4ead4683-...?events=50
+thread 4ead4683 source=local state=active last_sequence=2
+  run 362235f3 state=done machine=2a9e7br45r model=deca-2.6-mini
+  event 1 message user      "Reply with the single word READY. Do not use any tools."
+  event 2 message assistant "READY"
+
+== 2. A helper inside the run ==
+$ star-core --data-dir /tmp/star-proof/data-proof run -m deca/deca-2.6-pro "Use the agent tool once with prompt 'Reply with the single word BLUE' and access read. After it returns, reply DONE."
+DONE
+
+GET /deca/v1/threads/6c7d6699-...?events=50
+thread 6c7d6699 source=local last_sequence=7
+  run bb178c9e state=done model=deca-2.6-pro
+  event 1 message    user    the prompt
+  event 2 helper_run "New Agent Session" created parent bb178c9e
+  event 3 helper_run "New Agent Session" running parent bb178c9e
+  event 4 helper_run "New Agent Session" done    parent bb178c9e
+  event 5 message    tool    tool_result
+  event 6 message    assistant tool_call
+  event 7 message    assistant "DONE"
+
+== The live API has no helper route (OPTIONS: 404 means no route) ==
+OPTIONS /deca/v1/runs/<run_id>/helpers      -> 404
+OPTIONS /deca/v1/threads/<id>/helpers       -> 404
+OPTIONS /deca/v1/helper-runs                -> 404
+OPTIONS /deca/v1/runs/<run_id>              -> 200 allow: PATCH, OPTIONS
+OPTIONS /deca/v1/threads/<id>               -> 200 allow: GET, HEAD, OPTIONS
+So helper state is carried as append-only helper_run events on the parent thread.
+
+== 3. An old local thread, made before this change ==
+$ star-core-base --data-dir /tmp/star-proof/data-old run "Reply with just the number 41. Do not use any tools."
+41
+(no threads/ folder: the old binary wrote nothing to the account)
+
+$ star-core --data-dir /tmp/star-proof/data-old run -C "Add 1 to the number you last gave. Reply with just the number. Do not use any tools."
+42
+
+SQLite, still holding the two old rows unchanged, then the two new ones:
+839f4521 user       {"type":"text","data":{"text":"Reply with just the number 41..."}}
+404e7d32 assistant  {"type":"text","data":{"text":"41"}...}
+bc4149e4 user       {"type":"text","data":{"text":"Add 1 to the number you last gave..."}}
+cd972e75 assistant  {"type":"text","data":{"text":"42"}...}
+
+GET /deca/v1/threads/5d653f89-...?events=50
+thread 5d653f89 source=local last_sequence=2
+  run 28ddb8ee state=done
+  event 1 message user      "Add 1 to the number you last gave..."
+  event 2 message assistant "42"
+The old turns are not back-filled or rewritten.
+
+== 4. A real cloud run through the /cloud code path ==
+$ go run ./artifacts/account-threads/cloudproof -data /tmp/star-proof/data-cloud3 \
+    -prompt "Reply with the single word CLOUD. Do not use any tools."
+session=53da3ad6-1b85-4c6b-95df-2b157779f87e
+thread_signed_in=true
+INFO Cloud session created cloudSession=fc506a16-c2b1-4f74-b464-528f372469d3
+result=done
+run_error=""
+thread_id=1f28d4ab-72a7-4f9a-a129-2dd1c4373901
+run_id=1582956f-1c8e-4ed0-b489-d4663a32fa5f
+
+GET /deca/v1/threads/1f28d4ab-...?events=50
+thread 1f28d4ab source=cloud last_sequence=2
+  run 1582956f state=done machine=2a9e7br45r model=deca-2.6-mini
+  event 1 message user      "Reply with the single word CLOUD. Do not use any tools."
+  event 2 message assistant "[orb] setup done: Star: environment ready at /home/runner/work/star ... CLOUD"
+
+A second cloud turn (session f096f366, thread bdf8efc4, run 3e4f0be3) ended done the same way.
+
+Cold-start failures seen first, before any model work:
+  run 79951f1a failed  "Cloud ACP initialize failed: cloud runner did not announce readiness"
+  run c4ad03a8 failed  (TUI /cloud attempt; runner logged "Session not found" at the relay)
+Both are recorded as failed runs; the retries above succeeded.
+
+== Checks ==
+go build ./...                            OK
+go test ./internal/threads -count=1       11 tests pass
+gofmt -l internal/...                     clean
