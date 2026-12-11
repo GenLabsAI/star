@@ -385,6 +385,11 @@ type UI struct {
 	// with a cloud turn in flight. Both are keyed by session id.
 	cloudSessions map[string]bool
 	cloudActive   map[string]bool
+	// harnessSessions holds the sessions whose prompts run through the
+	// Claude Code harness (toggled with /harness); harnessActive tracks
+	// the sessions with a harness turn in flight.
+	harnessSessions map[string]bool
+	harnessActive   map[string]bool
 	// liveBangRuns counts the bang commands this UI ran, and so shows live,
 	// whose stored copy has not arrived yet. That copy is skipped so the
 	// command shows once; any other stored one, such as a command another
@@ -768,6 +773,8 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		skillStates:         skills.GetLatestStates(),
 		cloudSessions:       make(map[string]bool),
 		cloudActive:         make(map[string]bool),
+		harnessSessions:     make(map[string]bool),
+		harnessActive:       make(map[string]bool),
 	}
 
 	status := NewStatus(com, ui)
@@ -1194,6 +1201,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case pubsub.Event[notify.RunComplete]:
 		m.clearCloudTurn(msg.Payload.SessionID)
+		m.clearHarnessTurn(msg.Payload.SessionID)
 		m.endPendingTurn(msg.Payload.SessionID)
 		if cmd := m.handlePlanHandoff(msg.Payload); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -1251,6 +1259,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// The run never started, so no terminal event is coming to
 			// retire its spinner.
 			m.clearCloudTurn(msg.sessionID)
+			m.clearHarnessTurn(msg.sessionID)
 			m.endPendingTurn(msg.sessionID)
 			cmds = append(cmds, util.ReportError(msg.err))
 		}
@@ -2908,6 +2917,8 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.dialog.CloseDialog(dialog.NotificationsID)
 	case dialog.ActionToggleCloudMode:
 		cmds = append(cmds, m.toggleCloudMode(""))
+	case dialog.ActionToggleHarnessMode:
+		cmds = append(cmds, m.toggleHarnessMode(""))
 	case dialog.ActionPushCloudWork:
 		cmds = append(cmds, m.handleCloudPush(""))
 	case dialog.ActionCancelWakeup:
@@ -4052,6 +4063,10 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 					return nil
 				}
 
+				if handled, cmd := m.handleHarnessSubmit(value, attachments); handled {
+					return tea.Batch(cmd, m.loadPromptHistory())
+				}
+
 				if handled, cmd := m.handleCloudSubmit(value, attachments); handled {
 					return tea.Batch(cmd, m.loadPromptHistory())
 				}
@@ -4452,6 +4467,7 @@ func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	m.status.SetMode(m.mode, m.permModeCached())
 	m.status.SetYeehaw(m.yeehawActive)
 	m.status.SetCloudMode(m.cloudModeFor(m.currentSessionID()))
+	m.status.SetHarnessMode(m.harnessModeFor(m.currentSessionID()))
 	m.status.SetSubmitHint(m.submitHintText())
 	m.status.Draw(scr, layout.status)
 
@@ -6051,7 +6067,16 @@ func (m *UI) submitHintText() string {
 		return ""
 	}
 	sessionID := m.currentSessionID()
-	busy := m.turnInFlight(sessionID) || m.cloudActiveFor(sessionID)
+	busy := m.turnInFlight(sessionID) || m.cloudActiveFor(sessionID) || m.harnessActiveFor(sessionID)
+	if m.harnessModeFor(sessionID) {
+		// The harness takes one prompt per turn: there is no channel to
+		// fold a message into a running turn. Say that instead of
+		// offering a key that would be ignored.
+		if busy {
+			return "harness turn running: cannot steer, esc cancels"
+		}
+		return ""
+	}
 	if m.cloudModeFor(sessionID) {
 		// A cloud turn streams from a remote runner with no channel back
 		// into it, so a prompt cannot steer it. Say that instead of

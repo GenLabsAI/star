@@ -668,6 +668,7 @@ type Styles struct {
 		ModeBadgeYolo     lipgloss.Style
 		ModeBadgeYeehaw   lipgloss.Style
 		ModeBadgeCloud    lipgloss.Style
+		ModeBadgeHarness  lipgloss.Style
 		ModeBadgeSysadmin lipgloss.Style
 
 		// Full-width banners shown when switching modes.

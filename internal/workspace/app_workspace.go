@@ -39,6 +39,10 @@ type AppWorkspace struct {
 	// cloudMu guards cloudRuns: at most one cloud turn per session.
 	cloudMu   sync.Mutex
 	cloudRuns map[string]context.CancelFunc
+	// harnessMu guards harnessRuns: at most one Claude Code harness turn
+	// per session, on this machine.
+	harnessMu   sync.Mutex
+	harnessRuns map[string]context.CancelFunc
 	// cloudTokens holds GitHub tokens the user pasted for a cloud
 	// session, and cloudTokenSkip records sessions that chose to run
 	// without one. Tokens stay in memory for the life of the process and
@@ -218,6 +222,12 @@ func (w *AppWorkspace) AgentCancel(sessionID string) {
 	if ok && cancel != nil {
 		cancel()
 	}
+	w.harnessMu.Lock()
+	harnessCancel, harnessOK := w.harnessRuns[sessionID]
+	w.harnessMu.Unlock()
+	if harnessOK && harnessCancel != nil {
+		harnessCancel()
+	}
 	if w.app.Agent() != nil {
 		w.app.Agent().Cancel(sessionID)
 	}
@@ -233,6 +243,9 @@ func (w *AppWorkspace) AgentIsBusy() bool {
 	if w.AgentIsCloudBusy() {
 		return true
 	}
+	if w.AgentIsHarnessBusy() {
+		return true
+	}
 	if w.app.Agent() == nil {
 		return false
 	}
@@ -241,6 +254,9 @@ func (w *AppWorkspace) AgentIsBusy() bool {
 
 func (w *AppWorkspace) AgentIsSessionBusy(sessionID string) bool {
 	if w.AgentIsCloudSessionBusy(sessionID) {
+		return true
+	}
+	if w.AgentIsHarnessSessionBusy(sessionID) {
 		return true
 	}
 	if w.app.Agent() == nil {

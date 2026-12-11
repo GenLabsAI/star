@@ -458,6 +458,8 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		NewCommandItem(c.com.Styles, "switch_model", "Switch Model", "ctrl+l", ActionOpenDialog{ModelsID}),
 		NewCommandItem(c.com.Styles, "cloud", "Cloud Mode", "", ActionToggleCloudMode{}).
 			WithDescription("Run prompts on a cloud machine"),
+		NewCommandItem(c.com.Styles, "harness", "Claude Code Harness", "", ActionToggleHarnessMode{}).
+			WithDescription("Run prompts through the Claude Code harness on this machine"),
 		NewCommandItem(c.com.Styles, "push_cloud_work", "Push Cloud Work", "", ActionPushCloudWork{}).
 			WithDescription("Commit and push this session's cloud changes"),
 	}

@@ -55,6 +55,7 @@ type Status struct {
 	yolo      bool
 	yeehaw    bool
 	cloud     bool
+	harness   bool
 	permMode  permission.Mode
 }
 
@@ -135,6 +136,13 @@ func (s *Status) SetCloudMode(cloud bool) {
 	s.cloud = cloud
 }
 
+// SetHarnessMode reports whether the current session's prompts run through
+// the Claude Code harness on this machine; when true the status bar shows
+// a CLAUDE CODE badge.
+func (s *Status) SetHarnessMode(harness bool) {
+	s.harness = harness
+}
+
 // SetYeehaw sets the yeehaw state used for the mode badge. It is orthogonal
 // to the input mode and YOLO state.
 func (s *Status) SetYeehaw(yeehaw bool) {
@@ -154,6 +162,9 @@ func (s *Status) modeBadge() string {
 	cloud := ""
 	if s.cloud {
 		cloud = t.Status.ModeBadgeCloud.String()
+	}
+	if s.harness {
+		cloud += t.Status.ModeBadgeHarness.String()
 	}
 	if s.inputMode == uiInputModePlan {
 		return t.Status.ModeBadgePlan.String() + cloud
