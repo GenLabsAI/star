@@ -247,6 +247,12 @@ type coordinator struct {
 	// settle one orphaned call.
 	settleMu sync.Mutex
 
+	// reviewing holds the sessions with a review in flight. Reviews are
+	// serialised per session: a second palette press joins nothing and
+	// starts nothing, it reports ErrReviewBusy.
+	reviewMu  sync.Mutex
+	reviewing map[string]bool
+
 	// Skills discovery results (session-start snapshot).
 	// skillsMgr holds the discovered skills and the physical skills roots
 	// pinned when the workspace loaded.
@@ -370,6 +376,7 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, 
 		roots:           cmp.Or(opts.SessionRoots, new(session.Roots)),
 		dispatched:      csync.NewMap[string, *dispatchedAgent](),
 		backgroundAfter: subAgentBackgroundAfter,
+		reviewing:       map[string]bool{},
 		ledger:          opts.Ledger,
 	}
 	if c.runComplete != nil {
