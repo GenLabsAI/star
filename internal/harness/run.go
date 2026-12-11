@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/charmbracelet/crush/internal/agent/notify"
@@ -33,6 +34,9 @@ type RunOptions struct {
 	// Dir is the project the harness works in: the user's own directory
 	// for a local run.
 	Dir string
+	// DataDir is where star remembers the harness session for this star
+	// session, so the next turn resumes the Claude Code conversation.
+	DataDir string
 	// Model and Provider only label the assistant message, so the
 	// transcript shows what produced it.
 	Model    string
@@ -92,11 +96,18 @@ func RunSession(ctx context.Context, msgs message.Service, runCompletions *pubsu
 	return err
 }
 
-// run owns the harness process for one turn: start, initialize, create the
-// session, send the prompt, then follow the updates until the prompt
-// answers or the turn is cancelled.
+// run owns the harness process for one turn: start, initialize, resume or
+// create the session, send the prompt, then follow the updates until the
+// prompt answers or the turn is cancelled.
 func run(ctx context.Context, turn *Turn, sessionID, prompt string, attachments []message.Attachment, opts RunOptions) error {
+	// Updates are recorded only once the conversation is in place: the
+	// history a resumed session replays belongs to earlier turns, which
+	// star already shows.
+	var recording atomic.Bool
 	client, err := Start(Command(), opts.Dir, append(os.Environ(), opts.Env...), func(params json.RawMessage) {
+		if !recording.Load() {
+			return
+		}
 		if uerr := turn.Apply(params); uerr != nil {
 			slog.Error("Failed to apply harness update", "error", uerr)
 		}
@@ -122,15 +133,39 @@ func run(ctx context.Context, turn *Turn, sessionID, prompt string, attachments 
 	var newSession struct {
 		SessionID string `json:"sessionId"`
 	}
-	if err := client.Call(ctx, "session/new", map[string]any{
-		"cwd":        opts.Dir,
-		"mcpServers": []any{},
-	}, &newSession); err != nil {
-		return harnessStartError(client, err)
+	store := newStore(opts.DataDir)
+	harnessSessionID := ""
+	if previous := store.load(sessionID); previous != "" {
+		// Resume the conversation Claude Code had with this star
+		// session, so the new prompt adds to it instead of starting over.
+		if err := client.Call(ctx, "session/load", map[string]any{
+			"sessionId":  previous,
+			"cwd":        opts.Dir,
+			"mcpServers": []any{},
+		}, &newSession); err != nil {
+			slog.Warn("Could not resume the Claude Code session; starting a new one", "error", err)
+		} else {
+			harnessSessionID = previous
+		}
 	}
-	if newSession.SessionID == "" {
-		return fmt.Errorf("The Claude Code harness did not create a session")
+	if harnessSessionID == "" {
+		if err := client.Call(ctx, "session/new", map[string]any{
+			"cwd":        opts.Dir,
+			"mcpServers": []any{},
+		}, &newSession); err != nil {
+			return harnessStartError(client, err)
+		}
+		if newSession.SessionID == "" {
+			return fmt.Errorf("The Claude Code harness did not create a session")
+		}
+		harnessSessionID = newSession.SessionID
+		if err := store.save(sessionID, harnessSessionID); err != nil {
+			slog.Warn("Could not remember the Claude Code session", "error", err)
+		}
 	}
+	// From here the updates are this turn's, so they belong in the
+	// transcript.
+	recording.Store(true)
 
 	if opts.PermissionMode != "" {
 		// A mode the adapter does not know is not fatal: the session keeps
@@ -147,7 +182,7 @@ func run(ctx context.Context, turn *Turn, sessionID, prompt string, attachments 
 		StopReason string `json:"stopReason"`
 	}
 	promptErr := client.Call(ctx, "session/prompt", map[string]any{
-		"sessionId": newSession.SessionID,
+		"sessionId": harnessSessionID,
 		"prompt":    promptBlocks(prompt, attachments),
 	}, &result)
 	if promptErr == nil {
@@ -156,7 +191,7 @@ func run(ctx context.Context, turn *Turn, sessionID, prompt string, attachments 
 	if ctx.Err() != nil {
 		// The user pressed esc: tell the harness to stop, then let the
 		// process wind down instead of killing it mid-write.
-		_ = client.Notify("session/cancel", map[string]any{"sessionId": newSession.SessionID})
+		_ = client.Notify("session/cancel", map[string]any{"sessionId": harnessSessionID})
 		select {
 		case <-client.Done():
 		case <-time.After(cancelGrace):

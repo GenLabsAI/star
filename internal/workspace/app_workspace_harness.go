@@ -25,6 +25,7 @@ func (w *AppWorkspace) AgentRunHarness(ctx context.Context, sessionID, prompt st
 	model := w.AgentSessionModel(sessionID)
 	opts := harness.RunOptions{
 		Dir:            w.WorkingDir(),
+		DataDir:        w.store.Config().Options.DataDirectory,
 		Model:          model.ModelCfg.Model,
 		Provider:       string(model.ModelCfg.Provider),
 		PermissionMode: harness.PermissionMode(),
