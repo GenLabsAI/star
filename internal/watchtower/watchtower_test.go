@@ -1,0 +1,217 @@
+package watchtower
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/crush/internal/session"
+	"github.com/charmbracelet/crush/internal/threads"
+	"github.com/stretchr/testify/require"
+)
+
+type fakeAccount struct {
+	threads []threads.Thread
+	runs    []threads.Run
+	events  map[string][]threads.Event
+	err     error
+}
+
+func (f *fakeAccount) ListThreads(context.Context, string, string) ([]threads.Thread, error) {
+	return f.threads, f.err
+}
+
+func (f *fakeAccount) ListRuns(context.Context, string, string) ([]threads.Run, error) {
+	return f.runs, f.err
+}
+
+func (f *fakeAccount) GetThread(_ context.Context, id string, _ int) (threads.Snapshot, error) {
+	if f.err != nil {
+		return threads.Snapshot{}, f.err
+	}
+	return threads.Snapshot{Events: f.events[id]}, nil
+}
+
+type fakeLocal struct {
+	sessions []session.Session
+	busy     map[string]bool
+	err      error
+}
+
+func (f *fakeLocal) ListSessions(context.Context) ([]session.Session, error) {
+	return f.sessions, f.err
+}
+
+func (f *fakeLocal) Busy(id string) bool { return f.busy[id] }
+
+func messageEvent(seq int64, role, text string) threads.Event {
+	payload, _ := json.Marshal(map[string]any{
+		"role": role,
+		"parts": []map[string]any{
+			{"type": "text", "text": text},
+		},
+	})
+	return threads.Event{Sequence: seq, Kind: threads.EventKindMessage, Payload: payload}
+}
+
+func helperEvent(seq int64, id, name, state string) threads.Event {
+	payload, _ := json.Marshal(map[string]any{
+		"helper_id": id,
+		"name":      name,
+		"state":     state,
+	})
+	return threads.Event{Sequence: seq, Kind: threads.EventKindHelper, Payload: payload}
+}
+
+func cursorFile(t *testing.T, dir, sessionID, threadID string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	data, err := json.Marshal(map[string]any{"thread_id": threadID})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, sessionID+".json"), data, 0o644))
+}
+
+// waitForEvents waits until the background transcript reads have landed.
+func waitForEvents(t *testing.T, svc *Service) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		svc.eventsMu.Lock()
+		defer svc.eventsMu.Unlock()
+		return len(svc.events) >= 2
+	}, 2*time.Second, 10*time.Millisecond)
+}
+
+func TestRefreshMergesThisMachineAndTheCloud(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cursorFile(t, dir, "sess-local", "thread-local")
+
+	account := &fakeAccount{
+		threads: []threads.Thread{
+			{ID: "thread-local", Title: "Fix checkout retry", Source: "local", ProjectKey: "github.com/genlabsai/star",
+				LastEventAt: "2026-12-11T22:00:05Z", State: "active"},
+			{ID: "thread-cloud", Title: "Cloud release check", Source: "cloud",
+				LastEventAt: "2026-12-11T21:59:00Z", State: "active"},
+		},
+		runs: []threads.Run{
+			{ID: "run-local", ThreadID: "thread-local", Machine: "here", Model: "deca-2.6-mini",
+				State: "running", StartedAt: "2026-12-11T22:00:00Z"},
+			{ID: "run-cloud", ThreadID: "thread-cloud", Machine: "2a9e7br45r", Model: "deca-2.5-mini",
+				State: "done", StartedAt: "2026-12-11T21:58:00Z", EndedAt: "2026-12-11T21:59:00Z"},
+		},
+		events: map[string][]threads.Event{
+			"thread-local": {
+				messageEvent(1, "user", "Fix the failing checkout retry test."),
+				helperEvent(2, "helper-1", "auth-review", "running"),
+				helperEvent(3, "helper-1", "auth-review", "done"),
+			},
+			"thread-cloud": {
+				messageEvent(1, "user", "Reply with the single word CLOUD."),
+				messageEvent(2, "assistant", "CLOUD"),
+			},
+		},
+	}
+	local := &fakeLocal{
+		sessions: []session.Session{{ID: "sess-local", Title: "Fix checkout retry"}},
+	}
+
+	svc := New(account, local, "here", dir)
+	snap := svc.Refresh(context.Background())
+	waitForEvents(t, svc)
+	snap = svc.Refresh(context.Background())
+	require.True(t, snap.SignedIn)
+	require.Empty(t, snap.AccountErr)
+	require.Len(t, snap.Sessions, 2)
+
+	byTitle := map[string]Session{}
+	for _, row := range snap.Sessions {
+		byTitle[row.Title] = row
+	}
+	localRow := byTitle["Fix checkout retry"]
+	require.Equal(t, "sess-local", localRow.LocalSessionID)
+	require.True(t, localRow.OnThisMachine())
+	require.Equal(t, StateRunning, localRow.State)
+	require.Equal(t, "Fix the failing checkout retry test.", localRow.Prompt)
+	require.Len(t, localRow.Helpers, 1)
+	require.Equal(t, "auth-review", localRow.Helpers[0].Name)
+	require.Equal(t, StateDone, localRow.Helpers[0].State, "the newest helper state wins")
+
+	cloudRow := byTitle["Cloud release check"]
+	require.Empty(t, cloudRow.LocalSessionID)
+	require.False(t, cloudRow.OnThisMachine())
+	require.Equal(t, "cloud", cloudRow.Source)
+	require.Equal(t, StateDone, cloudRow.State)
+	require.Equal(t, "CLOUD", cloudRow.Recent[0].Text)
+	require.Equal(t, StateRunning, snap.Sessions[0].State, "a running session sorts before a finished one")
+}
+
+func TestRefreshSignedOutShowsThisMachineOnly(t *testing.T) {
+	t.Parallel()
+	local := &fakeLocal{
+		sessions: []session.Session{
+			{ID: "sess-a", Title: "Working session", UpdatedAt: time.Now().Unix()},
+			{ID: "sess-child", Title: "helper work", ParentSessionID: "sess-a", UpdatedAt: time.Now().Unix()},
+			{ID: "title-sess-a", Title: "title-abc"},
+		},
+		busy: map[string]bool{"sess-a": true},
+	}
+	svc := New(nil, local, "here", "")
+	snap := svc.Refresh(context.Background())
+	require.False(t, snap.SignedIn)
+	require.Len(t, snap.Sessions, 1)
+	row := snap.Sessions[0]
+	require.Equal(t, "sess-a", row.LocalSessionID)
+	require.Equal(t, StateRunning, row.State)
+	require.Len(t, row.Helpers, 1)
+	require.Equal(t, "helper work", row.Helpers[0].Name)
+	require.Equal(t, StateDone, row.Helpers[0].State)
+}
+
+func TestRefreshAccountFailureKeepsLocalSessions(t *testing.T) {
+	t.Parallel()
+	account := &fakeAccount{err: errors.New("HTTP 503")}
+	local := &fakeLocal{sessions: []session.Session{{ID: "sess-a", Title: "Local only"}}}
+	svc := New(account, local, "here", "")
+	snap := svc.Refresh(context.Background())
+	require.Equal(t, "HTTP 503", snap.AccountErr)
+	require.Len(t, snap.Sessions, 1)
+	require.Equal(t, "Local only", snap.Sessions[0].Title)
+}
+
+func TestStateNormalization(t *testing.T) {
+	t.Parallel()
+	cases := map[string]State{
+		"active":   StateStarting,
+		"created":  StateStarting,
+		"running":  StateRunning,
+		"waiting":  StateWaiting,
+		"done":     StateDone,
+		"failed":   StateFailed,
+		"stopped":  StateStopped,
+		"whatever": StateDone,
+	}
+	for in, want := range cases {
+		require.Equal(t, want, normalizeState(in), in)
+	}
+}
+
+func TestRefreshKeepsLastGoodListWhenTheAccountDrops(t *testing.T) {
+	t.Parallel()
+	account := &fakeAccount{
+		threads: []threads.Thread{{ID: "thread-a", Title: "Kept session", Source: "cloud"}},
+		runs:    []threads.Run{{ID: "run-a", ThreadID: "thread-a", State: "done", Machine: "deca cloud"}},
+	}
+	svc := New(account, &fakeLocal{}, "here", "")
+	first := svc.Refresh(context.Background())
+	require.Len(t, first.Sessions, 1)
+
+	account.err = errors.New("HTTP 503")
+	second := svc.Refresh(context.Background())
+	require.Equal(t, "HTTP 503", second.AccountErr)
+	require.Len(t, second.Sessions, 1)
+	require.Equal(t, "Kept session", second.Sessions[0].Title)
+}

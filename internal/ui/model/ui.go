@@ -3214,6 +3214,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 				cmds = append(cmds, cmd)
 			}
 		}
+		m.dialog.CloseDialog(dialog.WatchtowerID)
 		cmds = append(cmds, m.loadSession(msg.Session.ID))
 
 	case dialog.ActionSearchJumpToMessage:
@@ -7336,6 +7337,10 @@ func (m *UI) openDialog(id string) tea.Cmd {
 		if cmd := m.openSessionsDialog(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case dialog.WatchtowerID:
+		if cmd := m.openWatchtowerDialog(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case dialog.ModelsID:
 		if cmd := m.openModelsDialog(); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -7532,6 +7537,18 @@ func (m *UI) openSessionsDialog() tea.Cmd {
 
 	m.dialog.OpenDialog(dialog)
 	return dialog.StartBusySpinner()
+}
+
+// openWatchtowerDialog opens the account-wide view of what is running,
+// here and in the cloud. It refreshes itself while it is open.
+func (m *UI) openWatchtowerDialog() tea.Cmd {
+	if m.dialog.ContainsDialog(dialog.WatchtowerID) {
+		m.dialog.BringToFront(dialog.WatchtowerID)
+		return nil
+	}
+	watchtowerDialog := dialog.NewWatchtower(m.com)
+	m.dialog.OpenDialog(watchtowerDialog)
+	return watchtowerDialog.Start()
 }
 
 // openFilesDialog opens the file picker dialog. A cloud turn sends any file
