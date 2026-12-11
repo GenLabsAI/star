@@ -5,9 +5,11 @@ description: Configure Crush permissions with allow, deny, safe, block, and unbl
 tags: Allowing Tools, permissions allow, permissions deny, permissions safe, --yolo
 ---
 
-By default, Crush will ask you for permission before running tool calls. If
-you'd like, you can allow tools to be executed without prompting you for
-permissions. Use this with care.
+By default, Star starts in `yolo` mode and does not ask before running tool
+calls. Permission hooks still run in that mode, so a hook can still refuse a
+call. Start with `--normal` to be asked before running anything that needs
+permission. If you'd like specific tools to run without prompting in normal
+mode, allow them. Use this with care.
 
 <code-group>
 

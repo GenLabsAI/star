@@ -205,9 +205,10 @@ being read.
 
 Select the mode Crush starts in.
 
-- `normal` (default): ask before running anything that needs permission.
-- `yolo`: skip permission prompts; dangerous commands stay blocked. Same as
-  `-y`.
+- `yolo` (default): skip permission prompts; dangerous commands stay
+  blocked. Same as `-y`. Permission hooks still run and can still refuse a
+  call.
+- `normal`: ask before running anything that needs permission.
 - `sysadmin`: skip permission prompts and allow dangerous commands too.
   Same as `-yy`.
 - `plan`: start with the planning agent. New sessions start in plan mode

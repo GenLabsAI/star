@@ -364,16 +364,15 @@ func (s *permissionService) Request(ctx context.Context, opts CreatePermissionRe
 		return false, nil
 	}
 
-	if sessionMode.SkipsPrompts() {
-		return true, nil
-	}
-
 	// Check if the tool/action combination is in the allowlist
 	commandKey := opts.ToolName + ":" + opts.Action
 	if slices.Contains(s.allowedTools, commandKey) || slices.Contains(s.allowedTools, opts.ToolName) {
 		return true, nil
 	}
 
+	// Permission hooks run in every mode, YOLO included. YOLO only answers
+	// the prompt; a hook that denies still refuses the call, and the model
+	// is told so and carries on.
 	if s.permissionHookRunner != nil {
 		inputBytes, err := json.Marshal(opts)
 		if err == nil {
@@ -403,6 +402,10 @@ func (s *permissionService) Request(ctx context.Context, opts CreatePermissionRe
 				}
 			}
 		}
+	}
+
+	if sessionMode.SkipsPrompts() {
+		return true, nil
 	}
 
 	// A PreToolUse hook that returned decision=allow stamps the context

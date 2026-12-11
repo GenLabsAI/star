@@ -161,10 +161,12 @@ so a notification hook on `TurnEnd` speaks once per prompt rather than once
 per delegated turn. The outer subagent tool call itself _is_ hooked.
 
 **Permission events** fire only when a prompt is actually shown. Calls that a
-`PreToolUse` hook allowed, that are on the allow-list, or that run in YOLO
-mode never prompt and so fire neither. `PermissionResult` always follows its
-`PermissionRequest`, even when the turn is cancelled while the prompt is open;
-its `decision` field says which way it went.
+`PreToolUse` hook allowed or that are on the allow-list never prompt and so
+fire neither. `PermissionRequest` hooks run in every mode, YOLO included, so
+a hook can still allow or deny a call that YOLO would otherwise answer on its
+own. `PermissionResult` always follows its `PermissionRequest`, even when the
+turn is cancelled while the prompt is open; its `decision` field says which
+way it went.
 
 **SessionEnd** fires once, for the session you were last working in, after the
 running turn has been cancelled (so you will see `Interrupt` first). It has a

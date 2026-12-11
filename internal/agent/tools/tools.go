@@ -86,17 +86,16 @@ func UnsupportedMediaResponse(modelName string) fantasy.ToolResponse {
 	return fantasy.NewTextErrorResponse(fmt.Sprintf("This model (%s) does not support image data.", modelName))
 }
 
-// NewPermissionDeniedResponse returns a tool response indicating the user
-// denied permission, with StopTurn set so the agent loop does not retry.
-// If the context contains a hook denial reason, it includes that in the error.
+// NewPermissionDeniedResponse returns a tool response that tells the model
+// the call was refused. The turn carries on: a refusal is information for
+// the model, which then picks another way, not the end of the run. If the
+// context contains a hook denial reason, it includes that in the message.
 func NewPermissionDeniedResponse(ctx context.Context) fantasy.ToolResponse {
 	msg := "User denied permission"
 	if reason, ok := permission.GetHookDenialReason(ctx); ok && reason != "" {
 		msg = fmt.Sprintf("Permission denied by hook: %s", reason)
 	}
-	resp := fantasy.NewTextErrorResponse(msg)
-	resp.StopTurn = true
-	return resp
+	return fantasy.NewTextErrorResponse(msg)
 }
 
 // NewPlanModeDeniedResponse returns a tool response indicating the action
