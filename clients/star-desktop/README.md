@@ -68,7 +68,11 @@ launcher:
 3. adds a Start Menu entry on Windows (silent installs skip it).
 
 Every later `star` launch repeats the wiring, so a config Paseo rewrote, or
-an install that moved, is repaired without the user doing anything.
+an install that moved, is repaired without the user doing anything. The same
+launch also replaces an older desktop app with the latest Paseo release, in
+step with the core update, and prints one line saying what it did or why it
+could not. `star --auto-update off` stops both updates and stays off across
+restarts.
 
 Everything happens in the background on `~/bin/desktop.log`, so the terminal
 stays with the Star TUI.
