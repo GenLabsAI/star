@@ -17,7 +17,7 @@ func TestOptionsDefaultMode(t *testing.T) {
 		perm permission.PermissionMode
 		plan bool
 	}{
-		{"", permission.PermissionModeNormal, false},
+		{"", permission.PermissionModeYolo, false},
 		{config.DefaultModeNormal, permission.PermissionModeNormal, false},
 		{config.DefaultModeYolo, permission.PermissionModeYolo, false},
 		{config.DefaultModeSysadmin, permission.PermissionModeSysadmin, false},
@@ -30,7 +30,7 @@ func TestOptionsDefaultMode(t *testing.T) {
 	}
 
 	var nilOpts *config.Options
-	require.Equal(t, permission.PermissionModeNormal, nilOpts.DefaultPermissionMode())
+	require.Equal(t, permission.PermissionModeYolo, nilOpts.DefaultPermissionMode())
 	require.False(t, nilOpts.StartsInPlanMode())
 }
 

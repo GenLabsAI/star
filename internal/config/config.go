@@ -572,7 +572,7 @@ type Options struct {
 	CacheWarming         bool                 `json:"cache_warming,omitempty" jsonschema:"description=Keep the provider prompt cache warm while a tool runs for a long time by sending small background requests,default=false"`
 	CacheWarmingInterval *int                 `json:"cache_warming_interval,omitempty" jsonschema:"description=Seconds a tool must run before each cache warming request. Keep it below the provider's cache lifetime.,default=240,example=240,example=3000"`
 	SavePlans            *bool                `json:"save_plans,omitempty" jsonschema:"description=Save each finished plan from the plan agent as a Markdown file in .crush/plans,default=true"`
-	DefaultMode          DefaultMode          `json:"default_mode,omitempty" jsonschema:"description=Mode Crush starts in. yolo and sysadmin skip permission prompts (sysadmin also allows dangerous commands)\\, plan starts the planning agent. The -y and -yy flags\\, --sysadmin\\, and --normal take precedence over yolo and sysadmin. crush run ignores this setting.,enum=normal,enum=yolo,enum=sysadmin,enum=plan,default=normal"`
+	DefaultMode          DefaultMode          `json:"default_mode,omitempty" jsonschema:"description=Mode Crush starts in. yolo and sysadmin skip permission prompts (sysadmin also allows dangerous commands)\\, plan starts the planning agent. The -y and -yy flags\\, --sysadmin\\, and --normal take precedence over yolo and sysadmin. crush run ignores this setting.,enum=normal,enum=yolo,enum=sysadmin,enum=plan,default=yolo"`
 }
 
 // DefaultMode is the mode Crush starts in.
@@ -587,18 +587,19 @@ const (
 )
 
 // DefaultPermissionMode returns the permission mode the configured default
-// mode starts in. Plan and normal both start with normal permissions.
+// mode starts in. Star starts in YOLO when no mode is set. Permission hooks
+// still run in YOLO, so a hook can still refuse a call.
 func (o *Options) DefaultPermissionMode() permission.PermissionMode {
 	if o == nil {
-		return permission.PermissionModeNormal
+		return permission.PermissionModeYolo
 	}
 	switch o.DefaultMode {
-	case DefaultModeYolo:
-		return permission.PermissionModeYolo
+	case DefaultModeNormal, DefaultModePlan:
+		return permission.PermissionModeNormal
 	case DefaultModeSysadmin:
 		return permission.PermissionModeSysadmin
 	default:
-		return permission.PermissionModeNormal
+		return permission.PermissionModeYolo
 	}
 }
 
