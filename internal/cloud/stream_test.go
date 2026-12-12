@@ -289,3 +289,36 @@ func TestCloudTurnIgnoresDuplicateSequenceNumbers(t *testing.T) {
 	require.NoError(t, NewClient(server.URL, "test", "").relayTurn(ctx, turn, relayURL, PromptBlocks("x", nil)))
 	require.Equal(t, "once only", msgs.assistantText())
 }
+
+// TestCloudTurnKeepsAutomatedSource pins the transcript source on the cloud
+// path: Star marks the turn's context when a wakeup sends the prompt, and the
+// stored user message must carry that marking into the transcript. A typed
+// prompt must not gain it.
+func TestCloudTurnKeepsAutomatedSource(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		ctx  context.Context
+		want bool
+	}{
+		{"automated wakeup", message.WithAutomatedPrompt(t.Context()), true},
+		{"typed prompt", t.Context(), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			msgs := newFakeMessages()
+			client := NewClient("http://127.0.0.1:1", "test-token", "")
+			err := client.RunCloudSession(tc.ctx, msgs, nil, "sess-1", "Check the build.", nil, RunOptions{})
+			require.Error(t, err, "the dead base URL must fail the relay")
+
+			msgs.mu.Lock()
+			defer msgs.mu.Unlock()
+			require.Len(t, msgs.order, 1, "the prompt is stored before the relay opens")
+			stored := msgs.byID[msgs.order[0]]
+			require.Equal(t, message.User, stored.Role)
+			require.Equal(t, tc.want, stored.IsAutomated(),
+				"the saved transcript must keep the prompt's source")
+		})
+	}
+}

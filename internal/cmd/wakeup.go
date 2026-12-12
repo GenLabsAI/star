@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/crush/internal/agent"
 	"github.com/charmbracelet/crush/internal/agent/tools"
+	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/workspace"
 	"github.com/spf13/cobra"
 )
@@ -277,6 +278,10 @@ func runWakeupDirect(ctx context.Context, ws workspace.Workspace, sessionID, pro
 	if appWs.AgentIsSessionBusy(sessionID) {
 		return agent.ErrWakeupBusy
 	}
+	// A one-off wakeup from a webhook, CI job or cron entry is an automated
+	// prompt, so mark it here, before it becomes a turn. The stored
+	// schedules mark theirs in WakeupScheduler.execute.
+	ctx = message.WithAutomatedPrompt(ctx)
 	if cloud {
 		return appWs.AgentRunCloud(ctx, sessionID, prompt)
 	}

@@ -672,6 +672,9 @@ type sessionShowPart struct {
 
 	// Text content
 	Text string `json:"text,omitempty"`
+	// Automated records that an automated system sent the prompt, so the
+	// saved transcript still names the sender after it leaves the screen.
+	Automated bool `json:"automated,omitempty"`
 
 	// Reasoning
 	Thinking   string `json:"thinking,omitempty"`
@@ -744,8 +747,9 @@ func convertParts(parts []message.ContentPart) []sessionShowPart {
 		switch p := part.(type) {
 		case message.TextContent:
 			result = append(result, sessionShowPart{
-				Type: "text",
-				Text: p.Text,
+				Type:      "text",
+				Text:      p.Text,
+				Automated: p.Automated,
 			})
 		case message.ReasoningContent:
 			result = append(result, sessionShowPart{

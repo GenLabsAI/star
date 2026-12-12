@@ -179,7 +179,10 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 
 	// Store the user message first so the pending echo is replaced by
 	// the stored message, exactly like a local turn.
-	userParts := []message.ContentPart{message.TextContent{Text: prompt}}
+	userParts := []message.ContentPart{message.TextContent{
+		Text:      prompt,
+		Automated: message.AutomatedPrompt(ctx),
+	}}
 	for _, a := range attachments {
 		userParts = append(userParts, message.BinaryContent{Path: a.FilePath, MIMEType: a.MimeType, Data: a.Content})
 	}

@@ -88,7 +88,9 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 	}
 	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 
-	runCtx, cancel := context.WithCancel(context.Background())
+	// Keep the caller's values (a wakeup marks its prompt as automated in
+	// the context) but not its cancellation: the turn has its own cancel.
+	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	w.trackCloudRun(sessionID, cancel)
 	go func() {
 		defer w.untrackCloudRun(sessionID, cancel)

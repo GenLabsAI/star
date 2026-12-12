@@ -1,0 +1,45 @@
+                                                                                                                                                                          
+ │ Ship the fix for the flaky release job.                                                                                                ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Schedule wakeup (double-click to expand)                                                                                             de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   Pushed the fix for the flaky release job. The release workflow is running now.                                                         ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+   ◇ Proof Model via Local in 0s • 00:33 ──────────────────────────────────────────────────────────────────────────────────────────────   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                                                          
+                                                                                                                                          Release check                   
+                                                                                                                                                                          
+                                                                                                                                          master                          
+                                                                                                                                          ~/work                          
+                                                                                                                                                                          
+                                                                                                                                          ◇ Proof Model via Local         
+                                                                                                                                            ~2% (5.9K) $0.00              
+                                                                                                                                                                          
+                                                                                                                                          Modified Files ──────────────   
+                                                                                                                                                                          
+                                                                                                                                          None                            
+                                                                                                                                                                          
+                                                                                                                                          LSPs ────────────────────────   
+                                                                                                                                                                          
+                                                                                                                                          None                            
+                                                                                                                                                                          
+                                                                                                                                          MCPs ────────────────────────   
+                                                                                                                                                                          
+                                                                                                                                          None                            
+                                                                                                                                                                          
+                                                                                                                                          Skills ──────────────────────   
+                                                                                                                                                                          
+                                                                                                                                          ● crush-config                  
+                                                                                                                                          ● crush-hooks                   
+                                                                                                                                          ● jq                            
+                                                                                                                                                                          
+                                                                                                                                                                          
+                                                                                                                                                                          
+                                                                                                                                            ╭────────────────────────────╮
+                                                                                                                                            │                            │
+   > Ready!                                                                                                                                 │ Star will wake up in 00:12 │
+ :::                                                                                                                                        │    nightly release check   │
+ :::                                                                                                                                        │                            │
+                                                                                                                                            │           Cancel           │
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar • ctrl+j newline • ctrl+c quit …            │                            │
+                                                                                                                                            ╰────────────────────────────╯

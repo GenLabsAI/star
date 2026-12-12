@@ -1,7 +1,10 @@
-[PASS] typed prompt renders
-[PASS] scheduled wakeup prompt renders
-[PASS] exactly one Automated badge in the wakeup frame
-[PASS] yeehaw prompt renders
-[PASS] exactly one Automated badge in the yeehaw frame
-[PASS] narrow frame keeps the badge
-[PASS] no narrow line exceeds 80 columns
+[PASS] typed prompt was answered in the TUI
+[PASS] typed frame has no Automated badge
+[PASS] both prompts are in one thread
+[PASS] the automated frame has exactly one badge
+[PASS] the wakeup answered in the TUI
+[PASS] saved transcript has two prompts
+[PASS] saved transcript marks the typed prompt as typed
+[PASS] saved transcript records the automated prompt
+[PASS] human saved transcript shows the badge once
+[PASS] human saved transcript keeps both prompts

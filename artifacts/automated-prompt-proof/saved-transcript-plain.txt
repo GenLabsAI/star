@@ -1,0 +1,19 @@
+ID:    8fd996830cfd
+UUID:  8b431bf4-5e98-4ad9-9894-ea610b05b180
+Title: Release check
+Date:  Sat Dec 12 00:33:58 2026 +0000
+
+│ Ship the fix for the flaky release job.                                       
+
+  ✓ Schedule wakeup (double-click to expand)
+
+  Pushed the fix for the flaky release job. The release workflow is running now.
+
+│                                                                     Automated 
+│ Nightly check: report the build status of the release workflow.               
+
+  ✓ Schedule wakeup (double-click to expand)
+
+  Nightly check: the release workflow finished green. Nothing needs your        
+  attention.                                                                    
+

@@ -12,10 +12,31 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
+
+// TestConvertPartsRecordsAutomatedSource pins the saved transcript: a prompt
+// an automated system sent must still say so in `session show --json`, while
+// a typed prompt must not gain the marker.
+func TestConvertPartsRecordsAutomatedSource(t *testing.T) {
+	t.Parallel()
+
+	parts := convertParts([]message.ContentPart{
+		message.TextContent{Text: "Ship the fix."},
+		message.TextContent{Text: "Check the build.", Automated: true},
+	})
+	require.Len(t, parts, 2)
+	require.False(t, parts[0].Automated, "a typed prompt must not be marked automated")
+	require.True(t, parts[1].Automated, "an automated prompt must keep its source")
+
+	encoded, err := json.Marshal(parts[1])
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"automated":true`,
+		"the exported transcript must carry the source")
+}
 
 func TestSessionSetupFromSubdirectoryUsesProjectDataDir(t *testing.T) {
 	t.Setenv("CRUSH_GLOBAL_CONFIG", t.TempDir())
