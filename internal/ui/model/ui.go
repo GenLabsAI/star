@@ -36,6 +36,7 @@ import (
 	agenttools "github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/app"
+	"github.com/charmbracelet/crush/internal/attention"
 	"github.com/charmbracelet/crush/internal/clipboard"
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/compaction"
@@ -1031,6 +1032,84 @@ func (m *UI) sendNotification(n notification.Notification) tea.Cmd {
 	return m.notifyBackend.Send(n)
 }
 
+// notifyAttention tells the user that a run finished, failed, or stopped to
+// ask something, once. It stays quiet when the user is watching, when Star
+// Desktop is showing the session (Paseo sends that notice itself), and when
+// another Star process already claimed the event.
+func (m *UI) notifyAttention(e attention.Event, n notification.Notification) tea.Cmd {
+	if !m.shouldSendNotification() {
+		return nil
+	}
+	dir := attention.Dir()
+	if attention.DesktopActive(dir, e.SessionID) {
+		slog.Debug("Star Desktop is showing the session; leaving the notice to it",
+			"session", e.SessionID, "kind", e.Kind)
+		return nil
+	}
+	if !attention.Claim(dir, e) {
+		slog.Debug("Another Star process already sent the notice",
+			"session", e.SessionID, "kind", e.Kind)
+		return nil
+	}
+	return m.notifyBackend.Send(n)
+}
+
+// notifyRunComplete reports the end of a run. RunComplete is the one event
+// both local and cloud turns end through, so both kinds of run notify alike,
+// and a failed run is a moment the user needs rather than silence.
+func (m *UI) notifyRunComplete(rc notify.RunComplete) tea.Cmd {
+	if rc.Cancelled {
+		// The user ended this run; they do not need telling.
+		return nil
+	}
+	label := m.sessionLabel(rc.SessionID)
+	e := attention.Event{
+		SessionID: rc.SessionID,
+		TurnID:    cmp.Or(rc.MessageID, rc.RunID),
+	}
+	if rc.Error != "" {
+		e.Kind = attention.KindFailed
+		return m.notifyAttention(e, notification.Notification{
+			Title:   "Star could not finish a run",
+			Message: fmt.Sprintf("A run failed in \"%s\": %s", label, shortReason(rc.Error)),
+		})
+	}
+	e.Kind = attention.KindDone
+	return m.notifyAttention(e, notification.Notification{
+		Title:   "Star finished a run",
+		Message: fmt.Sprintf("Agent's turn completed in \"%s\"", label),
+	})
+}
+
+// sessionLabel names the session a notice is about. The open session's title
+// is free; another session is named by its short ID instead of a workspace
+// call on the update path.
+func (m *UI) sessionLabel(sessionID string) string {
+	if m.session != nil && m.session.ID == sessionID && m.session.Title != "" {
+		return m.session.Title
+	}
+	if sessionID == "" {
+		return "a session"
+	}
+	short := sessionID
+	if len(short) > 8 {
+		short = short[:8]
+	}
+	return "session " + short
+}
+
+// shortReason reduces an error to one line that fits a notification.
+func shortReason(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if len(s) > 160 {
+		s = s[:160] + "..."
+	}
+	return s
+}
+
 // selectNotificationBackend chooses the appropriate notification backend based
 // on terminal capabilities, environment, and user configuration. This is a pure
 // function that should be called once during initialization or when capabilities
@@ -1286,6 +1365,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clearCloudTurn(msg.Payload.SessionID)
 		m.endPendingTurn(msg.Payload.SessionID)
 		if cmd := m.handlePlanHandoff(msg.Payload); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		if cmd := m.notifyRunComplete(msg.Payload); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	case pubsub.Event[pubsub.WakeupScheduledEvent]:
@@ -1652,8 +1734,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.openPermissionsDialog(msg.Payload); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
-		if cmd := m.sendNotification(notification.Notification{
-			Title:   "Crush is waiting...",
+		if cmd := m.notifyAttention(attention.Event{
+			SessionID: msg.Payload.SessionID,
+			Kind:      attention.KindNeedsAnswer,
+			TurnID:    msg.Payload.ID,
+		}, notification.Notification{
+			Title:   "Star needs your answer",
 			Message: fmt.Sprintf("Permission required to execute \"%s\"", msg.Payload.ToolName),
 		}); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -1678,8 +1764,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break // a replay of the batch the form already shows
 		}
 		m.chat.ScrollToBottom()
-		if cmd := m.sendNotification(notification.Notification{
-			Title:   "Crush is waiting...",
+		if cmd := m.notifyAttention(attention.Event{
+			SessionID: msg.Payload.SessionID,
+			Kind:      attention.KindNeedsAnswer,
+			TurnID:    msg.Payload.ID,
+		}, notification.Notification{
+			Title:   "Star needs your answer",
 			Message: fmt.Sprintf("%d questions need your input", len(msg.Payload.Questions)),
 		}); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -8359,10 +8449,9 @@ func (m *UI) handleAgentNotification(n notify.Notification) tea.Cmd {
 	var cmds []tea.Cmd
 	switch n.Type {
 	case notify.TypeAgentFinished:
-		cmds = append(cmds, m.sendNotification(notification.Notification{
-			Title:   "Crush is waiting...",
-			Message: fmt.Sprintf("Agent's turn completed in \"%s\"", n.SessionTitle),
-		}))
+		// The end-of-turn notice comes from notify.RunComplete instead: it
+		// carries the failure text and covers cloud runs too. Only the
+		// credit refresh belongs here.
 		// Show what the stored balance says right away, and fetch again:
 		// the refresh for the turn's last response is only kicked off once
 		// its request finishes, so it may still be in flight here.

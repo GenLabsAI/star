@@ -1,11 +1,11 @@
-//! Star Desktop bootstrap: keep Paseo installed as Star's desktop app without
+//! Star Desktop bootstrap: keep Star Desktop installed as Star's app without
 //! clicks, and keep Star wired into it as an ACP provider.
 //!
-//! The GUI is Paseo (upstream `getpaseo/paseo`, an Electron app around the
-//! same daemon and web UI). Star is not part of its source: it is one ACP
-//! provider in Paseo's config, which both Paseo clients (the desktop app and
-//! the web UI the daemon serves) read. `star paseo` writes that entry, so the
-//! app lists Star next to its own providers.
+//! Star Desktop is our build of the pinned upstream app (Patches in `patches/`
+//! turn the upstream Electron app into Star Desktop). Star is one ACP provider
+//! in its config, which both clients (the desktop app and the web UI the
+//! daemon serves) read. `star desktop` writes that entry, so the app lists
+//! Star next to its own providers.
 //!
 //! Runs on a background thread at startup. It never blocks the core and never
 //! fails the launch. Installs are per-user (no admin needed) and version-tracked
@@ -19,17 +19,22 @@
 //!
 //! Per-OS strategy (silent, no elevation):
 //!
-//! - Windows: the NSIS `Paseo-Setup-<version>-<arch>.exe` with `/S`, falling
+//! - Windows: the NSIS `Star-Desktop-Setup-<version>-<arch>.exe` with `/S`, falling
 //!   back to `msiexec /qn` per-user for `.msi`. The installer picks its own
 //!   directory (electron-builder's per-user default is
 //!   `%LOCALAPPDATA%\Programs\<productName>`), so the result is found by
 //!   probing for the executable rather than assumed. The launcher also owns the
 //!   Start Menu shortcut itself, since silent installs do not reliably leave one
 //!   behind.
-//! - macOS: `.dmg` mounted and copied straight into `~/Applications` (Paseo
-//!   publishes no `.app.tar.gz`).
+//! - macOS: `.dmg` mounted and copied straight into `~/Applications` (our
+//!   release publishes no `.app.tar.gz`).
 //! - Linux: `.AppImage` saved executable into `~/bin` plus a best-effort
 //!   `.desktop` entry. (A `.deb` needs root, so it is never attempted.)
+//!
+//! The app used to be installed from Paseo's releases under the Paseo name.
+//! That install is removed once per machine, before ours is installed, so the
+//! user ends with one app and one shortcut. An install this launcher cannot
+//! prove it made is left alone and logged.
 
 use std::fs;
 use std::io::Write;
@@ -37,14 +42,21 @@ use std::path::{Path, PathBuf};
 
 use crate::update;
 
-/// Marker file recording the installed desktop version (a release tag).
-const MARKER_FILE: &str = "desktop-version";
+/// Marker file recording the installed desktop version (a release tag). A new
+/// name keeps an old Paseo install from looking current, so it is migrated once.
+const MARKER_FILE: &str = "star-desktop-version";
+/// The marker our launcher wrote before the white-label. Its presence proves we
+/// installed the old app, so we may remove it.
+const LEGACY_MARKER_FILE: &str = "desktop-version";
 /// Silent setup log, next to the marker. Never printed to the terminal.
 const LOG_FILE: &str = "desktop.log";
-/// The desktop app is Paseo, so its installers come from Paseo's releases
-/// rather than Star's own (which only carry `star` and `star-core`).
-const DESKTOP_RELEASE_LATEST: &str = "https://api.github.com/repos/getpaseo/paseo/releases/latest";
-const APP_NAME: &str = "Paseo";
+/// Star Desktop installers are released in this repository, next to the
+/// launcher and core they belong to.
+const DESKTOP_RELEASE_LATEST: &str =
+    "https://api.github.com/repos/GenLabsAI/star/releases/latest";
+const APP_NAME: &str = "Star Desktop";
+/// The name of the app this one replaces.
+const LEGACY_APP_NAME: &str = "Paseo";
 
 /// Kick off the desktop ensure on a background thread. Never blocks.
 pub fn ensure_desktop_async() {
@@ -83,16 +95,15 @@ fn ensure_desktop() -> Result<(), String> {
     if marker_version(&install_dir).as_deref() != Some(tag.as_str())
         || !install_present(&install_dir)
     {
-        log_line(
-            &install_dir,
-            &format!("setting up Star Desktop (Paseo) {tag}"),
-        );
+        log_line(&install_dir, &format!("setting up Star Desktop {tag}"));
+        // One app, one shortcut: remove the app we installed before the
+        // white-label. Stop if it cannot be removed, so two daemons never
+        // fight for the same port.
+        remove_legacy_install(&install_dir)?;
         install_asset(&install_dir, &asset_name, &asset_url)?;
         write_marker(&install_dir, &tag)?;
-        log_line(
-            &install_dir,
-            &format!("Star Desktop (Paseo) {tag} is ready"),
-        );
+        remove_legacy_leftovers(&install_dir);
+        log_line(&install_dir, &format!("Star Desktop {tag} is ready"));
     }
     // The silent NSIS install does not reliably leave a Start Menu entry,
     // so the launcher owns the shortcut itself. Cheap once it exists: a
@@ -102,7 +113,7 @@ fn ensure_desktop() -> Result<(), String> {
     Ok(())
 }
 
-/// Find the best desktop installer asset in the latest Paseo release.
+/// Find the best desktop installer asset in the latest Star Desktop release.
 /// Returns `(tag, asset name, download url)`.
 fn latest_desktop_asset() -> Result<(String, String, String), String> {
     let body: String = update::retry(|| {
@@ -117,7 +128,7 @@ fn latest_desktop_asset() -> Result<(String, String, String), String> {
 }
 
 /// Preferred asset filename suffixes, best first, for this platform.
-/// Paseo's Windows installers are `Paseo-Setup-<version>-x64.exe` and
+/// Our Windows installers are `Star-Desktop-Setup-<version>-x64.exe` and
 /// `-arm64.exe`, so the arch is what the suffix pins; `pick_asset_for_arch`
 /// then keeps only this machine's build. `.msi` stays as a fallback in case a
 /// release ships one instead.
@@ -126,7 +137,7 @@ fn asset_suffixes() -> &'static [&'static str] {
     &["-x64.exe", "-arm64.exe", ".msi"]
 }
 
-/// Paseo publishes `.dmg` images only; `install_mac_app` also accepts an
+/// The release publishes `.dmg` images only; `install_mac_app` also accepts an
 /// `.app.tar.gz`, which is a non-destructive extra rather than a preference.
 #[cfg(target_os = "macos")]
 fn asset_suffixes() -> &'static [&'static str] {
@@ -266,7 +277,7 @@ fn install_present(install_dir: &Path) -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        install_dir.join("paseo.AppImage").is_file()
+        install_dir.join("star-desktop.AppImage").is_file()
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     {
@@ -287,7 +298,7 @@ fn local_app_data() -> Option<PathBuf> {
 /// The exact folder depends on the installer (Tauri's per-user default,
 /// an older `/D`-style install under `Programs`, or a path restored from a
 /// previous install), so this probes the known layouts and then looks for a
-/// `Paseo*` folder one level down. Guessing wrong here is what makes the
+/// product folder one level down. Guessing wrong here is what makes the
 /// launcher reinstall a perfectly good app on every launch.
 #[cfg(target_os = "windows")]
 fn find_desktop_dir() -> Option<PathBuf> {
@@ -312,7 +323,10 @@ fn find_desktop_dir_in(base: &Path) -> Option<PathBuf> {
         for entry in entries.flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_lowercase();
-            if !path.is_dir() || !name.contains("paseo") || named.contains(&path) {
+            if !path.is_dir()
+                || !name.contains(&APP_NAME.to_lowercase())
+                || named.contains(&path)
+            {
                 continue;
             }
             if desktop_exe_in(&path).is_some() {
@@ -323,14 +337,20 @@ fn find_desktop_dir_in(base: &Path) -> Option<PathBuf> {
     None
 }
 
-/// The desktop executable inside `dir`, if that folder is a Paseo install:
+/// The desktop executable inside `dir`, if that folder is a Star Desktop install:
 /// `<App>.exe` preferred, else any non-uninstaller `.exe` carrying the
 /// product's name. A folder with only unrelated executables is not one.
 /// Compiled out of non-Windows builds except under test.
 #[cfg(any(target_os = "windows", test))]
 fn desktop_exe_in(dir: &Path) -> Option<PathBuf> {
-    let wanted = format!("{APP_NAME}.exe").to_lowercase();
-    let product = APP_NAME.to_lowercase();
+    desktop_exe_in_named(dir, APP_NAME)
+}
+
+/// The desktop executable inside `dir` for a product name, if any.
+#[cfg(any(target_os = "windows", test))]
+fn desktop_exe_in_named(dir: &Path, app_name: &str) -> Option<PathBuf> {
+    let wanted = format!("{app_name}.exe").to_lowercase();
+    let product = app_name.to_lowercase();
     let mut fallback: Option<PathBuf> = None;
     for entry in fs::read_dir(dir).ok()?.flatten() {
         let path = entry.path();
@@ -368,8 +388,8 @@ fn macos_app_dir() -> PathBuf {
     applications_dir().join(format!("{APP_NAME}.app"))
 }
 
-/// A manually installed copy still counts: any `*Paseo*.app` in the usual
-/// places means the user already has the desktop app.
+/// A manually installed copy still counts: any `*Star Desktop*.app` in the
+/// usual places means the user already has the desktop app.
 #[cfg(target_os = "macos")]
 fn any_star_app() -> bool {
     for dir in [applications_dir(), PathBuf::from("/Applications")] {
@@ -378,7 +398,10 @@ fn any_star_app() -> bool {
         };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_lowercase();
-            if name.contains("paseo") && name.ends_with(".app") && entry.path().is_dir() {
+            if name.contains(&APP_NAME.to_lowercase())
+                && name.ends_with(".app")
+                && entry.path().is_dir()
+            {
                 return true;
             }
         }
@@ -433,7 +456,8 @@ fn install_asset(install_dir: &Path, asset_name: &str, asset_url: &str) -> Resul
 /// the result is located afterwards rather than assumed.
 #[cfg(target_os = "windows")]
 fn install_nsis(installer_bytes: &[u8]) -> Result<(), String> {
-    let staging = std::env::temp_dir().join(format!("paseo-setup-{}.exe", std::process::id()));
+    let staging =
+        std::env::temp_dir().join(format!("star-desktop-setup-{}.exe", std::process::id()));
     fs::write(&staging, installer_bytes)
         .map_err(|e| format!("could not stage the desktop installer: {e}"))?;
     let status = std::process::Command::new(&staging)
@@ -446,7 +470,7 @@ fn install_nsis(installer_bytes: &[u8]) -> Result<(), String> {
     }
     if find_desktop_dir().is_none() {
         return Err(format!(
-            "desktop installer finished but no Paseo app was found in {}",
+            "desktop installer finished but no Star Desktop app was found in {}",
             probed_dirs()
         ));
     }
@@ -470,7 +494,7 @@ fn probed_dirs() -> String {
 /// MSI install, silent and per-user (`MSIINSTALLPERUSER` needs no elevation).
 #[cfg(target_os = "windows")]
 fn install_msi(msi_bytes: &[u8]) -> Result<(), String> {
-    let staging = std::env::temp_dir().join(format!("paseo-{}.msi", std::process::id()));
+    let staging = std::env::temp_dir().join(format!("star-desktop-{}.msi", std::process::id()));
     fs::write(&staging, msi_bytes)
         .map_err(|e| format!("could not stage the desktop installer: {e}"))?;
     let status = std::process::Command::new("msiexec")
@@ -495,7 +519,7 @@ fn install_msi(msi_bytes: &[u8]) -> Result<(), String> {
 ///
 /// The silent NSIS install does not reliably create a Start Menu entry, so
 /// the launcher owns the shortcut itself:
-/// `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Paseo\Paseo.lnk`.
+/// `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Star Desktop\Star Desktop.lnk`.
 /// Creating it is idempotent and also repairs installs from before this
 /// step existed. An MSI install that already left its own shortcut behind
 /// is left alone.
@@ -677,10 +701,10 @@ fn install_mac_app(archive_bytes: &[u8]) -> Result<(), String> {
 /// Quiet `.dmg` fallback: mount, copy the bundle, detach.
 #[cfg(target_os = "macos")]
 fn install_dmg(dmg_bytes: &[u8]) -> Result<(), String> {
-    let staging = std::env::temp_dir().join(format!("paseo-{}.dmg", std::process::id()));
+    let staging = std::env::temp_dir().join(format!("star-desktop-{}.dmg", std::process::id()));
     fs::write(&staging, dmg_bytes)
         .map_err(|e| format!("could not stage the desktop installer: {e}"))?;
-    let mount = PathBuf::from(format!("/tmp/paseo-mnt-{}", std::process::id()));
+    let mount = PathBuf::from(format!("/tmp/star-desktop-mnt-{}", std::process::id()));
     let _ = fs::remove_dir_all(&mount);
     fs::create_dir_all(&mount).map_err(|e| format!("could not create mount point: {e}"))?;
     let result = (|| -> Result<(), String> {
@@ -744,7 +768,7 @@ fn install_appimage(install_dir: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     fs::create_dir_all(install_dir)
         .map_err(|e| format!("could not create install directory: {e}"))?;
-    let dest = install_dir.join("paseo.AppImage");
+    let dest = install_dir.join("star-desktop.AppImage");
     fs::write(&dest, bytes).map_err(|e| format!("could not save the desktop app: {e}"))?;
     fs::set_permissions(&dest, fs::Permissions::from_mode(0o755))
         .map_err(|e| format!("could not make the desktop app executable: {e}"))?;
@@ -755,39 +779,194 @@ fn install_appimage(install_dir: &Path, bytes: &[u8]) -> Result<(), String> {
             "[Desktop Entry]\nType=Application\nName={APP_NAME}\nExec={}\nTerminal=false\nCategories=Development;\n",
             dest.to_string_lossy()
         );
-        let _ = fs::write(apps_dir.join("paseo.desktop"), entry);
+        let _ = fs::write(apps_dir.join("star-desktop.desktop"), entry);
     }
     Ok(())
 }
 
-/// Register Star as an ACP provider in Paseo's config, so Paseo lists Star
-/// next to its own providers on first start.
+/// Remove the app this launcher installed before the white-label, once.
+///
+/// Only an install we can prove we made is removed: our old marker file is the
+/// proof. Anything else, such as a hand-installed copy, is left alone and
+/// logged. A managed install whose uninstaller fails stops the whole setup, so
+/// the user never ends with two daemons and one port.
+fn remove_legacy_install(install_dir: &Path) -> Result<(), String> {
+    if !install_dir.join(LEGACY_MARKER_FILE).is_file() {
+        if legacy_desktop_present() {
+            log_line(
+                install_dir,
+                "found an old desktop app this launcher did not install; leaving it alone",
+            );
+        }
+        return Ok(());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let _ = install_dir;
+        if let Some(dir) = find_legacy_desktop_dir() {
+            let uninstaller = find_uninstaller(&dir).ok_or_else(|| {
+                format!(
+                    "could not remove the old desktop app: no uninstaller in {}",
+                    dir.display()
+                )
+            })?;
+            let status = std::process::Command::new(&uninstaller)
+                .arg("/S")
+                .status()
+                .map_err(|e| format!("could not run the old desktop uninstaller: {e}"))?;
+            if !status.success() {
+                return Err("the old desktop app could not be removed; setup stopped".to_string());
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = install_dir;
+        for dir in [applications_dir(), PathBuf::from("/Applications")] {
+            let old = dir.join(format!("{LEGACY_APP_NAME}.app"));
+            // Only ~/Applications is ours to remove without elevation.
+            if old.is_dir() && dir == applications_dir() {
+                fs::remove_dir_all(&old)
+                    .map_err(|e| format!("could not remove the old desktop app: {e}"))?;
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = fs::remove_file(install_dir.join("paseo.AppImage"));
+        let _ = fs::remove_file(
+            update::home_dir()
+                .join(".local/share/applications")
+                .join("paseo.desktop"),
+        );
+        log_line(install_dir, "removed the old desktop app");
+    }
+    let _ = fs::remove_file(install_dir.join(LEGACY_MARKER_FILE));
+    Ok(())
+}
+
+/// Remove what the old installer left behind after ours is installed.
+fn remove_legacy_leftovers(install_dir: &Path) {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            let old = PathBuf::from(appdata)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+                .join(LEGACY_APP_NAME);
+            let _ = fs::remove_dir_all(old);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let old = applications_dir().join(format!("{LEGACY_APP_NAME}.app"));
+        let _ = fs::remove_dir_all(old);
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = install_dir;
+    }
+}
+
+/// Is any build of the old app still installed where a user would look?
+fn legacy_desktop_present() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        find_legacy_desktop_dir().is_some()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        [applications_dir(), PathBuf::from("/Applications")]
+            .iter()
+            .any(|dir| dir.join(format!("{LEGACY_APP_NAME}.app")).is_dir())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        update::home_dir().join("bin/paseo.AppImage").is_file()
+            || update::home_dir()
+                .join(".local/share/applications/paseo.desktop")
+                .is_file()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        false
+    }
+}
+
+/// Locate a Paseo install folder, for the one-time migration only.
+#[cfg(target_os = "windows")]
+fn find_legacy_desktop_dir() -> Option<PathBuf> {
+    let base = local_app_data()?;
+    let programs = base.join("Programs");
+    let named = [base.join(LEGACY_APP_NAME), programs.join(LEGACY_APP_NAME)];
+    for dir in &named {
+        if desktop_exe_in_named(dir, LEGACY_APP_NAME).is_some() {
+            return Some(dir.clone());
+        }
+    }
+    for parent in [&base, &programs] {
+        let Ok(entries) = fs::read_dir(parent) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            if path.is_dir()
+                && name.contains(&LEGACY_APP_NAME.to_lowercase())
+                && desktop_exe_in_named(&path, LEGACY_APP_NAME).is_some()
+            {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+/// Pick the uninstaller for a folder, which is the `Uninstall*.exe`.
+#[cfg(target_os = "windows")]
+fn find_uninstaller(dir: &Path) -> Option<PathBuf> {
+    for entry in fs::read_dir(dir).ok()?.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if path.is_file() && name.starts_with("uninst") && name.ends_with(".exe") {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// Register Star as an ACP provider in Star Desktop's config, so the app lists
+/// Star next to its own providers on first start.
 ///
 /// The core owns that merge (`star paseo`) rather than repeating the JSON
 /// surgery here: it is tested, it preserves every other key, and a change to
-/// Paseo's config format does not need a launcher release. The entry names
-/// the launcher by its absolute path, so Paseo can spawn Star from a GUI
+/// Star Desktop's config format does not need a launcher release. The entry
+/// names the launcher by its absolute path, so the app can spawn Star from a GUI
 /// session whose PATH does not carry the install directory.
 fn ensure_star_provider(install_dir: &Path) -> Result<(), String> {
     let core = update::find_core_in(install_dir);
     if !core.is_file() {
-        return Err("Star is not wired into Paseo: the core is missing".to_string());
+        return Err("Star is not wired into Star Desktop: the core is missing".to_string());
     }
     // The core cannot see this executable when it runs, and the launcher is
     // not always next to the core (a release archive extracted outside
-    // ~/bin), so its own path is passed along: Paseo is given an absolute
+    // ~/bin), so its own path is passed along: the app is given an absolute
     // path no matter where the launcher runs from.
     let launcher = std::env::current_exe().unwrap_or_default();
     let status = std::process::Command::new(&core)
-        .arg("paseo")
+        .arg("desktop")
         .env("STAR_LAUNCHER_PATH", &launcher)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .map_err(|e| format!("could not wire Star into Paseo: {e}"))?;
+        .map_err(|e| format!("could not wire Star into Star Desktop: {e}"))?;
     if !status.success() {
-        return Err("could not wire Star into Paseo; run `star paseo` to see why".to_string());
+        return Err(
+            "could not wire Star into Star Desktop; run `star desktop` to see why".to_string(),
+        );
     }
     Ok(())
 }
@@ -808,26 +987,24 @@ mod tests {
         dir
     }
 
-    /// The real v0.18.2 asset names, from Paseo's releases.
+    /// Our v0.20.2 asset names, as the release publishes them.
     const RELEASE_JSON: &str = r#"{
-        "tag_name": "v0.18.2",
+        "tag_name": "v0.20.2",
         "assets": [
-            {"name": "Paseo-Setup-0.18.2-x64.exe",
-             "browser_download_url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/Paseo-Setup-0.18.2-x64.exe"},
-            {"name": "Paseo-Setup-0.18.2-arm64.exe",
-             "browser_download_url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/Paseo-Setup-0.18.2-arm64.exe"},
-            {"name": "Paseo-0.18.2-arm64.dmg",
-             "browser_download_url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/Paseo-0.18.2-arm64.dmg"},
-            {"name": "Paseo-0.18.2-x64.dmg",
-             "browser_download_url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/Paseo-0.18.2-x64.dmg"},
-            {"name": "Paseo-x86_64.AppImage",
-             "browser_download_url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/Paseo-x86_64.AppImage"},
-            {"name": "Paseo-0.18.2-amd64.deb",
-             "browser_download_url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/Paseo-0.18.2-amd64.deb"},
-            {"name": "Paseo-0.18.2-x86_64.rpm",
-             "browser_download_url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/Paseo-0.18.2-x86_64.rpm"},
-            {"name": "paseo-v0.18.2-android.apk",
-             "browser_download_url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/paseo-v0.18.2-android.apk"}
+            {"name": "Star-Desktop-Setup-0.20.2-x64.exe",
+             "browser_download_url": "https://github.com/GenLabsAI/star/releases/download/v0.20.2/Star-Desktop-Setup-0.20.2-x64.exe"},
+            {"name": "Star-Desktop-Setup-0.20.2-arm64.exe",
+             "browser_download_url": "https://github.com/GenLabsAI/star/releases/download/v0.20.2/Star-Desktop-Setup-0.20.2-arm64.exe"},
+            {"name": "Star-Desktop-0.20.2-arm64.dmg",
+             "browser_download_url": "https://github.com/GenLabsAI/star/releases/download/v0.20.2/Star-Desktop-0.20.2-arm64.dmg"},
+            {"name": "Star-Desktop-0.20.2-x64.dmg",
+             "browser_download_url": "https://github.com/GenLabsAI/star/releases/download/v0.20.2/Star-Desktop-0.20.2-x64.dmg"},
+            {"name": "Star-Desktop-x86_64.AppImage",
+             "browser_download_url": "https://github.com/GenLabsAI/star/releases/download/v0.20.2/Star-Desktop-x86_64.AppImage"},
+            {"name": "Star-Desktop-0.20.2-amd64.deb",
+             "browser_download_url": "https://github.com/GenLabsAI/star/releases/download/v0.20.2/Star-Desktop-0.20.2-amd64.deb"},
+            {"name": "Star-Desktop-0.20.2-x86_64.rpm",
+             "browser_download_url": "https://github.com/GenLabsAI/star/releases/download/v0.20.2/Star-Desktop-0.20.2-x86_64.rpm"}
         ]
     }"#;
 
@@ -839,9 +1016,9 @@ mod tests {
             &["x86_64", "x64", "amd64"],
         )
         .expect("pick windows asset");
-        assert_eq!(picked.0, "v0.18.2");
+        assert_eq!(picked.0, "v0.20.2");
         assert!(picked.1.ends_with("-x64.exe"), "picked {}", picked.1);
-        assert!(picked.2.contains("/download/v0.18.2/"));
+        assert!(picked.2.contains("/download/v0.20.2/"));
     }
 
     #[test]
@@ -852,7 +1029,7 @@ mod tests {
             &["aarch64", "arm64"],
         )
         .expect("pick macos asset");
-        assert_eq!(picked.0, "v0.18.2");
+        assert_eq!(picked.0, "v0.20.2");
         assert!(picked.1.ends_with("-arm64.dmg"), "picked {}", picked.1);
     }
 
@@ -866,7 +1043,7 @@ mod tests {
             &["x86_64", "x64", "amd64"],
         )
         .expect("pick linux asset");
-        assert_eq!(picked.0, "v0.18.2");
+        assert_eq!(picked.0, "v0.20.2");
         assert!(picked.1.to_lowercase().ends_with(".appimage"));
     }
 
@@ -875,8 +1052,8 @@ mod tests {
         // No NSIS uploader ran: the MSI is still a valid pick.
         const BODY: &str = r#"{
             "assets": [
-                {"name": "Paseo_0.18.2_x64_en-US.msi",
-                 "browser_download_url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/Paseo_0.18.2_x64_en-US.msi"}
+                {"name": "Star-Desktop_0.20.2_x64_en-US.msi",
+                 "browser_download_url": "https://github.com/GenLabsAI/star/releases/download/v0.20.2/Star-Desktop_0.20.2_x64_en-US.msi"}
             ]
         }"#;
         let picked = pick_asset_for_arch(BODY, &["-x64.exe", "-arm64.exe", ".msi"], &["x64"])
@@ -896,10 +1073,10 @@ mod tests {
         // the x64 one, but each machine must pick its own build.
         const BODY: &str = r#"{
             "assets": [
-                {"name": "Paseo-Setup-0.18.2-arm64.exe",
-                 "browser_download_url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/Paseo-Setup-0.18.2-arm64.exe"},
-                {"name": "Paseo-Setup-0.18.2-x64.exe",
-                 "browser_download_url": "https://github.com/getpaseo/paseo/releases/download/v0.18.2/Paseo-Setup-0.18.2-x64.exe"}
+                {"name": "Star-Desktop-Setup-0.20.2-arm64.exe",
+                 "browser_download_url": "https://github.com/GenLabsAI/star/releases/download/v0.20.2/Star-Desktop-Setup-0.20.2-arm64.exe"},
+                {"name": "Star-Desktop-Setup-0.20.2-x64.exe",
+                 "browser_download_url": "https://github.com/GenLabsAI/star/releases/download/v0.20.2/Star-Desktop-Setup-0.20.2-x64.exe"}
             ]
         }"#;
         let picked = pick_asset_for_arch(
@@ -923,9 +1100,9 @@ mod tests {
 
     #[test]
     fn archless_names_are_universal() {
-        assert!(name_matches_arch("Paseo.AppImage", &["amd64"]));
-        assert!(name_matches_arch("Paseo_x64-setup.exe", &["x64"]));
-        assert!(!name_matches_arch("Paseo_aarch64.dmg", &["x64"]));
+        assert!(name_matches_arch("Star-Desktop.AppImage", &["amd64"]));
+        assert!(name_matches_arch("Star-Desktop_x64-setup.exe", &["x64"]));
+        assert!(!name_matches_arch("Star-Desktop_aarch64.dmg", &["x64"]));
     }
 
     #[test]
@@ -951,11 +1128,14 @@ mod tests {
         ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("create dir");
-        fs::write(dir.join("Uninstall Paseo.exe"), b"x").expect("write");
+        fs::write(dir.join("Uninstall Star Desktop.exe"), b"x").expect("write");
         fs::write(dir.join("readme.txt"), b"x").expect("write");
-        assert!(pick_main_exe(&dir, "Paseo").is_none());
-        fs::write(dir.join("Paseo.exe"), b"x").expect("write");
-        assert_eq!(pick_main_exe(&dir, "Paseo"), Some(dir.join("Paseo.exe")));
+        assert!(pick_main_exe(&dir, "Star Desktop").is_none());
+        fs::write(dir.join("Star Desktop.exe"), b"x").expect("write");
+        assert_eq!(
+            pick_main_exe(&dir, "Star Desktop"),
+            Some(dir.join("Star Desktop.exe"))
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -972,8 +1152,8 @@ mod tests {
                 .join("Windows")
                 .join("Start Menu")
                 .join("Programs")
-                .join("Paseo")
-                .join("Paseo.lnk")
+                .join("Star Desktop")
+                .join("Star Desktop.lnk")
         );
     }
 
@@ -984,9 +1164,9 @@ mod tests {
     #[test]
     fn finds_app_in_programs_default_folder() {
         let base = temp_base("programs-default");
-        let dir = base.join("Programs").join("Paseo");
+        let dir = base.join("Programs").join("Star Desktop");
         fs::create_dir_all(&dir).expect("create dir");
-        fs::write(dir.join("Paseo.exe"), b"x").expect("write");
+        fs::write(dir.join("Star Desktop.exe"), b"x").expect("write");
         assert_eq!(find_desktop_dir_in(&base), Some(dir));
         let _ = fs::remove_dir_all(&base);
     }
@@ -995,9 +1175,9 @@ mod tests {
     fn finds_app_installed_directly_under_app_data() {
         // An older or unusual install can still put the folder here.
         let base = temp_base("flat");
-        let dir = base.join("Paseo");
+        let dir = base.join("Star Desktop");
         fs::create_dir_all(&dir).expect("create dir");
-        fs::write(dir.join("Paseo.exe"), b"x").expect("write");
+        fs::write(dir.join("Star Desktop.exe"), b"x").expect("write");
         assert_eq!(find_desktop_dir_in(&base), Some(dir));
         let _ = fs::remove_dir_all(&base);
     }
@@ -1012,16 +1192,27 @@ mod tests {
         fs::write(other.join("tool.exe"), b"x").expect("write");
         assert_eq!(find_desktop_dir_in(&base), None);
 
-        let dir = base.join("Programs").join("Paseo 0.18.2");
+        let dir = base.join("Programs").join("Star Desktop 0.20.2");
         fs::create_dir_all(&dir).expect("create dir");
-        fs::write(dir.join("Uninstall Paseo.exe"), b"x").expect("write");
+        fs::write(dir.join("Uninstall Star Desktop.exe"), b"x").expect("write");
         assert_eq!(
             find_desktop_dir_in(&base),
             None,
             "uninstaller is not the app"
         );
-        fs::write(dir.join("Paseo.exe"), b"x").expect("write");
+        fs::write(dir.join("Star Desktop.exe"), b"x").expect("write");
         assert_eq!(find_desktop_dir_in(&base), Some(dir));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// A folder that only matches the old product name is not our install.
+    #[test]
+    fn ignores_a_legacy_paseo_folder_as_the_current_app() {
+        let base = temp_base("legacy");
+        let dir = base.join("Programs").join("Paseo");
+        fs::create_dir_all(&dir).expect("create dir");
+        fs::write(dir.join("Paseo.exe"), b"x").expect("write");
+        assert_eq!(find_desktop_dir_in(&base), None);
         let _ = fs::remove_dir_all(&base);
     }
 

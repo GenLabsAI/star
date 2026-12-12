@@ -1,0 +1,66 @@
+# Star Desktop patches
+
+Branding patches for the pinned upstream app, `getpaseo/paseo` **v0.20.2**
+(commit `6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6`,
+<https://github.com/getpaseo/paseo/releases/tag/v0.20.2>).
+
+Read `docs/star-desktop-rebrand.md` first. It has the inventory, the verdict for
+each item, and the questions only ccocks can answer. `docs/star-desktop-stage2.md`
+covers what the app does on first open, what Cloud does today, the connect
+timeout, and what is still missing. `docs/star-desktop-stage3.md` covers the
+hidden features and the flags that bring them back. `docs/star-desktop-stage4.md`
+covers the past Star conversations, the store it reads and the import.
+`docs/star-desktop-stage5.md` covers the account area, why it is behind a flag,
+and the Star help links.
+
+## Apply
+
+```sh
+git clone https://github.com/getpaseo/paseo.git paseo
+cd paseo
+git checkout 6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6
+for p in ../star/patches/00*.patch; do git apply "$p"; done
+```
+
+## Files
+
+| Patch | Group |
+| ----- | ----- |
+| `0001-desktop-package-branding.patch` | Product and executable name, artifact names, Linux vendor and window class, protocol label, app name, window title, context-menu text |
+| `0002-brand-mark-and-app-icons.patch` | Star mark, icon generator, Icon Composer document layer, in-app logo |
+| `0003-app-ui-strings-and-links.patch` | 504 product-name strings across 10 locales, splash and issue links, community link, diagnostics title |
+| `0004-skip-first-run-setup.patch` | First open starts past the appearance / providers / projects / orchestration / phone wizard |
+| `0005-star-is-the-flagship.patch` | Star is first in the provider registry, reads as the product's own agent, and titles the page Star Desktop |
+| `0006-cloud-host.patch` | The host picker has exactly two rows, this machine and Cloud; Cloud starts a real Star cloud session through the desktop bridge |
+| `0007-hide-tailscale-claude-theme-and-terminal-profiles.patch` | One flag file, `packages/app/src/feature-flags.ts`, hides Tailscale, the Claude theme, and terminal profiles; all three stay in the code and come back by flipping a flag |
+| `0008-import-past-star-conversations.patch` | Imports Star's `crush.db` conversations as read-only Paseo threads once per machine, keeps them out of Star's files, lists them in History with title, folder and last-used time, and marks a folder that is gone |
+| `0009-account-area-and-star-help-links.patch` | Adds a Settings > Account area behind a flag that is off, says "Not signed in" with the missing GenLabs profile data, and points the Settings help links at Star docs and releases instead of `paseo.sh` |
+| `0010-star-url-scheme.patch` | `paseo://` becomes `star://` in the protocol, the desktop bundle origin, the installer protocol registration and the tests |
+| `0011-stard-cli-and-service.patch` | CLI binary, shims and packaged names become `stard`; the desktop starts `stard daemon run` and supervises it |
+| `0012-relay-off-by-default.patch` | Relay defaults off, pairing offers default off, and a `relayPairing` feature flag hides the pairing UI |
+| `0013-our-feed-and-package-metadata.patch` | Release feed, download URL, Linux maintainer and homepage point at GenLabsAI/star and deca.genlabs.dev |
+| `0014-docs-links-stay-upstream.patch` | Help/About and settings docs links stay on the Paseo docs site, as decided |
+| `0015-web-manifest-branding.patch` | Web app manifest and iOS web-app title say Star Desktop |
+| `0016-cli-help-branding.patch` | `stard --help` says Star Desktop CLI; onboarding, pairing and hub commands hidden from help |
+| `0017-empty-state-wording.patch` | Empty workspace cards say Setup Star and Open a Star session |
+| `0018-scheme-classification.patch` | Link classification uses `STAR_LINK_SCHEME` everywhere |
+
+
+## Kept on purpose
+
+`PASEO_HOME`, `~/.paseo`, `PASEO_*`, port 6767 and `paseo.json` hold user state
+or an upstream format, so they keep their names. `appId: sh.paseo.desktop` is
+kept as the upgrade identity: our installer can replace the old app in place,
+with one app and one shortcut. It is not shown to the user. The npm package
+names `@getpaseo/*` and the IPC channel prefix `paseo:` are internal too.
+
+Still needed before a release:
+
+- Icon binaries (`icon.icns`, `icon.ico`, the PNGs): regenerate with
+  `node assets/brand/build-app-icons.mjs`. The desktop build script runs it.
+- The placeholder star mark: our designers must approve or replace it.
+- A release CI job for the Electron app in `GenLabsAI/star`.
+- A cloud host transport: `star cloud session` holds a real cloud session, but
+  the app cannot attach a session as a host until the account API returns a host
+  endpoint or Star runs a daemon in the cloud.
+- Signing: none, by decision.

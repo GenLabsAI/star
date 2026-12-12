@@ -1,0 +1,17 @@
+Star and Star Desktop
+Copyright 2026 GenLabs
+
+Star Desktop is built from Paseo v0.20.2 (commit
+6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6), Copyright (c) 2025-present
+Mohamed Boudra, licensed under the Apache License, Version 2.0. The full
+licence text is in LICENSE.paseo, and the upstream tree keeps its own LICENSE
+when the patches are applied.
+
+We changed that tree for Star Desktop. The changed files and the exact edits
+are listed in patches/*.patch. Each patch entry is the notice that the file was
+changed. The placeholders for our own artwork are in
+assets/brand/marks/star-white.svg and star-black.svg in the patched tree.
+
+The Paseo name and logo are not used as our marks. They remain here only where
+the licence requires attribution and where the code still speaks Paseo's config
+format, environment variables and data directory.
