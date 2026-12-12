@@ -4,20 +4,19 @@
 # The model is a scripted local OpenAI-compatible endpoint (stub_model.py):
 # this machine has no provider credentials. Star itself is the real binary
 # built from this worktree, so the effective tool list, the monitor tool, the
-# background shell, the wakeups and the TUI are production code.
+# background shell, the job report, the wakeup and the TUI are production code.
 #
-#   record.sh failure     # run on the tree WITHOUT the fix; the test must fail
-#   record.sh dialog      # the monitor toast just after the tool starts
-#   record.sh question    # a question typed and answered while it runs
-#   record.sh exit        # the process is killed; the agent is woken with the
-#                         # result in a hidden message
-#   record.sh transcript  # the whole exchange with the toast dismissed
+#   record.sh line       # the monitor line in the thread while it runs
+#   record.sh question   # a question typed and answered while it runs
+#   record.sh exit       # the process is killed; the line shows the exit and
+#                        # the agent is woken with the result by itself
+#   record.sh full       # the whole exchange in one transcript
 #
 # Each run writes frames/<stage>.cast (the colour recording) and the stills
 # named in frames-<stage>.json. A cast without SGR colour is refused.
 set -euo pipefail
 
-stage="${1:?usage: record.sh failure|dialog|question|exit|transcript}"
+stage="${1:?usage: record.sh line|question|exit|full}"
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 run="$repo/.proofwork/monitor-$stage"
@@ -65,7 +64,7 @@ if [ ! -x "$repo/bin/star" ]; then
 fi
 
 STAR_PROOF_REPO="$repo" STAR_PROOF_MARKER=monitor45devserver \
-  python3 "$here/stub_model.py" "$port" "$here/stub-requests-$stage.jsonl" &
+  "$tools/bin/python" "$here/stub_model.py" "$port" "$here/stub-requests-$stage.jsonl" &
 stub=$!
 trap 'kill $stub 2>/dev/null || true' EXIT
 sleep 1

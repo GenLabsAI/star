@@ -1257,7 +1257,7 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
 		tools.NewSourcegraphTool(nil),
 		tools.NewTodosTool(c.sessions),
 		tools.NewScheduleWakeupTool(wakeupToolAdapter{scheduler: c.wakeupScheduler}),
-		tools.NewMonitorTool(c.wakeups, c.monitors),
+		tools.NewMonitorTool(c.monitors, jobs),
 		tools.NewTeamTool(c.teamStore),
 		tools.NewEnterWorktreeTool(c.worktreeMgr),
 		tools.NewExitWorktreeTool(c.worktreeMgr),

@@ -1,7 +1,0 @@
-[
-  {
-    "name": "02-monitor-dialog",
-    "required": ["Star is monitoring a command", "Running for", "dev server listening on :3000"],
-    "forbidden": ["Star watched a command"]
-  }
-]

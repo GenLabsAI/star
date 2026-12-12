@@ -89,3 +89,6 @@ demo/paseo-star/.paseo/
 
 # Local build caches and proof tools
 .devcache/
+.toolchain/
+.prooftools/
+.proofwork/

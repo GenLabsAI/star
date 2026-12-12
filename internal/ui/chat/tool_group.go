@@ -63,7 +63,10 @@ func GroupableTool(name string) bool {
 	switch name {
 	case tools.EditToolName, tools.MultiEditToolName, tools.WriteToolName,
 		tools.RenameToolName, tools.ReplaceSymbolToolName,
-		agent.AgentToolName, tools.TeamToolName:
+		agent.AgentToolName, tools.TeamToolName,
+		// A watched command keeps its own line so its state stays
+		// visible while it runs, instead of hiding behind a count.
+		tools.MonitorToolName:
 		return false
 	}
 	return true
