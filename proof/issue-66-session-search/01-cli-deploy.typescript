@@ -1,0 +1,16 @@
+Script started on 2026-12-12 23:40:18+00:00 [COMMAND="/tmp/star-proof --data-dir /tmp/proof-data session search deploy" <not executed on terminal>]
+4 hits in 2 sessions for "deploy" (1 ms)
+
+  [38;2;0;122;184m2026-12-12 23:40[m  [38;2;0;164;255md5dd780[m  Ship the deploy pipeline
+    [38;2;0;122;184mtitle  [m  Ship the deploy pipeline
+  [38;2;0;122;184m2026-12-12 20:40[m  [38;2;0;164;255md5dd780[m  Ship the deploy pipeline
+    [38;2;0;122;184muser   [m  The deploy pipeline keeps timing out on the staging fleet. Can you …
+  [38;2;0;122;184m2026-12-12 03:41[m  [38;2;0;164;255m6ab1638[m  Release notes for v2
+    [38;2;0;122;184massistant[m  Done. The deploy pipeline now writes release notes on every tag, so…
+  [38;2;0;122;184m2026-12-12 20:41[m  [38;2;0;164;255md5dd780[m  Ship the deploy pipeline
+    [38;2;0;122;184massistant[m  The release job waits on a health check that never passes. I raised…
+
+Cloud sessions: not searched — the account API has no cloud session search call.
+Open the best hit with: star --session d5dd780
+
+Script done on 2026-12-12 23:40:18+00:00 [COMMAND_EXIT_CODE="0"]
