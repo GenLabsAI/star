@@ -170,6 +170,8 @@ func Connect(ctx context.Context, dataDir string, opts ...ConnectOption) (*sql.D
 	var migrationErr error
 	if err := initGoose(); err != nil {
 		migrationErr = fmt.Errorf("failed to initialize migrations: %w", err)
+	} else if err := reconcileRedatedMigrations(ctx, conn); err != nil {
+		migrationErr = fmt.Errorf("failed to reconcile migrations: %w", err)
 	} else if err := goose.Up(conn, "migrations", goose.WithAllowMissing()); err != nil {
 		migrationErr = fmt.Errorf("failed to apply migrations: %w", err)
 	}

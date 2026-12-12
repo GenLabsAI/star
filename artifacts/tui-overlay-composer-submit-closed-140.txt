@@ -19,7 +19,7 @@
  │ SUBMITTED_LINE_THREE: check the consumer guard                                                        
  │ SUBMITTED_LINE_FOUR: write the regression test                                                           LSPs ────────────────────────
 
-   ............... 0s                                                                                       None
+   ......d........ 0s                                                                                       None
 
                                                                                                             MCPs ────────────────────────
 
@@ -37,8 +37,8 @@
 
 
 
- ┃ Thinking...                                                                                             
+ ┃ Brrrrr...                                                                                               
  ┃  
  ┃  
 
- enter steers · alt+enter queues  esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands …
+ enter steers · alt+enter queues  ▼ NORMAL   esc cancel • tab focus chat • shift+tab mode …

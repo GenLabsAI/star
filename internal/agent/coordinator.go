@@ -27,6 +27,7 @@ import (
 	"github.com/charmbracelet/crush/internal/agent/prompt"
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
+	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/csync"
 	"github.com/charmbracelet/crush/internal/discover"
@@ -36,6 +37,7 @@ import (
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/hooks"
 	"github.com/charmbracelet/crush/internal/httpx"
+	"github.com/charmbracelet/crush/internal/ledger"
 	"github.com/charmbracelet/crush/internal/log"
 	"github.com/charmbracelet/crush/internal/lsp"
 	"github.com/charmbracelet/crush/internal/memory"
@@ -51,6 +53,7 @@ import (
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/charmbracelet/crush/internal/teams"
+	"github.com/charmbracelet/crush/internal/terminal"
 	"github.com/charmbracelet/crush/internal/worktree"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
@@ -151,7 +154,11 @@ type Coordinator interface {
 	QueuedPromptsList(sessionID string) []string
 	ClearQueue(sessionID string)
 	AddNote(sessionID, text string)
-	Summarize(context.Context, string) error
+	Summarize(context.Context, string, string) error
+	RestoreSummarize(context.Context, string) error
+	SummarizePreview(context.Context, string, string) (compaction.Preview, error)
+	ConfirmSummarize(context.Context, string, compaction.Preview) error
+	DiscardSummarize(context.Context, string, string) error
 	Model() Model
 	// SmallModel is the configured small model, for work that is not a
 	// turn: titles, summaries and post-turn memory extraction.
@@ -175,11 +182,13 @@ type coordinator struct {
 	messages        message.Service
 	permissions     permission.Service
 	questions       question.Service
+	terminal        terminal.Service
 	history         history.Service
 	filetracker     filetracker.Service
 	lspManager      *lsp.Manager
 	notify          pubsub.Publisher[notify.Notification]
 	runComplete     pubsub.Publisher[notify.RunComplete]
+	planComplete    pubsub.Publisher[notify.RunComplete]
 	toolProgress    pubsub.Publisher[tools.ToolProgress]
 	wakeupScheduler *WakeupScheduler
 	wakeups         pubsub.Publisher[pubsub.WakeupEvent]
@@ -188,6 +197,7 @@ type coordinator struct {
 	interactive     bool
 	shellOwner      any
 	roots           *session.Roots
+	ledger          ledger.Service
 
 	// agentMu guards mainAgent and mainAgentName: SetMainAgent runs on
 	// HTTP handler goroutines while runs, cancels, and probes read the
@@ -280,6 +290,7 @@ type CoordinatorOptions struct {
 	Messages         message.Service
 	Permissions      permission.Service
 	Questions        question.Service
+	Terminal         terminal.Service
 	History          history.Service
 	FileTracker      filetracker.Service
 	LSPManager       *lsp.Manager
@@ -302,6 +313,9 @@ type CoordinatorOptions struct {
 	// so a subagent's background jobs belong to the session it serves.
 	// Nil gives the coordinator its own.
 	SessionRoots *session.Roots
+	// Ledger persists session memory. Nil disables observation and leaves
+	// compaction summarizing with a model, which is the default.
+	Ledger ledger.Service
 }
 
 func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, error) {
@@ -330,6 +344,7 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, 
 		messages:        opts.Messages,
 		permissions:     opts.Permissions,
 		questions:       opts.Questions,
+		terminal:        opts.Terminal,
 		history:         opts.History,
 		filetracker:     opts.FileTracker,
 		lspManager:      opts.LSPManager,
@@ -351,6 +366,14 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, 
 		roots:           cmp.Or(opts.SessionRoots, new(session.Roots)),
 		dispatched:      csync.NewMap[string, *dispatchedAgent](),
 		backgroundAfter: subAgentBackgroundAfter,
+		ledger:          opts.Ledger,
+	}
+	if c.runComplete != nil {
+		c.planComplete = &planRunCompletePublisher{
+			workingDir: c.cfg.WorkingDir(),
+			downstream: c.runComplete,
+			enabled:    func() bool { return c.cfg.Config().Options.GetSavePlans() },
+		}
 	}
 
 	agentCfg, ok := opts.Config.Config().Agents[config.AgentCoder]
@@ -602,8 +625,9 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *mess
 
 	c.askToSignInAgain(originalErr, model)
 
-	if hasLatest && c.runComplete != nil {
-		c.runComplete.PublishMustDeliver(ctx, pubsub.UpdatedEvent, latest)
+	completionPublisher := c.completionPublisher(agentName)
+	if hasLatest && completionPublisher != nil {
+		completionPublisher.PublishMustDeliver(ctx, pubsub.UpdatedEvent, latest)
 		// Signal to the dispatcher (backend.runAgent) that the
 		// authoritative terminal RunComplete for this run was already
 		// emitted, so it does not publish a duplicate fallback for the
@@ -1082,6 +1106,13 @@ func (c *coordinator) refreshPrompt(ctx context.Context, agent SessionAgent, nam
 	return nil
 }
 
+func (c *coordinator) completionPublisher(agentID string) pubsub.Publisher[notify.RunComplete] {
+	if agentID == config.AgentPlan {
+		return c.planComplete
+	}
+	return c.runComplete
+}
+
 func (c *coordinator) buildAgent(ctx context.Context, ready *errgroup.Group, prompt *prompt.Prompt, agent config.Agent, isSubAgent bool) (SessionAgent, error) {
 	return c.buildAgentWithModels(ctx, ready, prompt, agent, isSubAgent, nil)
 }
@@ -1119,9 +1150,11 @@ func (c *coordinator) buildAgentWithModels(ctx context.Context, ready *errgroup.
 		Prompts:                c.promptTexts,
 		Tools:                  nil,
 		Notify:                 c.notify,
-		RunComplete:            c.runComplete,
+		RunComplete:            c.completionPublisher(agent.ID),
 		Hooks:                  c.hookRunner,
 		titles:                 &c.titles,
+		Ledger:                 c.ledger,
+		ObserveMemory:          c.observesMemory(isSubAgent),
 	})
 
 	// The readiness goroutines below perform one-time setup — building the
@@ -1175,7 +1208,7 @@ func (c *coordinator) effectiveToolNames(agentCfg config.Agent, isSubAgent bool)
 			tools.SymbolsToolName, tools.DefinitionToolName, tools.CallHierarchyToolName,
 			tools.RenameToolName, tools.ReplaceSymbolToolName:
 			return !c.lspEnabled()
-		case tools.QuestionToolName:
+		case tools.QuestionToolName, tools.TerminalToolName:
 			return isSubAgent || !c.interactive
 		case AgentToolName:
 			return isSubAgent || c.interactive
@@ -1270,11 +1303,20 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
 	// `allowed` below, so the coder gets it and the read-only agents do
 	// not: planning must not rewrite what the project knows.
 	allTools = append(allTools, memory.NewTool(memory.NewStores(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory)))
+	// Memory recall is only offered where memory exists. A session that records
+	// nothing has nothing to recall, and the tool's description would be prompt
+	// weight paid on every request for no capability.
+	if c.ledger != nil && c.observesMemory(isSubAgent) {
+		allTools = append(allTools, tools.NewRecallTool(c.ledger, c.messages))
+	}
 
 	// Interactive-only, and never given to subagents; effectiveToolNames
 	// is what decides both.
 	if slices.Contains(allowed, tools.QuestionToolName) {
 		allTools = append(allTools, tools.NewQuestionTool(c.questions))
+	}
+	if slices.Contains(allowed, tools.TerminalToolName) {
+		allTools = append(allTools, tools.NewTerminalTool(c.permissions, c.terminal, c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory, c.cfg.Config().Permissions))
 	}
 
 	allTools = append(
@@ -1355,6 +1397,20 @@ func (c *coordinator) readTools(workingDir string, withSkills bool) []fantasy.Ag
 		tools.NewGrepTool(c.permissions, workingDir, c.cfg.Config().Tools.Grep),
 		tools.NewViewTool(c.lspManager, c.permissions, c.filetracker, tracker, workingDir, skillsPaths...),
 	}
+}
+
+// observesMemory reports whether this agent should distill its turns into the
+// memory ledger. Sub-agents never do: they are the compaction's own machinery
+// and a memory of a memory is the erosion the ledger exists to prevent. The
+// ledger service being absent also disables it, so a build without one keeps
+// working unchanged. Recording is opt-in because it makes an extra small-model
+// call after turns with enough new material.
+func (c *coordinator) observesMemory(isSubAgent bool) bool {
+	if isSubAgent || c.ledger == nil {
+		return false
+	}
+	co := c.cfg.Config().Options.Compaction
+	return co != nil && co.ObserveMemory != nil && *co.ObserveMemory
 }
 
 // buildModelFromSelection builds the model for an explicit selection,
@@ -2018,7 +2074,7 @@ func (c *coordinator) QueuedPromptsList(sessionID string) []string {
 	return c.currentAgent().QueuedPromptsList(sessionID)
 }
 
-func (c *coordinator) Summarize(ctx context.Context, sessionID string) error {
+func (c *coordinator) Summarize(ctx context.Context, sessionID, instructions string) error {
 	agent := c.currentAgent()
 	model, err := c.modelForSession(ctx, sessionID)
 	if err != nil {
@@ -2037,7 +2093,43 @@ func (c *coordinator) Summarize(ctx context.Context, sessionID string) error {
 	// the same path used by regular turns.
 	opts := getProviderOptions(model, providerCfg)
 	injectOpenrouterSessionID(opts, sessionID)
-	return agent.Summarize(ctx, sessionID, model, opts, c.makeAuthRefreshCallback(providerCfg))
+	return agent.Summarize(ctx, sessionID, model, instructions, opts, c.makeAuthRefreshCallback(providerCfg))
+}
+
+// SummarizePreview writes a checkpoint for a session without adopting it,
+// with the model Summarize would use, so the preview is the compaction.
+func (c *coordinator) SummarizePreview(ctx context.Context, sessionID, instructions string) (compaction.Preview, error) {
+	agent := c.currentAgent()
+	model, err := c.modelForSession(ctx, sessionID)
+	if err != nil {
+		return compaction.Preview{}, err
+	}
+	providerCfg, ok := c.cfg.Config().Providers.Get(model.ModelCfg.Provider)
+	if !ok {
+		return compaction.Preview{}, errModelProviderNotConfigured
+	}
+	if err := c.refreshTokenIfExpired(ctx, providerCfg); err != nil {
+		slog.Error("Failed to refresh OAuth2 token before summarize preview. Proceeding with existing token.", "error", err)
+	}
+	opts := getProviderOptions(model, providerCfg)
+	injectOpenrouterSessionID(opts, sessionID)
+	return agent.SummarizePreview(ctx, sessionID, model, instructions, opts, c.makeAuthRefreshCallback(providerCfg))
+}
+
+// ConfirmSummarize adopts a previewed checkpoint.
+func (c *coordinator) ConfirmSummarize(ctx context.Context, sessionID string, preview compaction.Preview) error {
+	return c.currentAgent().ConfirmSummarize(ctx, sessionID, preview)
+}
+
+// DiscardSummarize throws away a previewed checkpoint.
+func (c *coordinator) DiscardSummarize(ctx context.Context, sessionID, checkpointID string) error {
+	return c.currentAgent().DiscardSummarize(ctx, sessionID, checkpointID)
+}
+
+// RestoreSummarize undoes the last compaction of a session. No model is
+// involved, so no token refresh is either.
+func (c *coordinator) RestoreSummarize(ctx context.Context, sessionID string) error {
+	return c.currentAgent().RestoreSummarize(ctx, sessionID)
 }
 
 // GenerateTitle generates a session title using the current agent.
