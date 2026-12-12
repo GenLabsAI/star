@@ -34,9 +34,7 @@ func newSearchItems(sty *styles.Styles, results []search.Result) []list.Filterab
 	items := make([]list.FilterableItem, 0, len(results))
 	seen := make(map[string]struct{}, len(results))
 	for _, result := range results {
-		// The session is part of the key: the same words in two sessions are
-		// two hits the user needs to choose between.
-		key := result.SessionID + "\x00" + sanitizeLine(result.Snippet)
+		key := sanitizeLine(result.SessionTitle) + "\x00" + sanitizeLine(result.Snippet)
 		if _, ok := seen[key]; ok {
 			continue
 		}
