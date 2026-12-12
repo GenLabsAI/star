@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/threads"
 )
@@ -54,7 +56,64 @@ func (w *AppWorkspace) OpenCloudWork(ctx context.Context, threadID, title string
 	if _, err := w.app.Threads.ImportThread(ctx, threads.Raw(w.app.Messages), sessionID, threadID); err != nil {
 		return session.Session{}, err
 	}
+	w.reattachCloudWork(ctx, sessionID, threadID)
 	return w.app.Sessions.Get(ctx, sessionID)
+}
+
+// reattachCloudWork rejoins a cloud turn the account still holds open.
+//
+// A closed app does not lose the turn: the bridge pauses it and keeps every
+// frame. Opening the turn asks the cloud for everything past the sequence
+// this machine already applied, so the turn carries on and runs to its end
+// instead of sitting at "running" forever. A finished or failed turn has
+// nothing to rejoin and is left alone.
+func (w *AppWorkspace) reattachCloudWork(ctx context.Context, sessionID, threadID string) {
+	if w.app == nil || w.app.Threads == nil || !w.app.Threads.SignedIn() {
+		return
+	}
+	work, active, err := w.app.Threads.ActiveRun(ctx, threadID)
+	if err != nil {
+		slog.Warn("Failed to read the cloud run before re-attaching", "error", err)
+		return
+	}
+	if !active {
+		return
+	}
+	opts, err := cloud.RunOptionsFromEnv(work.Model, "")
+	if err != nil {
+		slog.Warn("Cannot re-attach to the cloud turn", "error", err)
+		return
+	}
+	opts.Repo = cloud.ResolveRepo(ctx, w.WorkingDir(), "")
+	since := w.app.Threads.LastSequenceFor(sessionID)
+	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
+	runCtx, cancel := context.WithCancel(context.Background())
+	w.trackCloudRun(sessionID, cancel)
+	slog.Info("Re-attaching to cloud work", "run", work.RunID, "since", since)
+	go func() {
+		defer w.untrackCloudRun(sessionID, cancel)
+		err := client.ResumeCloudSession(runCtx, w.app.Messages, w.app.RunCompletions(), sessionID, since, opts)
+		if errors.Is(err, cloud.ErrCloudTurnGone) {
+			slog.Info("The cloud turn is gone; nothing to re-attach", "run", work.RunID)
+			return
+		}
+		if err != nil && !errors.Is(err, context.Canceled) {
+			slog.Warn("Cloud re-attach ended", "error", err, "run", work.RunID)
+		}
+		// The transcript is written by the client that watches the turn,
+		// so the client that watches it end also settles the run. Without
+		// this the record would say "running" forever after a re-attach.
+		state := threads.RunDone
+		switch {
+		case err != nil && errors.Is(err, context.Canceled):
+			state = threads.RunStopped
+		case err != nil:
+			state = threads.RunFailed
+		}
+		if perr := w.app.Threads.FinishAccountRun(context.Background(), work.RunID, state); perr != nil {
+			slog.Warn("Failed to settle the cloud run", "error", perr, "run", work.RunID)
+		}
+	}()
 }
 
 // CloudSyncSession pulls the newest account events into a session that

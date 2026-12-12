@@ -907,6 +907,24 @@ func (r *Recorder) RunRunning(ctx context.Context, sessionID string) {
 	r.setState(ctx, sessionID, RunRunning)
 }
 
+// FinishAccountRun records the end of a run this process did not create,
+// e.g. a cloud turn re-attached after the app was reopened. The run id is
+// the account's, so the record is settled the same way a local turn
+// settles its own.
+func (r *Recorder) FinishAccountRun(ctx context.Context, runID, state string) error {
+	if runID == "" {
+		return nil
+	}
+	client, ok := r.accountClient()
+	if !ok {
+		return nil
+	}
+	if _, err := client.PatchRun(ctx, runID, state); err != nil {
+		return fmt.Errorf("Failed to record the cloud run's end: %w", err)
+	}
+	return nil
+}
+
 // FinishRun records the end of a turn: done on success, stopped when the
 // user cancelled it and failed on an error.
 func (r *Recorder) FinishRun(ctx context.Context, sessionID, errText string, cancelled bool) {
@@ -972,6 +990,7 @@ func (r *Recorder) RunID(sessionID string) string {
 }
 
 // RunState returns the last state written for the session's run.
+// RunState returns the state this process recorded for a session's run.
 func (r *Recorder) RunState(sessionID string) string {
 	st := r.state(sessionID)
 	st.mu.Lock()

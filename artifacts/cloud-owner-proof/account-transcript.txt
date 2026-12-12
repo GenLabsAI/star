@@ -1,0 +1,177 @@
+thread e211f693-16a8-406c-9d64-0e35911544c3
+run b6327270-4f7b-4620-9491-9cd0e9834cac state=done started=2026-12-12T09:24:19.608375+00:00 ended=2026-12-12T09:28:23.035831+00:00
+
+--- sequence 1 (message) at 2026-12-12T09:24:23.269488+00:00
+{
+  "created_at": 1797067462,
+  "message_id": "d17533b4-c31d-4df6-8947-818601b5dc42",
+  "model": "",
+  "parts": [
+    {
+      "text": "Do this on the cloud machine and nothing else, no file reads or edits. Step one: run `echo CLOUD-STEP-ONE` and show its output. Step two: run `echo CLOUD-STEP-TWO && sleep 45` and show its output. Then reply with both outputs and the word DONE.",
+      "type": "text"
+    }
+  ],
+  "provider": "",
+  "role": "user"
+}
+
+--- sequence 2 (message) at 2026-12-12T09:25:05.857332+00:00
+{
+  "created_at": 1797067504,
+  "message_id": "37952754-aec1-469d-98ee-731405826fa9",
+  "model": "",
+  "parts": [
+    {
+      "content": "CLOUD-STEP-ONE\n",
+      "is_error": false,
+      "name": "bash",
+      "tool_call_id": "call_196f1f5e363641cd8fb5fa23",
+      "type": "tool_result"
+    }
+  ],
+  "provider": "",
+  "role": "tool"
+}
+
+--- sequence 3 (message) at 2026-12-12T09:25:07.655715+00:00
+{
+  "created_at": 1797067494,
+  "message_id": "8440a550-5fb9-4094-933e-bf9b52010198",
+  "model": "deca-2.6-mini",
+  "parts": [
+    {
+      "text": "\n[orb] setup done:\nStar: environment ready at /home/runner/work/star\nCloning into '/home/runner/work/star'...\n\n",
+      "type": "text"
+    },
+    {
+      "id": "call_196f1f5e363641cd8fb5fa23",
+      "input": "{\"command\":\"echo CLOUD-STEP-ONE\",\"description\":\"Run first echo step\"}",
+      "name": "bash",
+      "type": "tool_call"
+    }
+  ],
+  "provider": "deca",
+  "role": "assistant"
+}
+
+--- sequence 4 (message) at 2026-12-12T09:28:11.428041+00:00
+{
+  "created_at": 1797067508,
+  "message_id": "bc8b99a7-7dc3-4dac-8a7b-42bf890e505c",
+  "model": "deca-2.6-mini",
+  "parts": [
+    {
+      "id": "call_b45b7e3d53ac4b0881d37d59",
+      "input": "{\"command\":\"echo CLOUD-STEP-TWO \\u0026\\u0026 sleep 45\",\"description\":\"Run second echo step with sleep\"}",
+      "name": "bash",
+      "type": "tool_call"
+    }
+  ],
+  "provider": "deca",
+  "role": "assistant"
+}
+
+--- sequence 5 (message) at 2026-12-12T09:28:13.232038+00:00
+{
+  "created_at": 1797067690,
+  "message_id": "6307f954-02ff-4c24-81fe-71ee9c112bcf",
+  "model": "",
+  "parts": [
+    {
+      "content": "tool call was interrupted and did not produce a result, you may retry this call if the result is still needed",
+      "is_error": true,
+      "name": "bash",
+      "tool_call_id": "call_b45b7e3d53ac4b0881d37d59",
+      "type": "tool_result"
+    }
+  ],
+  "provider": "",
+  "role": "tool"
+}
+
+--- sequence 6 (message) at 2026-12-12T09:28:15.164965+00:00
+{
+  "created_at": 1797067692,
+  "message_id": "1bcd2f9b-5e55-46c9-ae01-bb40cb8e6b45",
+  "model": "",
+  "parts": [
+    {
+      "content": "CLOUD-STEP-ONE\n",
+      "is_error": false,
+      "name": "bash",
+      "tool_call_id": "call_196f1f5e363641cd8fb5fa23",
+      "type": "tool_result"
+    }
+  ],
+  "provider": "",
+  "role": "tool"
+}
+
+--- sequence 7 (message) at 2026-12-12T09:28:17.590987+00:00
+{
+  "created_at": 1797067692,
+  "message_id": "5f830e2c-ed28-4280-9a60-067336a6c6c1",
+  "model": "deca-2.6-mini",
+  "parts": [
+    {
+      "id": "call_196f1f5e363641cd8fb5fa23",
+      "input": "{\"command\":\"echo CLOUD-STEP-ONE\",\"description\":\"Run first echo step\"}",
+      "name": "bash",
+      "type": "tool_call"
+    }
+  ],
+  "provider": "",
+  "role": "assistant"
+}
+
+--- sequence 8 (message) at 2026-12-12T09:28:19.443466+00:00
+{
+  "created_at": 1797067695,
+  "message_id": "17a00d97-65c7-4087-9928-e17fd8718193",
+  "model": "",
+  "parts": [
+    {
+      "content": "CLOUD-STEP-TWO\n",
+      "is_error": false,
+      "name": "bash",
+      "tool_call_id": "call_b45b7e3d53ac4b0881d37d59",
+      "type": "tool_result"
+    }
+  ],
+  "provider": "",
+  "role": "tool"
+}
+
+--- sequence 9 (message) at 2026-12-12T09:28:21.260404+00:00
+{
+  "created_at": 1797067695,
+  "message_id": "2679d2cd-6352-40f7-8fa8-afee0bb7fb9d",
+  "model": "deca-2.6-mini",
+  "parts": [
+    {
+      "id": "call_b45b7e3d53ac4b0881d37d59",
+      "input": "{\"command\":\"echo CLOUD-STEP-TWO \\u0026\\u0026 sleep 45\",\"description\":\"Run second echo step with sleep\"}",
+      "name": "bash",
+      "type": "tool_call"
+    }
+  ],
+  "provider": "",
+  "role": "assistant"
+}
+
+--- sequence 10 (message) at 2026-12-12T09:28:23.668327+00:00
+{
+  "created_at": 1797067700,
+  "message_id": "8c63f3f0-3ec6-4b64-b3a4-2b294d0156f1",
+  "model": "deca-2.6-mini",
+  "parts": [
+    {
+      "text": "Step one output:\nCLOUD-STEP-ONE\n\nStep two output:\nCLOUD-STEP-TWO\n\nDONE",
+      "type": "text"
+    }
+  ],
+  "provider": "",
+  "role": "assistant"
+}
+

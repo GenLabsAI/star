@@ -222,7 +222,7 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 
 	blocks := PromptBlocks(WirePrompt(prompt, opts), attachments)
 	turn := newCloudTurn(msgs, starSessionID, opts)
-	turnErr := c.relayTurn(ctx, turn, relayURL, blocks)
+	turnErr := c.relayTurn(ctx, turn, relayURL, blocks, relayStart{})
 	if errors.Is(turnErr, errInitTimeout) && reused {
 		// The server believed a runner was live, but it never answered:
 		// its socket is a corpse. Cancel it so it cannot attract more
@@ -243,7 +243,7 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 			turn.opts.MemoryProjectKey = session.MemoryProjectKey
 			turn.opts.MemoryExpiresAt = session.MemoryExpiresAt
 			slog.Info("Cloud session recreated", "cloudSession", cloudSessionID, "reused", reused)
-			turnErr = c.relayTurn(ctx, turn, relayURL, blocks)
+			turnErr = c.relayTurn(ctx, turn, relayURL, blocks, relayStart{})
 		}
 	}
 
@@ -266,6 +266,57 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 		turn.finish(message.FinishReasonEndTurn, "")
 	}
 
+	if runCompletions != nil {
+		rc := notify.RunComplete{SessionID: starSessionID, Cancelled: ctx.Err() != nil}
+		if turnErr != nil && ctx.Err() == nil {
+			rc.Error = turnErr.Error()
+		}
+		runCompletions.PublishMustDeliver(finalizeCtx, pubsub.UpdatedEvent, rc)
+	}
+	return turnErr
+}
+
+// ErrCloudTurnGone reports a turn whose cloud session no longer exists, so
+// re-attaching cannot continue it.
+var ErrCloudTurnGone = errors.New("the cloud turn is no longer running on the cloud machine")
+
+// ResumeCloudSession re-attaches to a cloud turn this machine started and
+// streams the frames its transcript has not applied yet. When the app
+// closes, the bridge pauses the turn and keeps every frame; this call asks
+// for everything after since, so the turn continues where it stopped and
+// runs to its end. It returns once the turn ends or ctx is canceled.
+func (c *Client) ResumeCloudSession(ctx context.Context, msgs message.Service, runCompletions *pubsub.Broker[notify.RunComplete], starSessionID string, since int64, opts RunOptions) error {
+	if msgs == nil {
+		return fmt.Errorf("Cloud mode needs the local message store")
+	}
+	session, err := c.CreateACPSession(ctx, starSessionID, opts.Repo.ProjectKey())
+	if err != nil {
+		return err
+	}
+	if !session.Reused {
+		// The server had no live session for this chat: the machine is
+		// gone, so there is nothing to re-attach to and no frames to come.
+		_ = c.DeleteSession(ctx, session.ID)
+		return ErrCloudTurnGone
+	}
+	slog.Info("Re-attaching to a live cloud turn", "cloudSession", session.ID, "since", since)
+	opts.MemoryToken = session.MemoryToken
+	opts.MemoryProjectKey = session.MemoryProjectKey
+	opts.MemoryExpiresAt = session.MemoryExpiresAt
+
+	turn := newCloudTurn(msgs, starSessionID, opts)
+	turnErr := c.relayTurn(ctx, turn, session.RelayURL, nil, relayStart{seq: since, prompted: true})
+	turn.showUnlinkedImages()
+
+	finalizeCtx := context.Background()
+	switch {
+	case ctx.Err() != nil:
+		turn.finish(message.FinishReasonCanceled, "User canceled request")
+	case turnErr != nil:
+		turn.finish(message.FinishReasonError, turnErr.Error())
+	default:
+		turn.finish(message.FinishReasonEndTurn, "")
+	}
 	if runCompletions != nil {
 		rc := notify.RunComplete{SessionID: starSessionID, Cancelled: ctx.Err() != nil}
 		if turnErr != nil && ctx.Err() == nil {
@@ -347,17 +398,26 @@ func (t *cloudTurn) finish(reason message.FinishReason, detail string) {
 	t.textPart = -1
 }
 
+// relayStart is where a relay connection begins: the last frame already
+// applied, and whether this chat's prompt has been sent. A fresh turn starts
+// at zero with no prompt; a reopened app resumes past the frames its
+// transcript already holds.
+type relayStart struct {
+	seq      int64
+	prompted bool
+}
+
 // relayTurn performs the ACP leg over the relay as a reattachable stream:
 // the bridge keeps the turn running and buffers every frame with a sequence
 // number, so when this connection drops the turn keeps going, and the next
 // connection asks for everything after the last sequence it applied. That is
 // what makes a cloud turn watchable like a live broadcast: leave, come back,
 // and the transcript continues exactly where it stopped.
-func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string, blocks []map[string]any) error {
+func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string, blocks []map[string]any, start relayStart) error {
 	var (
-		lastSeq           int64
+		lastSeq           = start.seq
 		epoch             string
-		promptSent        bool
+		promptSent        = start.prompted
 		backoff           = 500 * time.Millisecond
 		cloudAgentSession = "cloud-1"
 	)

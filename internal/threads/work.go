@@ -153,6 +153,57 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 	return work, nil
 }
 
+// LastSequenceFor returns the newest account sequence this machine has
+// already applied for a session. A resume asks the cloud for everything
+// after it, so no step is streamed twice.
+func (r *Recorder) LastSequenceFor(sessionID string) int64 {
+	st := r.state(sessionID)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.threadID == "" {
+		if stored, ok := r.readIndex(sessionID); ok {
+			return stored.LastSequence
+		}
+	}
+	return st.lastSeq
+}
+
+// ActiveRun returns the newest run in a thread when it has not reached a
+// terminal state, so a reader knows the cloud may still be holding the
+// turn open. It reads the account, not the local copy.
+func (r *Recorder) ActiveRun(ctx context.Context, threadID string) (Work, bool, error) {
+	client, ok := r.accountClient()
+	if !ok || threadID == "" {
+		return Work{}, false, nil
+	}
+	snapshot, err := client.GetThread(ctx, threadID, 0)
+	if err != nil {
+		return Work{}, false, err
+	}
+	var newest *Run
+	for i := range snapshot.Runs {
+		run := &snapshot.Runs[i]
+		if newest == nil || run.StartedAt > newest.StartedAt {
+			newest = run
+		}
+	}
+	if newest == nil {
+		return Work{}, false, nil
+	}
+	work := Work{
+		ThreadID:     threadID,
+		RunID:        newest.ID,
+		Title:        snapshot.Thread.Title,
+		State:        newest.State,
+		Model:        newest.Model,
+		Machine:      newest.Machine,
+		StartedAt:    newest.StartedAt,
+		EndedAt:      newest.EndedAt,
+		LastActivity: snapshot.Thread.LastEventAt,
+	}
+	return work, work.Active(), nil
+}
+
 // ThreadIDFor returns the account thread a local session already points
 // at, from the cursor file. Empty when the session has none.
 func (r *Recorder) ThreadIDFor(sessionID string) string {
