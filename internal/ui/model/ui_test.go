@@ -351,6 +351,12 @@ type testWorkspace struct {
 	compactCalls      []bool
 	forkCalls         [][2]string
 	wakeupCancelCalls []string
+
+	// Calls the checkpoint handoff drives, recorded so the tests can assert
+	// which workspace method each answer reaches.
+	previewCalls []string
+	confirmCalls []string
+	discardCalls []string
 }
 
 func (w *testWorkspace) Config() *config.Config {
@@ -508,6 +514,10 @@ func TestToggleInputMode(t *testing.T) {
 	t.Parallel()
 	ui, ws := newPlanUI(t, "sess-1")
 	ui.mode = uiInputModeCode
+	// The workspace starts in normal mode, and entering plan keeps the
+	// permission mode, so every assertion below is about what the cycle
+	// writes rather than about an empty starting state.
+	ws.permMode = permission.ModeNormal
 	// The Shift+Tab cycle: code -> plan -> YOLO -> code. Only the input-mode
 	// changes switch agents, which is what the update count tracks.
 	for _, want := range []struct {
@@ -1270,8 +1280,48 @@ func TestStatusModeBadge(t *testing.T) {
 		{"plan wins", uiInputModePlan, permission.ModeSysadmin, "PLAN MODE"},
 	} {
 		s.SetMode(tc.mode, tc.perm)
-		require.Contains(t, ansi.Strip(s.modeBadge()), tc.badge, tc.name)
+		require.Equal(t, tc.badge, strings.TrimSpace(ansi.Strip(s.modeBadge())), tc.name)
 	}
+
+	// Where the badge opens the mode menu it shows in normal mode too, led
+	// by a caret that points down, or up at the menu while it is open.
+	s.SetMode(uiInputModeCode, permission.ModeNormal)
+	s.SetModeMenu(true, false)
+	require.Equal(t, "▼ NORMAL", strings.TrimSpace(ansi.Strip(s.modeBadge())))
+	s.SetMode(uiInputModeCode, permission.ModeYolo)
+	s.SetModeMenu(true, true)
+	require.Equal(t, "▲ YOLO MODE", strings.TrimSpace(ansi.Strip(s.modeBadge())))
+}
+
+// The mode badge is clickable only where it opens the menu, and a message
+// covering it takes that away unless it is a mode banner, whose badge opens
+// the menu in its place.
+func TestStatusModeBadgeArea(t *testing.T) {
+	t.Parallel()
+	u, _ := newPlanUI(t, "sess-1")
+	s := NewStatus(u.com, u)
+	s.SetMode(uiInputModeCode, permission.ModeYolo)
+	area := image.Rect(0, 20, 100, 22)
+	scr := uv.NewScreenBuffer(100, 22)
+
+	s.Draw(scr, area)
+	require.False(t, s.ModeBadgeContains(1, 20), "the badge opens nothing here")
+
+	s.SetModeMenu(true, false)
+	s.Draw(scr, area)
+	width := ansi.StringWidth(s.modeBadge())
+	require.True(t, s.ModeBadgeContains(1, 20))
+	require.True(t, s.ModeBadgeContains(width, 20))
+	require.False(t, s.ModeBadgeContains(width+1, 20))
+	require.False(t, s.ModeBadgeContains(1, 21))
+
+	s.Show(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg})
+	s.Draw(scr, area)
+	require.True(t, s.ModeBadgeContains(1, 20), "a mode banner leads with the badge")
+
+	s.Show(util.InfoMsg{Type: util.InfoTypeError, Msg: "boom"})
+	s.Draw(scr, area)
+	require.False(t, s.ModeBadgeContains(1, 20), "an error covers the badge")
 }
 
 // A tall inline editor on a short terminal must leave the chat a few rows
