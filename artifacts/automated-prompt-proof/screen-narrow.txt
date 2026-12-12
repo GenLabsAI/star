@@ -1,0 +1,45 @@
+                                                                                
+  ╱╱╱ STAR ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ ~/work • 0% • ctrl+d open   
+                                                                                
+ │ Ship the fix for the flaky release job.                                      
+                                                                                
+   Fixed the flaky job and pushed the branch. The release workflow is running   
+   now.                                                                         
+                                                                                
+ │                                                                 Automated    
+ │ Check the release build status and summarize any failures.                   
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+   > Ready?                                                                     
+ :::                                                                            
+ :::                                                                            
+                                                                                
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …       
+                                                                                

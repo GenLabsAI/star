@@ -1,8 +1,6 @@
 package dialog
 
 import (
-	"encoding/json"
-	"fmt"
 	"image"
 	"strings"
 
@@ -12,13 +10,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/agent/tools"
-	"github.com/charmbracelet/crush/internal/fsext"
 	"github.com/charmbracelet/crush/internal/permission"
-	"github.com/charmbracelet/crush/internal/stringext"
 	"github.com/charmbracelet/crush/internal/ui/common"
-	"github.com/charmbracelet/crush/internal/ui/styles"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // PermissionsID is the identifier for the permissions dialog.
@@ -31,28 +25,6 @@ const (
 	PermissionAllow           PermissionAction = "allow"
 	PermissionAllowForSession PermissionAction = "allow_session"
 	PermissionDeny            PermissionAction = "deny"
-)
-
-// Permissions dialog sizing constants.
-const (
-	// diffMaxWidth is the maximum width for diff views.
-	diffMaxWidth = 180
-	// diffSizeRatio is the size ratio for diff views relative to window.
-	diffSizeRatio = 0.8
-	// simpleMaxWidth is the maximum width for simple content dialogs.
-	simpleMaxWidth = 100
-	// simpleSizeRatio is the size ratio for simple content dialogs.
-	simpleSizeRatio = 0.6
-	// simpleHeightRatio is the height ratio for simple content dialogs.
-	simpleHeightRatio = 0.5
-	// splitModeMinWidth is the minimum width to enable split diff mode.
-	splitModeMinWidth = 140
-	// layoutSpacingLines is the number of empty lines used for layout spacing.
-	layoutSpacingLines = 4
-	// minWindowWidth is the minimum window width before forcing fullscreen.
-	minWindowWidth = 77
-	// minWindowHeight is the minimum window height before forcing fullscreen.
-	minWindowHeight = 20
 )
 
 // Permissions represents a dialog for permission requests.
@@ -68,6 +40,9 @@ type Permissions struct {
 	viewport      viewport.Model
 	viewportDirty bool // true when viewport content needs to be re-rendered
 	viewportWidth int
+	// contentCache holds rendered non-diff content by width; see
+	// renderContent.
+	contentCache map[int]string
 
 	// buttonHits is the on-screen rectangle of each button from the last
 	// Draw. Clicks are matched against it and hover highlighting reads it,
@@ -139,7 +114,8 @@ func defaultPermissionsKeyMap() permissionsKeyMap {
 			key.WithKeys("d", "D"),
 			key.WithHelp("d", "deny"),
 		),
-		Close: CloseKey,
+		// Esc refuses the request, so say so rather than "exit".
+		Close: escKey("deny"),
 		ToggleDiffMode: key.NewBinding(
 			key.WithKeys("t"),
 			key.WithHelp("t", "toggle diff view"),
@@ -278,6 +254,11 @@ func (p *Permissions) ToolCallID() string {
 	return p.permission.ToolCallID
 }
 
+// RequestID returns the ID of the permission request this dialog answers.
+func (p *Permissions) RequestID() string {
+	return p.permission.ID
+}
+
 // HandleMsg implements [Dialog].
 func (p *Permissions) HandleMsg(msg tea.Msg) Action {
 	switch msg := msg.(type) {
@@ -407,40 +388,6 @@ func (p *Permissions) scrollRight() {
 }
 
 // Draw implements [Dialog].
-// dialogSize returns the outer dialog width and maximum height for the
-// given screen area, and whether the window is too small so the dialog
-// must fill it. Diff views get more room than simple prompts.
-func (p *Permissions) dialogSize(area uv.Rectangle) (width, maxHeight int, forceFullscreen bool) {
-	forceFullscreen = area.Dx() <= minWindowWidth || area.Dy() <= minWindowHeight
-	switch {
-	case forceFullscreen || (p.fullscreen && p.hasDiffView()):
-		width, maxHeight = area.Dx(), area.Dy()
-	case p.hasDiffView():
-		// Wide for side-by-side diffs, capped for readability.
-		width = min(int(float64(area.Dx())*diffSizeRatio), diffMaxWidth)
-		maxHeight = int(float64(area.Dy()) * diffSizeRatio)
-	default:
-		// Narrower for simple content like commands and URLs.
-		width = min(int(float64(area.Dx())*simpleSizeRatio), simpleMaxWidth)
-		maxHeight = int(float64(area.Dy()) * simpleHeightRatio)
-	}
-	return width, maxHeight, forceFullscreen
-}
-
-// contentViewportHeight returns the height for the scrollable content
-// viewport given the height taken by the fixed chrome (fixedHeight) and
-// the content's natural height. Simple prompts shrink to fit their
-// content; diff and fullscreen views always take all remaining height.
-func (p *Permissions) contentViewportHeight(forceFullscreen bool, maxHeight, fixedHeight, contentHeight int) int {
-	if p.hasDiffView() || forceFullscreen {
-		return maxHeight - fixedHeight
-	}
-	if fixedHeight+contentHeight < maxHeight {
-		return max(contentHeight, 3)
-	}
-	return max(maxHeight-fixedHeight, 3)
-}
-
 func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := p.com.Styles
 	width, maxHeight, forceFullscreen := p.dialogSize(area)
@@ -464,9 +411,28 @@ func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	// scrollable viewport into whatever height the fixed chrome leaves.
 	renderedContent := p.renderContent(contentWidth)
 	contentHeight := lipgloss.Height(renderedContent)
-	fixedHeight := lipgloss.Height(header) + lipgloss.Height(buttons.view) +
-		lipgloss.Height(helpView) + dialogStyle.GetVerticalFrameSize() + layoutSpacingLines
-	availableHeight := p.contentViewportHeight(forceFullscreen, maxHeight, fixedHeight, contentHeight)
+	// Diffs always fill the remaining height, and their pre-rendered
+	// height can be stale here, so they always ask for the full minimum.
+	minContent := min(contentHeight, minContentLines)
+	if p.hasDiffView() {
+		minContent = minContentLines
+	}
+	// The compact row replaces stacked buttons in a short window, when it
+	// fits the content width.
+	var compact string
+	if row := p.renderButtonGroup(" ", 1); lipgloss.Width(row) <= contentWidth {
+		compact = lipgloss.NewStyle().Width(contentWidth).Align(lipgloss.Center).Render(row)
+	}
+	// Simple content asks for its full height; diffs only for the minimum,
+	// since they fill whatever is left anyway.
+	wantContent := contentHeight
+	if p.hasDiffView() {
+		wantContent = minContent
+	}
+	chrome := fitChrome(maxHeight-dialogStyle.GetVerticalFrameSize(), wantContent, minContent,
+		permChrome{header: header, buttons: buttons.view, help: helpView, gapAbove: true, gapBelow: true, helpGap: true}, compact)
+	fixedHeight := chrome.height() + dialogStyle.GetVerticalFrameSize()
+	availableHeight := p.contentViewportHeight(maxHeight, fixedHeight, contentHeight)
 
 	// Determine if scrollbar is needed.
 	needsScrollbar := p.hasDiffView() || contentHeight > availableHeight
@@ -498,16 +464,7 @@ func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		content = joinScrollbar(t, content, availableHeight, p.viewport.TotalLineCount(), availableHeight, p.viewport.YOffset())
 	}
 
-	parts := []string{header}
-	if content != "" {
-		parts = append(parts, "", content)
-	}
-	// The buttons sit one blank line after everything rendered above them;
-	// remembering that row lets Draw place their hit rectangles.
-	buttonLine := lipgloss.Height(strings.Join(parts, "\n")) + 1
-	parts = append(parts, "", buttons.view, "", helpView)
-
-	innerContent := lipgloss.JoinVertical(lipgloss.Left, parts...)
+	innerContent := lipgloss.JoinVertical(lipgloss.Left, chrome.parts(content)...)
 	view := dialogStyle.Render(innerContent)
 
 	// Record where every button lands so clicks can be routed to it. The
@@ -515,6 +472,17 @@ func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	viewWidth := min(lipgloss.Width(view), area.Dx())
 	viewHeight := min(lipgloss.Height(view), area.Dy())
 	center := common.CenterRect(area, viewWidth, viewHeight)
+	prefix := []string{chrome.header}
+	if content != "" {
+		if chrome.gapAbove {
+			prefix = append(prefix, "")
+		}
+		prefix = append(prefix, content)
+		if chrome.gapBelow {
+			prefix = append(prefix, "")
+		}
+	}
+	buttonLine := lipgloss.Height(strings.Join(prefix, "\n"))
 	p.buttonHits = buttons.rects(contentWidth, image.Pt(
 		center.Min.X+dialogStyle.GetMarginLeft()+dialogStyle.GetBorderLeftSize()+dialogStyle.GetPaddingLeft(),
 		center.Min.Y+dialogStyle.GetMarginTop()+dialogStyle.GetBorderTopSize()+dialogStyle.GetPaddingTop()+buttonLine,
@@ -530,337 +498,6 @@ func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 // buttons stay clickable without a hover highlight.
 func (p *Permissions) HandlesHover() bool {
 	return !p.hasDiffView()
-}
-
-func (p *Permissions) renderHeader(contentWidth int) string {
-	t := p.com.Styles
-
-	title := common.DialogTitle(t, "Permission Required", contentWidth-t.Dialog.Title.GetHorizontalFrameSize(), t.Dialog.TitleGradFromColor, t.Dialog.TitleGradToColor)
-	title = t.Dialog.Title.Render(title)
-
-	lines := []string{title}
-
-	// Add warning for dangerous commands, naming what tripped the check so
-	// the user can judge it rather than just be alarmed by it. The reason
-	// names a shell construct where it cannot name a command, and those
-	// run long, so the line wraps rather than clipping: a warning cut off
-	// mid-phrase is worse than one that costs a second line.
-	if p.permission.Danger != "" {
-		warning := lipgloss.NewStyle().
-			Foreground(t.Status.WarnIndicator.GetBackground()).
-			Width(contentWidth).
-			Render(ansi.Wordwrap("⚠ Potentially dangerous: "+p.permission.Danger, contentWidth, ""))
-		lines = append(lines, "", warning)
-	}
-
-	lines = append(lines, "")
-
-	// Tool info.
-	toolLine := p.renderToolName(contentWidth)
-	lines = append(lines, toolLine)
-
-	// Show generic Path only for tools that don't render their own file/path line.
-	switch p.permission.ToolName {
-	case tools.EditToolName, tools.WriteToolName, tools.MultiEditToolName,
-		tools.ViewToolName, tools.ReplaceSymbolToolName,
-		tools.DownloadToolName, tools.LSToolName:
-		// These tools show their own File/Directory line below.
-	default:
-		lines = append(lines, p.renderKeyValue("Path", fsext.PrettyPath(p.permission.Path), contentWidth))
-	}
-
-	// Add tool-specific header info.
-	switch p.permission.ToolName {
-	case tools.BashToolName:
-		if params, ok := p.permission.Params.(tools.BashPermissionsParams); ok {
-			lines = append(lines, p.renderKeyValue("Desc", params.Description, contentWidth))
-		}
-	case tools.DownloadToolName:
-		if params, ok := p.permission.Params.(tools.DownloadPermissionsParams); ok {
-			lines = append(lines, p.renderKeyValue("URL", params.URL, contentWidth))
-			lines = append(lines, p.renderKeyValue("File", fsext.PrettyPath(params.FilePath), contentWidth))
-		}
-	case tools.EditToolName, tools.WriteToolName, tools.MultiEditToolName, tools.ViewToolName, tools.ReplaceSymbolToolName:
-		var filePath string
-		switch params := p.permission.Params.(type) {
-		case tools.EditPermissionsParams:
-			filePath = params.FilePath
-		case tools.WritePermissionsParams:
-			filePath = params.FilePath
-		case tools.MultiEditPermissionsParams:
-			filePath = params.FilePath
-		case tools.ViewPermissionsParams:
-			filePath = params.FilePath
-		case tools.ReplaceSymbolPermissionsParams:
-			filePath = params.FilePath
-		}
-		if filePath != "" {
-			lines = append(lines, p.renderKeyValue("File", fsext.PrettyPath(filePath), contentWidth))
-		}
-	case tools.LSToolName:
-		if params, ok := p.permission.Params.(tools.LSPermissionsParams); ok {
-			lines = append(lines, p.renderKeyValue("Directory", fsext.PrettyPath(params.Path), contentWidth))
-		}
-	}
-
-	return lipgloss.JoinVertical(lipgloss.Left, lines...)
-}
-
-func (p *Permissions) renderKeyValue(key, value string, width int) string {
-	t := p.com.Styles
-	keyStyle := t.Dialog.Permissions.KeyText
-	valueStyle := t.Dialog.Permissions.ValueText
-
-	keyStr := keyStyle.Render(key)
-	valueStr := valueStyle.Width(width - lipgloss.Width(keyStr) - 1).Render(" " + value)
-
-	return lipgloss.JoinHorizontal(lipgloss.Left, keyStr, valueStr)
-}
-
-func (p *Permissions) renderToolName(width int) string {
-	toolName := p.permission.ToolName
-
-	// Check if this is an MCP tool (format: mcp_<mcpname>_<toolname>).
-	if strings.HasPrefix(toolName, "mcp_") {
-		parts := strings.SplitN(toolName, "_", 3)
-		if len(parts) == 3 {
-			mcpName := prettyName(parts[1])
-			toolPart := prettyName(parts[2])
-			toolName = fmt.Sprintf("%s %s %s", mcpName, styles.ArrowRightIcon, toolPart)
-		}
-	}
-
-	return p.renderKeyValue("Tool", toolName, width)
-}
-
-// prettyName converts snake_case or kebab-case to Title Case.
-func prettyName(name string) string {
-	name = strings.ReplaceAll(name, "_", " ")
-	name = strings.ReplaceAll(name, "-", " ")
-	return stringext.Capitalize(name)
-}
-
-func (p *Permissions) renderContent(width int) string {
-	switch p.permission.ToolName {
-	case tools.BashToolName:
-		return p.renderBashContent(width)
-	case tools.EditToolName:
-		return p.renderEditContent(width)
-	case tools.WriteToolName:
-		return p.renderWriteContent(width)
-	case tools.MultiEditToolName:
-		return p.renderMultiEditContent(width)
-	case tools.ReplaceSymbolToolName:
-		return p.renderReplaceSymbolContent(width)
-	case tools.DownloadToolName:
-		return p.renderDownloadContent(width)
-	case tools.FetchToolName:
-		return p.renderFetchContent(width)
-	case tools.AgenticFetchToolName:
-		return p.renderAgenticFetchContent(width)
-	case tools.ViewToolName:
-		return p.renderViewContent(width)
-	case tools.LSToolName:
-		return p.renderLSContent(width)
-	default:
-		return p.renderDefaultContent(width)
-	}
-}
-
-func (p *Permissions) renderBashContent(width int) string {
-	params, ok := p.permission.Params.(tools.BashPermissionsParams)
-	if !ok {
-		return ""
-	}
-
-	cmd := common.StripBashDisplayPrefix(params.Command, p.com.Workspace.WorkingDir())
-	command, err := common.SyntaxHighlightLexerName(p.com.Styles, cmd, "bash", p.com.Styles.Dialog.ContentPanelBg)
-	if err != nil {
-		command = cmd
-	}
-	return p.renderContentPanel(command, width)
-}
-
-func (p *Permissions) renderEditContent(contentWidth int) string {
-	params, ok := p.permission.Params.(tools.EditPermissionsParams)
-	if !ok {
-		return ""
-	}
-	return p.renderDiff(params.FilePath, params.OldContent, params.NewContent, contentWidth)
-}
-
-func (p *Permissions) renderWriteContent(contentWidth int) string {
-	params, ok := p.permission.Params.(tools.WritePermissionsParams)
-	if !ok {
-		return ""
-	}
-	return p.renderDiff(params.FilePath, params.OldContent, params.NewContent, contentWidth)
-}
-
-func (p *Permissions) renderMultiEditContent(contentWidth int) string {
-	params, ok := p.permission.Params.(tools.MultiEditPermissionsParams)
-	if !ok {
-		return ""
-	}
-	return p.renderDiff(params.FilePath, params.OldContent, params.NewContent, contentWidth)
-}
-
-func (p *Permissions) renderReplaceSymbolContent(contentWidth int) string {
-	params, ok := p.permission.Params.(tools.ReplaceSymbolPermissionsParams)
-	if !ok {
-		return ""
-	}
-	return p.renderDiff(params.FilePath, params.OldContent, params.NewContent, contentWidth)
-}
-
-func (p *Permissions) renderDiff(filePath, oldContent, newContent string, contentWidth int) string {
-	if !p.viewportDirty {
-		if p.isSplitMode() {
-			return p.splitDiffContent
-		}
-		return p.unifiedDiffContent
-	}
-
-	isSplitMode := p.isSplitMode()
-	formatter := common.DiffFormatter(p.com.Styles).
-		Before(fsext.PrettyPath(filePath), oldContent).
-		After(fsext.PrettyPath(filePath), newContent).
-		XOffset(p.diffXOffset).
-		Width(contentWidth)
-
-	var result string
-	if isSplitMode {
-		formatter = formatter.Split()
-		p.splitDiffContent = formatter.String()
-		result = p.splitDiffContent
-	} else {
-		formatter = formatter.Unified()
-		p.unifiedDiffContent = formatter.String()
-		result = p.unifiedDiffContent
-	}
-
-	return result
-}
-
-func (p *Permissions) renderDownloadContent(width int) string {
-	params, ok := p.permission.Params.(tools.DownloadPermissionsParams)
-	if !ok {
-		return ""
-	}
-
-	content := fmt.Sprintf("URL: %s\nFile: %s", params.URL, fsext.PrettyPath(params.FilePath))
-	if params.Timeout > 0 {
-		content += fmt.Sprintf("\nTimeout: %ds", params.Timeout)
-	}
-
-	return p.renderContentPanel(content, width)
-}
-
-func (p *Permissions) renderFetchContent(width int) string {
-	params, ok := p.permission.Params.(tools.FetchPermissionsParams)
-	if !ok {
-		return ""
-	}
-
-	return p.renderContentPanel(params.URL, width)
-}
-
-func (p *Permissions) renderAgenticFetchContent(width int) string {
-	params, ok := p.permission.Params.(tools.AgenticFetchPermissionsParams)
-	if !ok {
-		return ""
-	}
-
-	var content string
-	if params.URL != "" {
-		content = fmt.Sprintf("URL: %s\n\nPrompt: %s", params.URL, params.Prompt)
-	} else {
-		content = fmt.Sprintf("Prompt: %s", params.Prompt)
-	}
-
-	return p.renderContentPanel(content, width)
-}
-
-func (p *Permissions) renderViewContent(width int) string {
-	params, ok := p.permission.Params.(tools.ViewPermissionsParams)
-	if !ok {
-		return ""
-	}
-
-	content := fmt.Sprintf("File: %s", fsext.PrettyPath(params.FilePath))
-	if params.Offset > 0 {
-		content += fmt.Sprintf("\nStarting from line: %d", params.Offset+1)
-	}
-	if params.Limit > 0 && params.Limit != 2000 {
-		content += fmt.Sprintf("\nLines to read: %d", params.Limit)
-	}
-
-	return p.renderContentPanel(content, width)
-}
-
-func (p *Permissions) renderLSContent(width int) string {
-	params, ok := p.permission.Params.(tools.LSPermissionsParams)
-	if !ok {
-		return ""
-	}
-
-	content := fmt.Sprintf("Directory: %s", fsext.PrettyPath(params.Path))
-	if len(params.Ignore) > 0 {
-		content += fmt.Sprintf("\nIgnore patterns: %s", strings.Join(params.Ignore, ", "))
-	}
-
-	return p.renderContentPanel(content, width)
-}
-
-func (p *Permissions) renderDefaultContent(width int) string {
-	t := p.com.Styles
-	var content string
-	// do not add the description for mcp tools
-	if !strings.HasPrefix(p.permission.ToolName, "mcp_") {
-		content = p.permission.Description
-	}
-
-	// Pretty-print JSON params if available.
-	if p.permission.Params != nil {
-		var paramStr string
-		if str, ok := p.permission.Params.(string); ok {
-			paramStr = str
-		} else {
-			paramStr = fmt.Sprintf("%v", p.permission.Params)
-		}
-
-		var parsed any
-		if err := json.Unmarshal([]byte(paramStr), &parsed); err == nil {
-			if b, err := json.MarshalIndent(parsed, "", "  "); err == nil {
-				jsonContent := string(b)
-				highlighted, err := common.SyntaxHighlight(t, jsonContent, "params.json", t.Dialog.Permissions.ParamsBg)
-				if err == nil {
-					jsonContent = highlighted
-				}
-				if content != "" {
-					content += "\n\n"
-				}
-				content += jsonContent
-			}
-		} else if paramStr != "" {
-			if content != "" {
-				content += "\n\n"
-			}
-			content += paramStr
-		}
-	}
-
-	if content == "" {
-		return ""
-	}
-
-	return p.renderContentPanel(strings.TrimSpace(content), width)
-}
-
-// renderContentPanel renders content in a panel with the full width.
-func (p *Permissions) renderContentPanel(content string, width int) string {
-	panelStyle := p.com.Styles.Dialog.ContentPanel
-	return panelStyle.Width(width).Render(content)
 }
 
 // buttonLayout is the dialog's buttons as rendered, with what is needed to
@@ -987,11 +624,8 @@ func (p *Permissions) canScroll() bool {
 
 // ShortHelp implements [help.KeyMap].
 func (p *Permissions) ShortHelp() []key.Binding {
-	bindings := []key.Binding{
-		p.keyMap.Choose,
-		p.keyMap.Select,
-		p.keyMap.Close,
-	}
+	// A narrow help line moves esc to the front on its own.
+	bindings := []key.Binding{p.keyMap.Choose, p.keyMap.Select, p.keyMap.Close}
 
 	if p.canScroll() {
 		bindings = append(bindings, p.keyMap.Scroll)

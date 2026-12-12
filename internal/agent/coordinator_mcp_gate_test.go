@@ -10,7 +10,6 @@ import (
 	"github.com/charmbracelet/crush/internal/agent/prompt"
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/config"
-	"github.com/charmbracelet/crush/internal/csync"
 	"github.com/stretchr/testify/require"
 )
 
@@ -46,10 +45,10 @@ func newGateTestCoordinator(t *testing.T, interactive bool) *coordinator {
 		filetracker:   *env.filetracker,
 		agents:        make(map[string]SessionAgent),
 		interactive:   interactive,
-		sessionModels: csync.NewMap[string, map[config.SelectedModelType]config.SelectedModel](),
+		sessionModels: make(map[string]config.SelectedModel),
 	}
 
-	p, err := coderPrompt(prompt.WithWorkingDir(env.workingDir))
+	p, err := loadPrompt(cfg, "coder", prompt.WithWorkingDir(env.workingDir))
 	require.NoError(t, err)
 	agentCfg := cfg.Config().Agents[config.AgentCoder]
 
@@ -123,7 +122,7 @@ func TestRefreshSkillPromptRebuildsOnlyAfterToggle(t *testing.T) {
 	coord := newGateTestCoordinator(t, true)
 	require.NoError(t, coord.readyWg.Wait())
 
-	p, err := coderPrompt(coord.skillOverrideOptions()...)
+	p, err := loadPrompt(coord.cfg, "coder", coord.skillOverrideOptions()...)
 	require.NoError(t, err)
 	coord.prompts = map[string]*prompt.Prompt{config.AgentCoder: p}
 	coord.skillKeys = map[string]string{config.AgentCoder: coord.promptKey(t.Context())}

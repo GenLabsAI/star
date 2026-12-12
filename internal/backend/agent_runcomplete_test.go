@@ -49,14 +49,19 @@ func (c *errorCoordinator) ClearQueue(string)                                 {}
 func (c *errorCoordinator) AddNote(string, string)                            {}
 func (c *errorCoordinator) Summarize(context.Context, string) error           { return nil }
 func (c *errorCoordinator) Model() agent.Model                                { return agent.Model{} }
-
-func (c *errorCoordinator) SessionModel(string) agent.Model { return agent.Model{} }
-
+func (c *errorCoordinator) SmallModel() agent.Model                           { return agent.Model{} }
+func (c *errorCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
+	return agent.Model{}, nil
+}
 func (c *errorCoordinator) SetSessionModels(context.Context, string, map[config.SelectedModelType]config.SelectedModel) error {
+	return nil
+}
+func (c *errorCoordinator) SetSessionModel(context.Context, string, config.SelectedModel) error {
 	return nil
 }
 func (c *errorCoordinator) UpdateModels(context.Context) error            { return nil }
 func (c *errorCoordinator) SetMainAgent(string) error                     { return nil }
+func (c *errorCoordinator) MainAgent() string                             { return "" }
 func (c *errorCoordinator) GenerateTitle(context.Context, string, string) {}
 func (c *errorCoordinator) SetHostContext(proto.HostContext)              {}
 func (c *errorCoordinator) HostContext() proto.HostContext                { return proto.HostContext{} }

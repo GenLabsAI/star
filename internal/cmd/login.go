@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -23,7 +24,9 @@ var loginCmd = &cobra.Command{
 	Short:   "Login Star to a platform",
 	Long: `Login Star to a specified platform.
 With no argument, Star signs in to GenLabs (the account cloud runs use).
-Available platforms are: deca (genlabs, the default), hyper, copilot, openai (chatgpt), grok (xai).`,
+Available platforms are: deca (genlabs, the default), hyper, copilot, openai (chatgpt), grok (xai),
+plus any provider whose OAuth flow is declared in config, which is how
+a provider added by a plugin signs in.`,
 	Example: `
 # Sign in to GenLabs so cloud runs can start VMs
 star login
@@ -85,9 +88,47 @@ star login -f copilot
 		case "grok", "xai":
 			return loginGrok(ws, force)
 		default:
-			return fmt.Errorf("unknown platform: %s", args[0])
+			return loginDeclaredProvider(ws, provider, force)
 		}
 	},
+}
+
+// loginDeclaredProvider authenticates with a provider that declares its own
+// OAuth flow in config, which is how providers shipped by plugins sign in
+// without a Crush release.
+func loginDeclaredProvider(ws workspace.Workspace, provider string, force bool) error {
+	cfg := ws.Config()
+	pc, ok := cfg.Providers.Get(provider)
+	if !ok {
+		return fmt.Errorf("unknown platform: %s", provider)
+	}
+	if !pc.UsesOAuth() {
+		return fmt.Errorf(
+			"provider %s has no OAuth flow to log in with; declare one with provider add --oauth-issuer and --oauth-client-id, or set an API key",
+			provider,
+		)
+	}
+
+	name := cmp.Or(pc.Name, provider)
+	if !force && pc.OAuthToken != nil {
+		fmt.Printf("You are already logged in to %s.\n", name)
+		fmt.Println("Use --force to re-authenticate.")
+		return nil
+	}
+
+	ctx := getLoginContext()
+	token, err := login.RunOAuth(ctx, name, pc.Auth)
+	if err != nil {
+		return err
+	}
+
+	if err := ws.SetProviderAPIKey(config.ScopeGlobal, provider, token); err != nil {
+		return err
+	}
+
+	fmt.Println()
+	fmt.Printf("You're now authenticated with %s!\n", name)
+	return nil
 }
 
 func init() {

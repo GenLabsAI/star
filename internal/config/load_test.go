@@ -300,6 +300,7 @@ func TestConfig_setDefaults(t *testing.T) {
 		require.Empty(t, cfg.Options.TUI.DiffMode)
 		require.Equal(t, ScrollbarDefault, cfg.Options.TUI.Scrollbar)
 		require.Equal(t, ExitBannerDefault, cfg.Options.TUI.ExitBanner)
+		require.Equal(t, TimestampFormat24Hour, cfg.Options.TUI.Timestamps)
 		for _, path := range defaultContextPaths {
 			require.Contains(t, cfg.Options.ContextPaths, path)
 		}
@@ -318,11 +319,13 @@ func TestConfig_setDefaults(t *testing.T) {
 		cfg.Options.TUI.DiffMode = DiffModeSplit
 		cfg.Options.TUI.Scrollbar = ScrollbarNever
 		cfg.Options.TUI.ExitBanner = ExitBannerCompact
+		cfg.Options.TUI.Timestamps = TimestampFormatOff
 		cfg.setDefaults(workingDir, "")
 
 		require.Equal(t, DiffModeSplit, cfg.Options.TUI.DiffMode)
 		require.Equal(t, ScrollbarNever, cfg.Options.TUI.Scrollbar)
 		require.Equal(t, ExitBannerCompact, cfg.Options.TUI.ExitBanner)
+		require.Equal(t, TimestampFormatOff, cfg.Options.TUI.Timestamps)
 	})
 
 	t.Run("prunes orphaned OAuth token MCP entries but keeps real ones", func(t *testing.T) {
@@ -925,6 +928,30 @@ func TestConfig_setupAgentsWithDisabledTools(t *testing.T) {
 	assert.Equal(t, resolvePlanTools(allowed), plan.AllowedTools)
 }
 
+func TestConfig_setupAgentsWithSubagentsDisabled(t *testing.T) {
+	t.Parallel()
+
+	cfg := &Config{
+		Options: &Options{
+			DisableSubagents: true,
+			DisabledTools:    []string{"edit"},
+		},
+	}
+
+	cfg.SetupAgents()
+
+	disabled := append([]string{"edit"}, subagentToolNames...)
+	allowed := resolveAllowedTools(allToolNames(), disabled)
+	coderAgent, ok := cfg.Agents[AgentCoder]
+	require.True(t, ok)
+	assert.Equal(t, allowed, coderAgent.AllowedTools)
+	assert.Equal(t, []string{"edit"}, cfg.Options.DisabledTools)
+
+	planAgent, ok := cfg.Agents[AgentPlan]
+	require.True(t, ok)
+	assert.Equal(t, resolvePlanTools(allowed), planAgent.AllowedTools)
+}
+
 func TestConfig_setupAgentsWithEveryReadOnlyToolDisabled(t *testing.T) {
 	t.Parallel()
 
@@ -948,4 +975,54 @@ func TestConfig_setupAgentsWithEveryReadOnlyToolDisabled(t *testing.T) {
 	plan, ok := cfg.Agents[AgentPlan]
 	require.True(t, ok)
 	assert.Equal(t, resolvePlanTools(allowed), plan.AllowedTools)
+}
+
+func TestConfig_PromptOverrides(t *testing.T) {
+	t.Setenv("CRUSH_DISABLE_PROVIDER_AUTO_UPDATE", "1")
+
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "crushrc")
+	require.NoError(t, os.WriteFile(cfgPath, []byte("option prompt coder /etc/crush/coder.md.tpl\n"), 0o644))
+
+	cfg, err := Init(t.Context(), dir, "", false)
+	require.NoError(t, err)
+	require.Equal(t, "/etc/crush/coder.md.tpl", cfg.Config().Options.Prompts["coder"])
+}
+
+// A typo'd prompt name must stop startup rather than silently leaving the
+// built-in prompt in place.
+func TestConfig_PromptOverrideUnknownNameFails(t *testing.T) {
+	t.Setenv("CRUSH_DISABLE_PROVIDER_AUTO_UPDATE", "1")
+
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "crushrc")
+	require.NoError(t, os.WriteFile(cfgPath, []byte("option prompt codr /etc/crush/coder.md.tpl\n"), 0o644))
+
+	_, err := Init(t.Context(), dir, "", false)
+	require.ErrorContains(t, err, `unknown prompt "codr"`)
+}
+
+// A relative prompt path belongs to the config file that set it, so a global
+// config means the same file in every project.
+func TestConfig_PromptPathsAnchorToTheirConfigFile(t *testing.T) {
+	t.Setenv("CRUSH_DISABLE_PROVIDER_AUTO_UPDATE", "1")
+	globalDir := t.TempDir()
+	t.Setenv("CRUSH_GLOBAL_CONFIG", globalDir)
+	t.Setenv("CRUSH_GLOBAL_DATA", t.TempDir())
+
+	require.NoError(t, os.WriteFile(filepath.Join(globalDir, "crushrc"), []byte(
+		"option prompt summary prompts/summary.md\noption prompt title prompts/title.md\n"), 0o644))
+
+	project := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(project, "crush.json"), []byte(
+		`{"options":{"prompts":{"coder":".crush/coder.md.tpl","title":"~/title.md","task":"$TASK_PROMPT"}}}`), 0o644))
+
+	cfg, err := Init(t.Context(), project, "", false)
+	require.NoError(t, err)
+
+	prompts := cfg.Config().Options.Prompts
+	require.Equal(t, filepath.Join(globalDir, "prompts", "summary.md"), prompts["summary"])
+	require.Equal(t, filepath.Join(project, ".crush", "coder.md.tpl"), prompts["coder"])
+	require.Equal(t, "~/title.md", prompts["title"], "the project wins, and ~ is expanded on read")
+	require.Equal(t, "$TASK_PROMPT", prompts["task"], "$VARS are expanded on read")
 }

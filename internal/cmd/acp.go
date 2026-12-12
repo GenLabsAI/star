@@ -18,7 +18,7 @@ This allows external ACP clients (web, desktop, mobile) to drive Star
 over stdio using JSON-RPC. The client sends prompts and receives
 streaming updates about agent activity.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, cleanup, err := setupLocalWorkspace(cmd)
+		ws, cleanup, err := setupLocalWorkspace(cmd, nil)
 		if err != nil {
 			return err
 		}

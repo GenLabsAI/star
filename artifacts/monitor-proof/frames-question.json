@@ -1,0 +1,7 @@
+[
+  {
+    "name": "03-question-while-monitoring",
+    "required": ["Star is monitoring a command", "Which port is it on?", "It listens on :3000"],
+    "forbidden": ["Star watched a command"]
+  }
+]

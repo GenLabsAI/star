@@ -59,7 +59,7 @@ func TestPermissionService_AllowedCommands(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			service := NewPermissionService("/tmp", false, tt.allowedTools, nil)
+			service := NewPermissionService("/tmp", false, tt.allowedTools, false, nil)
 
 			// Create a channel to capture the permission request
 			// Since we're testing the allowlist logic, we need to simulate the request
@@ -100,7 +100,7 @@ func TestModeRace(t *testing.T) {
 
 func TestPermissionService_SkipMode(t *testing.T) {
 	t.Run("yolo mode auto-approves non-dangerous commands", func(t *testing.T) {
-		service := NewPermissionService("/tmp", false, []string{}, nil)
+		service := NewPermissionService("/tmp", false, []string{}, false, nil)
 		service.SetPermissionMode(PermissionModeYolo)
 
 		result, err := service.Request(t.Context(), CreatePermissionRequest{
@@ -116,7 +116,7 @@ func TestPermissionService_SkipMode(t *testing.T) {
 	})
 
 	t.Run("yolo mode auto-approves dangerous commands", func(t *testing.T) {
-		service := NewPermissionService("/tmp", false, []string{}, nil)
+		service := NewPermissionService("/tmp", false, []string{}, false, nil)
 		service.SetPermissionMode(PermissionModeYolo)
 
 		// Yolo means stop asking. A dangerous command that only shows up
@@ -136,7 +136,7 @@ func TestPermissionService_SkipMode(t *testing.T) {
 	})
 
 	t.Run("normal mode still prompts for dangerous commands", func(t *testing.T) {
-		service := NewPermissionService("/tmp", false, []string{}, nil)
+		service := NewPermissionService("/tmp", false, []string{}, false, nil)
 		service.SetPermissionMode(PermissionModeNormal)
 
 		done := make(chan struct{})
@@ -167,7 +167,7 @@ func TestPermissionService_SkipMode(t *testing.T) {
 	})
 
 	t.Run("sysadmin mode auto-approves dangerous commands", func(t *testing.T) {
-		service := NewPermissionService("/tmp", false, []string{}, nil)
+		service := NewPermissionService("/tmp", false, []string{}, false, nil)
 		service.SetPermissionMode(PermissionModeSysadmin)
 
 		result, err := service.Request(t.Context(), CreatePermissionRequest{
@@ -183,7 +183,7 @@ func TestPermissionService_SkipMode(t *testing.T) {
 	})
 
 	t.Run("permission mode cycling", func(t *testing.T) {
-		service := NewPermissionService("/tmp", false, []string{}, nil)
+		service := NewPermissionService("/tmp", false, []string{}, false, nil)
 		assert.Equal(t, PermissionModeNormal, service.PermissionMode())
 
 		service.SetPermissionMode(PermissionModeYolo)
@@ -275,7 +275,7 @@ func TestPermissionService_HookApproval(t *testing.T) {
 
 func TestPermissionService_SequentialProperties(t *testing.T) {
 	t.Run("Sequential permission requests with persistent grants", func(t *testing.T) {
-		service := NewPermissionService("/tmp", false, []string{}, nil)
+		service := NewPermissionService("/tmp", false, []string{}, false, nil)
 
 		req1 := CreatePermissionRequest{
 			SessionID:   "session1",
@@ -320,7 +320,7 @@ func TestPermissionService_SequentialProperties(t *testing.T) {
 		assert.True(t, result2, "Second request should be auto-approved")
 	})
 	t.Run("Sequential requests with temporary grants", func(t *testing.T) {
-		service := NewPermissionService("/tmp", false, []string{}, nil)
+		service := NewPermissionService("/tmp", false, []string{}, false, nil)
 
 		req := CreatePermissionRequest{
 			SessionID:   "session2",
@@ -360,7 +360,7 @@ func TestPermissionService_SequentialProperties(t *testing.T) {
 		assert.False(t, result2, "Second request should be denied")
 	})
 	t.Run("Concurrent requests with different outcomes", func(t *testing.T) {
-		service := NewPermissionService("/tmp", false, []string{}, nil)
+		service := NewPermissionService("/tmp", false, []string{}, false, nil)
 
 		events := service.Subscribe(t.Context())
 

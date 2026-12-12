@@ -197,6 +197,13 @@ type AssistantMessageItem struct {
 	thinkingViewMode  thinkingViewMode
 	thinkingBoxHeight int // Tracks the rendered thinking box height for click detection.
 
+	// links indexes the OSC 8 hyperlink spans in the last rendered
+	// content, so a plain click on a link can open it in the browser.
+	// Terminals defer link handling to the application while mouse
+	// reporting is active, so terminal-level modifier-click never fires
+	// while Crush holds the mouse.
+	links hyperlinkIndex
+
 	// planAgent marks this item as plan-agent output. While the plan
 	// streams (the message is not finished) and the plan-start marker
 	// has arrived, the content renders as an open plan card: top and
@@ -213,6 +220,15 @@ type AssistantMessageItem struct {
 	thinkingHash       uint64
 	thinkingHashLen    int
 	thinkingHashSample string
+
+	// contentHash memoizes the FNV-64a hash of contentHashText, so one
+	// Render hashes the content once rather than once for the prefix
+	// cache key and again for the content section. Holding the hashed
+	// string keeps the comparison exact: equal strings that share their
+	// backing array compare in O(1).
+	contentHash      uint64
+	contentHashText  string
+	contentHashValid bool
 
 	// Per-section render caches. Splitting these out means content
 	// streaming does not invalidate the (often expensive) thinking
@@ -269,7 +285,7 @@ func NewAssistantMessageItem(sty *styles.Styles, message *message.Message) Messa
 			GradColorB:  sty.WorkingGradToColor,
 			LabelColor:  sty.WorkingLabelColor,
 			CycleColors: true,
-			Suffix:      func() string { return common.FormatDuration(time.Since(startedAt)) },
+			Suffix:      func() string { return common.FormatDuration(common.ElapsedSince(startedAt, time.Now())) },
 			SuffixColor: sty.WorkingTimerColor,
 		})
 	} else {
@@ -363,18 +379,11 @@ func (a *AssistantMessageItem) Render(width int) string {
 			return cached
 		}
 	}
-	focused := a.sty.Messages.AssistantFocused.Render()
-	blurred := a.sty.Messages.AssistantBlurred.Render()
-	rendered := a.RawRender(width)
-	lines := strings.Split(rendered, "\n")
-	for i, line := range lines {
-		if a.focused {
-			lines[i] = focused + line
-		} else {
-			lines[i] = blurred + line
-		}
+	prefix := a.sty.Messages.AssistantBlurred.Render()
+	if a.focused {
+		prefix = a.sty.Messages.AssistantFocused.Render()
 	}
-	out := strings.Join(lines, "\n")
+	out := prefixLines(a.RawRender(width), prefix)
 	if useCache {
 		a.setCachedPrefixedRender(out, width, key)
 	}
@@ -484,6 +493,11 @@ func (a *AssistantMessageItem) renderMessageContent(width int) (string, int) {
 	}
 
 	out := strings.Join(messageParts, "\n")
+	// Index hyperlink spans for click-to-open. Reparsing the joined
+	// output (rather than tracking spans through each section cache)
+	// keeps the index consistent with what is actually on screen
+	// regardless of which section caches hit.
+	a.links.index(out)
 	return out, lipgloss.Height(out)
 }
 
@@ -559,7 +573,18 @@ func (a *AssistantMessageItem) contentKey() (uint64, uint64) {
 	if a.planStreaming() {
 		planStreaming = 1
 	}
-	return fnv64(a.message.Content().Text), uint64(planStreaming)
+	return a.contentHashOf(a.message.Content().Text), uint64(planStreaming)
+}
+
+// contentHashOf returns the FNV-64a hash of text, reusing the last result
+// when text is the string that was hashed last.
+func (a *AssistantMessageItem) contentHashOf(text string) uint64 {
+	if !a.contentHashValid || text != a.contentHashText {
+		a.contentHash = fnv64(text)
+		a.contentHashText = text
+		a.contentHashValid = true
+	}
+	return a.contentHash
 }
 
 // SetPlanAgent flags this item as plan-agent output (or clears the
@@ -607,40 +632,68 @@ func (a *AssistantMessageItem) cachedThinking(width int) string {
 	srcHash, extra := a.thinkingKey()
 	if a.thinkingSec.hit(width, srcHash, extra) {
 		a.thinkingBoxHeight = a.thinkingSec.aux
-		return a.thinkingSec.out
+	} else {
+		out := a.renderThinking(a.message.ReasoningContent().Thinking, width)
+		a.thinkingSec.store(width, srcHash, extra, out, a.thinkingBoxHeight)
 	}
-	out := a.renderThinking(a.message.ReasoningContent().Thinking, width)
-	a.thinkingSec.store(width, srcHash, extra, out, a.thinkingBoxHeight)
-	return out
+	if a.thinkingSettled() {
+		// The thinking can no longer change, so every later miss is a
+		// width, view-mode or theme change, and each of those renders
+		// in full anyway. Drop the streaming cache: it holds a full
+		// render of the whole trace, which the collapsed box never
+		// shows.
+		a.streamingThinking.Reset()
+	}
+	return a.thinkingSec.out
+}
+
+// thinkingSettled reports whether the thinking section's cache key can
+// no longer change on its own: the message is finished and the thinking
+// duration is fixed rather than measured against the current time.
+func (a *AssistantMessageItem) thinkingSettled() bool {
+	if !a.message.IsFinished() {
+		return false
+	}
+	rc := a.message.ReasoningContent()
+	return rc.StartedAt == 0 || rc.FinishedAt != 0
 }
 
 // cachedContent returns the rendered content section.
 func (a *AssistantMessageItem) cachedContent(width int) string {
 	srcHash, extra := a.contentKey()
-	if a.contentSec.hit(width, srcHash, extra) {
-		return a.contentSec.out
+	if !a.contentSec.hit(width, srcHash, extra) {
+		a.contentSec.store(width, srcHash, extra, a.renderContent(width), 0)
 	}
+	if a.message.IsFinished() {
+		// A finished message's content no longer changes, so later
+		// misses render in full anyway. Drop the streaming caches and
+		// the stable-prefix render they hold.
+		a.streamingContent.Reset()
+		a.streamingPlan.Reset()
+	}
+	return a.contentSec.out
+}
+
+// renderContent renders the content section without consulting its cache.
+func (a *AssistantMessageItem) renderContent(width int) string {
 	text := a.message.Content().Text
 	// In plan mode the agent ends its final plan with a sentinel marker.
 	// Hide the end plan marker and wrap the message in a background "card" so
 	// the plan stands out from regular assistant replies. Mirrors the
 	// ThinkingBox treatment.
-	var out string
 	switch {
 	case common.PlanReadyMarkerPresent(text):
-		out = a.renderPlanCard(common.StripPlanMarkers(text), width)
+		return a.renderPlanCard(common.StripPlanMarkers(text), width)
 	case a.planStreaming() && common.PlanStartMarkerPresent(text):
 		// While the plan streams, draw the card as an open box: top
 		// and side borders only. The bottom border closes once the
 		// plan-ready marker arrives. The plan-start marker gates the
 		// card so intermediate exploratory replies in plan mode never
 		// grow a border.
-		out = a.renderPlanCardStreaming(common.StripPlanMarkers(text), width)
+		return a.renderPlanCardStreaming(common.StripPlanMarkers(text), width)
 	default:
-		out = a.renderMarkdown(common.StripPlanMarkers(text), width)
+		return a.renderMarkdown(common.StripPlanMarkers(text), width)
 	}
-	a.contentSec.store(width, srcHash, extra, out, 0)
-	return out
 }
 
 // renderPlanCard renders the final plan message as a full-width bordered
@@ -978,6 +1031,9 @@ func (a *AssistantMessageItem) clearCache() {
 	a.thinkingHash = 0
 	a.thinkingHashLen = 0
 	a.thinkingHashSample = ""
+	a.contentHash = 0
+	a.contentHashText = ""
+	a.contentHashValid = false
 }
 
 // ToggleExpanded advances the F5 thinking view-mode cycle and returns
@@ -1047,12 +1103,24 @@ func (a *AssistantMessageItem) tailWindowWouldTruncate() bool {
 // path. Toggling here directly would double-toggle because the caller always
 // runs the generic path after a handled click.
 func (a *AssistantMessageItem) HandleMouseClick(btn ansi.MouseButton, x, y int) bool {
+	handled, _ := a.HandleMouseClickCmd(btn, x, y)
+	return handled
+}
+
+// HandleMouseClickCmd implements [list.MouseClickCommandable]. A plain
+// click on a hyperlink span opens the URL in the browser; producing a
+// command suppresses the generic expansion toggle. A click on the
+// thinking box falls through to the expansion path as before.
+func (a *AssistantMessageItem) HandleMouseClickCmd(btn ansi.MouseButton, x, y int) (bool, tea.Cmd) {
 	if btn != ansi.MouseLeft {
-		return false
+		return false, nil
+	}
+	if url := spanAt(a.links.spans, y, x-MessageLeftPaddingTotal); url != "" {
+		return true, openURL(url)
 	}
 	// Only the thinking box is clickable; other regions of the assistant
 	// message should not trigger expansion.
-	return a.thinkingBoxHeight > 0 && y < a.thinkingBoxHeight
+	return a.thinkingBoxHeight > 0 && y < a.thinkingBoxHeight, nil
 }
 
 // HandleKeyEvent implements KeyEventHandler.

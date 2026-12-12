@@ -37,10 +37,20 @@ type Workspace struct {
 	Version        string                  `json:"version,omitempty"`
 	ClientID       string                  `json:"client_id,omitempty"`
 	Config         *config.Config          `json:"config,omitempty"`
-	Env            []string                `json:"env,omitempty"`
+	// ShouldOnboard reports whether the client should show the
+	// interactive onboarding flow. It stays true for a fresh install even
+	// when environment credentials already make a provider usable.
+	ShouldOnboard bool `json:"should_onboard,omitempty"`
+	// Env carries the client's environment on workspace creation requests
+	// only. Server responses omit it so secrets in the environment are not
+	// exposed to other clients.
+	Env []string `json:"env,omitempty"`
 	// Channels lists the MCP servers opted in as channels for this workspace
 	// (from the --channels flag).
 	Channels []string `json:"channels,omitempty"`
+	// Prompts replaces built-in prompts for this workspace (from the
+	// --prompt flag), keyed by prompt name. Paths are absolute.
+	Prompts config.PromptPaths `json:"prompts,omitempty"`
 	// Skills carries the snapshot of skill discovery state at workspace
 	// creation time. Subsequent updates flow through the SSE event
 	// stream.
@@ -155,6 +165,9 @@ type AgentInfo struct {
 	IsReady  bool                 `json:"is_ready"`
 	Model    catwalk.Model        `json:"model"`
 	ModelCfg config.SelectedModel `json:"model_cfg"`
+	// MainAgent names the active agent ("coder" or "plan"), which every
+	// client of the workspace shares. Empty when the agent is not ready.
+	MainAgent string `json:"main_agent,omitempty"`
 }
 
 // IsZero checks if the AgentInfo is zero-valued.
@@ -177,12 +190,16 @@ func (a AgentInfo) IsZero() bool {
 // remains correct only when no other turns are in flight for the
 // same session.
 type AgentMessage struct {
-	HiddenUserMessage bool         `json:"hidden_user_message,omitempty"`
-	SessionID         string       `json:"session_id"`
-	RunID             string       `json:"run_id,omitempty"`
-	Channel           string       `json:"channel,omitempty"`
-	Prompt            string       `json:"prompt"`
-	Attachments       []Attachment `json:"attachments,omitempty"`
+	HiddenUserMessage bool   `json:"hidden_user_message,omitempty"`
+	SessionID         string `json:"session_id"`
+	RunID             string `json:"run_id,omitempty"`
+	Channel           string `json:"channel,omitempty"`
+	// Delivery is "queue" for a prompt that must wait for the running
+	// turn to end. Empty means steer: fold it into the running turn at
+	// its next tool boundary, or start a turn when the session is idle.
+	Delivery    string       `json:"delivery,omitempty"`
+	Prompt      string       `json:"prompt"`
+	Attachments []Attachment `json:"attachments,omitempty"`
 }
 
 // SessionNote is something the host application tells a session's agent,
@@ -197,6 +214,9 @@ type ShellCommandRequest struct {
 	SessionID string `json:"session_id"`
 	Command   string `json:"command"`
 	TermWidth int    `json:"term_width,omitempty"`
+	// IsFirstMessage marks the command that started the session, so the
+	// session is titled after it.
+	IsFirstMessage bool `json:"is_first_message,omitempty"`
 }
 
 // ShellCommandResponse represents the result of a direct shell command.
@@ -205,12 +225,13 @@ type ShellCommandResponse struct {
 	ExitCode int    `json:"exit_code"`
 }
 
-// AgentSession represents a session with its busy status.
+// AgentSession represents a session with its busy status and the model its
+// turns run on, which may differ from the workspace default.
 type AgentSession struct {
 	Session
 	IsBusy   bool                 `json:"is_busy"`
-	Model    catwalk.Model        `json:"model,omitempty"`
-	ModelCfg config.SelectedModel `json:"model_cfg,omitempty"`
+	Model    catwalk.Model        `json:"model"`
+	ModelCfg config.SelectedModel `json:"model_cfg"`
 }
 
 // IsZero checks if the AgentSession is zero-valued.
@@ -443,6 +464,14 @@ func (e *LSPEventType) UnmarshalText(data []byte) error {
 	return nil
 }
 
+// ToolProgress is the wire form of live output for a running tool call.
+type ToolProgress struct {
+	SessionID  string `json:"session_id"`
+	ToolCallID string `json:"tool_call_id"`
+	ShellID    string `json:"shell_id,omitempty"`
+	Output     string `json:"output"`
+}
+
 // LSPEvent represents an event in the LSP system.
 type LSPEvent struct {
 	Type            LSPEventType    `json:"type"`
@@ -495,6 +524,15 @@ type LSPClientInfo struct {
 	Error           error           `json:"error,omitempty"`
 	DiagnosticCount int             `json:"diagnostic_count,omitempty"`
 	ConnectedAt     time.Time       `json:"connected_at"`
+}
+
+// LSPDiagnosticCounts holds the number of diagnostics an LSP client
+// reports, by severity.
+type LSPDiagnosticCounts struct {
+	Error       int `json:"error"`
+	Warning     int `json:"warning"`
+	Information int `json:"information"`
+	Hint        int `json:"hint"`
 }
 
 // MarshalJSON implements the [json.Marshaler] interface.

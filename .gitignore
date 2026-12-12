@@ -82,3 +82,10 @@ demo/paseo-star/.paseo/
 
 # Local Go toolchain used for builds in this workspace
 .tools/
+
+# Upstream sync run output
+.sync-tmp/
+.sync-report.md
+
+# Local build caches and proof tools
+.devcache/

@@ -255,7 +255,7 @@ func (s *SearchDialog) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	height := max(0, min(defaultDialogHeight+10, area.Dy()-t.Dialog.View.GetVerticalBorderSize()))
 	innerWidth := width - t.Dialog.View.GetHorizontalFrameSize()
 
-	s.input.SetWidth(dialogInputTextWidth(t, s.input, innerWidth))
+	sizeDialogInput(t, &s.input, innerWidth)
 	listHeight, listTotalHeight, _ := sizeDialogList(t, s.list, innerWidth, height)
 
 	cur := s.Cursor()
