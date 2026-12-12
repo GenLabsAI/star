@@ -288,44 +288,6 @@ func (s *LeaseStore) Renew(ctx context.Context, sessionID, holder string, expect
 	return s.Get(ctx, sessionID)
 }
 
-// Reclaim takes the tree back on this machine and bumps the epoch, which
-// invalidates any bundle already in flight: the far side's copy now names
-// a superseded epoch and its apply is refused. This is the honest
-// alternative to letting a local edit become a silent second writer.
-func (s *LeaseStore) Reclaim(ctx context.Context, sessionID, holder string) (Lease, error) {
-	if s == nil || s.conn == nil {
-		return Lease{}, ErrLeaseNotFound
-	}
-	cur, err := s.Get(ctx, sessionID)
-	if err != nil && !errors.Is(err, ErrLeaseNotFound) {
-		return Lease{}, err
-	}
-	now := s.now()
-	epoch := cur.Epoch + 1
-	_, err = s.conn.ExecContext(ctx, `
-		INSERT INTO handoff_lease
-			(session_id, holder, epoch, handoff_id, branch, base,
-			 index_tree, worktree_tree, acquired_at, expires_at, released_at)
-		VALUES (?, ?, ?, '', '', '', '', '', ?, ?, ?)
-		ON CONFLICT(session_id) DO UPDATE SET
-			holder = excluded.holder,
-			epoch = excluded.epoch,
-			handoff_id = '',
-			branch = '',
-			base = '',
-			index_tree = '',
-			worktree_tree = '',
-			acquired_at = excluded.acquired_at,
-			expires_at = excluded.expires_at,
-			released_at = excluded.released_at`,
-		sessionID, holder, epoch, now.Unix(), now.Unix(), now.Unix(),
-	)
-	if err != nil {
-		return Lease{}, fmt.Errorf("Failed to reclaim the working tree: %w", err)
-	}
-	return s.Get(ctx, sessionID)
-}
-
 // Release ends the lease, but only for the holder and epoch that own it.
 func (s *LeaseStore) Release(ctx context.Context, sessionID, holder string, expectEpoch int64) error {
 	if s == nil || s.conn == nil {

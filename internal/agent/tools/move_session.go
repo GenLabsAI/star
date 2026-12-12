@@ -19,17 +19,14 @@ const MoveSessionToolName = "move_session"
 
 // MoveSessionParams holds the parameters for the move_session tool.
 type MoveSessionParams struct {
-	// Destination is where the session's next turns run, or "reclaim" to
-	// take the tree back without importing the far side's copy.
-	Destination string `json:"destination" description:"Where to move the session's working tree: \"cloud\", \"local\" (back to this machine), or \"reclaim\" (stop the cloud machine from writing it; any in-flight bundle is refused)."`
+	// Destination is where the session's next turns run. Only "cloud" is
+	// accepted: the move is one way.
+	Destination string `json:"destination" description:"Where to move the session's working tree. The only value is \"cloud\"; there is no move back to this machine."`
 }
 
-// SessionMover publishes a session's working tree for another machine and
-// brings it back.
+// SessionMover publishes a session's working tree for the cloud machine.
 type SessionMover interface {
 	MoveToCloud(ctx context.Context, sessionID string) (handoff.Summary, error)
-	MoveToLocal(ctx context.Context, sessionID string) (handoff.ReturnSummary, error)
-	ReclaimTree(ctx context.Context, sessionID string) error
 }
 
 // NewMoveSessionTool creates the move_session tool. It goes through the
@@ -48,29 +45,17 @@ func NewMoveSessionTool(permissions permission.Service, workingDir string, mover
 			if destination == "" {
 				destination = "cloud"
 			}
-			switch destination {
-			case "cloud", "local", "reclaim":
-			default:
-				return fantasy.NewTextErrorResponse("move_session supports destination \"cloud\", \"local\" or \"reclaim\""), nil
+			if destination != "cloud" {
+				return fantasy.NewTextErrorResponse("move_session only moves to \"cloud\"; there is no move back to this machine"), nil
 			}
 			if permissions != nil {
-				action := "handoff"
-				description := "Move this session to a cloud machine (publishes its uncommitted and untracked files)"
-				switch destination {
-				case "local":
-					action = "handoff"
-					description = "Bring this session's working tree back from the cloud machine"
-				case "reclaim":
-					action = "reclaim"
-					description = "Reclaim this session's working tree, refusing any in-flight cloud bundle"
-				}
 				allowed, err := permissions.Request(ctx, permission.CreatePermissionRequest{
 					SessionID:   sessionID,
 					Path:        workingDir,
 					ToolCallID:  call.ID,
 					ToolName:    MoveSessionToolName,
-					Action:      action,
-					Description: description,
+					Action:      "handoff",
+					Description: "Move this session to a cloud machine (publishes its uncommitted and untracked files)",
 					Params:      params,
 				})
 				if err != nil {
@@ -83,26 +68,6 @@ func NewMoveSessionTool(permissions permission.Service, workingDir string, mover
 			if mover == nil {
 				return fantasy.NewTextErrorResponse("Handoff needs a local workspace"), nil
 			}
-			if destination == "reclaim" {
-				if err := mover.ReclaimTree(ctx, sessionID); err != nil {
-					return fantasy.NewTextErrorResponse(fmt.Sprintf("Failed to reclaim the working tree: %v", err)), nil
-				}
-				return fantasy.NewTextResponse("Reclaimed this session's working tree on this machine. Any cloud copy is stale and will be refused; the local edits were left exactly as they were."), nil
-			}
-			if destination == "local" {
-				summary, err := mover.MoveToLocal(ctx, sessionID)
-				if err != nil {
-					return fantasy.NewTextErrorResponse(fmt.Sprintf("Failed to bring the working tree back: %v", err)), nil
-				}
-				where := "directly into the session's working tree"
-				if summary.Mode == "side" {
-					where = "into the side worktree " + summary.SideWorktree + " because the local tree had diverged; nothing was overwritten"
-				}
-				return fantasy.NewTextResponse(fmt.Sprintf(
-					"Brought the session's working tree back from the cloud machine (handoff %s): %d tracked files, %d untracked, %d deletions applied %s. `git status` in the session tree now matches the cloud machine.",
-					summary.HandoffID, summary.Files, summary.Untracked, summary.Deletions, where,
-				)), nil
-			}
 			summary, err := mover.MoveToCloud(ctx, sessionID)
 			if err != nil {
 				if handoff.IsLeaseError(err) {
@@ -111,9 +76,9 @@ func NewMoveSessionTool(permissions permission.Service, workingDir string, mover
 				return fantasy.NewTextErrorResponse(fmt.Sprintf("Failed to move the session: %v", err)), nil
 			}
 			return fantasy.NewTextResponse(fmt.Sprintf(
-				"Moved this session to the cloud. Published handoff %s on branch %s: %d tracked files, %d staged, %d untracked, %d deleted, %d gitignored paths left behind. The cloud machine holds the working tree (lease epoch %d) until the handoff comes back or is reclaimed. The next prompt for this session runs there from exactly this working tree; the transcript stays here.",
+				"Moved this session to the cloud. Published handoff %s on branch %s: %d tracked files, %d staged, %d untracked, %d deleted, %d gitignored paths left behind. The next prompt for this session runs there from exactly this working tree, with the conversation so far. The move is one way.",
 				summary.HandoffID, summary.Branch, summary.Tracked, summary.Staged,
-				summary.Untracked, summary.Deleted, summary.Excluded, summary.Epoch,
+				summary.Untracked, summary.Deleted, summary.Excluded,
 			)), nil
 		},
 	)
