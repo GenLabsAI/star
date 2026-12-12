@@ -1,0 +1,198 @@
+=== laptop tree before the move (git status --porcelain) ===
+ M README.md
+ D news/less-noise.md
+?? proof-cloud/codeword.txt
+?? proof-cloud/notes.md
+
+HEAD 7589d60c9a86a7758e6715345b5415063f047b0f
+t=6s composer ready
+
+=== screen: 01-laptop-tree (t=6.4s) ===
+
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+  feat/cloud-one-way ~/work/star
+
+  ◇ Deca via Deca
+
+  LSPs                           MCPs                           Skills
+
+  ● gopls unstarted              None                           ● builtin-skills
+                                                                ● crush-config
+                                                                ● crush-hooks
+                                                                ● jq
+                                                                ● shell-builtins
+                                                                ● tui-walkthrough
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   > Ready...
+ :::
+ :::
+
+ tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more
+t=7s local turn submitted
+
+=== screen: 02-local-turn-done (t=22.6s) ===
+
+ │ In one short sentence: what kind of project is this? Do not read any files.                              ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   A terminal-based AI coding assistant called Star (a rebranded fork of Crush), with a Rust launcher and   de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   a Go core.                                                                                               ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+   ◇ Deca via Deca in 7s ────────────────────────────────────────────────────────────────────────────────   ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+                                                                                                            Untitled Session
+
+                                                                                                            feat/cloud-one-way
+                                                                                                            ~/work/star
+
+                                                                                                            ◇ Deca via Deca
+                                                                                                              ~5% (10.9K) $0.00
+
+                                                                                                            Modified Files ──────────────
+
+                                                                                                            None
+
+                                                                                                            LSPs ────────────────────────
+
+                                                                                                            ● gopls unstarted
+
+                                                                                                            MCPs ────────────────────────
+
+                                                                                                            None
+
+                                                                                                            Skills ──────────────────────
+
+                                                                                                            ● builtin-skills
+                                                                                                            ● crush-config
+                                                                                                            ● crush-hooks
+                                                                                                            ● jq
+                                                                                                            ● shell-builtins
+                                                                                                            ● tui-walkthrough
+
+
+   > Ready for instructions
+ :::
+ :::
+
+  LOCAL   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar •
+t=23s /cloud submitted
+t=27s moved=True
+
+=== screen: 03-moved-to-cloud (t=26.8s) ===
+
+ │ In one short sentence: what kind of project is this? Do not read any files.                              ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   A terminal-based AI coding assistant called Star (a rebranded fork of Crush), with a Rust launcher and   de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   a Go core.                                                                                               ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+   ◇ Deca via Deca in 7s ────────────────────────────────────────────────────────────────────────────────   ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+                                                                                                            Untitled Session
+
+                                                                                                            feat/cloud-one-way
+                                                                                                            ~/work/star
+
+                                                                                                            ◇ Deca via Deca
+                                                                                                              ~5% (10.9K) $0.00
+
+                                                                                                            Modified Files ──────────────
+
+                                                                                                            None
+
+                                                                                                            LSPs ────────────────────────
+
+                                                                                                            ● gopls unstarted
+
+                                                                                                            MCPs ────────────────────────
+
+                                                                                                            None
+
+                                                                                                            Skills ──────────────────────
+
+                                                                                                            ● builtin-skills
+                                                                                                            ● crush-config
+                                                                                                            ● crush-hooks
+                                                                                                            ● jq
+                                                                                                            ● shell-builtins
+                                                                                                            ● tui-walkthrough
+
+
+   > Ready for instructions
+ :::
+ :::
+
+ OKAY!  This thread moved to the cloud: 2 changed, 2 new, 1 deleted. Keep typing here.               CLOUD
+t=27s cloud prompt submitted
+t=929s cloud answered=False
+
+=== screen: 04-cloud-turn (t=942.6s) ===
+
+ │ In one short sentence: what kind of project is this? Do not read any files.                              ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   A terminal-based AI coding assistant called Star (a rebranded fork of Crush), with a Rust launcher and   de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   a Go core.                                                                                               ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+   ◇ Deca via Deca in 7s ────────────────────────────────────────────────────────────────────────────────   ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ Three things, in order. (1) Repeat my first request in this thread word for word. (2) Read the
+ │ untracked file proof-cloud/codeword.txt and tell me the word it holds. (3) Name the tracked file I       Untitled Session
+ │ deleted from the working tree. Use the files in your working directory, not git history.
+                                                                                                            feat/cloud-one-way
+                                                                                                            ~/work/star
+
+                                                                                                            ◇ Deca via Deca
+                                                                                                              ~5% (10.9K) $0.00
+
+                                                                                                            Modified Files ──────────────
+
+                                                                                                            None
+
+                                                                                                            LSPs ────────────────────────
+
+                                                                                                            ● gopls unstarted
+
+                                                                                                            MCPs ────────────────────────
+
+                                                                                                            None
+
+                                                                                                            Skills ──────────────────────
+
+                                                                                                            ● builtin-skills
+                                                                                                            ● crush-config
+                                                                                                            ● crush-hooks
+                                                                                                            ● jq
+                                                                                                            ● shell-builtins
+                                                                                                            ● tui-walkthrough
+
+
+   > Ready for instructions
+ :::
+ :::
+
+  CLOUD · a6df3885   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …
+t=943s cloud turn ended

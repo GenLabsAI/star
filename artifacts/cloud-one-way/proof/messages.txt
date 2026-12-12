@@ -1,0 +1,7 @@
+database /workspace/chats/d3f53756ae9014e8fe6462fa/.gotmp/proof2/home/work/star/.crush/crush.db
+SESSION e85fce1b-8167-4ef4-bb33-9843651bc018
+user: In one short sentence: what kind of project is this? Do not read any files.
+SESSION e85fce1b-8167-4ef4-bb33-9843651bc018
+assistant: A terminal-based AI coding assistant called Star (a rebranded fork of Crush), with a Rust launcher and a Go core.
+SESSION e85fce1b-8167-4ef4-bb33-9843651bc018
+user: Three things, in order. (1) Repeat my first request in this thread word for word. (2) Read the untracked file proof-cloud/codeword.txt and tell me the word it holds. (3) Name the tracked file I deleted from the working tree. Use the files in your working directory, not git history.
