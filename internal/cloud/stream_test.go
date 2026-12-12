@@ -308,9 +308,7 @@ func TestCloudTurnKeepsAutomatedSource(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			msgs := newFakeMessages()
-			client := NewClient("http://127.0.0.1:1", "test-token", "")
-			err := client.RunCloudSession(tc.ctx, msgs, nil, "sess-1", "Check the build.", nil, RunOptions{})
-			require.Error(t, err, "the dead base URL must fail the relay")
+			require.NoError(t, storeUserPrompt(tc.ctx, msgs, "sess-1", "Check the build.", nil))
 
 			msgs.mu.Lock()
 			defer msgs.mu.Unlock()

@@ -168,6 +168,24 @@ func AgentHookScripts(projectDir string) (setup, setupHash, resume string) {
 	return setup, setupHash, resume
 }
 
+// storeUserPrompt records a cloud turn's prompt before the relay opens, so
+// the transcript shows it immediately. The prompt's source travels in the
+// context: a wakeup marks its prompt as automated there, and the stored text
+// part keeps that marking after the turn leaves the screen.
+func storeUserPrompt(ctx context.Context, msgs message.Service, sessionID, prompt string, attachments []message.Attachment) error {
+	parts := []message.ContentPart{message.TextContent{
+		Text:      prompt,
+		Automated: message.AutomatedPrompt(ctx),
+	}}
+	for _, a := range attachments {
+		parts = append(parts, message.BinaryContent{Path: a.FilePath, MIMEType: a.MimeType, Data: a.Content})
+	}
+	if _, err := msgs.Create(ctx, sessionID, message.CreateMessageParams{Role: message.User, Parts: parts}); err != nil {
+		return fmt.Errorf("Failed to store prompt: %w", err)
+	}
+	return nil
+}
+
 // RunCloudSession runs one cloud turn for a Star session: it stores the
 // user message, streams the cloud agent's ACP frames into the message
 // store, then publishes the terminal RunComplete the TUI uses to retire
@@ -179,15 +197,8 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 
 	// Store the user message first so the pending echo is replaced by
 	// the stored message, exactly like a local turn.
-	userParts := []message.ContentPart{message.TextContent{
-		Text:      prompt,
-		Automated: message.AutomatedPrompt(ctx),
-	}}
-	for _, a := range attachments {
-		userParts = append(userParts, message.BinaryContent{Path: a.FilePath, MIMEType: a.MimeType, Data: a.Content})
-	}
-	if _, err := msgs.Create(ctx, starSessionID, message.CreateMessageParams{Role: message.User, Parts: userParts}); err != nil {
-		return fmt.Errorf("Failed to store prompt: %w", err)
+	if err := storeUserPrompt(ctx, msgs, starSessionID, prompt, attachments); err != nil {
+		return err
 	}
 
 	// Star's own chat session id travels as the cloud chat id (the same

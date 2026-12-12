@@ -5,7 +5,7 @@
                                                                                                                                           ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
    Pushed the fix for the flaky release job. The release workflow is running now.                                                         ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
                                                                                                                                           ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
-   ◇ Proof Model via Local in 0s • 00:33 ──────────────────────────────────────────────────────────────────────────────────────────────   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ◇ Proof Model via Local in 0s • 00:50 ──────────────────────────────────────────────────────────────────────────────────────────────   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
                                                                                                                                                                           
                                                                                                                                           Release check                   
                                                                                                                                                                           
@@ -37,7 +37,7 @@
                                                                                                                                                                           
                                                                                                                                             ╭────────────────────────────╮
                                                                                                                                             │                            │
-   > Ready!                                                                                                                                 │ Star will wake up in 00:12 │
+   > Ready?                                                                                                                                 │ Star will wake up in 00:13 │
  :::                                                                                                                                        │    nightly release check   │
  :::                                                                                                                                        │                            │
                                                                                                                                             │           Cancel           │

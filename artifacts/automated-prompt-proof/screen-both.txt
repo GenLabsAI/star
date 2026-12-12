@@ -3,7 +3,7 @@
                                                                                                                                           ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
    Pushed the fix for the flaky release job. The release workflow is running now.                                                         de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
                                                                                                                                           ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
-   ◇ Proof Model via Local in 0s • 00:33 ──────────────────────────────────────────────────────────────────────────────────────────────   ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+   ◇ Proof Model via Local in 0s • 00:50 ──────────────────────────────────────────────────────────────────────────────────────────────   ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
                                                                                                                                           ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
  │                                                                                                               Automated                ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
  │ Nightly check: report the build status of the release workflow.                                                                                                        
@@ -12,7 +12,7 @@
                                                                                                                                           master                          
    Nightly check: the release workflow finished green. Nothing needs your attention.                                                      ~/work                          
                                                                                                                                                                           
-   ◇ Proof Model via Local in 0s • 00:34 ──────────────────────────────────────────────────────────────────────────────────────────────   ◇ Proof Model via Local         
+   ◇ Proof Model via Local in 0s • 00:50 ──────────────────────────────────────────────────────────────────────────────────────────────   ◇ Proof Model via Local         
                                                                                                                                             ~2% (6K) $0.00                
                                                                                                                                                                           
                                                                                                                                           Modified Files ──────────────   
@@ -37,7 +37,7 @@
                                                                                                                                                                           
                                                                                                                                                                           
                                                                                                                                                                           
-   > Ready!                                                                                                                                                               
+   > Ready?                                                                                                                                                               
  :::                                                                                                                                                                      
  :::                                                                                                                                                                      
                                                                                                                                                                           
