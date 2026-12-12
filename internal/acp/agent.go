@@ -512,8 +512,6 @@ func (a *Agent) handleCommand(ctx context.Context, sessionID, prompt string) (ac
 	var err error
 
 	switch cmd {
-	case "toggle_yolo":
-		response = a.cmdToggleYolo()
 	case "toggle_thinking":
 		response, err = a.cmdToggleThinking(ctx)
 	case "set_reasoning_effort":
@@ -580,16 +578,6 @@ func (a *Agent) sendCommandResponse(ctx context.Context, sessionID, text string)
 	}); err != nil {
 		slog.Error("Failed to send command response", "error", err)
 	}
-}
-
-// cmdToggleYolo toggles auto-approve mode for tool calls.
-func (a *Agent) cmdToggleYolo() string {
-	current := a.app.Permissions.SkipRequests()
-	a.app.Permissions.SetSkipRequests(!current)
-	if !current {
-		return "YOLO mode enabled: tool calls will be auto-approved."
-	}
-	return "YOLO mode disabled: tool calls will require approval."
 }
 
 // cmdToggleThinking toggles thinking mode for Anthropic/Hyper reasoning models.

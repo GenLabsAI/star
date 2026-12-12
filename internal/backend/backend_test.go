@@ -467,25 +467,25 @@ func TestPathDedupe_FirstWinsKeepsOriginalEnv(t *testing.T) {
 
 	originalEnv := []string{"FOO=bar"}
 	argsA := protoWS(cwd, dataDir, uuid.New().String())
-	argsA.PermissionMode = proto.WorkspacePermissionModeYolo
+	argsA.PermissionMode = proto.WorkspacePermissionModeYeehaw
 	argsA.Env = originalEnv
 	wsA, protoA, err := b.CreateWorkspace(argsA)
 	require.NoError(t, err)
-	require.Equal(t, proto.WorkspacePermissionModeYolo, protoA.PermissionMode)
+	require.Equal(t, proto.WorkspacePermissionModeYeehaw, protoA.PermissionMode)
 	require.Equal(t, originalEnv, wsA.Env)
 	require.Empty(t, protoA.Env, "proto responses must not leak workspace Env")
 
 	argsB := protoWS(cwd, dataDir, uuid.New().String())
-	argsB.PermissionMode = proto.WorkspacePermissionModeNormal
+	argsB.PermissionMode = proto.WorkspacePermissionModePlan
 	argsB.Debug = true
 	argsB.Env = []string{"BAZ=qux"}
 	wsB, protoB, err := b.CreateWorkspace(argsB)
 	require.NoError(t, err)
 	require.Equal(t, protoA.ID, protoB.ID)
-	require.Equal(t, proto.WorkspacePermissionModeYolo, protoB.PermissionMode, "first wins: PermissionMode must remain yolo")
+	require.Equal(t, proto.WorkspacePermissionModeYeehaw, protoB.PermissionMode, "first wins: PermissionMode must remain yeehaw")
 	require.Equal(t, originalEnv, wsB.Env, "workspace must keep the originating client's Env")
 	require.Empty(t, protoB.Env, "proto responses must not leak workspace Env")
-	require.Equal(t, permission.PermissionModeYolo, wsA.Cfg.Overrides().PermissionMode)
+	require.Equal(t, permission.ModeYeehaw, wsA.Cfg.Overrides().PermissionMode)
 
 	for _, listed := range b.ListWorkspaces() {
 		require.Empty(t, listed.Env, "ListWorkspaces must not leak workspace Env")
@@ -512,8 +512,8 @@ func TestCreateWorkspace_DefaultMode(t *testing.T) {
 		requested, want proto.WorkspacePermissionMode
 	}{
 		{"", proto.WorkspacePermissionModeSysadmin},
-		{proto.WorkspacePermissionModeNormal, proto.WorkspacePermissionModeNormal},
-		{proto.WorkspacePermissionModeYolo, proto.WorkspacePermissionModeYolo},
+		{proto.WorkspacePermissionModePlan, proto.WorkspacePermissionModePlan},
+		{proto.WorkspacePermissionModeYeehaw, proto.WorkspacePermissionModeYeehaw},
 	} {
 		cwd := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(cwd, "crush.json"), []byte(`{"options":{"default_mode":"sysadmin"}}`), 0o644))
@@ -761,8 +761,8 @@ func TestFirstWinsMismatch_LogsOnFlagDifferences(t *testing.T) {
 		mutate func(*proto.Workspace)
 	}{
 		{
-			name:   "yolo",
-			mutate: func(p *proto.Workspace) { p.PermissionMode = proto.WorkspacePermissionModeYolo },
+			name:   "yeehaw",
+			mutate: func(p *proto.Workspace) { p.PermissionMode = proto.WorkspacePermissionModeYeehaw },
 		},
 		{
 			name:   "debug",

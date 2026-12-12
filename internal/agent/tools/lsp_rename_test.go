@@ -289,7 +289,7 @@ func TestReplaceSymbolSessionGrantCoversOnlyTheFileFolder(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte("Foo\n"), 0o644))
 	}
 
-	svc := permission.NewPermissionService(root, false, nil)
+	svc := permission.NewPermissionService(root, nil)
 	events := svc.Subscribe(t.Context())
 	prompts := make(chan permission.PermissionRequest, 8)
 	go func() {

@@ -883,7 +883,7 @@ func TestTerminalInputChecksBlockedCommands(t *testing.T) {
 		require.True(t, resp.IsError, action)
 		require.Contains(t, resp.Content, "blocked", action)
 	}
-	require.Empty(t, permissions.requests, "a blocked command never reaches a prompt, so yolo mode cannot approve it")
+	require.Empty(t, permissions.requests, "a blocked command never reaches the permission hook")
 
 	// Input that is not a shell command still goes to the prompt.
 	runTerminalTool(t, tool, TerminalParams{Action: "write", SessionID: session.ID(), Text: "print('sudo')\r"})

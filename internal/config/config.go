@@ -485,9 +485,10 @@ const (
 type Permissions struct {
 	AllowedTools []string `json:"allowed_tools,omitempty" jsonschema:"description=List of tools that don't require permission prompts,example=bash,example=view"`
 	// BlockedCommands adds to the built-in list of commands treated as
-	// dangerous. Dangerous commands are prompted for in normal mode, and
-	// blocked at exec time when they turn up indirectly.
-	BlockedCommands []string `json:"blocked_commands,omitempty" jsonschema:"description=Extra shell commands to treat as dangerous (prompted for in normal mode),example=kubectl,example=terraform"`
+	// dangerous. Dangerous commands are refused in every mode except
+	// sysadmin and yeehaw, and blocked at exec time when they turn up
+	// indirectly.
+	BlockedCommands []string `json:"blocked_commands,omitempty" jsonschema:"description=Extra shell commands to treat as dangerous (refused except in sysadmin and yeehaw mode),example=kubectl,example=terraform"`
 	// AllowedCommands removes entries from the effective dangerous list,
 	// including the built-in defaults.
 	AllowedCommands []string `json:"allowed_commands,omitempty" jsonschema:"description=Shell commands to drop from the dangerous list so they stop prompting,example=curl,example=ssh"`
@@ -572,7 +573,7 @@ type Options struct {
 	CacheWarming         bool                 `json:"cache_warming,omitempty" jsonschema:"description=Keep the provider prompt cache warm while a tool runs for a long time by sending small background requests,default=false"`
 	CacheWarmingInterval *int                 `json:"cache_warming_interval,omitempty" jsonschema:"description=Seconds a tool must run before each cache warming request. Keep it below the provider's cache lifetime.,default=240,example=240,example=3000"`
 	SavePlans            *bool                `json:"save_plans,omitempty" jsonschema:"description=Save each finished plan from the plan agent as a Markdown file in .crush/plans,default=true"`
-	DefaultMode          DefaultMode          `json:"default_mode,omitempty" jsonschema:"description=Mode Crush starts in. yolo and sysadmin skip permission prompts (sysadmin also allows dangerous commands)\\, plan starts the planning agent. The -y and -yy flags\\, --sysadmin\\, and --normal take precedence over yolo and sysadmin. crush run ignores this setting.,enum=normal,enum=yolo,enum=sysadmin,enum=plan,default=normal"`
+	DefaultMode          DefaultMode          `json:"default_mode,omitempty" jsonschema:"description=Named mode Crush starts in. plan starts the planning agent\\, sysadmin blocks nothing\\, yeehaw runs unattended. Star never asks for permission in any mode; use permission hooks to refuse a call.,enum=plan,enum=sysadmin,enum=yeehaw"`
 }
 
 // DefaultMode is the mode Crush starts in.
@@ -580,25 +581,27 @@ type DefaultMode string
 
 // Default mode values.
 const (
-	DefaultModeNormal   DefaultMode = "normal"
-	DefaultModeYolo     DefaultMode = "yolo"
-	DefaultModeSysadmin DefaultMode = "sysadmin"
 	DefaultModePlan     DefaultMode = "plan"
+	DefaultModeSysadmin DefaultMode = "sysadmin"
+	DefaultModeYeehaw   DefaultMode = "yeehaw"
 )
 
-// DefaultPermissionMode returns the permission mode the configured default
-// mode starts in. Plan and normal both start with normal permissions.
-func (o *Options) DefaultPermissionMode() permission.PermissionMode {
+// DefaultPermissionMode returns the named mode the configured default mode
+// starts in. An empty default means the plain behaviour: no named mode, and
+// no permission prompt.
+func (o *Options) DefaultPermissionMode() permission.Mode {
 	if o == nil {
-		return permission.PermissionModeNormal
+		return ""
 	}
 	switch o.DefaultMode {
-	case DefaultModeYolo:
-		return permission.PermissionModeYolo
+	case DefaultModePlan:
+		return permission.ModePlan
 	case DefaultModeSysadmin:
-		return permission.PermissionModeSysadmin
+		return permission.ModeSysadmin
+	case DefaultModeYeehaw:
+		return permission.ModeYeehaw
 	default:
-		return permission.PermissionModeNormal
+		return ""
 	}
 }
 

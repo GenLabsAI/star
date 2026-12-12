@@ -84,13 +84,10 @@ type fileSnapshot struct {
 // disk. They are applied on top of the loaded Config and survive only for
 // the lifetime of the process (or workspace).
 type RuntimeOverrides struct {
-	SkipPermissionRequests bool
-	PermissionMode         permission.PermissionMode
-	// PermissionModeName carries the fork's richer typed mode, which knows
-	// plan and yeehaw on top of the upstream three-mode protocol. Empty
-	// means PermissionMode is authoritative.
-	PermissionModeName permission.Mode
-	YeehawMode         bool
+	// PermissionMode is the named mode this run starts in: plan, sysadmin,
+	// yeehaw, or empty for the plain behaviour.
+	PermissionMode permission.Mode
+	YeehawMode     bool
 	// EnabledChannels lists the MCP servers opted in as channels for this
 	// session (via the --channels flag). A server present in MCP config only
 	// pushes channel events when it also appears here. Entries may be written

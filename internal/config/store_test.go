@@ -186,15 +186,15 @@ func TestConfigStore_RuntimeOverrides_Independent(t *testing.T) {
 	store1 := &ConfigStore{config: &Config{}}
 	store2 := &ConfigStore{config: &Config{}}
 
-	require.Equal(t, permission.PermissionModeNormal, store1.Overrides().PermissionMode)
-	require.Equal(t, permission.PermissionModeNormal, store2.Overrides().PermissionMode)
+	require.Equal(t, permission.Mode(""), store1.Overrides().PermissionMode)
+	require.Equal(t, permission.Mode(""), store2.Overrides().PermissionMode)
 
 	store1.UpdateOverrides(func(o *RuntimeOverrides) {
-		o.PermissionMode = permission.PermissionModeYolo
+		o.PermissionMode = permission.ModeYeehaw
 	})
 
-	require.Equal(t, permission.PermissionModeYolo, store1.Overrides().PermissionMode)
-	require.Equal(t, permission.PermissionModeNormal, store2.Overrides().PermissionMode)
+	require.Equal(t, permission.ModeYeehaw, store1.Overrides().PermissionMode)
+	require.Equal(t, permission.Mode(""), store2.Overrides().PermissionMode)
 }
 
 func TestConfigStore_RuntimeOverrides_ReturnsCopy(t *testing.T) {
@@ -208,13 +208,13 @@ func TestConfigStore_RuntimeOverrides_ReturnsCopy(t *testing.T) {
 	})
 
 	overrides := store.Overrides()
-	overrides.PermissionMode = permission.PermissionModeYolo
+	overrides.PermissionMode = permission.ModeYeehaw
 	overrides.EnabledChannels[0] = "b"
 	overrides.Prompts["coder"] = "/b.md"
 	overrides.Models[SelectedModelTypeLarge] = SelectedModel{Model: "b"}
 
 	got := store.Overrides()
-	require.Equal(t, permission.PermissionModeNormal, got.PermissionMode)
+	require.Equal(t, permission.Mode(""), got.PermissionMode)
 	require.Equal(t, []string{"a"}, got.EnabledChannels)
 	require.Equal(t, "/a.md", got.Prompts["coder"])
 	require.Equal(t, "a", got.Models[SelectedModelTypeLarge].Model)

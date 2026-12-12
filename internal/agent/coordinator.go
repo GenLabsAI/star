@@ -2522,20 +2522,11 @@ func (c *coordinator) runSubAgent(ctx context.Context, params subAgentParams) (f
 		return fantasy.ToolResponse{}, fmt.Errorf("create session: %w", err)
 	}
 
-	// A subagent works on its parent's behalf, so it inherits the parent's
-	// automatic approval. crush run approves its own session that way, and
-	// nobody would be there to answer the subagent's prompts otherwise.
-	c.permissions.InheritAutoApproval(params.SessionID, session.ID)
-
-	// Subagent sessions must also inherit the parent's permission mode.
-	// Without this, a subagent's tool calls (edit, write, bash, etc.) fall
-	// back to the global default mode and can trigger permission prompts
-	// even when the user is running in YOLO mode.
+	// Subagent sessions inherit the parent's named mode. Without this, a
+	// subagent's tool calls (edit, write, bash, etc.) fall back to the
+	// plain behaviour and can lose the parent's sysadmin or yeehaw setting.
 	parentMode := c.permissions.SessionMode(params.SessionID)
 	c.permissions.SetSessionMode(session.ID, parentMode)
-	if parentMode == permission.ModeYolo || parentMode == permission.ModeYeehaw {
-		c.permissions.AutoApproveSession(session.ID)
-	}
 
 	call, err := c.subAgentCall(params.Agent, session.ID, params.Prompt)
 	if err != nil {

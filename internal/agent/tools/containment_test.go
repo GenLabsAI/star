@@ -366,7 +366,7 @@ func TestViewSessionGrantCoversOnlyTheApprovedFile(t *testing.T) {
 	t.Parallel()
 
 	workingDir, outside := sessionGrantDirs(t)
-	svc := permission.NewPermissionService(workingDir, false, nil)
+	svc := permission.NewPermissionService(workingDir, nil)
 	tool := NewViewTool(nil, svc, mockFileTracker{}, nil, workingDir)
 	view := func(name string) ViewParams { return ViewParams{FilePath: "link-" + name} }
 
@@ -398,7 +398,7 @@ func TestDownloadSessionGrantCoversOnlyTheApprovedFile(t *testing.T) {
 
 	workingDir, outside := sessionGrantDirs(t)
 	server := downloadServer(t, "PWNED")
-	svc := permission.NewPermissionService(workingDir, false, nil)
+	svc := permission.NewPermissionService(workingDir, nil)
 	tool := NewDownloadTool(svc, workingDir, server.Client())
 	download := func(name string) DownloadParams {
 		return DownloadParams{URL: server.URL, FilePath: "link-" + name}
@@ -457,7 +457,7 @@ func TestDownloadSessionGrantSurvivesCreatingTheFile(t *testing.T) {
 
 			workingDir, _ := sessionGrantDirs(t)
 			server := downloadServer(t, "PWNED")
-			svc := permission.NewPermissionService(workingDir, false, nil)
+			svc := permission.NewPermissionService(workingDir, nil)
 			tool := NewDownloadTool(svc, workingDir, server.Client())
 			file := filepath.Join(filepath.Dir(workingDir), tt.file)
 			_, err := os.Stat(file)

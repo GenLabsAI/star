@@ -81,7 +81,8 @@ Paths that start with `{id}/` are under `/v1/workspaces/`. For example,
 | Method | Path                     | What it does                                                                                   |
 | ------ | ------------------------ | ---------------------------------------------------------------------------------------------- |
 | `POST` | `{id}/permissions/grant` | Answers a permission request.                                                                  |
-| `POST` | `{id}/permissions/mode`  | Sets the permission mode to `normal`, `yolo`, or `sysadmin`. Anything else counts as `normal`. |
+| `GET`  | `{id}/permissions/mode`  | The named mode in use: `plan`, `sysadmin`, `yeehaw`, or empty for the plain behaviour. |
+| `POST` | `{id}/permissions/mode`  | Sets the named mode to `plan`, `sysadmin`, `yeehaw`, or empty for the plain behaviour. |
 | `POST` | `{id}/questions/answer`  | Answers a batch of questions.                                                                  |
 | `POST` | `{id}/questions/cancel`  | Dismisses a batch of questions.                                                                |
 | `POST` | `{id}/pinentry/answer`   | Answers a GPG prompt.                                                                          |

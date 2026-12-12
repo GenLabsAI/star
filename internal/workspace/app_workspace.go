@@ -416,28 +416,12 @@ func (w *AppWorkspace) HostContext(_ context.Context) (proto.HostContext, error)
 	return w.app.AgentCoordinator.HostContext(), nil
 }
 
-func (w *AppWorkspace) PermissionSkipRequests() bool {
-	return w.app.Permissions.SkipRequests()
-}
-
-func (w *AppWorkspace) PermissionSetSkipRequests(skip bool) {
-	w.app.Permissions.SetSkipRequests(skip)
-}
-
 func (w *AppWorkspace) PermissionMode() permission.Mode {
 	return w.app.Permissions.GetMode()
 }
 
 func (w *AppWorkspace) PermissionSetMode(mode permission.Mode) {
 	w.app.Permissions.SetMode(mode)
-}
-
-func (w *AppWorkspace) PermissionSessionSkipRequests(sessionID string) bool {
-	return w.app.Permissions.SessionSkipRequests(sessionID)
-}
-
-func (w *AppWorkspace) PermissionSetSessionSkipRequests(sessionID string, skip bool) {
-	w.app.Permissions.SetSessionSkipRequests(sessionID, skip)
 }
 
 func (w *AppWorkspace) PermissionSessionMode(sessionID string) permission.Mode {

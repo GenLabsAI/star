@@ -25,9 +25,8 @@ func TestEnterYeehawWhileAgentBusy(t *testing.T) {
 	require.True(t, m.yeehawActive, "yeehaw must arm while the agent is still running")
 	require.Equal(t, permission.ModeYeehaw, ws.PermissionSessionMode(m.session.ID),
 		"arming must put the session in view on yeehaw")
-	require.True(t, ws.PermissionSkipRequests(),
-		"arming must skip permission requests so the run stays unattended")
-	require.True(t, m.yoloModeCached(), "the UI cache must reflect the skipped requests")
+	require.Equal(t, permission.ModeYeehaw, m.permModeCached(),
+		"the UI cache must reflect the session's yeehaw mode")
 	require.Zero(t, ws.cancelCalls, "arming yeehaw must not cancel the run in flight")
 	require.Equal(t, uiFocusMain, m.focus, "focus must leave the retired editor")
 }

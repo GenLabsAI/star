@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/ui/attachments"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -36,7 +35,7 @@ func TestStatusDrawExpandedHelpRowsAlignWithBadge(t *testing.T) {
 	st.helpKm = u
 	st.SetWidth(100)
 	st.ToggleHelp()
-	st.SetMode(uiInputModePlan, permission.ModeNormal)
+	st.SetMode(uiInputModePlan, "")
 
 	lines := drawStatusLines(t, st, 100, 6)
 	require.True(t, strings.HasPrefix(lines[0], strings.Repeat(" ", badgeLeftInset)+" "+"PLAN"),
@@ -64,7 +63,7 @@ func TestStatusDrawExpandedHelpRowsAlignWithoutBadge(t *testing.T) {
 	st.helpKm = u
 	st.SetWidth(100)
 	st.ToggleHelp()
-	st.SetMode(uiInputModeCode, permission.ModeNormal)
+	st.SetMode(uiInputModeCode, "")
 
 	lines := drawStatusLines(t, st, 100, 6)
 	wantCol := u.com.Styles.Status.Help.GetPaddingLeft()

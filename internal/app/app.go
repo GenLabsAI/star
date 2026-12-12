@@ -154,17 +154,8 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 	searchSvc := search.NewService(conn, messages)
 	files := history.NewService(q, conn)
 	cfg := store.Config()
-	var mode permission.Mode = permission.ModeNormal
-	switch {
-	case store.Overrides().PermissionModeName != "":
-		mode = store.Overrides().PermissionModeName
-	case store.Overrides().PermissionMode == permission.PermissionModeSysadmin:
-		mode = permission.ModeSysadmin
-	case store.Overrides().SkipPermissionRequests:
-		mode = permission.ModeYolo
-	}
+	mode := store.Overrides().PermissionMode
 
-	skipPermissionsRequests := mode.SkipsPrompts()
 	var allowedTools []string
 	if cfg.Permissions != nil && cfg.Permissions.AllowedTools != nil {
 		servers := append(slices.Collect(maps.Keys(cfg.MCP)), config.DockerMCPName)
@@ -177,7 +168,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		return store.Config().Options.GetCoreutils()
 	}))
 
-	permSvc := permission.NewPermissionService(store.WorkingDir(), skipPermissionsRequests, allowedTools, hookRunner, mode)
+	permSvc := permission.NewPermissionService(store.WorkingDir(), allowedTools, hookRunner, mode)
 
 	app := &App{
 		Sessions:    sessions,
@@ -500,10 +491,6 @@ func (app *App) RunNonInteractive(ctx context.Context, output io.Writer, prompt,
 			return err
 		}
 	}
-
-	// Automatically approve all permission requests for this non-interactive
-	// session.
-	app.Permissions.AutoApproveSession(sess.ID)
 
 	// Report session identity to herdr.
 	app.ReportCurrentSession(sess.ID)

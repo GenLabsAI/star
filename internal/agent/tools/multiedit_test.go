@@ -33,35 +33,17 @@ func (m *mockPermissionService) GrantPersistent(req permission.PermissionRequest
 	return true
 }
 
-func (m *mockPermissionService) AutoApproveSession(sessionID string) {}
-
-func (m *mockPermissionService) InheritAutoApproval(parentSessionID, childSessionID string) {}
-
 func (m *mockPermissionService) ActiveRequests() []permission.PermissionRequest {
 	return nil
 }
 
 func (m *mockPermissionService) SetSessionScope(scope permission.SessionScope) {}
 
-func (m *mockPermissionService) SetSkipRequests(skip bool) {}
-
-func (m *mockPermissionService) SkipRequests() bool {
-	return false
-}
-
 func (m *mockPermissionService) SetMode(mode permission.Mode)                          {}
-func (m *mockPermissionService) GetMode() permission.Mode                              { return permission.ModeNormal }
-func (m *mockPermissionService) SetSessionSkipRequests(sessionID string, skip bool)    {}
-func (m *mockPermissionService) SessionSkipRequests(sessionID string) bool             { return false }
+func (m *mockPermissionService) GetMode() permission.Mode                              { return "" }
 func (m *mockPermissionService) SetSessionMode(sessionID string, mode permission.Mode) {}
 func (m *mockPermissionService) SessionMode(sessionID string) permission.Mode {
-	return permission.ModeNormal
-}
-
-func (m *mockPermissionService) SetPermissionMode(mode permission.PermissionMode) {}
-
-func (m *mockPermissionService) PermissionMode() permission.PermissionMode {
-	return permission.PermissionModeNormal
+	return ""
 }
 
 func (m *mockPermissionService) SubscribeNotifications(ctx context.Context) <-chan pubsub.Event[permission.PermissionNotification] {

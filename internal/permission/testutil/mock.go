@@ -8,7 +8,7 @@ import (
 )
 
 // MockPermissionService implements permission.Service for testing. It always
-// approves requests and returns normal mode.
+// approves requests and reports the plain behaviour.
 type MockPermissionService struct {
 	*pubsub.Broker[permission.PermissionRequest]
 }
@@ -25,34 +25,15 @@ func (m *MockPermissionService) GrantPersistent(req permission.PermissionRequest
 	return true
 }
 
-func (m *MockPermissionService) AutoApproveSession(sessionID string) {}
-
-func (m *MockPermissionService) InheritAutoApproval(parentSessionID, childSessionID string) {}
-
-func (m *MockPermissionService) SetSkipRequests(skip bool) {}
-
-func (m *MockPermissionService) SkipRequests() bool {
-	return false
-}
 
 func (m *MockPermissionService) SetMode(mode permission.Mode) {}
 
-func (m *MockPermissionService) GetMode() permission.Mode { return permission.ModeNormal }
-
-func (m *MockPermissionService) SetSessionSkipRequests(sessionID string, skip bool) {}
-
-func (m *MockPermissionService) SessionSkipRequests(sessionID string) bool { return false }
+func (m *MockPermissionService) GetMode() permission.Mode { return "" }
 
 func (m *MockPermissionService) SetSessionMode(sessionID string, mode permission.Mode) {}
 
 func (m *MockPermissionService) SessionMode(sessionID string) permission.Mode {
-	return permission.ModeNormal
-}
-
-func (m *MockPermissionService) SetPermissionMode(mode permission.PermissionMode) {}
-
-func (m *MockPermissionService) PermissionMode() permission.PermissionMode {
-	return permission.PermissionModeNormal
+	return ""
 }
 
 func (m *MockPermissionService) SubscribeNotifications(ctx context.Context) <-chan pubsub.Event[permission.PermissionNotification] {

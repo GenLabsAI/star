@@ -298,7 +298,7 @@ func NewBashTool(permissions permission.Service, workingDir, spillDir string, at
 			mode := permissions.SessionMode(sessionID)
 			if !auto {
 				if check.Matched && mode.RefusesDangerous() {
-					return fantasy.NewTextErrorResponse(yoloBlockedMessage(check, blocked)), nil
+					return fantasy.NewTextErrorResponse(blockedCommandMessage(check, blocked)), nil
 				}
 
 				// Path is only the working directory here, so key the
@@ -383,10 +383,11 @@ func autoApproved(ctx context.Context, command, dir string, check shell.CommandC
 	return true, ""
 }
 
-// yoloBlockedMessage names the way out so the model doesn't retry variations.
-// `permissions unblock` only lifts the flat command list, so it is offered
-// only for commands on it; the argument rules have no switch of their own.
-func yoloBlockedMessage(check shell.CommandCheck, blocked []string) string {
+// blockedCommandMessage names the way out so the model doesn't retry
+// variations. `permissions unblock` only lifts the flat command list, so it is
+// offered only for commands on it; the argument rules have no switch of their
+// own.
+func blockedCommandMessage(check shell.CommandCheck, blocked []string) string {
 	var fix string
 	unblockable := slices.DeleteFunc(slices.Clone(check.Names), func(name string) bool {
 		return !slices.Contains(blocked, name)
@@ -406,7 +407,7 @@ func yoloBlockedMessage(check shell.CommandCheck, blocked []string) string {
 	if hides || (check.Hidden && len(check.Wrappers) == 0) {
 		fix += ", or run the command without the wrapper"
 	}
-	return fmt.Sprintf("blocked: %s, and yolo mode blocks dangerous commands without asking. Tell the user: they can switch to normal mode to be asked about it or use sysadmin mode to allow it%s.", check.Blocked(), fix)
+	return fmt.Sprintf("blocked: %s. Star blocks a few dangerous commands without asking. Tell the user: they can switch to sysadmin mode to allow it, add it to the safe list, or use a permission hook%s.", check.Blocked(), fix)
 }
 
 func executeBashCommand(ctx context.Context, params BashParams, shellOpts *shell.Options, spillDir string, maxBackgroundJobs int, jobs BackgroundJobs, scope shell.JobScope, progress *progressReporter) (fantasy.ToolResponse, error) {
