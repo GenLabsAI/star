@@ -15,9 +15,19 @@ The launcher prints a gold breathing-star splash on the alt screen, hands the te
 
 ## Updating
 
-Star's launcher installs each `star-core` it downloads into a versioned directory under `bin/` and runs the newest one; running sessions keep the binary they started from.
+Every `star` launch checks for a newer release and, when there is one, installs `star-core` before starting it. The install goes into a versioned directory under `bin/` and only then moves the `current` pointer, so a session that is already running keeps the binary it started from and the next launch uses the new one. The same startup pass also brings the Paseo desktop app to its latest release, so the terminal agent and the desktop app do not drift apart. Each result is one line on the terminal: what was installed, or what failed and why.
 
 The launcher does not replace itself. When a release includes launcher changes (the splash handoff is one), download `star` / `star.exe` from the release archive and replace the current launcher with it.
+
+### Turning auto-update off
+
+```sh
+star --auto-update off     # or: star --auto-update=off
+star --auto-update status
+star --auto-update on
+```
+
+The setting is an `auto-update` file beside the downloaded versions in `bin/`, so it survives a restart. Setting `STAR_NO_AUTO_UPDATE=1` in the environment turns it off too. Either way it only stops a working install from being replaced: a machine with no core, or no desktop app, still gets its first install.
 
 ## Configuration
 

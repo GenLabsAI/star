@@ -36,6 +36,10 @@ const CURRENT_FILE: &str = "current";
 const STAGING_PREFIX: &str = ".staging-";
 const STAGING_STALE: Duration = Duration::from_secs(60 * 60);
 const KEEP_VERSIONS: usize = 2;
+/// Setting file recording whether the launcher may replace a working install.
+const AUTO_UPDATE_FILE: &str = "auto-update";
+/// Environment override for the same setting, for a shell profile or a wrapper.
+pub const AUTO_UPDATE_ENV: &str = "STAR_NO_AUTO_UPDATE";
 
 /// The user's home directory, best effort.
 pub(crate) fn home_dir() -> PathBuf {
@@ -356,6 +360,126 @@ fn write_core(dest: &Path, data: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// What the launcher did about the core on this start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CoreUpdate {
+    /// The user turned auto-update off; nothing was checked.
+    Off,
+    /// The installed core is the latest release.
+    Current,
+    /// A newer release is installed and is what this launch runs.
+    Updated { from: Option<String>, to: String },
+    /// The update did not finish; the installed core is untouched.
+    Failed(String),
+}
+
+/// Is auto-update turned off?
+///
+/// The environment wins, so a shell profile or a wrapper can pin it. The file
+/// is the durable half: it lives beside the versioned cores, so it survives a
+/// restart on a machine whose launcher is started from a menu and has no shell
+/// environment to inherit.
+pub fn auto_update_disabled(install_dir: &Path) -> bool {
+    if let Some(value) = std::env::var_os(AUTO_UPDATE_ENV) {
+        let value = value.to_string_lossy().to_ascii_lowercase();
+        if matches!(value.as_str(), "1" | "true" | "on" | "yes") {
+            return true;
+        }
+    }
+    let Ok(raw) = fs::read_to_string(install_dir.join(AUTO_UPDATE_FILE)) else {
+        return false;
+    };
+    let value = raw.trim().to_ascii_lowercase();
+    matches!(value.as_str(), "off" | "false" | "0" | "no")
+}
+
+/// Record the auto-update setting next to the versions it controls.
+pub fn set_auto_update(install_dir: &Path, enabled: bool) -> Result<(), String> {
+    fs::create_dir_all(install_dir)
+        .map_err(|e| format!("could not create install directory: {e}"))?;
+    let value = if enabled { "on\n" } else { "off\n" };
+    fs::write(install_dir.join(AUTO_UPDATE_FILE), value)
+        .map_err(|e| format!("could not save the auto-update setting: {e}"))
+}
+
+/// The numeric part of a release tag: `v0.1.203` -> `(0, 1, 203)`.
+fn version_key(version: &str) -> Option<(u64, u64, u64)> {
+    let rest = version.strip_prefix('v').unwrap_or(version);
+    let mut parts = rest.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+/// Is `latest` a release this install should move to?
+///
+/// A tag that cannot be compared is never newer: a hand-built or pre-release
+/// core must not be replaced by whatever the release feed happens to hold,
+/// and a feed that went backwards must not downgrade a working install.
+pub fn is_newer(latest: &str, current: &str) -> bool {
+    match (version_key(latest), version_key(current)) {
+        (Some(latest), Some(current)) => latest > current,
+        _ => false,
+    }
+}
+
+/// Check the release feed and install a newer core, before the core starts.
+///
+/// This is the same versioned install the on-demand path uses, so no session
+/// is interrupted: a new binary is written beside the running ones and the
+/// `current` pointer moves, and every window that is open keeps the file it
+/// started from. A current install costs one network call.
+pub fn auto_update_core(install_dir: &Path) -> CoreUpdate {
+    if auto_update_disabled(install_dir) {
+        return CoreUpdate::Off;
+    }
+    let release = match fetch_release() {
+        Ok(release) => release,
+        Err(error) => return CoreUpdate::Failed(error),
+    };
+
+    let current = read_current(install_dir);
+    let needed = match current.as_deref() {
+        // An install from before the versioned layout has no pointer. Bring
+        // it onto it once; that is also the first-install path.
+        None => true,
+        Some(current) => is_newer(&release.version, current),
+    };
+    if !needed {
+        return CoreUpdate::Current;
+    }
+
+    let dest = versions_dir(install_dir)
+        .join(&release.version)
+        .join(core_binary_name());
+    if dest.is_file() {
+        // A previous attempt downloaded this version but stopped before it
+        // published the pointer, or a running window installed it.
+        if let Err(error) = write_current(install_dir, &release.version) {
+            return CoreUpdate::Failed(error);
+        }
+        cleanup_install(install_dir);
+        return CoreUpdate::Updated {
+            from: current,
+            to: release.version,
+        };
+    }
+
+    let installed = download(&release.asset_url)
+        .and_then(|archive| install_archive(install_dir, &release.version, &archive, false));
+    match installed {
+        Ok(_) => CoreUpdate::Updated {
+            from: current,
+            to: release.version,
+        },
+        Err(error) => CoreUpdate::Failed(error),
+    }
+}
+
 /// Install the latest core version and atomically make it the launch target.
 ///
 /// The archive is extracted into a staging directory first, then the complete
@@ -378,7 +502,7 @@ pub fn perform_update(install_dir: &Path) -> Result<PathBuf, String> {
 
     eprintln!("Downloading update...");
     let archive = download(&release.asset_url)?;
-    install_archive(install_dir, &release.version, &archive)
+    install_archive(install_dir, &release.version, &archive, true)
 }
 
 /// Install an already-downloaded archive into a versioned directory.
@@ -386,13 +510,24 @@ pub fn perform_update(install_dir: &Path) -> Result<PathBuf, String> {
 /// Keeping this separate from the network call makes the promotion path
 /// testable with a local archive and, importantly, keeps the current version
 /// untouched until the complete new directory is ready.
-fn install_archive(install_dir: &Path, version: &str, archive: &[u8]) -> Result<PathBuf, String> {
+///
+/// `progress` prints the steps for the on-demand path, where the terminal is
+/// already the user's. The startup path passes `false` and reports one line
+/// when it is done, because it is about to take the screen for the splash.
+fn install_archive(
+    install_dir: &Path,
+    version: &str,
+    archive: &[u8],
+    progress: bool,
+) -> Result<PathBuf, String> {
     if !safe_version(version) {
         return Err(format!(
             "release version is not safe to use as a directory: {version}"
         ));
     }
-    eprintln!("Installing update...");
+    if progress {
+        eprintln!("Installing update...");
+    }
 
     let versions = versions_dir(install_dir);
     let dest_dir = versions.join(version);
@@ -438,7 +573,9 @@ fn install_archive(install_dir: &Path, version: &str, archive: &[u8]) -> Result<
 
     write_current(install_dir, version)?;
     cleanup_install(install_dir);
-    eprintln!("Update installed.");
+    if progress {
+        eprintln!("Update installed.");
+    }
     Ok(dest)
 }
 
@@ -620,18 +757,19 @@ mod tests {
     fn archive_install_publishes_pointer_and_bounds_versions() {
         let install = temp_dir("archive");
 
-        install_archive(&install, "v0.1.99", &test_archive(b"one")).expect("install first archive");
+        install_archive(&install, "v0.1.99", &test_archive(b"one"), false)
+            .expect("install first archive");
         assert_eq!(read_current(&install).as_deref(), Some("v0.1.99"));
         assert!(versions_dir(&install).join("v0.1.99/star-core").is_file());
 
         std::thread::sleep(Duration::from_millis(20));
-        install_archive(&install, "v0.1.100", &test_archive(b"two"))
+        install_archive(&install, "v0.1.100", &test_archive(b"two"), false)
             .expect("install second archive");
         assert_eq!(read_current(&install).as_deref(), Some("v0.1.100"));
         assert!(versions_dir(&install).join("v0.1.99/star-core").is_file());
 
         std::thread::sleep(Duration::from_millis(20));
-        install_archive(&install, "v0.1.101", &test_archive(b"three"))
+        install_archive(&install, "v0.1.101", &test_archive(b"three"), false)
             .expect("install third archive");
         assert_eq!(read_current(&install).as_deref(), Some("v0.1.101"));
         assert!(versions_dir(&install).join("v0.1.100/star-core").is_file());
@@ -664,6 +802,46 @@ mod tests {
             )
         );
         assert_eq!(asset_url_from_release(body, "star-windows-amd64.zip"), None);
+    }
+
+    #[test]
+    fn a_newer_release_is_newer_and_an_older_one_is_not() {
+        assert!(is_newer("v0.1.203", "v0.1.202"));
+        assert!(is_newer("v0.2.0", "v0.1.203"));
+        assert!(is_newer("v1.0.0", "v0.99.99"));
+        assert!(!is_newer("v0.1.203", "v0.1.203"));
+        // A feed that went backwards must not replace a working install.
+        assert!(!is_newer("v0.1.202", "v0.1.203"));
+        // Uncomparable tags never force a change.
+        assert!(!is_newer("nightly", "v0.1.203"));
+        assert!(!is_newer("v0.1.203-rc1", "v0.1.202"));
+        assert!(!is_newer("v0.1.203", "dev"));
+    }
+
+    #[test]
+    fn the_setting_survives_and_turns_updates_off() {
+        let install = temp_dir("setting");
+        assert!(!auto_update_disabled(&install), "default is on");
+
+        set_auto_update(&install, false).expect("turn auto-update off");
+        assert!(auto_update_disabled(&install));
+        // A fresh launcher reads the same file, so the choice survives a
+        // restart.
+        assert!(auto_update_disabled(&install));
+
+        set_auto_update(&install, true).expect("turn auto-update back on");
+        assert!(!auto_update_disabled(&install));
+        let _ = fs::remove_dir_all(install);
+    }
+
+    #[test]
+    fn an_off_setting_skips_the_check_without_network() {
+        // No network is available in the test sandbox; an Off answer proves
+        // the check never ran.
+        let install = temp_dir("off");
+        set_auto_update(&install, false).expect("turn auto-update off");
+        assert_eq!(auto_update_core(&install), CoreUpdate::Off);
+        let _ = fs::remove_dir_all(install);
     }
 
     #[test]

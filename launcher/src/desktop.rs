@@ -12,10 +12,11 @@
 //! with a marker file, so a present, current install costs one fast GitHub API
 //! call and nothing else.
 //!
-//! Everything here is silent. By the time the network round-trip finishes the
-//! Go core owns the screen, so a message printed now would land on top of the
-//! running UI. Progress and errors are appended to `~/bin/desktop.log`, which is
-//! where to look when the desktop app does not show up.
+//! The terminal belongs to the Go core by the time the network round-trip
+//! finishes, so a message printed now would land on top of the running UI.
+//! Progress and errors go to `~/bin/desktop.log`, and the one-line result is
+//! queued for the launcher to print once it has the terminal back, so a failed
+//! update is never silent.
 //!
 //! Per-OS strategy (silent, no elevation):
 //!
@@ -34,6 +35,8 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use crate::update;
 
@@ -46,12 +49,92 @@ const LOG_FILE: &str = "desktop.log";
 const DESKTOP_RELEASE_LATEST: &str = "https://api.github.com/repos/getpaseo/paseo/releases/latest";
 const APP_NAME: &str = "Paseo";
 
+/// One-line results from the background install, waiting for the terminal.
+static MESSAGES: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+
+/// True while an install is writing files.
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+
+/// Clears the installing flag however the install ends, including an early
+/// return.
+struct Installing;
+
+impl Installing {
+    fn begin() -> Self {
+        INSTALLING.store(true, Ordering::SeqCst);
+        Installing
+    }
+}
+
+impl Drop for Installing {
+    fn drop(&mut self) {
+        INSTALLING.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Did the launcher exit while an install was still writing files?
+///
+/// The background thread dies with the process, so a short-lived launch can
+/// end mid-install. That is not a quiet failure: the launcher says so on the
+/// way out, and the next start tries again.
+pub fn install_interrupted() -> bool {
+    INSTALLING.load(Ordering::SeqCst)
+}
+
+/// Where the details of a desktop install are written.
+pub fn log_file() -> PathBuf {
+    update::install_dir().join(LOG_FILE)
+}
+
+fn message_queue() -> &'static Mutex<Vec<String>> {
+    MESSAGES.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+/// Take the queued user-facing lines.
+///
+/// The launcher prints them after the core exits, so they land on the screen
+/// the user still owns instead of over the running UI.
+pub fn take_messages() -> Vec<String> {
+    match message_queue().lock() {
+        Ok(mut queued) => std::mem::take(&mut *queued),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// Record a result for the user: one line in the log, one line for the screen.
+fn report(install_dir: &Path, message: String) {
+    log_line(install_dir, &message);
+    if let Ok(mut queued) = message_queue().lock() {
+        queued.push(message);
+    }
+}
+
+/// What the ensure did to the desktop app, for the one-line report.
+enum Change {
+    /// There was no app and now there is one.
+    Installed(String),
+    /// There was an older app and it was replaced.
+    Updated(String),
+}
+
 /// Kick off the desktop ensure on a background thread. Never blocks.
 pub fn ensure_desktop_async() {
     std::thread::spawn(|| {
         let install_dir = update::install_dir();
-        if let Err(error) = ensure_desktop() {
-            log_line(&install_dir, &format!("star desktop: {error}"));
+        match ensure_desktop(&install_dir) {
+            Ok(Some(Change::Installed(tag))) => {
+                report(&install_dir, format!("Star Desktop installed ({tag})."));
+            }
+            Ok(Some(Change::Updated(tag))) => {
+                report(&install_dir, format!("Star Desktop updated to {tag}."));
+            }
+            Ok(None) => {}
+            Err(error) => {
+                report(
+                    &install_dir,
+                    format!("Star Desktop update failed: {error}. The installed app is unchanged."),
+                );
+            }
         }
     });
 }
@@ -69,37 +152,53 @@ fn log_line(install_dir: &Path, message: &str) {
     }
 }
 
-fn ensure_desktop() -> Result<(), String> {
-    let install_dir = update::install_dir();
+/// Keep the desktop app at the latest release, unless the user turned
+/// auto-update off.
+///
+/// The setting never takes an app away: with auto-update off, a missing app is
+/// still installed (first-time setup), and a present one is left exactly as it
+/// is. Both pieces move in the same startup pass, so the core and the desktop
+/// app cannot drift a release apart.
+fn ensure_desktop(install_dir: &Path) -> Result<Option<Change>, String> {
     // Wiring Star in is local, cheap and independent of Paseo's releases, so
     // it runs first: a release lookup that fails (offline, a rate limit) or
     // an install that fails must never leave a working desktop app without
     // Star. Its own failure is logged rather than returned, so it cannot hold
     // up the install either.
-    if let Err(error) = ensure_star_provider(&install_dir) {
-        log_line(&install_dir, &format!("star desktop: {error}"));
+    if let Err(error) = ensure_star_provider(install_dir) {
+        log_line(install_dir, &format!("star desktop: {error}"));
     }
-    let (tag, asset_name, asset_url) = latest_desktop_asset()?;
-    if marker_version(&install_dir).as_deref() != Some(tag.as_str())
-        || !install_present(&install_dir)
-    {
-        log_line(
-            &install_dir,
-            &format!("setting up Star Desktop (Paseo) {tag}"),
-        );
-        install_asset(&install_dir, &asset_name, &asset_url)?;
-        write_marker(&install_dir, &tag)?;
-        log_line(
-            &install_dir,
-            &format!("Star Desktop (Paseo) {tag} is ready"),
-        );
+
+    let present = install_present(install_dir);
+    let mut change = None;
+    if !update::auto_update_disabled(install_dir) || !present {
+        let (tag, asset_name, asset_url) = latest_desktop_asset()?;
+        let installed = marker_version(install_dir);
+        if installed.as_deref() != Some(tag.as_str()) || !present {
+            log_line(
+                install_dir,
+                &format!("setting up Star Desktop (Paseo) {tag}"),
+            );
+            // Held across the install so an exit mid-install is reported
+            // rather than passed off as "nothing to do".
+            let _installing = Installing::begin();
+            install_asset(install_dir, &asset_name, &asset_url)?;
+            write_marker(install_dir, &tag)?;
+            log_line(install_dir, &format!("Star Desktop (Paseo) {tag} is ready"));
+            change = Some(if present || installed.is_some() {
+                Change::Updated(tag)
+            } else {
+                Change::Installed(tag)
+            });
+        }
     }
+
     // The silent NSIS install does not reliably leave a Start Menu entry,
     // so the launcher owns the shortcut itself. Cheap once it exists: a
     // single file-exists check on the background thread.
     #[cfg(target_os = "windows")]
     ensure_windows_shortcut()?;
-    Ok(())
+    Ok(change)
 }
 
 /// Find the best desktop installer asset in the latest Paseo release.
@@ -926,6 +1025,32 @@ mod tests {
         assert!(name_matches_arch("Paseo.AppImage", &["amd64"]));
         assert!(name_matches_arch("Paseo_x64-setup.exe", &["x64"]));
         assert!(!name_matches_arch("Paseo_aarch64.dmg", &["x64"]));
+    }
+
+    #[test]
+    fn results_wait_for_the_terminal_and_are_taken_once() {
+        // Whatever earlier tests left behind, the queue starts empty for this
+        // check only if nothing else is running; take it first so the count
+        // below is ours.
+        let dir = temp_base("messages");
+        let _ = take_messages();
+        report(&dir, "Star Desktop updated to v0.21.1.".to_string());
+        assert_eq!(
+            take_messages(),
+            vec!["Star Desktop updated to v0.21.1.".to_string()]
+        );
+        assert!(take_messages().is_empty(), "a message is shown once");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_interrupted_install_is_reported() {
+        assert!(!install_interrupted());
+        {
+            let _installing = Installing::begin();
+            assert!(install_interrupted());
+        }
+        assert!(!install_interrupted(), "the flag clears on every exit path");
     }
 
     #[test]

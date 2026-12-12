@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "The merged upstream renderer draws the UI through View, so the splash no longer delegates Draw; the first fullscreen view and the launcher handoff are unchanged.",
+  "note": "main.rs gained a startup core update, an --auto-update flag and a desktop result flush; no splash, screen or handoff code moved",
   "files": {
     "internal/cmd/splash.go": "5df7d69e6d8f4179ec3273a09989ef3b551424752b82f37ce38d7a83ef2ee149",
     "internal/cmd/splash_alt_test.go": "eab56af18915e24dd1551758b9a2d77127ea5ba9320e766067f6ddd996b868a6",
@@ -15,7 +15,7 @@
     "internal/splashguard/splashguard_test.go": "21e6d063a6fbe3d0602ec068b5adad3e8efc59d2ed89da612291e9c0e6205980",
     "internal/ui/model/resize_repaint_test.go": "5392955144f56f842ac5313921a6bbe8615821289f10a44ea33d0b6b54350e0e",
     "launcher/src/handshake.rs": "c4e3460171fc1ca3eba4a15536583c4b82ded415fd7745756b8595fc47b20b17",
-    "launcher/src/main.rs": "7b20c19e5da57a16969752253be3df6929002e32d245c77ca9ac951fd9638558",
+    "launcher/src/main.rs": "f5b3d1ef959804a8b70b159ffb39307eb980d5919764a5f67a9b4461088afc4e",
     "launcher/src/splash.rs": "ac2e13e8e8c3b30cf7c644c71737e55fa2e871a46f528728015e99cb2965ea07",
     "launcher/src/term.rs": "2974bb7479bfb643e8c4661859be36f18b7e6470ec977d62eec13371c1213fe9",
     "tools/splashguard/main.go": "da6d706930933ac0f45087f992dcd9e80b8796d2c81232b189587cc631107e3e"
