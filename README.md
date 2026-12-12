@@ -25,17 +25,23 @@ Star reads `crushrc` (a bash-powered config using builtins like `provider`, `mod
 
 ## Desktop and web UI
 
-The GUI is [Paseo](https://github.com/getpaseo/paseo), which drives Star the
-same way it drives any other agent: over the Agent Client Protocol. The launcher
-installs Paseo's desktop app in the background and wires Star into it on every
-launch, before it touches the network, so both the desktop app and the web UI
-the daemon serves list Star with no setup step and without Star having to be on
-Paseo's PATH. `star paseo` only repairs a config by hand; `star paseo --check`
-says whether it is wired.
+Star Desktop is our app. It is built from a pinned upstream commit plus the
+patch set in `patches/`, so the desktop code, the docs and the releases all live
+in this repository. The launcher installs Star Desktop in the background and
+wires Star into it on every launch, before it touches the network, so both the
+desktop app and the web UI the daemon serves list Star with no setup step and
+without Star having to be on the app's PATH. `star desktop` only repairs a
+config by hand; `star desktop --check` says whether it is wired.
 
-See [clients/paseo-star](clients/paseo-star/README.md) for the entry and what
-both clients read, and [demo/paseo-star](demo/paseo-star/README.md) for the web
-UI on its own.
+The desktop app starts its background service with `stard`. Deep links use the
+`star://` scheme. The relay ships off: a fresh config gets
+`daemon.relay.enabled: false`, and no pairing flow is offered.
+
+See [clients/star-desktop](clients/star-desktop/README.md) for the entry and
+what both clients read, and [demo/star-desktop](demo/star-desktop/README.md)
+for the web UI on its own. The branding work is described in
+[docs/star-desktop-rebrand.md](docs/star-desktop-rebrand.md) and
+[docs/star-desktop-stage6.md](docs/star-desktop-stage6.md).
 
 ## Releases
 

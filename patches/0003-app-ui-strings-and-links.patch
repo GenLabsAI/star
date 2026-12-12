@@ -1,0 +1,3713 @@
+diff --git a/packages/app/src/components/community-links.tsx b/packages/app/src/components/community-links.tsx
+index a7880f8..55462b9 100644
+--- a/packages/app/src/components/community-links.tsx
++++ b/packages/app/src/components/community-links.tsx
+@@ -12,7 +12,7 @@ const renderDiscordIcon = (color: string) => <DiscordIcon color={color} size={14
+ 
+ export function CommunityLinks() {
+   const handleOpenGitHub = useCallback(() => {
+-    void openExternalUrl("https://github.com/getpaseo/paseo");
++    void openExternalUrl("https://github.com/GenLabsAI/star");
+   }, []);
+ 
+   const handleOpenSponsor = useCallback(() => {
+diff --git a/packages/app/src/components/sidebar/sidebar-help-menu.tsx b/packages/app/src/components/sidebar/sidebar-help-menu.tsx
+index f926a73..ecf5a9d 100644
+--- a/packages/app/src/components/sidebar/sidebar-help-menu.tsx
++++ b/packages/app/src/components/sidebar/sidebar-help-menu.tsx
+@@ -30,7 +30,7 @@ import { openChangelog } from "@/changelog";
+ import { openExternalUrl } from "@/utils/open-external-url";
+ 
+ const DISCORD_URL = "https://discord.gg/jz8T2uahpH";
+-const GITHUB_ISSUE_URL = "https://github.com/getpaseo/paseo/issues/new";
++const GITHUB_ISSUE_URL = "https://github.com/GenLabsAI/star/issues/new";
+ const ThemedActivity = withUnistyles(Activity);
+ const ThemedGift = withUnistyles(Gift);
+ const ThemedKeyboard = withUnistyles(Keyboard);
+diff --git a/packages/app/src/diagnostics/app-diagnostic-report.ts b/packages/app/src/diagnostics/app-diagnostic-report.ts
+index 3ba48fc..e1db5c3 100644
+--- a/packages/app/src/diagnostics/app-diagnostic-report.ts
++++ b/packages/app/src/diagnostics/app-diagnostic-report.ts
+@@ -22,7 +22,7 @@ export function formatAppDiagnosticHeader(input: {
+   isDesktopApp: boolean;
+   hostCount: number;
+ }): string {
+-  return formatDiagnosticSection("Paseo app diagnostics", [
++  return formatDiagnosticSection("Star Desktop app diagnostics", [
+     { label: "Collected at", value: new Date().toISOString() },
+     { label: "App version", value: input.appVersion ?? "unknown" },
+     { label: "Platform", value: input.platform },
+diff --git a/packages/app/src/i18n/resources.test.ts b/packages/app/src/i18n/resources.test.ts
+index 03a42a7..43947ec 100644
+--- a/packages/app/src/i18n/resources.test.ts
++++ b/packages/app/src/i18n/resources.test.ts
+@@ -466,7 +466,7 @@ describe("translation resources", () => {
+   });
+ 
+   it("includes onboarding and direct connection keys for the Batch 4E migration", () => {
+-    expect(en.onboarding.title).toBe("Welcome to Paseo");
++    expect(en.onboarding.title).toBe("Welcome to Star Desktop");
+     expect(en.onboarding.actions.settings).toBe("Settings");
+     expect(en.pairing.direct.title).toBe("Direct connection");
+     expect(en.pairing.direct.fields.host).toBe("Host");
+@@ -697,7 +697,7 @@ describe("translation resources", () => {
+     expect(en.message.compaction.completed).toBe("Context compacted");
+     expect(en.agentPanel.archived.callout).toBe("This agent is archived");
+     expect(en.agentPanel.archived.unarchive).toBe("Unarchive");
+-    expect(en.desktop.quitting.title).toBe("Quitting Paseo...");
++    expect(en.desktop.quitting.title).toBe("Quitting Star Desktop...");
+     expect(en.desktop.quitting.detail).toBe("Stopping the local daemon.");
+     expect(en.composer.attachments.dropImagesHere).toBe("Drop images here");
+   });
+@@ -758,7 +758,7 @@ describe("translation resources", () => {
+     );
+     expect(en.desktop.rosetta.title).toBe("Download the Apple Silicon build");
+     expect(en.desktop.rosetta.runningIntel).toBe(
+-      "You're running the Intel build of Paseo under Rosetta on Apple Silicon.",
++      "You're running the Intel build of Star Desktop under Rosetta on Apple Silicon.",
+     );
+     expect(en.desktop.rosetta.highCpu).toBe(
+       "This causes high CPU usage. Download the Apple Silicon build to fix it.",
+@@ -786,7 +786,7 @@ describe("translation resources", () => {
+     expect(en.desktop.permissions.empty.notifications).toBe(
+       "Notification status has not been checked yet.",
+     );
+-    expect(en.desktop.permissions.testNotification.title).toBe("Paseo notification test");
++    expect(en.desktop.permissions.testNotification.title).toBe("Star Desktop notification test");
+     expect(en.desktop.permissions.testNotification.failed).toBe("Failed to send notification.");
+   });
+ 
+diff --git a/packages/app/src/i18n/resources/ar.ts b/packages/app/src/i18n/resources/ar.ts
+index 7ab954d..48f5267 100644
+--- a/packages/app/src/i18n/resources/ar.ts
++++ b/packages/app/src/i18n/resources/ar.ts
+@@ -420,7 +420,7 @@ export const ar: TranslationResources = {
+       details: "تفاصيل",
+     },
+     dictation: {
+-      insecureContext: "افتح Paseo عبر HTTPS أو localhost لاستخدام الميكروفون.",
++      insecureContext: "افتح Star Desktop عبر HTTPS أو localhost لاستخدام الميكروفون.",
+       unsupported: "الإملاء غير متاح في هذا المتصفح.",
+       noMicrophone: "صِل ميكروفونًا وحاول مرة أخرى.",
+       permissionDenied: "اسمح بالوصول إلى الميكروفون وحاول مرة أخرى.",
+@@ -557,7 +557,7 @@ export const ar: TranslationResources = {
+       copied: "تم النسخ",
+     },
+     linkActions: {
+-      openInPaseo: "فتح في Paseo",
++      openInPaseo: "فتح في Star Desktop",
+       openInDefaultBrowser: "فتح في المتصفح الافتراضي",
+       openInExternalApp: "فتح في تطبيق خارجي",
+       copyLink: "نسخ الرابط",
+@@ -1046,7 +1046,7 @@ export const ar: TranslationResources = {
+           updateCurrent: "التحديث غير متاح لأن هذا الفرع محدث بالفعل باستخدام{{baseRef}}",
+           mergePrNoGithub: "دمج PR غير متاح الآن لأن GitHub غير متصل",
+           archiveNotWorktree:
+-            "الأرشيف غير متاح هنا لأنه لم يتم إنشاء مساحة العمل هذه كشجرة عمل Paseo",
++            "الأرشيف غير متاح هنا لأنه لم يتم إنشاء مساحة العمل هذه كشجرة عمل Star Desktop",
+           mergePrNoForge: "دمج {{noun}} غير متاح الآن لأن {{brand}} غير متصل",
+           mergePrMissing: "دمج PR غير متاح لأنه لا يوجد طلب سحب حتى الآن",
+           mergePrDraft: "دمج PR غير متاح لأن طلب السحب لا يزال مسودة",
+@@ -1417,7 +1417,7 @@ export const ar: TranslationResources = {
+       discord: "Discord",
+       github: "إنشاء مشكلة على GitHub",
+       whatsNew: "ما الجديد",
+-      appName: "Paseo",
++      appName: "Star Desktop",
+     },
+     sections: {
+       sessions: "السجل",
+@@ -1606,7 +1606,7 @@ export const ar: TranslationResources = {
+       close: "إغلاق النافذة",
+     },
+     quitting: {
+-      title: "جارٍ إنهاء Paseo...",
++      title: "جارٍ إنهاء Star Desktop...",
+       detail: "إيقاف البرنامج الخفي المحلي.",
+     },
+     daemon: {
+@@ -1621,20 +1621,20 @@ export const ar: TranslationResources = {
+       },
+       management: {
+         title: "إدارة البرنامج الخفي المدمج",
+-        hint: "اسمح لـ Paseo ببدء تشغيل البرنامج الخفي المدمج وإيقافه",
++        hint: "اسمح لـ Star Desktop ببدء تشغيل البرنامج الخفي المدمج وإيقافه",
+         pauseTitle: "وقفة المدمج في البرنامج الخفي",
+         pauseMessage:
+           "سيؤدي هذا إلى إيقاف البرنامج الخفي المدمج على الفور. سيتم إيقاف تشغيل الوكلاء والمحطات الطرفية المتصلة بالبرنامج الخفي المدمج.",
+         pauseAndStop: "وقفة وتوقف",
+         registrationFailed:
+-          "Built-in daemon started, but Paseo could not save the localhost connection. Toggle daemon management off and on again, or add localhost manually.",
++          "Built-in daemon started, but Star Desktop could not save the localhost connection. Toggle daemon management off and on again, or add localhost manually.",
+         pausedStopFailed:
+-          "تم إيقاف إدارة البرنامج الخفي المضمنة مؤقتًا، لكن لم يتمكن Paseo من إيقاف البرنامج الخفي.",
++          "تم إيقاف إدارة البرنامج الخفي المضمنة مؤقتًا، لكن لم يتمكن Star Desktop من إيقاف البرنامج الخفي.",
+         updateFailed: "غير قادر على تحديث إدارة البرنامج الخفي المضمنة.",
+       },
+       keepRunning: {
+         title: "استمر في تشغيل البرنامج الخفي بعد الإقلاع عن التدخين",
+-        hint: "يستمر تشغيل Daemon عند إنهاء Paseo",
++        hint: "يستمر تشغيل Daemon عند إنهاء Star Desktop",
+       },
+       logs: {
+         title: "ملف السجل",
+@@ -1717,7 +1717,7 @@ export const ar: TranslationResources = {
+     },
+     rosetta: {
+       title: "قم بتنزيل نسخة Apple Silicon",
+-      runningIntel: "أنت تقوم بتشغيل إصدار Intel من Paseo ضمن Rosetta على Apple Silicon.",
++      runningIntel: "أنت تقوم بتشغيل إصدار Intel من Star Desktop ضمن Rosetta على Apple Silicon.",
+       highCpu:
+         "يؤدي هذا إلى ارتفاع استخدام وحدة المعالجة المركزية. قم بتنزيل إصدار Apple Silicon لإصلاحه.",
+       download: "تحميل",
+@@ -1760,7 +1760,7 @@ export const ar: TranslationResources = {
+         microphone: "لم يتم التحقق من حالة الميكروفون بعد.",
+       },
+       testNotification: {
+-        title: "اختبار الإخطار Paseo",
++        title: "اختبار الإخطار Star Desktop",
+         body: "إذا كان بإمكانك رؤية ذلك، فهذا يعني أن إشعارات سطح المكتب تعمل.",
+         notDelivered: "لم يتم تسليم الإخطار. تحقق من إعدادات النظام > الإشعارات.",
+         failed: "فشل في إرسال الإخطار.",
+@@ -1769,14 +1769,14 @@ export const ar: TranslationResources = {
+     integrations: {
+       cli: {
+         statusFailed: "غير قادر على التحقق من حالة تثبيت CLI.",
+-        installFailed: "غير قادر على تثبيت PaseoCLI.",
++        installFailed: "غير قادر على تثبيت Star DesktopCLI.",
+         uninstallFailed: "تعذر إلغاء تثبيت Paseo CLI.",
+-        keptForeign: "تم الإبقاء على أمر paseo لم يثبته Paseo. احذفه بنفسك لإلغاء تثبيته.",
++        keptForeign: "تم الإبقاء على أمر paseo لم يثبته Star Desktop. احذفه بنفسك لإلغاء تثبيته.",
+       },
+     },
+   },
+   rootError: {
+-    title: "واجه Paseo مشكلة.",
++    title: "واجه Star Desktop مشكلة.",
+     body: "جرّب مرة أخرى لإعادة تحميل التطبيق. إذا استمر حدوث ذلك، فأرفق التفاصيل أدناه عند الإبلاغ عنه.",
+     details: "التفاصيل",
+   },
+@@ -1878,7 +1878,7 @@ export const ar: TranslationResources = {
+   },
+   onboarding: {
+     setup: {
+-      title: "Paseo",
++      title: "Star Desktop",
+       stepCounter: "الخطوة {{current}} من {{total}}",
+       skip: "تخطي الإعداد",
+       continue: "متابعة",
+@@ -1886,13 +1886,13 @@ export const ar: TranslationResources = {
+       steps: {
+         appearance: {
+           label: "المظهر",
+-          title: "مرحبًا بك في Paseo",
++          title: "مرحبًا بك في Star Desktop",
+           description: "لنبدأ باختيار المظهر",
+         },
+         providers: {
+           label: "المزوّدون",
+           title: "مزوّدوك",
+-          description: "يشغّل Paseo أدوات CLI للوكلاء المثبتة على هذا الكمبيوتر",
++          description: "يشغّل Star Desktop أدوات CLI للوكلاء المثبتة على هذا الكمبيوتر",
+         },
+         projects: {
+           label: "المشاريع",
+@@ -1912,20 +1912,20 @@ export const ar: TranslationResources = {
+         },
+         orchestration: {
+           label: "التنسيق",
+-          title: "اسمح للوكلاء باستخدام Paseo",
++          title: "اسمح للوكلاء باستخدام Star Desktop",
+           description: "اسمح لوكلائك بإنشاء مساحات عمل والتحدث مع وكلاء آخرين",
+         },
+         phone: {
+           label: "الجوال",
+           title: "خذ وكلاءك معك",
+           description:
+-            "يتيح لك تطبيق الجوال الأصلي كامل الميزات التحكم في أي كمبيوتر يعمل عليه Paseo من هاتفك",
++            "يتيح لك تطبيق الجوال الأصلي كامل الميزات التحكم في أي كمبيوتر يعمل عليه Star Desktop من هاتفك",
+           appStore: "App Store",
+           googlePlay: "Google Play",
+         },
+       },
+     },
+-    title: "مرحبا بكم في Paseo",
++    title: "مرحبا بكم في Star Desktop",
+     subtitle: "قم بتوصيل جهاز الكمبيوتر الخاص بك للبدء",
+     actions: {
+       settings: "إعدادات",
+@@ -2170,9 +2170,9 @@ export const ar: TranslationResources = {
+       description: "رفض هذا المضيف كلمة المرور المحفوظة.",
+     },
+     updateRequired: {
+-      title: "حدّث Paseo للاتصال",
+-      incompatibleDescription: "يتطلب هذا المضيف إصدارًا أحدث من Paseo.",
+-      unsupportedAuthDescription: "يتطلب هذا المضيف طريقة تسجيل دخول لا يدعمها هذا الإصدار من Paseo.",
++      title: "حدّث Star Desktop للاتصال",
++      incompatibleDescription: "يتطلب هذا المضيف إصدارًا أحدث من Star Desktop.",
++      unsupportedAuthDescription: "يتطلب هذا المضيف طريقة تسجيل دخول لا يدعمها هذا الإصدار من Star Desktop.",
+     },
+     pairingRequired: {
+       title: "الإقران مطلوب",
+@@ -2223,7 +2223,7 @@ export const ar: TranslationResources = {
+       keyChanged: {
+         title: "تغيّرت هوية المضيف",
+         description:
+-          "يستخدم هذا الرابط معرّف المضيف نفسه الخاص بـ «{{label}}»، لكن بمفتاح تشفير مختلف. يحدث هذا إذا أعدت ضبط Paseo على ذلك الجهاز، أو إذا كان شخص ما يحاول انتحال هوية مضيفك.",
++          "يستخدم هذا الرابط معرّف المضيف نفسه الخاص بـ «{{label}}»، لكن بمفتاح تشفير مختلف. يحدث هذا إذا أعدت ضبط Star Desktop على ذلك الجهاز، أو إذا كان شخص ما يحاول انتحال هوية مضيفك.",
+         passwordNote:
+           "يؤدي استبدال الهوية إلى مسح أي كلمة مرور محفوظة لهذا المضيف. تابع فقط إذا أعدت ضبط هذا المضيف بنفسك.",
+         savedKeyLabel: "المفتاح المحفوظ",
+@@ -2294,7 +2294,7 @@ export const ar: TranslationResources = {
+     },
+     remoteSsh: {
+       title: "SSH عن بُعد",
+-      helper: "الاتصال بخادم Paseo يعمل على المضيف البعيد.",
++      helper: "الاتصال بخادم Star Desktop يعمل على المضيف البعيد.",
+       fields: {
+         target: "مضيف SSH",
+         password: "كلمة مرور الدايمون",
+@@ -2363,9 +2363,9 @@ export const ar: TranslationResources = {
+         "بدون التتابع، اتصل مباشرة عبر TCP أو Tailscale أو شبكة VPN أخرى. لن يتم إنشاء رمز QR.",
+       tailscaleDocs: "إعداد Tailscale",
+       tailscaleDocsAccessibility: "اقرأ كيفية الاتصال عبر Tailscale",
+-      updateRequired: "حدّث المضيف لتمكين التتابع من Paseo Desktop.",
++      updateRequired: "حدّث المضيف لتمكين التتابع من Star Desktop.",
+       unavailable: "عرض الاقتران غير متاح.",
+-      hint: "قم بمسح رمز QR هذا باستخدام Paseo على هاتفك، أو انسخ الرابط أدناه.",
++      hint: "قم بمسح رمز QR هذا باستخدام Star Desktop على هاتفك، أو انسخ الرابط أدناه.",
+       securityWarning:
+         "تعامل مع رابط الاقتران هذا ككلمة مرور. يمكن لأي شخص يملكه الوصول إلى هذا البرنامج الخفي.",
+       passwordProtected:
+@@ -2402,7 +2402,7 @@ export const ar: TranslationResources = {
+   serviceUrl: {
+     title: "افتح الخدمة URL",
+     message: "افتح{{url}}؟",
+-    inPaseo: "في Paseo",
++    inPaseo: "في Star Desktop",
+     externalBrowser: "متصفح خارجي",
+     dontAskAgain: "لا تسأل مرة أخرى",
+   },
+@@ -2459,7 +2459,7 @@ export const ar: TranslationResources = {
+         alwaysUseFilename: "استخدام دائمًا لـ {{filename}}",
+         option: "{{title}} — {{owner}}",
+         builtin: {
+-          owner: "Paseo",
++          owner: "Star Desktop",
+           markdown: "Markdown",
+           html: "HTML",
+           image: "صورة",
+@@ -2556,8 +2556,8 @@ export const ar: TranslationResources = {
+       other: "استخدم {{count}} أدوات أخرى",
+     },
+     paseoCalls: {
+-      one: "استدعى Paseo {{count}} مرة",
+-      other: "استدعى Paseo {{count}} مرات",
++      one: "استدعى Star Desktop {{count}} مرة",
++      other: "استدعى Star Desktop {{count}} مرات",
+     },
+     and: "و",
+   },
+@@ -2764,7 +2764,7 @@ export const ar: TranslationResources = {
+       backToHosts: "العودة إلى المضيفين",
+       routesTitle: "كيف يتصل هذا الجهاز",
+       routesInfo:
+-        "المسارات المحفوظة التي يستخدمها هذا الجهاز للوصول إلى هذا المضيف. يختار Paseo أسرع مسار متاح.",
++        "المسارات المحفوظة التي يستخدمها هذا الجهاز للوصول إلى هذا المضيف. يختار Star Desktop أسرع مسار متاح.",
+       addRoute: "إضافة مسار",
+       activeRoute: "نشط",
+     },
+@@ -2835,7 +2835,7 @@ export const ar: TranslationResources = {
+       send: "إرسال",
+       sending: "جارٍ الإرسال...",
+       sentTitle: "تم إرسال إشعار الاختبار",
+-      sentDescription: "سلّم Paseo الإشعار إلى نظام التشغيل.",
++      sentDescription: "سلّم Star Desktop الإشعار إلى نظام التشغيل.",
+       sendFailedTitle: "تعذر إرسال إشعار الاختبار",
+     },
+     hostSections: {
+@@ -2858,14 +2858,14 @@ export const ar: TranslationResources = {
+     metadataGeneration: {
+       title: "إنشاء البيانات الوصفية",
+       description:
+-        "اختر النموذج والتعليمات التي يستخدمها Paseo لعناوين مساحات العمل وأسماء الفروع ورسائل الالتزام ومسودات طلبات السحب",
++        "اختر النموذج والتعليمات التي يستخدمها Star Desktop لعناوين مساحات العمل وأسماء الفروع ورسائل الالتزام ومسودات طلبات السحب",
+       selection: "اختيار النموذج",
+       automatic: "تلقائي",
+       preferred: "يدوي",
+-      automaticHint: "يختار Paseo نموذجًا سريعًا متاحًا",
+-      preferredHint: "اختر النموذج الذي يستخدمه Paseo",
++      automaticHint: "يختار Star Desktop نموذجًا سريعًا متاحًا",
++      preferredHint: "اختر النموذج الذي يستخدمه Star Desktop",
+       model: "النموذج",
+-      modelHint: "يُستخدم هذا النموذج فقط. إذا فشل، لا يجرّب Paseo نموذجًا آخر",
++      modelHint: "يُستخدم هذا النموذج فقط. إذا فشل، لا يجرّب Star Desktop نموذجًا آخر",
+       instructions: "التعليمات",
+       instructionsHint: "تُطبَّق على جميع البيانات الوصفية المنشأة على هذا المضيف",
+       instructionsPlaceholder:
+@@ -2947,10 +2947,10 @@ export const ar: TranslationResources = {
+       pluginExecutionBypass: {
+         label: "تشغيل الإضافات دون سؤال",
+         description:
+-          "يمكن لأي مضيف متصل تشغيل تعليمات الإضافات داخل Paseo والوصول إلى المضيفين الآخرين",
++          "يمكن لأي مضيف متصل تشغيل تعليمات الإضافات داخل Star Desktop والوصول إلى المضيفين الآخرين",
+         confirmTitle: "تشغيل الإضافات دون سؤال؟",
+         confirmMessage:
+-          "يمكن لأي مضيف متصل تشغيل تعليمات الإضافات داخل Paseo والوصول إلى المضيفين المتصلين الآخرين. فعّل هذا الخيار فقط إذا كنت تثق بكل مضيف تتصل به.",
++          "يمكن لأي مضيف متصل تشغيل تعليمات الإضافات داخل Star Desktop والوصول إلى المضيفين المتصلين الآخرين. فعّل هذا الخيار فقط إذا كنت تثق بكل مضيف تتصل به.",
+         confirmAction: "تفعيل",
+       },
+       externalAppLinks: {
+@@ -3025,7 +3025,7 @@ export const ar: TranslationResources = {
+       serviceUrls: {
+         options: {
+           ask: "بسأل",
+-          inApp: "في Paseo",
++          inApp: "في Star Desktop",
+           external: "متصفح خارجي",
+         },
+       },
+@@ -3118,13 +3118,13 @@ export const ar: TranslationResources = {
+         label: "تحديثات التطبيق",
+         readyToInstall: "جاهز للتثبيت:{{version}}",
+         downloadTitle: "تنزيل تحديث سطح المكتب",
+-        downloadMessage: "سيؤدي هذا إلى تنزيل تحديث Paseo وتثبيته على هذا الكمبيوتر",
++        downloadMessage: "سيؤدي هذا إلى تنزيل تحديث Star Desktop وتثبيته على هذا الكمبيوتر",
+         downloadConfirm: "تنزيل وتثبيت",
+         download: "تنزيل",
+         downloadTo: "تنزيل {{version}}",
+         downloading: "جارٍ التنزيل...",
+         installTitle: "تثبيت تحديث سطح المكتب",
+-        installMessage: "يؤدي هذا إلى تحديث Paseo على هذا الكمبيوتر",
++        installMessage: "يؤدي هذا إلى تحديث Star Desktop على هذا الكمبيوتر",
+         installConfirm: "تثبيت التحديث",
+         update: "تحديث",
+         updateTo: "التحديث إلى{{version}}",
+@@ -3403,12 +3403,12 @@ export const ar: TranslationResources = {
+         ...en.settings.host.skills,
+         sectionTitle: "مهارات التنسيق",
+         title: "مهارات التنسيق",
+-        description: "علّم وكلاءك كيفية استخدام أدوات Paseo",
++        description: "علّم وكلاءك كيفية استخدام أدوات Star Desktop",
+         updateAvailable: "التحديث متاح",
+-        updateTitle: "تحديث مهارات Paseo ؟",
+-        uninstallTitle: "إلغاء تثبيت مهارات Paseo ؟",
++        updateTitle: "تحديث مهارات Star Desktop ؟",
++        uninstallTitle: "إلغاء تثبيت مهارات Star Desktop ؟",
+         uninstallMessage:
+-          "يزيل جميع مهارات تنسيق Paseo من ~/.agents و~/.claude و~/.codex و~/.gemini/config.",
++          "يزيل جميع مهارات تنسيق Star Desktop من ~/.agents و~/.claude و~/.codex و~/.gemini/config.",
+         choose: "اختيار المهارات",
+         chooseAll: "كل المهارات",
+         chooseAllHint: "أبقِ جميع المهارات المرفقة مثبتة، بما فيها ما يُضاف لاحقًا.",
+@@ -3457,7 +3457,7 @@ export const ar: TranslationResources = {
+           },
+           browser: {
+             title: "المتصفح",
+-            hint: "التحكم في علامات تبويب متصفح Paseo بما في ذلك الجلسات المسجّل الدخول إليها. فعّل هذا الخيار فقط للوكلاء الموثوقين.",
++            hint: "التحكم في علامات تبويب متصفح Star Desktop بما في ذلك الجلسات المسجّل الدخول إليها. فعّل هذا الخيار فقط للوكلاء الموثوقين.",
+           },
+         },
+       },
+@@ -3466,7 +3466,7 @@ export const ar: TranslationResources = {
+         unavailable: "اتصل بهذا المضيف لإدارة التنسيق",
+         enableTools: {
+           title: "تمكين الأدوات",
+-          hint: "يسمح لـ Paseo والإضافات بتوفير الأدوات للوكلاء.",
++          hint: "يسمح لـ Star Desktop والإضافات بتوفير الأدوات للوكلاء.",
+           accessibilityLabel: "تمكين الأدوات",
+           updateFailed: "تعذر تحديث الأدوات.",
+         },
+@@ -3614,10 +3614,10 @@ export const ar: TranslationResources = {
+             "هذا المضيف غير متصل. انتظر حتى يصبح متصلاً بالإنترنت قبل إعادة التشغيل.",
+           offlineTitle: "Host غير متصل",
+           offlineMessage:
+-            "هذا المضيف غير متصل.  يقوم Paseo بإعادة الاتصال تلقائيًا - انتظر حتى يتم الاتصال بالإنترنت مرة أخرى قبل إعادة التشغيل.",
++            "هذا المضيف غير متصل.  يقوم Star Desktop بإعادة الاتصال تلقائيًا - انتظر حتى يتم الاتصال بالإنترنت مرة أخرى قبل إعادة التشغيل.",
+           requestFailedTitle: "خطأ",
+           requestFailedMessage:
+-            "فشل في إرسال طلب إعادة التشغيل.  يقوم Paseo بإعادة الاتصال تلقائيًا - حاول مرة أخرى بمجرد ظهور المضيف على أنه متصل بالإنترنت.",
++            "فشل في إرسال طلب إعادة التشغيل.  يقوم Star Desktop بإعادة الاتصال تلقائيًا - حاول مرة أخرى بمجرد ظهور المضيف على أنه متصل بالإنترنت.",
+           closeTerminals: "إعادة التشغيل وإغلاق الطرفيات",
+           closeTerminalsHint: "يعيد التشغيل ويغلق أيضًا كل الطرفيات المفتوحة على هذا المضيف.",
+           closeTerminalsConfirmMessage:
+@@ -3626,7 +3626,7 @@ export const ar: TranslationResources = {
+         },
+         update: {
+           desktopManagedHint:
+-            "يدير Paseo Desktop هذا البرنامج الخفي. حدّث Paseo Desktop على المضيف.",
++            "يدير Star Desktop هذا البرنامج الخفي. حدّث Star Desktop على المضيف.",
+           title: "Update daemon",
+           hint: "Update the daemon to the latest version and restart it",
+           confirm: "Update",
+@@ -3831,7 +3831,7 @@ export const ar: TranslationResources = {
+         newScript: "نص جديد",
+         editScript: "تحرير{{name}}",
+         runAsService: "تشغيل كخدمة",
+-        serviceHint: "يشرف Paseo على العملية ويعين منفذًا عبر $PASEO_PORT",
++        serviceHint: "يشرف Star Desktop على العملية ويعين منفذًا عبر $PASEO_PORT",
+         actions: {
+           add: "إضافة البرنامج النصي",
+           edit: "يحرر",
+@@ -3840,7 +3840,7 @@ export const ar: TranslationResources = {
+       },
+       metadata: {
+         title: "توليد البيانات الوصفية",
+-        info: "تعليمات خاصة بالمشروع يتم إدخالها في الذكاء الاصطناعي الذي يستخدمه Paseo لإنشاء بيانات التعريف - استخدمها لفرض اصطلاحات فريقك مثل تسمية الفرع أو نمط الالتزام أو تنسيق PR",
++        info: "تعليمات خاصة بالمشروع يتم إدخالها في الذكاء الاصطناعي الذي يستخدمه Star Desktop لإنشاء بيانات التعريف - استخدمها لفرض اصطلاحات فريقك مثل تسمية الفرع أو نمط الالتزام أو تنسيق PR",
+         branchName: "اسماء الفروع",
+         branchNamePlaceholder: "بادئة الفروع بـ fet/ أو Fix/, mb/ للفروع الشخصية",
+         commitMessage: "ارتكاب الرسائل",
+diff --git a/packages/app/src/i18n/resources/en.ts b/packages/app/src/i18n/resources/en.ts
+index a78ab36..bc170e9 100644
+--- a/packages/app/src/i18n/resources/en.ts
++++ b/packages/app/src/i18n/resources/en.ts
+@@ -419,7 +419,7 @@ export const en = {
+       details: "Details",
+     },
+     dictation: {
+-      insecureContext: "Open Paseo over HTTPS or localhost to use the microphone.",
++      insecureContext: "Open Star Desktop over HTTPS or localhost to use the microphone.",
+       unsupported: "Dictation is unavailable in this browser.",
+       noMicrophone: "Connect a microphone and try again.",
+       permissionDenied: "Allow microphone access and try again.",
+@@ -556,7 +556,7 @@ export const en = {
+       copied: "Copied",
+     },
+     linkActions: {
+-      openInPaseo: "Open in Paseo",
++      openInPaseo: "Open in Star Desktop",
+       openInDefaultBrowser: "Open in default browser",
+       openInExternalApp: "Open in external app",
+       copyLink: "Copy link",
+@@ -1055,7 +1055,7 @@ export const en = {
+             "Update isn't available because this branch is already up to date with {{baseRef}}",
+           mergePrNoGithub: "Merge PR isn't available right now because GitHub isn't connected",
+           archiveNotWorktree:
+-            "Archive isn't available here because this workspace was not created as a Paseo worktree",
++            "Archive isn't available here because this workspace was not created as a Star Desktop worktree",
+           mergePrNoForge:
+             "Merge {{noun}} isn't available right now because {{brand}} isn't connected",
+           mergePrMissing: "Merge PR isn't available because there isn't a pull request yet",
+@@ -1428,7 +1428,7 @@ export const en = {
+       discord: "Discord",
+       github: "Create GitHub issue",
+       whatsNew: "What's new",
+-      appName: "Paseo",
++      appName: "Star Desktop",
+     },
+     sections: {
+       sessions: "History",
+@@ -1617,7 +1617,7 @@ export const en = {
+       close: "Close window",
+     },
+     quitting: {
+-      title: "Quitting Paseo...",
++      title: "Quitting Star Desktop...",
+       detail: "Stopping the local daemon.",
+     },
+     daemon: {
+@@ -1648,20 +1648,20 @@ export const en = {
+       },
+       management: {
+         title: "Manage built-in daemon",
+-        hint: "Let Paseo start and stop the built-in daemon",
++        hint: "Let Star Desktop start and stop the built-in daemon",
+         pauseTitle: "Pause built-in daemon",
+         pauseMessage:
+           "This will stop the built-in daemon immediately. Running agents and terminals connected to the built-in daemon will be stopped.",
+         pauseAndStop: "Pause and stop",
+         registrationFailed:
+-          "Built-in daemon started, but Paseo could not save the localhost connection. Toggle daemon management off and on again, or add localhost manually.",
++          "Built-in daemon started, but Star Desktop could not save the localhost connection. Toggle daemon management off and on again, or add localhost manually.",
+         pausedStopFailed:
+-          "Built-in daemon management was paused, but Paseo could not stop the daemon.",
++          "Built-in daemon management was paused, but Star Desktop could not stop the daemon.",
+         updateFailed: "Unable to update built-in daemon management.",
+       },
+       keepRunning: {
+         title: "Keep daemon running after quit",
+-        hint: "Daemon keeps running when you quit Paseo",
++        hint: "Daemon keeps running when you quit Star Desktop",
+       },
+       logs: {
+         title: "Log file",
+@@ -1745,7 +1745,7 @@ export const en = {
+     },
+     rosetta: {
+       title: "Download the Apple Silicon build",
+-      runningIntel: "You're running the Intel build of Paseo under Rosetta on Apple Silicon.",
++      runningIntel: "You're running the Intel build of Star Desktop under Rosetta on Apple Silicon.",
+       highCpu: "This causes high CPU usage. Download the Apple Silicon build to fix it.",
+       download: "Download",
+     },
+@@ -1787,7 +1787,7 @@ export const en = {
+         microphone: "Microphone status has not been checked yet.",
+       },
+       testNotification: {
+-        title: "Paseo notification test",
++        title: "Star Desktop notification test",
+         body: "If you can see this, desktop notifications work.",
+         notDelivered: "Notification was not delivered. Check System Settings > Notifications.",
+         failed: "Failed to send notification.",
+@@ -1804,7 +1804,7 @@ export const en = {
+     },
+   },
+   rootError: {
+-    title: "Paseo ran into a problem.",
++    title: "Star Desktop ran into a problem.",
+     body: "Try again to reload the app. If this keeps happening, include the details below when you report it.",
+     details: "Details",
+   },
+@@ -1907,7 +1907,7 @@ export const en = {
+   },
+   onboarding: {
+     setup: {
+-      title: "Paseo",
++      title: "Star Desktop",
+       stepCounter: "Step {{current}} of {{total}}",
+       skip: "Skip setup",
+       continue: "Continue",
+@@ -1915,13 +1915,13 @@ export const en = {
+       steps: {
+         appearance: {
+           label: "Appearance",
+-          title: "Welcome to Paseo",
++          title: "Welcome to Star Desktop",
+           description: "Let's start by picking a look",
+         },
+         providers: {
+           label: "Providers",
+           title: "Your providers",
+-          description: "Paseo runs the agent CLIs already on this computer",
++          description: "Star Desktop runs the agent CLIs already on this computer",
+         },
+         projects: {
+           label: "Projects",
+@@ -1941,20 +1941,20 @@ export const en = {
+         },
+         orchestration: {
+           label: "Orchestration",
+-          title: "Let agents use Paseo",
++          title: "Let agents use Star Desktop",
+           description: "Let your agents create workspaces and talk to other agents",
+         },
+         phone: {
+           label: "Mobile",
+           title: "Take your agents with you",
+           description:
+-            "The fully featured native mobile app allows you to control any Paseo computer from your phone",
++            "The fully featured native mobile app allows you to control any Star Desktop computer from your phone",
+           appStore: "App Store",
+           googlePlay: "Google Play",
+         },
+       },
+     },
+-    title: "Welcome to Paseo",
++    title: "Welcome to Star Desktop",
+     subtitle: "Connect your computer to get started",
+     actions: {
+       settings: "Settings",
+@@ -2201,10 +2201,10 @@ export const en = {
+       description: "The saved password was rejected by this host.",
+     },
+     updateRequired: {
+-      title: "Update Paseo to connect",
+-      incompatibleDescription: "This host requires a newer version of Paseo.",
++      title: "Update Star Desktop to connect",
++      incompatibleDescription: "This host requires a newer version of Star Desktop.",
+       unsupportedAuthDescription:
+-        "This host requires a sign-in method this version of Paseo does not support.",
++        "This host requires a sign-in method this version of Star Desktop does not support.",
+     },
+     pairingRequired: {
+       title: "Pairing required",
+@@ -2255,7 +2255,7 @@ export const en = {
+       keyChanged: {
+         title: "Host identity changed",
+         description:
+-          "This link uses the same host ID as “{{label}}”, but a different encryption key. This happens if you reset Paseo on that machine, or if someone is trying to impersonate your host.",
++          "This link uses the same host ID as “{{label}}”, but a different encryption key. This happens if you reset Star Desktop on that machine, or if someone is trying to impersonate your host.",
+         passwordNote:
+           "Replacing the identity clears any saved password for this host. Only continue if you reset this host yourself.",
+         savedKeyLabel: "Saved key",
+@@ -2325,7 +2325,7 @@ export const en = {
+     },
+     remoteSsh: {
+       title: "Remote SSH",
+-      helper: "Connect to a Paseo daemon running on the remote host.",
++      helper: "Connect to a Star Desktop daemon running on the remote host.",
+       fields: {
+         target: "SSH host",
+         password: "Daemon password",
+@@ -2397,7 +2397,7 @@ export const en = {
+       tailscaleDocsAccessibility: "Read how to connect over Tailscale",
+       updateRequired: "Update the host to enable relay from Paseo Desktop.",
+       unavailable: "Pairing offer unavailable.",
+-      hint: "Scan this QR code with Paseo on your phone, or copy the link below.",
++      hint: "Scan this QR code with Star Desktop on your phone, or copy the link below.",
+       securityWarning:
+         "Treat this pairing link like a password. Anyone with it can access this daemon.",
+       passwordProtected:
+@@ -2434,7 +2434,7 @@ export const en = {
+   serviceUrl: {
+     title: "Open service URL",
+     message: "Open {{url}}?",
+-    inPaseo: "In Paseo",
++    inPaseo: "In Star Desktop",
+     externalBrowser: "External browser",
+     dontAskAgain: "Don't ask again",
+   },
+@@ -2491,7 +2491,7 @@ export const en = {
+         alwaysUseFilename: "Always use for {{filename}}",
+         option: "{{title}} — {{owner}}",
+         builtin: {
+-          owner: "Paseo",
++          owner: "Star Desktop",
+           markdown: "Markdown",
+           html: "HTML",
+           image: "Image",
+@@ -2588,8 +2588,8 @@ export const en = {
+       other: "used {{count}} other tools",
+     },
+     paseoCalls: {
+-      one: "called Paseo {{count}} time",
+-      other: "called Paseo {{count}} times",
++      one: "called Star Desktop {{count}} time",
++      other: "called Star Desktop {{count}} times",
+     },
+     and: "and",
+   },
+@@ -2760,7 +2760,7 @@ export const en = {
+       backToHosts: "Back to hosts",
+       routesTitle: "How this device connects",
+       routesInfo:
+-        "Saved routes this device uses to reach this host. Paseo picks the fastest available route.",
++        "Saved routes this device uses to reach this host. Star Desktop picks the fastest available route.",
+       addRoute: "Add route",
+       activeRoute: "Active",
+     },
+@@ -2870,7 +2870,7 @@ export const en = {
+       send: "Send",
+       sending: "Sending...",
+       sentTitle: "Test notification sent",
+-      sentDescription: "Paseo handed the notification to the operating system.",
++      sentDescription: "Star Desktop handed the notification to the operating system.",
+       sendFailedTitle: "Unable to send test notification",
+     },
+     hostSections: {
+@@ -2902,7 +2902,7 @@ export const en = {
+       clientExecution: {
+         promptTitle: "Allow plugin in this app?",
+         promptDescription:
+-          "This plugin runs unsandboxed code in Paseo and can reach your connected hosts. Only allow plugins you trust.",
++          "This plugin runs unsandboxed code in Star Desktop and can reach your connected hosts. Only allow plugins you trust.",
+         pluginLabel: "Plugin",
+         hostLabel: "Host",
+         queueProgress: "{{step}} of {{total}}",
+@@ -2976,14 +2976,14 @@ export const en = {
+     metadataGeneration: {
+       title: "Metadata generation",
+       description:
+-        "Choose the model and instructions Paseo uses for workspace titles, branch names, commit messages, and pull request drafts",
++        "Choose the model and instructions Star Desktop uses for workspace titles, branch names, commit messages, and pull request drafts",
+       selection: "Model selection",
+       automatic: "Automatic",
+       preferred: "Manual",
+-      automaticHint: "Paseo picks a fast available model",
+-      preferredHint: "Choose the model Paseo uses",
++      automaticHint: "Star Desktop picks a fast available model",
++      preferredHint: "Choose the model Star Desktop uses",
+       model: "Model",
+-      modelHint: "Only this model is used. If it fails, Paseo does not try another model",
++      modelHint: "Only this model is used. If it fails, Star Desktop does not try another model",
+       instructions: "Instructions",
+       instructionsHint: "Applied to all generated metadata on this host",
+       instructionsPlaceholder:
+@@ -3065,10 +3065,10 @@ export const en = {
+       pluginExecutionBypass: {
+         label: "Run plugins without asking",
+         description:
+-          "Any connected host can run plugin code inside Paseo and reach your other hosts",
++          "Any connected host can run plugin code inside Star Desktop and reach your other hosts",
+         confirmTitle: "Run plugins without asking?",
+         confirmMessage:
+-          "Any connected host can run plugin code inside Paseo and reach your other connected hosts. Only turn this on if you trust every host you connect to.",
++          "Any connected host can run plugin code inside Star Desktop and reach your other connected hosts. Only turn this on if you trust every host you connect to.",
+         confirmAction: "Turn on",
+       },
+       externalAppLinks: {
+@@ -3143,7 +3143,7 @@ export const en = {
+       serviceUrls: {
+         options: {
+           ask: "Ask",
+-          inApp: "In Paseo",
++          inApp: "In Star Desktop",
+           external: "External browser",
+         },
+       },
+@@ -3236,13 +3236,13 @@ export const en = {
+         label: "App updates",
+         readyToInstall: "Ready to install: {{version}}",
+         downloadTitle: "Download desktop update",
+-        downloadMessage: "This downloads and installs the Paseo update on this computer",
++        downloadMessage: "This downloads and installs the Star Desktop update on this computer",
+         downloadConfirm: "Download & install",
+         download: "Download",
+         downloadTo: "Download {{version}}",
+         downloading: "Downloading...",
+         installTitle: "Install desktop update",
+-        installMessage: "This updates Paseo on this computer",
++        installMessage: "This updates Star Desktop on this computer",
+         installConfirm: "Install update",
+         update: "Update",
+         updateTo: "Update to {{version}}",
+@@ -3518,7 +3518,7 @@ export const en = {
+       },
+       skills: {
+         sectionTitle: "Skills",
+-        title: "Paseo skills",
++        title: "Star Desktop skills",
+         description: "Install bundled help, plugin, and orchestration skills",
+         docs: "Skills",
+         openDocs: "Open skills documentation",
+@@ -3529,8 +3529,8 @@ export const en = {
+         uninstallFailed: "Unable to uninstall orchestration skills.",
+         saveSelectionFailed: "Unable to save the orchestration skills selection.",
+         updateAvailable: "Update available",
+-        updateTitle: "Update Paseo skills?",
+-        uninstallTitle: "Uninstall Paseo skills?",
++        updateTitle: "Update Star Desktop skills?",
++        uninstallTitle: "Uninstall Star Desktop skills?",
+         uninstallMessage:
+           "Removes all Paseo orchestration skills from ~/.agents, ~/.claude, ~/.codex, and ~/.gemini/config on this host.",
+         choose: "Choose skills",
+@@ -3577,7 +3577,7 @@ export const en = {
+           },
+           browser: {
+             title: "Browser",
+-            hint: "Control Paseo browser tabs, including logged-in state. Enable only for agents you trust.",
++            hint: "Control Star Desktop browser tabs, including logged-in state. Enable only for agents you trust.",
+           },
+         },
+       },
+@@ -3586,7 +3586,7 @@ export const en = {
+         unavailable: "Connect to this host to manage orchestration",
+         enableTools: {
+           title: "Enable tools",
+-          hint: "Let Paseo and plugins give tools to agents.",
++          hint: "Let Star Desktop and plugins give tools to agents.",
+           accessibilityLabel: "Enable tools",
+           updateFailed: "Unable to update tools.",
+         },
+@@ -3735,10 +3735,10 @@ export const en = {
+             "This host is not connected. Wait for it to come online before restarting.",
+           offlineTitle: "Host offline",
+           offlineMessage:
+-            "This host is offline. Paseo reconnects automatically-wait until it's back online before restarting.",
++            "This host is offline. Star Desktop reconnects automatically-wait until it's back online before restarting.",
+           requestFailedTitle: "Error",
+           requestFailedMessage:
+-            "Failed to send the restart request. Paseo reconnects automatically-try again once the host shows as online.",
++            "Failed to send the restart request. Star Desktop reconnects automatically-try again once the host shows as online.",
+           closeTerminals: "Restart and close terminals",
+           closeTerminalsHint: "Restart and also close every terminal running on this host.",
+           closeTerminalsConfirmMessage:
+@@ -3747,7 +3747,7 @@ export const en = {
+         },
+         update: {
+           desktopManagedHint:
+-            "This daemon is managed by Paseo Desktop. Update Paseo Desktop on the host.",
++            "This daemon is managed by Star Desktop. Update Star Desktop on the host.",
+           title: "Update daemon",
+           hint: "Update the daemon to the latest version and restart it",
+           confirm: "Update",
+@@ -3953,7 +3953,7 @@ export const en = {
+         newScript: "New script",
+         editScript: "Edit {{name}}",
+         runAsService: "Run as a service",
+-        serviceHint: "Paseo supervises the process and assigns a port via $PASEO_PORT",
++        serviceHint: "Star Desktop supervises the process and assigns a port via $PASEO_PORT",
+         actions: {
+           add: "Add script",
+           edit: "Edit",
+@@ -3962,7 +3962,7 @@ export const en = {
+       },
+       metadata: {
+         title: "Metadata generation",
+-        info: "Project-specific instructions injected into the AI prompts Paseo uses to generate metadata - use them to enforce your team's conventions like branch naming, commit style, or PR format",
++        info: "Project-specific instructions injected into the AI prompts Star Desktop uses to generate metadata - use them to enforce your team's conventions like branch naming, commit style, or PR format",
+         branchName: "Branch names",
+         branchNamePlaceholder: "Prefix branches with feat/ or fix/, mb/ for personal branches",
+         commitMessage: "Commit messages",
+diff --git a/packages/app/src/i18n/resources/es.ts b/packages/app/src/i18n/resources/es.ts
+index 631829b..0d07991 100644
+--- a/packages/app/src/i18n/resources/es.ts
++++ b/packages/app/src/i18n/resources/es.ts
+@@ -425,7 +425,7 @@ export const es: TranslationResources = {
+       details: "Detalles",
+     },
+     dictation: {
+-      insecureContext: "Abre Paseo por HTTPS o en localhost para usar el micrófono.",
++      insecureContext: "Abre Star Desktop por HTTPS o en localhost para usar el micrófono.",
+       unsupported: "El dictado no está disponible en este navegador.",
+       noMicrophone: "Conecta un micrófono e inténtalo de nuevo.",
+       permissionDenied: "Permite el acceso al micrófono e inténtalo de nuevo.",
+@@ -563,7 +563,7 @@ export const es: TranslationResources = {
+       copied: "Copiado",
+     },
+     linkActions: {
+-      openInPaseo: "Abrir en Paseo",
++      openInPaseo: "Abrir en Star Desktop",
+       openInDefaultBrowser: "Abrir en el navegador predeterminado",
+       openInExternalApp: "Abrir en una aplicación externa",
+       copyLink: "Copiar enlace",
+@@ -1071,7 +1071,7 @@ export const es: TranslationResources = {
+           mergePrNoGithub:
+             "FusionarPRno está disponible en este momento porqueGitHubno está conectado",
+           archiveNotWorktree:
+-            "El archivo no está disponible aquí porque este espacio de trabajo no se creó como un árbol de trabajoPaseo",
++            "El archivo no está disponible aquí porque este espacio de trabajo no se creó como un árbol de trabajoStar Desktop",
+           mergePrNoForge:
+             "Fusionar {{noun}} no está disponible en este momento porque {{brand}} no está conectado",
+           mergePrMissing:
+@@ -1454,7 +1454,7 @@ export const es: TranslationResources = {
+       discord: "Discord",
+       github: "Crear incidencia en GitHub",
+       whatsNew: "Novedades",
+-      appName: "Paseo",
++      appName: "Star Desktop",
+     },
+     sections: {
+       sessions: "Historial",
+@@ -1643,7 +1643,7 @@ export const es: TranslationResources = {
+       close: "Cerrar ventana",
+     },
+     quitting: {
+-      title: "Saliendo dePaseo...",
++      title: "Saliendo deStar Desktop...",
+       detail: "Deteniendo el demonio local.",
+     },
+     daemon: {
+@@ -1658,20 +1658,20 @@ export const es: TranslationResources = {
+       },
+       management: {
+         title: "Administrar demonio incorporado",
+-        hint: "Deje quePaseoinicie y detenga el demonio incorporado",
++        hint: "Deje queStar Desktopinicie y detenga el demonio incorporado",
+         pauseTitle: "Pausar el demonio incorporado",
+         pauseMessage:
+           "Esto detendrá el demonio incorporado inmediatamente. Se detendrán los agentes en ejecución y los terminales conectados al demonio integrado.",
+         pauseAndStop: "Pausa y para",
+         registrationFailed:
+-          "Built-in daemon started, but Paseo could not save the localhost connection. Toggle daemon management off and on again, or add localhost manually.",
++          "Built-in daemon started, but Star Desktop could not save the localhost connection. Toggle daemon management off and on again, or add localhost manually.",
+         pausedStopFailed:
+-          "La gestión del demonio integrado se pausó, peroPaseono pudo detener el demonio.",
++          "La gestión del demonio integrado se pausó, peroStar Desktopno pudo detener el demonio.",
+         updateFailed: "No se puede actualizar la gestión de demonios integrada.",
+       },
+       keepRunning: {
+         title: "Mantener el demonio en ejecución después de salir",
+-        hint: "Daemonsigue ejecutándose cuando sales dePaseo",
++        hint: "Daemonsigue ejecutándose cuando sales deStar Desktop",
+       },
+       logs: {
+         title: "Archivo de registro",
+@@ -1760,7 +1760,7 @@ export const es: TranslationResources = {
+     },
+     rosetta: {
+       title: "Descargue la compilaciónApple Silicon",
+-      runningIntel: "Estás ejecutando la compilaciónInteldePaseoenRosettaenApple Silicon.",
++      runningIntel: "Estás ejecutando la compilaciónInteldeStar DesktopenRosettaenApple Silicon.",
+       highCpu:
+         "Esto provoca un uso elevado de la CPU. Descargue la compilaciónApple Siliconpara solucionarlo.",
+       download: "Descargar",
+@@ -1807,7 +1807,7 @@ export const es: TranslationResources = {
+         microphone: "El estado del micrófono aún no se ha comprobado.",
+       },
+       testNotification: {
+-        title: "Prueba de notificaciónPaseo",
++        title: "Prueba de notificaciónStar Desktop",
+         body: "Si puede ver esto, las notificaciones de escritorio funcionan.",
+         notDelivered:
+           "La notificación no fue entregada. Verifique Configuración del sistema> Notificaciones.",
+@@ -1817,15 +1817,15 @@ export const es: TranslationResources = {
+     integrations: {
+       cli: {
+         statusFailed: "No se puede verificar el estado de instalación deCLI.",
+-        installFailed: "No se puede instalar elPaseoCLI.",
+-        uninstallFailed: "No se pudo desinstalar la CLI de Paseo.",
++        installFailed: "No se puede instalar elStar DesktopCLI.",
++        uninstallFailed: "No se pudo desinstalar la CLI de Star Desktop.",
+         keptForeign:
+-          "Se conservó un comando paseo que Paseo no instaló. Elimínalo tú mismo para desinstalarlo.",
++          "Se conservó un comando paseo que Star Desktop no instaló. Elimínalo tú mismo para desinstalarlo.",
+       },
+     },
+   },
+   rootError: {
+-    title: "Paseo tuvo un problema.",
++    title: "Star Desktop tuvo un problema.",
+     body: "Vuelve a intentarlo para recargar la app. Si sigue ocurriendo, incluye los detalles de abajo al reportarlo.",
+     details: "Detalles",
+   },
+@@ -1928,7 +1928,7 @@ export const es: TranslationResources = {
+   },
+   onboarding: {
+     setup: {
+-      title: "Paseo",
++      title: "Star Desktop",
+       stepCounter: "Paso {{current}} de {{total}}",
+       skip: "Omitir configuración",
+       continue: "Continuar",
+@@ -1936,13 +1936,13 @@ export const es: TranslationResources = {
+       steps: {
+         appearance: {
+           label: "Apariencia",
+-          title: "Te damos la bienvenida a Paseo",
++          title: "Te damos la bienvenida a Star Desktop",
+           description: "Empecemos por elegir una apariencia",
+         },
+         providers: {
+           label: "Proveedores",
+           title: "Tus proveedores",
+-          description: "Paseo usa las CLI de agentes que ya están en este ordenador",
++          description: "Star Desktop usa las CLI de agentes que ya están en este ordenador",
+         },
+         projects: {
+           label: "Proyectos",
+@@ -1962,20 +1962,20 @@ export const es: TranslationResources = {
+         },
+         orchestration: {
+           label: "Orquestación",
+-          title: "Deja que los agentes usen Paseo",
++          title: "Deja que los agentes usen Star Desktop",
+           description: "Deja que tus agentes creen espacios de trabajo y hablen con otros agentes",
+         },
+         phone: {
+           label: "Móvil",
+           title: "Lleva tus agentes contigo",
+           description:
+-            "La app móvil nativa completa te permite controlar cualquier ordenador con Paseo desde tu teléfono",
++            "La app móvil nativa completa te permite controlar cualquier ordenador con Star Desktop desde tu teléfono",
+           appStore: "App Store",
+           googlePlay: "Google Play",
+         },
+       },
+     },
+-    title: "Bienvenido aPaseo",
++    title: "Bienvenido aStar Desktop",
+     subtitle: "Conecte su computadora para comenzar",
+     actions: {
+       settings: "Ajustes",
+@@ -2227,10 +2227,10 @@ export const es: TranslationResources = {
+       description: "Este host rechazó la contraseña guardada.",
+     },
+     updateRequired: {
+-      title: "Actualiza Paseo para conectar",
+-      incompatibleDescription: "Este host requiere una versión más reciente de Paseo.",
++      title: "Actualiza Star Desktop para conectar",
++      incompatibleDescription: "Este host requiere una versión más reciente de Star Desktop.",
+       unsupportedAuthDescription:
+-        "Este host requiere un método de inicio de sesión que esta versión de Paseo no admite.",
++        "Este host requiere un método de inicio de sesión que esta versión de Star Desktop no admite.",
+     },
+     pairingRequired: {
+       title: "Emparejamiento requerido",
+@@ -2281,7 +2281,7 @@ export const es: TranslationResources = {
+       keyChanged: {
+         title: "La identidad del host cambió",
+         description:
+-          "Este enlace usa el mismo ID de host que «{{label}}», pero una clave de cifrado distinta. Esto ocurre si restableciste Paseo en esa máquina, o si alguien intenta suplantar tu host.",
++          "Este enlace usa el mismo ID de host que «{{label}}», pero una clave de cifrado distinta. Esto ocurre si restableciste Star Desktop en esa máquina, o si alguien intenta suplantar tu host.",
+         passwordNote:
+           "Reemplazar la identidad borra la contraseña guardada para este host. Continúa solo si restableciste este host tú mismo.",
+         savedKeyLabel: "Clave guardada",
+@@ -2352,7 +2352,7 @@ export const es: TranslationResources = {
+     },
+     remoteSsh: {
+       title: "SSH remoto",
+-      helper: "Conéctate a un daemon de Paseo en el host remoto.",
++      helper: "Conéctate a un daemon de Star Desktop en el host remoto.",
+       fields: {
+         target: "Host SSH",
+         password: "Contraseña del daemon",
+@@ -2423,9 +2423,9 @@ export const es: TranslationResources = {
+         "Sin relé, conéctese directamente por TCP, Tailscale u otra VPN. No se crea ningún código QR.",
+       tailscaleDocs: "Configurar Tailscale",
+       tailscaleDocsAccessibility: "Leer cómo conectarse con Tailscale",
+-      updateRequired: "Actualice el host para habilitar el relé desde Paseo Desktop.",
++      updateRequired: "Actualice el host para habilitar el relé desde Star Desktop.",
+       unavailable: "Oferta de maridaje no disponible.",
+-      hint: "Escanee este códigoQRconPaseoen su teléfono o copie el enlace a continuación.",
++      hint: "Escanee este códigoQRconStar Desktopen su teléfono o copie el enlace a continuación.",
+       securityWarning:
+         "Trata este enlace de emparejamiento como una contraseña. Cualquiera que lo tenga puede acceder a este daemon.",
+       passwordProtected:
+@@ -2462,7 +2462,7 @@ export const es: TranslationResources = {
+   serviceUrl: {
+     title: "Servicio abiertoURL",
+     message: "¿Abrir{{url}}?",
+-    inPaseo: "EnPaseo",
++    inPaseo: "EnStar Desktop",
+     externalBrowser: "Navegador externo",
+     dontAskAgain: "no vuelvas a preguntar",
+   },
+@@ -2519,7 +2519,7 @@ export const es: TranslationResources = {
+         alwaysUseFilename: "Usar siempre para {{filename}}",
+         option: "{{title}} — {{owner}}",
+         builtin: {
+-          owner: "Paseo",
++          owner: "Star Desktop",
+           markdown: "Markdown",
+           html: "HTML",
+           image: "Imagen",
+@@ -2616,8 +2616,8 @@ export const es: TranslationResources = {
+       other: "usó {{count}} herramientas adicionales",
+     },
+     paseoCalls: {
+-      one: "llamó a Paseo {{count}} vez",
+-      other: "llamó a Paseo {{count}} veces",
++      one: "llamó a Star Desktop {{count}} vez",
++      other: "llamó a Star Desktop {{count}} veces",
+     },
+     and: "y",
+   },
+@@ -2788,7 +2788,7 @@ export const es: TranslationResources = {
+       backToHosts: "Volver a hosts",
+       routesTitle: "Cómo se conecta este dispositivo",
+       routesInfo:
+-        "Rutas guardadas que usa este dispositivo para llegar a este host. Paseo elige la más rápida disponible.",
++        "Rutas guardadas que usa este dispositivo para llegar a este host. Star Desktop elige la más rápida disponible.",
+       addRoute: "Añadir ruta",
+       activeRoute: "Activa",
+     },
+@@ -2861,7 +2861,7 @@ export const es: TranslationResources = {
+       send: "Enviar",
+       sending: "Enviando...",
+       sentTitle: "Notificación de prueba enviada",
+-      sentDescription: "Paseo entregó la notificación al sistema operativo.",
++      sentDescription: "Star Desktop entregó la notificación al sistema operativo.",
+       sendFailedTitle: "No se pudo enviar la notificación de prueba",
+     },
+     hostSections: {
+@@ -2884,14 +2884,14 @@ export const es: TranslationResources = {
+     metadataGeneration: {
+       title: "Generación de metadatos",
+       description:
+-        "Elige el modelo y las instrucciones que Paseo usa para títulos de espacios de trabajo, nombres de ramas, mensajes de commit y borradores de pull requests",
++        "Elige el modelo y las instrucciones que Star Desktop usa para títulos de espacios de trabajo, nombres de ramas, mensajes de commit y borradores de pull requests",
+       selection: "Selección de modelo",
+       automatic: "Automática",
+       preferred: "Manual",
+-      automaticHint: "Paseo elige un modelo rápido disponible",
+-      preferredHint: "Elige el modelo que usa Paseo",
++      automaticHint: "Star Desktop elige un modelo rápido disponible",
++      preferredHint: "Elige el modelo que usa Star Desktop",
+       model: "Modelo",
+-      modelHint: "Solo se usa este modelo. Si falla, Paseo no prueba otro modelo",
++      modelHint: "Solo se usa este modelo. Si falla, Star Desktop no prueba otro modelo",
+       instructions: "Instrucciones",
+       instructionsHint: "Se aplican a todos los metadatos generados en este host",
+       instructionsPlaceholder:
+@@ -2973,10 +2973,10 @@ export const es: TranslationResources = {
+       pluginExecutionBypass: {
+         label: "Ejecutar plugins sin preguntar",
+         description:
+-          "Cualquier host conectado puede ejecutar código de plugins en Paseo y acceder a tus otros hosts",
++          "Cualquier host conectado puede ejecutar código de plugins en Star Desktop y acceder a tus otros hosts",
+         confirmTitle: "¿Ejecutar plugins sin preguntar?",
+         confirmMessage:
+-          "Cualquier host conectado puede ejecutar código de plugins en Paseo y acceder a tus otros hosts conectados. Actívalo solo si confías en cada host al que te conectas.",
++          "Cualquier host conectado puede ejecutar código de plugins en Star Desktop y acceder a tus otros hosts conectados. Actívalo solo si confías en cada host al que te conectas.",
+         confirmAction: "Activar",
+       },
+       externalAppLinks: {
+@@ -3055,7 +3055,7 @@ export const es: TranslationResources = {
+       serviceUrls: {
+         options: {
+           ask: "Preguntar",
+-          inApp: "EnPaseo",
++          inApp: "EnStar Desktop",
+           external: "Navegador externo",
+         },
+       },
+@@ -3149,13 +3149,13 @@ export const es: TranslationResources = {
+         label: "Actualizaciones de aplicaciones",
+         readyToInstall: "Listo para instalar:{{version}}",
+         downloadTitle: "Descargar actualización de escritorio",
+-        downloadMessage: "Esto descarga e instala la actualización de Paseo en esta computadora.",
++        downloadMessage: "Esto descarga e instala la actualización de Star Desktop en esta computadora.",
+         downloadConfirm: "Descargar e instalar",
+         download: "Descargar",
+         downloadTo: "Descargar {{version}}",
+         downloading: "Descargando...",
+         installTitle: "Instalar actualización de escritorio",
+-        installMessage: "Esto actualizaPaseoen esta computadora.",
++        installMessage: "Esto actualizaStar Desktopen esta computadora.",
+         installConfirm: "Instalar actualización",
+         update: "Actualizar",
+         updateTo: "Actualización a{{version}}",
+@@ -3336,7 +3336,7 @@ export const es: TranslationResources = {
+       commandLine: {
+         title: "línea de comando",
+         description: "Agentes de control y script desde tu terminal",
+-        accessibilityLabel: "Instalar la CLI de Paseo",
++        accessibilityLabel: "Instalar la CLI de Star Desktop",
+       },
+     },
+     permissions: {
+@@ -3437,12 +3437,12 @@ export const es: TranslationResources = {
+         ...en.settings.host.skills,
+         sectionTitle: "Habilidades de orquestación",
+         title: "Habilidades de orquestación",
+-        description: "Enseña a tus agentes a usar las herramientas de Paseo",
++        description: "Enseña a tus agentes a usar las herramientas de Star Desktop",
+         updateAvailable: "Actualización disponible",
+-        updateTitle: "¿Actualizar las habilidades dePaseo?",
+-        uninstallTitle: "¿Desinstalar las habilidadesPaseo?",
++        updateTitle: "¿Actualizar las habilidades deStar Desktop?",
++        uninstallTitle: "¿Desinstalar las habilidadesStar Desktop?",
+         uninstallMessage:
+-          "Elimina todas las habilidades de orquestación Paseo de ~/.agents, ~/.claude, ~/.codex y ~/.gemini/config.",
++          "Elimina todas las habilidades de orquestación Star Desktop de ~/.agents, ~/.claude, ~/.codex y ~/.gemini/config.",
+         choose: "Elegir habilidades",
+         chooseAll: "Todas las habilidades",
+         chooseAllHint:
+@@ -3492,7 +3492,7 @@ export const es: TranslationResources = {
+           },
+           browser: {
+             title: "Navegador",
+-            hint: "Controla las pestañas del navegador de Paseo, incluido el estado con sesión iniciada. Actívalo solo para agentes de confianza.",
++            hint: "Controla las pestañas del navegador de Star Desktop, incluido el estado con sesión iniciada. Actívalo solo para agentes de confianza.",
+           },
+         },
+       },
+@@ -3501,7 +3501,7 @@ export const es: TranslationResources = {
+         unavailable: "Conéctese a este host para administrar la orquestación",
+         enableTools: {
+           title: "Habilitar herramientas",
+-          hint: "Permite que Paseo y los plugins proporcionen herramientas a los agentes.",
++          hint: "Permite que Star Desktop y los plugins proporcionen herramientas a los agentes.",
+           accessibilityLabel: "Habilitar herramientas",
+           updateFailed: "No se pudieron actualizar las herramientas.",
+         },
+@@ -3651,10 +3651,10 @@ export const es: TranslationResources = {
+             "Este host no está conectado. Espere a que se conecte antes de reiniciar.",
+           offlineTitle: "Hostfuera de línea",
+           offlineMessage:
+-            "Este anfitrión está desconectado.Paseose vuelve a conectar automáticamente; espere hasta que vuelva a estar en línea antes de reiniciar.",
++            "Este anfitrión está desconectado.Star Desktopse vuelve a conectar automáticamente; espere hasta que vuelva a estar en línea antes de reiniciar.",
+           requestFailedTitle: "Error",
+           requestFailedMessage:
+-            "No se pudo enviar la solicitud de reinicio.Paseose vuelve a conectar automáticamente; inténtelo nuevamente una vez que el host se muestre en línea.",
++            "No se pudo enviar la solicitud de reinicio.Star Desktopse vuelve a conectar automáticamente; inténtelo nuevamente una vez que el host se muestre en línea.",
+           closeTerminals: "Reiniciar y cerrar terminales",
+           closeTerminalsHint:
+             "Reinicia y además cierra todas las terminales abiertas en este host.",
+@@ -3665,7 +3665,7 @@ export const es: TranslationResources = {
+         },
+         update: {
+           desktopManagedHint:
+-            "Este daemon está administrado por Paseo Desktop. Actualiza Paseo Desktop en el host.",
++            "Este daemon está administrado por Star Desktop. Actualiza Star Desktop en el host.",
+           title: "Update daemon",
+           hint: "Update the daemon to the latest version and restart it",
+           confirm: "Update",
+@@ -3872,7 +3872,7 @@ export const es: TranslationResources = {
+         newScript: "Nuevo guión",
+         editScript: "Editar{{name}}",
+         runAsService: "Ejecutar como servicio",
+-        serviceHint: "Paseosupervisa el proceso y asigna un puerto vía $PASEO_PORT",
++        serviceHint: "Star Desktopsupervisa el proceso y asigna un puerto vía $PASEO_PORT",
+         actions: {
+           add: "Agregar guión",
+           edit: "Editar",
+@@ -3881,7 +3881,7 @@ export const es: TranslationResources = {
+       },
+       metadata: {
+         title: "Generación de metadatos",
+-        info: "Instrucciones específicas del proyecto inyectadas en los mensajes de IA quePaseoutiliza para generar metadatos; úselas para hacer cumplir las convenciones de su equipo, como la denominación de ramas, el estilo de confirmación o el formatoPR.",
++        info: "Instrucciones específicas del proyecto inyectadas en los mensajes de IA queStar Desktoputiliza para generar metadatos; úselas para hacer cumplir las convenciones de su equipo, como la denominación de ramas, el estilo de confirmación o el formatoPR.",
+         branchName: "Nombres de sucursales",
+         branchNamePlaceholder: "Prefijo ramas con feat/ o fix/, mb/ para ramas personales",
+         commitMessage: "Confirmar mensajes",
+diff --git a/packages/app/src/i18n/resources/fr.ts b/packages/app/src/i18n/resources/fr.ts
+index 3f78666..1d159f5 100644
+--- a/packages/app/src/i18n/resources/fr.ts
++++ b/packages/app/src/i18n/resources/fr.ts
+@@ -425,7 +425,7 @@ export const fr: TranslationResources = {
+       details: "Détails",
+     },
+     dictation: {
+-      insecureContext: "Ouvrez Paseo via HTTPS ou sur localhost pour utiliser le microphone.",
++      insecureContext: "Ouvrez Star Desktop via HTTPS ou sur localhost pour utiliser le microphone.",
+       unsupported: "La dictée est indisponible dans ce navigateur.",
+       noMicrophone: "Connectez un microphone, puis réessayez.",
+       permissionDenied: "Autorisez l’accès au microphone, puis réessayez.",
+@@ -562,7 +562,7 @@ export const fr: TranslationResources = {
+       copied: "Copié",
+     },
+     linkActions: {
+-      openInPaseo: "Ouvrir dans Paseo",
++      openInPaseo: "Ouvrir dans Star Desktop",
+       openInDefaultBrowser: "Ouvrir dans le navigateur par défaut",
+       openInExternalApp: "Ouvrir dans une application externe",
+       copyLink: "Copier le lien",
+@@ -1068,7 +1068,7 @@ export const fr: TranslationResources = {
+           mergePrNoGithub:
+             "Impossible de fusionner la PR pour l’instant : GitHub n’est pas connecté",
+           archiveNotWorktree:
+-            "Archivage indisponible : cet espace de travail n’a pas été créé comme worktree Paseo",
++            "Archivage indisponible : cet espace de travail n’a pas été créé comme worktree Star Desktop",
+           mergePrNoForge:
+             "Impossible de fusionner la {{noun}} pour l’instant : {{brand}} n’est pas connecté",
+           mergePrMissing: "Impossible de fusionner la PR : il n’y a pas encore de pull request",
+@@ -1447,7 +1447,7 @@ export const fr: TranslationResources = {
+       discord: "Discord",
+       github: "Créer un ticket GitHub",
+       whatsNew: "Nouveautés",
+-      appName: "Paseo",
++      appName: "Star Desktop",
+     },
+     sections: {
+       sessions: "Historique",
+@@ -1636,7 +1636,7 @@ export const fr: TranslationResources = {
+       close: "Fermer la fenêtre",
+     },
+     quitting: {
+-      title: "Fermeture de Paseo…",
++      title: "Fermeture de Star Desktop…",
+       detail: "Arrêt du daemon local.",
+     },
+     daemon: {
+@@ -1651,20 +1651,20 @@ export const fr: TranslationResources = {
+       },
+       management: {
+         title: "Gérer le daemon intégré",
+-        hint: "Laisser Paseo démarrer et arrêter le daemon intégré",
++        hint: "Laisser Star Desktop démarrer et arrêter le daemon intégré",
+         pauseTitle: "Suspendre le daemon intégré",
+         pauseMessage:
+           "Le daemon intégré sera arrêté immédiatement. Les agents en cours et les terminaux connectés au daemon intégré seront arrêtés.",
+         pauseAndStop: "Suspendre et arrêter",
+         registrationFailed:
+-          "Le daemon intégré a démarré, mais Paseo n’a pas pu enregistrer la connexion localhost. Désactivez puis réactivez la gestion du daemon, ou ajoutez localhost manuellement.",
++          "Le daemon intégré a démarré, mais Star Desktop n’a pas pu enregistrer la connexion localhost. Désactivez puis réactivez la gestion du daemon, ou ajoutez localhost manuellement.",
+         pausedStopFailed:
+-          "La gestion du daemon intégré a été suspendue, mais Paseo n’a pas pu arrêter le daemon.",
++          "La gestion du daemon intégré a été suspendue, mais Star Desktop n’a pas pu arrêter le daemon.",
+         updateFailed: "Impossible de mettre à jour la gestion du daemon intégré.",
+       },
+       keepRunning: {
+         title: "Laisser le daemon tourner après la fermeture",
+-        hint: "Le daemon continue de tourner quand vous quittez Paseo",
++        hint: "Le daemon continue de tourner quand vous quittez Star Desktop",
+       },
+       logs: {
+         title: "Fichier journal",
+@@ -1753,7 +1753,7 @@ export const fr: TranslationResources = {
+     },
+     rosetta: {
+       title: "Téléchargez la version Apple Silicon",
+-      runningIntel: "Vous utilisez la version Intel de Paseo via Rosetta sur Apple Silicon.",
++      runningIntel: "Vous utilisez la version Intel de Star Desktop via Rosetta sur Apple Silicon.",
+       highCpu:
+         "Cela entraîne une forte utilisation du processeur. Téléchargez la version Apple Silicon pour corriger le problème.",
+       download: "Télécharger",
+@@ -1802,7 +1802,7 @@ export const fr: TranslationResources = {
+         microphone: "L’état du microphone n’a pas encore été vérifié.",
+       },
+       testNotification: {
+-        title: "Test de notification Paseo",
++        title: "Test de notification Star Desktop",
+         body: "Si vous voyez ceci, les notifications de bureau fonctionnent.",
+         notDelivered:
+           "La notification n’a pas été délivrée. Vérifiez Réglages système > Notifications.",
+@@ -1812,15 +1812,15 @@ export const fr: TranslationResources = {
+     integrations: {
+       cli: {
+         statusFailed: "Impossible de vérifier l’installation de la CLI.",
+-        installFailed: "Impossible d’installer la CLI Paseo.",
+-        uninstallFailed: "Impossible de désinstaller la CLI Paseo.",
++        installFailed: "Impossible d’installer la CLI Star Desktop.",
++        uninstallFailed: "Impossible de désinstaller la CLI Star Desktop.",
+         keptForeign:
+-          "Une commande paseo qui n’a pas été installée par Paseo a été conservée. Supprimez-la vous-même pour la désinstaller.",
++          "Une commande paseo qui n’a pas été installée par Star Desktop a été conservée. Supprimez-la vous-même pour la désinstaller.",
+       },
+     },
+   },
+   rootError: {
+-    title: "Paseo a rencontré un problème.",
++    title: "Star Desktop a rencontré un problème.",
+     body: "Réessayez pour recharger l’application. Si le problème persiste, joignez les détails ci-dessous à votre signalement.",
+     details: "Détails",
+   },
+@@ -1925,7 +1925,7 @@ export const fr: TranslationResources = {
+   },
+   onboarding: {
+     setup: {
+-      title: "Paseo",
++      title: "Star Desktop",
+       stepCounter: "Étape {{current}} sur {{total}}",
+       skip: "Passer la configuration",
+       continue: "Continuer",
+@@ -1933,13 +1933,13 @@ export const fr: TranslationResources = {
+       steps: {
+         appearance: {
+           label: "Apparence",
+-          title: "Bienvenue dans Paseo",
++          title: "Bienvenue dans Star Desktop",
+           description: "Commençons par choisir une apparence",
+         },
+         providers: {
+           label: "Fournisseurs",
+           title: "Vos fournisseurs",
+-          description: "Paseo utilise les CLI d'agents déjà installées sur cet ordinateur",
++          description: "Star Desktop utilise les CLI d'agents déjà installées sur cet ordinateur",
+         },
+         projects: {
+           label: "Projets",
+@@ -1959,7 +1959,7 @@ export const fr: TranslationResources = {
+         },
+         orchestration: {
+           label: "Orchestration",
+-          title: "Laissez les agents utiliser Paseo",
++          title: "Laissez les agents utiliser Star Desktop",
+           description:
+             "Laissez vos agents créer des espaces de travail et parler à d'autres agents",
+         },
+@@ -1967,13 +1967,13 @@ export const fr: TranslationResources = {
+           label: "Mobile",
+           title: "Emportez vos agents partout",
+           description:
+-            "L'application mobile native complète vous permet de contrôler n'importe quel ordinateur Paseo depuis votre téléphone",
++            "L'application mobile native complète vous permet de contrôler n'importe quel ordinateur Star Desktop depuis votre téléphone",
+           appStore: "App Store",
+           googlePlay: "Google Play",
+         },
+       },
+     },
+-    title: "Bienvenue dans Paseo",
++    title: "Bienvenue dans Star Desktop",
+     subtitle: "Connectez votre ordinateur pour commencer",
+     actions: {
+       settings: "Paramètres",
+@@ -2223,10 +2223,10 @@ export const fr: TranslationResources = {
+       description: "Le mot de passe enregistré a été refusé par cet hôte.",
+     },
+     updateRequired: {
+-      title: "Mettez à jour Paseo pour vous connecter",
+-      incompatibleDescription: "Cet hôte nécessite une version plus récente de Paseo.",
++      title: "Mettez à jour Star Desktop pour vous connecter",
++      incompatibleDescription: "Cet hôte nécessite une version plus récente de Star Desktop.",
+       unsupportedAuthDescription:
+-        "Cet hôte nécessite une méthode de connexion non prise en charge par cette version de Paseo.",
++        "Cet hôte nécessite une méthode de connexion non prise en charge par cette version de Star Desktop.",
+     },
+     pairingRequired: {
+       title: "Appairage requis",
+@@ -2277,7 +2277,7 @@ export const fr: TranslationResources = {
+       keyChanged: {
+         title: "L’identité de l’hôte a changé",
+         description:
+-          "Ce lien utilise le même identifiant d’hôte que « {{label}} », mais une clé de chiffrement différente. Cela arrive si vous avez réinitialisé Paseo sur cette machine, ou si quelqu’un tente d’usurper votre hôte.",
++          "Ce lien utilise le même identifiant d’hôte que « {{label}} », mais une clé de chiffrement différente. Cela arrive si vous avez réinitialisé Star Desktop sur cette machine, ou si quelqu’un tente d’usurper votre hôte.",
+         passwordNote:
+           "Remplacer l’identité efface le mot de passe enregistré pour cet hôte. Ne continuez que si vous avez réinitialisé cet hôte vous-même.",
+         savedKeyLabel: "Clé enregistrée",
+@@ -2348,7 +2348,7 @@ export const fr: TranslationResources = {
+     },
+     remoteSsh: {
+       title: "SSH distant",
+-      helper: "Connectez-vous à un daemon Paseo qui tourne sur l’hôte distant.",
++      helper: "Connectez-vous à un daemon Star Desktop qui tourne sur l’hôte distant.",
+       fields: {
+         target: "Hôte SSH",
+         password: "Mot de passe du daemon",
+@@ -2419,9 +2419,9 @@ export const fr: TranslationResources = {
+         "Sans relais, connectez-vous directement via TCP, Tailscale ou un autre VPN. Aucun code QR n’est créé.",
+       tailscaleDocs: "Configurer Tailscale",
+       tailscaleDocsAccessibility: "Lire comment se connecter via Tailscale",
+-      updateRequired: "Mettez à jour l’hôte pour activer le relais depuis Paseo Desktop.",
++      updateRequired: "Mettez à jour l’hôte pour activer le relais depuis Star Desktop.",
+       unavailable: "Offre d’association indisponible.",
+-      hint: "Scannez ce code QR avec Paseo sur votre téléphone, ou copiez le lien ci-dessous.",
++      hint: "Scannez ce code QR avec Star Desktop sur votre téléphone, ou copiez le lien ci-dessous.",
+       securityWarning:
+         "Traitez ce lien d’association comme un mot de passe. Toute personne qui le possède peut accéder à ce daemon.",
+       passwordProtected:
+@@ -2458,7 +2458,7 @@ export const fr: TranslationResources = {
+   serviceUrl: {
+     title: "Ouvrir l’URL du service",
+     message: "Ouvrir {{url}} ?",
+-    inPaseo: "Dans Paseo",
++    inPaseo: "Dans Star Desktop",
+     externalBrowser: "Navigateur externe",
+     dontAskAgain: "Ne plus demander",
+   },
+@@ -2515,7 +2515,7 @@ export const fr: TranslationResources = {
+         alwaysUseFilename: "Toujours utiliser pour {{filename}}",
+         option: "{{title}} — {{owner}}",
+         builtin: {
+-          owner: "Paseo",
++          owner: "Star Desktop",
+           markdown: "Markdown",
+           html: "HTML",
+           image: "Image",
+@@ -2613,8 +2613,8 @@ export const fr: TranslationResources = {
+       other: "{{count}} autres outils utilisés",
+     },
+     paseoCalls: {
+-      one: "{{count}} appel à Paseo",
+-      other: "{{count}} appels à Paseo",
++      one: "{{count}} appel à Star Desktop",
++      other: "{{count}} appels à Star Desktop",
+     },
+     and: "et",
+   },
+@@ -2787,7 +2787,7 @@ export const fr: TranslationResources = {
+       backToHosts: "Retour aux hôtes",
+       routesTitle: "Comment cet appareil se connecte",
+       routesInfo:
+-        "Routes enregistrées utilisées par cet appareil pour joindre cet hôte. Paseo choisit la plus rapide disponible.",
++        "Routes enregistrées utilisées par cet appareil pour joindre cet hôte. Star Desktop choisit la plus rapide disponible.",
+       addRoute: "Ajouter une route",
+       activeRoute: "Active",
+     },
+@@ -2861,7 +2861,7 @@ export const fr: TranslationResources = {
+       send: "Envoyer",
+       sending: "Envoi…",
+       sentTitle: "Notification de test envoyée",
+-      sentDescription: "Paseo a transmis la notification au système d’exploitation.",
++      sentDescription: "Star Desktop a transmis la notification au système d’exploitation.",
+       sendFailedTitle: "Impossible d’envoyer la notification de test",
+     },
+     hostSections: {
+@@ -2884,14 +2884,14 @@ export const fr: TranslationResources = {
+     metadataGeneration: {
+       title: "Génération de métadonnées",
+       description:
+-        "Choisissez le modèle et les instructions utilisés par Paseo pour les titres d’espaces de travail, les noms de branches, les messages de commit et les brouillons de pull request",
++        "Choisissez le modèle et les instructions utilisés par Star Desktop pour les titres d’espaces de travail, les noms de branches, les messages de commit et les brouillons de pull request",
+       selection: "Sélection du modèle",
+       automatic: "Automatique",
+       preferred: "Manuel",
+-      automaticHint: "Paseo choisit un modèle rapide disponible",
+-      preferredHint: "Choisissez le modèle utilisé par Paseo",
++      automaticHint: "Star Desktop choisit un modèle rapide disponible",
++      preferredHint: "Choisissez le modèle utilisé par Star Desktop",
+       model: "Modèle",
+-      modelHint: "Seul ce modèle est utilisé. S’il échoue, Paseo n’essaie pas d’autre modèle",
++      modelHint: "Seul ce modèle est utilisé. S’il échoue, Star Desktop n’essaie pas d’autre modèle",
+       instructions: "Instructions",
+       instructionsHint: "Appliquées à toutes les métadonnées générées sur cet hôte",
+       instructionsPlaceholder:
+@@ -2973,10 +2973,10 @@ export const fr: TranslationResources = {
+       pluginExecutionBypass: {
+         label: "Exécuter les plugins sans demander",
+         description:
+-          "Tout hôte connecté peut exécuter du code de plugin dans Paseo et accéder à vos autres hôtes",
++          "Tout hôte connecté peut exécuter du code de plugin dans Star Desktop et accéder à vos autres hôtes",
+         confirmTitle: "Exécuter les plugins sans demander ?",
+         confirmMessage:
+-          "Tout hôte connecté peut exécuter du code de plugin dans Paseo et accéder à vos autres hôtes connectés. Activez cette option uniquement si vous faites confiance à chaque hôte auquel vous vous connectez.",
++          "Tout hôte connecté peut exécuter du code de plugin dans Star Desktop et accéder à vos autres hôtes connectés. Activez cette option uniquement si vous faites confiance à chaque hôte auquel vous vous connectez.",
+         confirmAction: "Activer",
+       },
+       externalAppLinks: {
+@@ -3056,7 +3056,7 @@ export const fr: TranslationResources = {
+       serviceUrls: {
+         options: {
+           ask: "Demander",
+-          inApp: "Dans Paseo",
++          inApp: "Dans Star Desktop",
+           external: "Navigateur externe",
+         },
+       },
+@@ -3151,13 +3151,13 @@ export const fr: TranslationResources = {
+         label: "Mises à jour de l’application",
+         readyToInstall: "Prête à installer : {{version}}",
+         downloadTitle: "Télécharger la mise à jour de l’app de bureau",
+-        downloadMessage: "La mise à jour de Paseo sera téléchargée et installée sur cet ordinateur",
++        downloadMessage: "La mise à jour de Star Desktop sera téléchargée et installée sur cet ordinateur",
+         downloadConfirm: "Télécharger et installer",
+         download: "Télécharger",
+         downloadTo: "Télécharger {{version}}",
+         downloading: "Téléchargement…",
+         installTitle: "Installer la mise à jour de l’app de bureau",
+-        installMessage: "Paseo sera mis à jour sur cet ordinateur",
++        installMessage: "Star Desktop sera mis à jour sur cet ordinateur",
+         installConfirm: "Installer la mise à jour",
+         update: "Mettre à jour",
+         updateTo: "Mettre à jour vers {{version}}",
+@@ -3339,7 +3339,7 @@ export const fr: TranslationResources = {
+       commandLine: {
+         title: "Ligne de commande",
+         description: "Pilotez et scriptez vos agents depuis votre terminal",
+-        accessibilityLabel: "Installer la CLI Paseo",
++        accessibilityLabel: "Installer la CLI Star Desktop",
+       },
+     },
+     permissions: {
+@@ -3441,12 +3441,12 @@ export const fr: TranslationResources = {
+         ...en.settings.host.skills,
+         sectionTitle: "Skills d’orchestration",
+         title: "Skills d’orchestration",
+-        description: "Apprenez à vos agents à utiliser les outils Paseo",
++        description: "Apprenez à vos agents à utiliser les outils Star Desktop",
+         updateAvailable: "Mise à jour disponible",
+-        updateTitle: "Mettre à jour les skills Paseo ?",
+-        uninstallTitle: "Désinstaller les skills Paseo ?",
++        updateTitle: "Mettre à jour les skills Star Desktop ?",
++        uninstallTitle: "Désinstaller les skills Star Desktop ?",
+         uninstallMessage:
+-          "Supprime tous les skills d’orchestration Paseo de ~/.agents, ~/.claude, ~/.codex et ~/.gemini/config sur cet hôte.",
++          "Supprime tous les skills d’orchestration Star Desktop de ~/.agents, ~/.claude, ~/.codex et ~/.gemini/config sur cet hôte.",
+         choose: "Choisir les skills",
+         chooseAll: "Tous les skills",
+         chooseAllHint:
+@@ -3496,7 +3496,7 @@ export const fr: TranslationResources = {
+           },
+           browser: {
+             title: "Navigateur",
+-            hint: "Contrôler les onglets du navigateur Paseo, y compris les sessions connectées. Activez uniquement pour des agents de confiance.",
++            hint: "Contrôler les onglets du navigateur Star Desktop, y compris les sessions connectées. Activez uniquement pour des agents de confiance.",
+           },
+         },
+       },
+@@ -3505,7 +3505,7 @@ export const fr: TranslationResources = {
+         unavailable: "Connectez-vous à cet hôte pour gérer l’orchestration",
+         enableTools: {
+           title: "Activer les outils",
+-          hint: "Autorise Paseo et les plugins à fournir des outils aux agents.",
++          hint: "Autorise Star Desktop et les plugins à fournir des outils aux agents.",
+           accessibilityLabel: "Activer les outils",
+           updateFailed: "Impossible de mettre à jour les outils.",
+         },
+@@ -3658,10 +3658,10 @@ export const fr: TranslationResources = {
+             "Cet hôte n’est pas connecté. Attendez qu’il soit en ligne avant de redémarrer.",
+           offlineTitle: "Hôte hors ligne",
+           offlineMessage:
+-            "Cet hôte est hors ligne. Paseo se reconnecte automatiquement : attendez qu’il soit de nouveau en ligne avant de redémarrer.",
++            "Cet hôte est hors ligne. Star Desktop se reconnecte automatiquement : attendez qu’il soit de nouveau en ligne avant de redémarrer.",
+           requestFailedTitle: "Erreur",
+           requestFailedMessage:
+-            "Impossible d’envoyer la demande de redémarrage. Paseo se reconnecte automatiquement : réessayez quand l’hôte apparaît en ligne.",
++            "Impossible d’envoyer la demande de redémarrage. Star Desktop se reconnecte automatiquement : réessayez quand l’hôte apparaît en ligne.",
+           closeTerminals: "Redémarrer et fermer les terminaux",
+           closeTerminalsHint: "Redémarre et ferme aussi tous les terminaux ouverts sur cet hôte.",
+           closeTerminalsConfirmMessage:
+@@ -3671,7 +3671,7 @@ export const fr: TranslationResources = {
+         },
+         update: {
+           desktopManagedHint:
+-            "Ce daemon est géré par Paseo Desktop. Mettez à jour Paseo Desktop sur l’hôte.",
++            "Ce daemon est géré par Star Desktop. Mettez à jour Star Desktop sur l’hôte.",
+           title: "Mettre à jour le daemon",
+           hint: "Met à jour le daemon vers la dernière version puis le redémarre",
+           confirm: "Mettre à jour",
+@@ -3881,7 +3881,7 @@ export const fr: TranslationResources = {
+         newScript: "Nouveau script",
+         editScript: "Modifier {{name}}",
+         runAsService: "Exécuter comme service",
+-        serviceHint: "Paseo supervise le processus et lui attribue un port via $PASEO_PORT",
++        serviceHint: "Star Desktop supervise le processus et lui attribue un port via $PASEO_PORT",
+         actions: {
+           add: "Ajouter un script",
+           edit: "Modifier",
+@@ -3890,7 +3890,7 @@ export const fr: TranslationResources = {
+       },
+       metadata: {
+         title: "Génération des métadonnées",
+-        info: "Instructions propres au projet, injectées dans les prompts IA que Paseo utilise pour générer les métadonnées : servez-vous-en pour imposer les conventions de votre équipe (nommage des branches, style de commit, format des PR).",
++        info: "Instructions propres au projet, injectées dans les prompts IA que Star Desktop utilise pour générer les métadonnées : servez-vous-en pour imposer les conventions de votre équipe (nommage des branches, style de commit, format des PR).",
+         branchName: "Noms de branches",
+         branchNamePlaceholder:
+           "Préfixez les branches par feat/ ou fix/, et par mb/ pour les branches personnelles",
+diff --git a/packages/app/src/i18n/resources/ja.ts b/packages/app/src/i18n/resources/ja.ts
+index 78a4f09..2ee0d70 100644
+--- a/packages/app/src/i18n/resources/ja.ts
++++ b/packages/app/src/i18n/resources/ja.ts
+@@ -425,7 +425,7 @@ export const ja: TranslationResources = {
+       details: "詳細",
+     },
+     dictation: {
+-      insecureContext: "マイクを使用するには、HTTPS または localhost で Paseo を開いてください。",
++      insecureContext: "マイクを使用するには、HTTPS または localhost で Star Desktop を開いてください。",
+       unsupported: "このブラウザーでは音声入力を利用できません。",
+       noMicrophone: "マイクを接続して、もう一度お試しください。",
+       permissionDenied: "マイクへのアクセスを許可して、もう一度お試しください。",
+@@ -563,7 +563,7 @@ export const ja: TranslationResources = {
+       copied: "コピーしました",
+     },
+     linkActions: {
+-      openInPaseo: "Paseo で開く",
++      openInPaseo: "Star Desktop で開く",
+       openInDefaultBrowser: "既定のブラウザで開く",
+       openInExternalApp: "外部アプリで開く",
+       copyLink: "リンクをコピー",
+@@ -1057,7 +1057,7 @@ export const ja: TranslationResources = {
+           updateCurrent: "このブランチはすでに{{baseRef}}と最新の状態のため、更新は利用できません",
+           mergePrNoGithub: "GitHubが接続されていないため、PRのマージは現在利用できません",
+           archiveNotWorktree:
+-            "このワークスペースはPaseoワークツリーとして作成されていないため、アーカイブはここでは利用できません",
++            "このワークスペースはStar Desktopワークツリーとして作成されていないため、アーカイブはここでは利用できません",
+           mergePrNoForge: "{{brand}}が接続されていないため、{{noun}}のマージは現在利用できません",
+           mergePrMissing: "プルリクエストがまだないため、PRのマージは利用できません",
+           mergePrDraft: "プルリクエストがまだドラフトのため、PRのマージは利用できません",
+@@ -1432,7 +1432,7 @@ export const ja: TranslationResources = {
+       discord: "Discord",
+       github: "GitHub Issueを作成",
+       whatsNew: "新着情報",
+-      appName: "Paseo",
++      appName: "Star Desktop",
+     },
+     sections: {
+       sessions: "履歴",
+@@ -1621,7 +1621,7 @@ export const ja: TranslationResources = {
+       close: "ウィンドウを閉じる",
+     },
+     quitting: {
+-      title: "Paseoを終了中...",
++      title: "Star Desktopを終了中...",
+       detail: "ローカルデーモンを停止中。",
+     },
+     daemon: {
+@@ -1636,20 +1636,20 @@ export const ja: TranslationResources = {
+       },
+       management: {
+         title: "組み込みデーモンを管理",
+-        hint: "Paseoが組み込みデーモンを起動・停止できるようにする",
++        hint: "Star Desktopが組み込みデーモンを起動・停止できるようにする",
+         pauseTitle: "組み込みデーモンを一時停止",
+         pauseMessage:
+           "これにより組み込みデーモンが即座に停止します。組み込みデーモンに接続されている実行中のエージェントとターミナルが停止されます。",
+         pauseAndStop: "一時停止して停止",
+         registrationFailed:
+-          "組み込みデーモンは起動しましたが、Paseoがlocalhostの接続を保存できませんでした。デーモン管理をオフにしてから再度オンにするか、localhostを手動で追加してください。",
++          "組み込みデーモンは起動しましたが、Star Desktopがlocalhostの接続を保存できませんでした。デーモン管理をオフにしてから再度オンにするか、localhostを手動で追加してください。",
+         pausedStopFailed:
+-          "組み込みデーモン管理は一時停止されましたが、Paseoがデーモンを停止できませんでした。",
++          "組み込みデーモン管理は一時停止されましたが、Star Desktopがデーモンを停止できませんでした。",
+         updateFailed: "組み込みデーモン管理を更新できません。",
+       },
+       keepRunning: {
+         title: "終了後もデーモンを実行し続ける",
+-        hint: "Paseoを終了してもデーモンは実行し続けます",
++        hint: "Star Desktopを終了してもデーモンは実行し続けます",
+       },
+       logs: {
+         title: "ログファイル",
+@@ -1735,7 +1735,7 @@ export const ja: TranslationResources = {
+     },
+     rosetta: {
+       title: "Apple Siliconビルドをダウンロード",
+-      runningIntel: "Apple Silicon上のRosettaでPaseoのIntelビルドを実行しています。",
++      runningIntel: "Apple Silicon上のRosettaでStar DesktopのIntelビルドを実行しています。",
+       highCpu:
+         "これにより高いCPU使用率が発生します。修正するにはApple Siliconビルドをダウンロードしてください。",
+       download: "ダウンロード",
+@@ -1778,7 +1778,7 @@ export const ja: TranslationResources = {
+         microphone: "マイクのステータスはまだ確認されていません。",
+       },
+       testNotification: {
+-        title: "Paseo通知テスト",
++        title: "Star Desktop通知テスト",
+         body: "これが見えれば、デスクトップ通知は機能しています。",
+         notDelivered: "通知が届きませんでした。システム設定 > 通知を確認してください。",
+         failed: "通知の送信に失敗しました。",
+@@ -1790,12 +1790,12 @@ export const ja: TranslationResources = {
+         installFailed: "Paseo CLIをインストールできません。",
+         uninstallFailed: "Paseo CLI をアンインストールできません。",
+         keptForeign:
+-          "Paseoがインストールしていないpaseoコマンドは残しました。アンインストールするには手動で削除してください。",
++          "Star Desktopがインストールしていないpaseoコマンドは残しました。アンインストールするには手動で削除してください。",
+       },
+     },
+   },
+   rootError: {
+-    title: "Paseo で問題が発生しました。",
++    title: "Star Desktop で問題が発生しました。",
+     body: "アプリを再読み込みするにはもう一度お試しください。繰り返し発生する場合は、以下の詳細を添えて報告してください。",
+     details: "詳細",
+   },
+@@ -1898,7 +1898,7 @@ export const ja: TranslationResources = {
+   },
+   onboarding: {
+     setup: {
+-      title: "Paseo",
++      title: "Star Desktop",
+       stepCounter: "ステップ {{current}}/{{total}}",
+       skip: "セットアップをスキップ",
+       continue: "続ける",
+@@ -1906,13 +1906,13 @@ export const ja: TranslationResources = {
+       steps: {
+         appearance: {
+           label: "外観",
+-          title: "Paseo へようこそ",
++          title: "Star Desktop へようこそ",
+           description: "まずは外観を選びましょう",
+         },
+         providers: {
+           label: "プロバイダー",
+           title: "プロバイダー",
+-          description: "Paseo はこのコンピューターにインストール済みのエージェント CLI を使います",
++          description: "Star Desktop はこのコンピューターにインストール済みのエージェント CLI を使います",
+         },
+         projects: {
+           label: "プロジェクト",
+@@ -1932,7 +1932,7 @@ export const ja: TranslationResources = {
+         },
+         orchestration: {
+           label: "オーケストレーション",
+-          title: "エージェントに Paseo を使わせる",
++          title: "エージェントに Star Desktop を使わせる",
+           description:
+             "エージェントがワークスペースを作成し、ほかのエージェントとやり取りできるようにします",
+         },
+@@ -1940,13 +1940,13 @@ export const ja: TranslationResources = {
+           label: "モバイル",
+           title: "エージェントを持ち歩く",
+           description:
+-            "フル機能のネイティブモバイルアプリで、スマートフォンからどの Paseo コンピューターでも操作できます",
++            "フル機能のネイティブモバイルアプリで、スマートフォンからどの Star Desktop コンピューターでも操作できます",
+           appStore: "App Store",
+           googlePlay: "Google Play",
+         },
+       },
+     },
+-    title: "Paseoへようこそ",
++    title: "Star Desktopへようこそ",
+     subtitle: "始めるにはコンピューターに接続してください",
+     actions: {
+       settings: "設定",
+@@ -2193,10 +2193,10 @@ export const ja: TranslationResources = {
+       description: "保存されたパスワードがこのホストによって拒否されました。",
+     },
+     updateRequired: {
+-      title: "接続するにはPaseoを更新してください",
+-      incompatibleDescription: "このホストには新しいバージョンのPaseoが必要です。",
++      title: "接続するにはStar Desktopを更新してください",
++      incompatibleDescription: "このホストには新しいバージョンのStar Desktopが必要です。",
+       unsupportedAuthDescription:
+-        "このホストには、このバージョンのPaseoでサポートされていないサインイン方法が必要です。",
++        "このホストには、このバージョンのStar Desktopでサポートされていないサインイン方法が必要です。",
+     },
+     pairingRequired: {
+       title: "ペアリングが必要です",
+@@ -2247,7 +2247,7 @@ export const ja: TranslationResources = {
+       keyChanged: {
+         title: "ホストの識別情報が変わりました",
+         description:
+-          "このリンクは「{{label}}」と同じホスト ID を使っていますが、暗号化キーが異なります。そのマシンで Paseo をリセットした場合や、誰かがあなたのホストになりすまそうとしている場合に起こります。",
++          "このリンクは「{{label}}」と同じホスト ID を使っていますが、暗号化キーが異なります。そのマシンで Star Desktop をリセットした場合や、誰かがあなたのホストになりすまそうとしている場合に起こります。",
+         passwordNote:
+           "識別情報を置き換えると、このホストに保存されたパスワードは消去されます。自分でこのホストをリセットした場合のみ続行してください。",
+         savedKeyLabel: "保存済みのキー",
+@@ -2317,7 +2317,7 @@ export const ja: TranslationResources = {
+     },
+     remoteSsh: {
+       title: "リモート SSH",
+-      helper: "リモートホストで動作する Paseo デーモンに接続します。",
++      helper: "リモートホストで動作する Star Desktop デーモンに接続します。",
+       fields: {
+         target: "SSH ホスト",
+         password: "デーモンのパスワード",
+@@ -2389,9 +2389,9 @@ export const ja: TranslationResources = {
+         "リレーを使わない場合は、TCP、Tailscale、または別の VPN で直接接続してください。QR コードは作成されません。",
+       tailscaleDocs: "Tailscale を設定",
+       tailscaleDocsAccessibility: "Tailscale で接続する方法を読む",
+-      updateRequired: "Paseo Desktop からリレーを有効にするにはホストを更新してください。",
++      updateRequired: "Star Desktop からリレーを有効にするにはホストを更新してください。",
+       unavailable: "ペアリングオファーが利用できません。",
+-      hint: "スマートフォンのPaseoでこのQRコードをスキャンするか、以下のリンクをコピーしてください。",
++      hint: "スマートフォンのStar DesktopでこのQRコードをスキャンするか、以下のリンクをコピーしてください。",
+       securityWarning:
+         "このペアリングリンクはパスワードと同様に扱ってください。リンクを知っている人は誰でもこのデーモンにアクセスできます。",
+       passwordProtected:
+@@ -2428,7 +2428,7 @@ export const ja: TranslationResources = {
+   serviceUrl: {
+     title: "サービスURLを開く",
+     message: "{{url}}を開きますか？",
+-    inPaseo: "Paseoで",
++    inPaseo: "Star Desktopで",
+     externalBrowser: "外部ブラウザ",
+     dontAskAgain: "次回から確認しない",
+   },
+@@ -2485,7 +2485,7 @@ export const ja: TranslationResources = {
+         alwaysUseFilename: "{{filename}} に常に使用",
+         option: "{{title}} — {{owner}}",
+         builtin: {
+-          owner: "Paseo",
++          owner: "Star Desktop",
+           markdown: "Markdown",
+           html: "HTML",
+           image: "画像",
+@@ -2583,8 +2583,8 @@ export const ja: TranslationResources = {
+       other: "その他のツールを{{count}}回使用",
+     },
+     paseoCalls: {
+-      one: "Paseoを{{count}}回呼び出し",
+-      other: "Paseoを{{count}}回呼び出し",
++      one: "Star Desktopを{{count}}回呼び出し",
++      other: "Star Desktopを{{count}}回呼び出し",
+     },
+     and: "および",
+   },
+@@ -2756,7 +2756,7 @@ export const ja: TranslationResources = {
+       backToHosts: "ホスト一覧に戻る",
+       routesTitle: "このデバイスの接続経路",
+       routesInfo:
+-        "このデバイスがこのホストに到達するために保存された経路です。Paseoは利用可能な最速の経路を選びます。",
++        "このデバイスがこのホストに到達するために保存された経路です。Star Desktopは利用可能な最速の経路を選びます。",
+       addRoute: "経路を追加",
+       activeRoute: "接続中",
+     },
+@@ -2828,7 +2828,7 @@ export const ja: TranslationResources = {
+       send: "送信",
+       sending: "送信中...",
+       sentTitle: "テスト通知を送信しました",
+-      sentDescription: "Paseo が通知をオペレーティングシステムに渡しました。",
++      sentDescription: "Star Desktop が通知をオペレーティングシステムに渡しました。",
+       sendFailedTitle: "テスト通知を送信できません",
+     },
+     hostSections: {
+@@ -2855,10 +2855,10 @@ export const ja: TranslationResources = {
+       selection: "モデル選択",
+       automatic: "自動",
+       preferred: "手動",
+-      automaticHint: "Paseo が利用可能な高速モデルを選択します",
+-      preferredHint: "Paseo が使用するモデルを選択します",
++      automaticHint: "Star Desktop が利用可能な高速モデルを選択します",
++      preferredHint: "Star Desktop が使用するモデルを選択します",
+       model: "モデル",
+-      modelHint: "このモデルのみを使用します。失敗しても、Paseo は別のモデルを試しません",
++      modelHint: "このモデルのみを使用します。失敗しても、Star Desktop は別のモデルを試しません",
+       instructions: "指示",
+       instructionsHint: "このホストで生成されるすべてのメタデータに適用されます",
+       instructionsPlaceholder:
+@@ -2940,10 +2940,10 @@ export const ja: TranslationResources = {
+       pluginExecutionBypass: {
+         label: "確認せずにプラグインを実行",
+         description:
+-          "接続中のどのホストも Paseo 内でプラグインコードを実行し、他のホストにアクセスできます",
++          "接続中のどのホストも Star Desktop 内でプラグインコードを実行し、他のホストにアクセスできます",
+         confirmTitle: "確認せずにプラグインを実行しますか？",
+         confirmMessage:
+-          "接続中のどのホストも Paseo 内でプラグインコードを実行し、接続中の他のホストにアクセスできます。接続するすべてのホストを信頼する場合にのみオンにしてください。",
++          "接続中のどのホストも Star Desktop 内でプラグインコードを実行し、接続中の他のホストにアクセスできます。接続するすべてのホストを信頼する場合にのみオンにしてください。",
+         confirmAction: "オンにする",
+       },
+       externalAppLinks: {
+@@ -3017,7 +3017,7 @@ export const ja: TranslationResources = {
+       serviceUrls: {
+         options: {
+           ask: "確認する",
+-          inApp: "Paseoで",
++          inApp: "Star Desktopで",
+           external: "外部ブラウザ",
+         },
+       },
+@@ -3110,13 +3110,13 @@ export const ja: TranslationResources = {
+         label: "アプリの更新",
+         readyToInstall: "インストール準備完了: {{version}}",
+         downloadTitle: "デスクトップの更新をダウンロード",
+-        downloadMessage: "このコンピューターにPaseoの更新をダウンロードしてインストールします",
++        downloadMessage: "このコンピューターにStar Desktopの更新をダウンロードしてインストールします",
+         downloadConfirm: "ダウンロードしてインストール",
+         download: "ダウンロード",
+         downloadTo: "{{version}}をダウンロード",
+         downloading: "ダウンロード中...",
+         installTitle: "デスクトップの更新をインストール",
+-        installMessage: "このコンピューターのPaseoを更新します",
++        installMessage: "このコンピューターのStar Desktopを更新します",
+         installConfirm: "更新をインストール",
+         update: "更新",
+         updateTo: "{{version}}に更新",
+@@ -3399,12 +3399,12 @@ export const ja: TranslationResources = {
+         ...en.settings.host.skills,
+         sectionTitle: "オーケストレーションスキル",
+         title: "オーケストレーションスキル",
+-        description: "エージェントに Paseo ツールの使い方を教えます",
++        description: "エージェントに Star Desktop ツールの使い方を教えます",
+         updateAvailable: "更新が利用可能",
+-        updateTitle: "Paseoスキルを更新しますか？",
+-        uninstallTitle: "Paseoスキルをアンインストールしますか？",
++        updateTitle: "Star Desktopスキルを更新しますか？",
++        uninstallTitle: "Star Desktopスキルをアンインストールしますか？",
+         uninstallMessage:
+-          "~/.agents、~/.claude、~/.codex、~/.gemini/configからすべてのPaseoオーケストレーションスキルを削除します。",
++          "~/.agents、~/.claude、~/.codex、~/.gemini/configからすべてのStar Desktopオーケストレーションスキルを削除します。",
+         choose: "スキルを選択",
+         chooseAll: "すべてのスキル",
+         chooseAllHint:
+@@ -3454,7 +3454,7 @@ export const ja: TranslationResources = {
+           },
+           browser: {
+             title: "ブラウザ",
+-            hint: "ログイン状態を含む Paseo のブラウザタブを操作します。信頼できるエージェントにのみ有効にしてください。",
++            hint: "ログイン状態を含む Star Desktop のブラウザタブを操作します。信頼できるエージェントにのみ有効にしてください。",
+           },
+         },
+       },
+@@ -3463,7 +3463,7 @@ export const ja: TranslationResources = {
+         unavailable: "オーケストレーションを管理するにはこのホストに接続してください",
+         enableTools: {
+           title: "ツールを有効にする",
+-          hint: "Paseo とプラグインからエージェントへツールを提供します。",
++          hint: "Star Desktop とプラグインからエージェントへツールを提供します。",
+           accessibilityLabel: "ツールを有効にする",
+           updateFailed: "ツールを更新できませんでした。",
+         },
+@@ -3615,10 +3615,10 @@ export const ja: TranslationResources = {
+             "このホストは接続されていません。再起動する前にオンラインになるまでお待ちください。",
+           offlineTitle: "ホストオフライン",
+           offlineMessage:
+-            "このホストはオフラインです。Paseoが自動再接続します。再起動は、ホストがオンラインに戻ってから行ってください。",
++            "このホストはオフラインです。Star Desktopが自動再接続します。再起動は、ホストがオンラインに戻ってから行ってください。",
+           requestFailedTitle: "エラー",
+           requestFailedMessage:
+-            "再起動リクエストの送信に失敗しました。Paseoは自動的に再接続します。ホストがオンラインになったら再試行してください。",
++            "再起動リクエストの送信に失敗しました。Star Desktopは自動的に再接続します。ホストがオンラインになったら再試行してください。",
+           closeTerminals: "再起動してターミナルを閉じる",
+           closeTerminalsHint: "再起動し、このホストのすべてのターミナルも閉じます。",
+           closeTerminalsConfirmMessage:
+@@ -3627,7 +3627,7 @@ export const ja: TranslationResources = {
+         },
+         update: {
+           desktopManagedHint:
+-            "このデーモンはPaseo Desktopによって管理されています。ホスト上のPaseo Desktopを更新してください。",
++            "このデーモンはStar Desktopによって管理されています。ホスト上のStar Desktopを更新してください。",
+           title: "デーモンを更新",
+           hint: "デーモンを最新バージョンに更新して再起動します",
+           confirm: "更新",
+@@ -3834,7 +3834,7 @@ export const ja: TranslationResources = {
+         newScript: "新しいスクリプト",
+         editScript: "{{name}}を編集",
+         runAsService: "サービスとして実行",
+-        serviceHint: "Paseoがプロセスを監督し、$PASEO_PORTを通じてポートを割り当てます",
++        serviceHint: "Star Desktopがプロセスを監督し、$PASEO_PORTを通じてポートを割り当てます",
+         actions: {
+           add: "スクリプトを追加",
+           edit: "編集",
+@@ -3843,7 +3843,7 @@ export const ja: TranslationResources = {
+       },
+       metadata: {
+         title: "メタデータ生成",
+-        info: "Paseoがメタデータ生成に使うAIプロンプトへ追加する、プロジェクト固有の指示です。ブランチ名、コミット形式、PR形式など、チームの規約を反映するために使います。",
++        info: "Star Desktopがメタデータ生成に使うAIプロンプトへ追加する、プロジェクト固有の指示です。ブランチ名、コミット形式、PR形式など、チームの規約を反映するために使います。",
+         branchName: "ブランチ名",
+         branchNamePlaceholder: "ブランチ名は feat/ または fix/ で始め、個人ブランチは mb/ にする",
+         commitMessage: "コミットメッセージ",
+diff --git a/packages/app/src/i18n/resources/ko.ts b/packages/app/src/i18n/resources/ko.ts
+index 812cee1..97e3247 100644
+--- a/packages/app/src/i18n/resources/ko.ts
++++ b/packages/app/src/i18n/resources/ko.ts
+@@ -421,7 +421,7 @@ export const ko: TranslationResources = {
+       details: "세부 정보",
+     },
+     dictation: {
+-      insecureContext: "마이크를 사용하려면 HTTPS 또는 localhost에서 Paseo를 여세요.",
++      insecureContext: "마이크를 사용하려면 HTTPS 또는 localhost에서 Star Desktop를 여세요.",
+       unsupported: "이 브라우저에서는 받아쓰기를 사용할 수 없습니다.",
+       noMicrophone: "마이크를 연결한 후 다시 시도하세요.",
+       permissionDenied: "마이크 접근을 허용한 후 다시 시도하세요.",
+@@ -558,7 +558,7 @@ export const ko: TranslationResources = {
+       copied: "복사됨",
+     },
+     linkActions: {
+-      openInPaseo: "Paseo에서 열기",
++      openInPaseo: "Star Desktop에서 열기",
+       openInDefaultBrowser: "기본 브라우저에서 열기",
+       openInExternalApp: "외부 앱에서 열기",
+       copyLink: "링크 복사",
+@@ -1051,7 +1051,7 @@ export const ko: TranslationResources = {
+             "이 브랜치가 이미 {{baseRef}}와 최신 상태이므로 업데이트를 사용할 수 없습니다",
+           mergePrNoGithub: "GitHub가 연결되어 있지 않아 지금은 PR 병합을 사용할 수 없습니다",
+           archiveNotWorktree:
+-            "이 워크스페이스가 Paseo 워크트리로 생성되지 않아 여기서 보관을 사용할 수 없습니다",
++            "이 워크스페이스가 Star Desktop 워크트리로 생성되지 않아 여기서 보관을 사용할 수 없습니다",
+           mergePrNoForge:
+             "{{brand}}가 연결되어 있지 않기 때문에 지금은 {{noun}} 병합을 사용할 수 없습니다.",
+           mergePrMissing: "아직 풀 리퀘스트가 없어 PR 병합을 사용할 수 없습니다",
+@@ -1424,7 +1424,7 @@ export const ko: TranslationResources = {
+       discord: "Discord",
+       github: "GitHub 이슈 만들기",
+       whatsNew: "새로운 소식",
+-      appName: "Paseo",
++      appName: "Star Desktop",
+     },
+     sections: {
+       sessions: "기록",
+@@ -1613,7 +1613,7 @@ export const ko: TranslationResources = {
+       close: "창 닫기",
+     },
+     quitting: {
+-      title: "Paseo 종료 중...",
++      title: "Star Desktop 종료 중...",
+       detail: "로컬 데몬을 중지하는 중입니다.",
+     },
+     daemon: {
+@@ -1628,19 +1628,19 @@ export const ko: TranslationResources = {
+       },
+       management: {
+         title: "내장 데몬 관리",
+-        hint: "Paseo가 내장 데몬을 시작하고 중지하도록 허용합니다",
++        hint: "Star Desktop가 내장 데몬을 시작하고 중지하도록 허용합니다",
+         pauseTitle: "내장 데몬 일시 중지",
+         pauseMessage:
+           "내장 데몬이 즉시 중지됩니다. 내장 데몬에 연결된 실행 중인 에이전트와 터미널이 중지됩니다.",
+         pauseAndStop: "일시 중지 후 중지",
+         registrationFailed:
+-          "내장 데몬이 시작되었지만 Paseo가 localhost 연결을 저장하지 못했습니다. 데몬 관리를 껐다가 다시 켜거나 localhost를 수동으로 추가하세요.",
+-        pausedStopFailed: "내장 데몬 관리가 일시 중지되었지만 Paseo가 데몬을 중지하지 못했습니다.",
++          "내장 데몬이 시작되었지만 Star Desktop가 localhost 연결을 저장하지 못했습니다. 데몬 관리를 껐다가 다시 켜거나 localhost를 수동으로 추가하세요.",
++        pausedStopFailed: "내장 데몬 관리가 일시 중지되었지만 Star Desktop가 데몬을 중지하지 못했습니다.",
+         updateFailed: "내장 데몬 관리를 업데이트할 수 없습니다.",
+       },
+       keepRunning: {
+         title: "종료 후에도 데몬 계속 실행",
+-        hint: "Paseo를 종료해도 데몬이 계속 실행됩니다",
++        hint: "Star Desktop를 종료해도 데몬이 계속 실행됩니다",
+       },
+       logs: {
+         title: "로그 파일",
+@@ -1727,7 +1727,7 @@ export const ko: TranslationResources = {
+     },
+     rosetta: {
+       title: "Apple Silicon 빌드 다운로드",
+-      runningIntel: "Apple Silicon에서 Rosetta로 Paseo의 Intel 빌드를 실행하고 있습니다.",
++      runningIntel: "Apple Silicon에서 Rosetta로 Star Desktop의 Intel 빌드를 실행하고 있습니다.",
+       highCpu:
+         "이로 인해 CPU 사용량이 높아집니다. 이를 해결하려면 Apple Silicon 빌드를 다운로드하세요.",
+       download: "다운로드",
+@@ -1770,7 +1770,7 @@ export const ko: TranslationResources = {
+         microphone: "마이크 상태를 아직 확인하지 않았습니다.",
+       },
+       testNotification: {
+-        title: "Paseo 알림 테스트",
++        title: "Star Desktop 알림 테스트",
+         body: "이 메시지가 보이면 데스크톱 알림이 작동하는 것입니다.",
+         notDelivered: "알림이 전달되지 않았습니다. 시스템 설정 > 알림을 확인하세요.",
+         failed: "알림을 보내지 못했습니다.",
+@@ -1782,12 +1782,12 @@ export const ko: TranslationResources = {
+         installFailed: "Paseo CLI를 설치할 수 없습니다.",
+         uninstallFailed: "Paseo CLI를 제거할 수 없습니다.",
+         keptForeign:
+-          "Paseo가 설치하지 않은 paseo 명령은 그대로 두었습니다. 제거하려면 직접 삭제하세요.",
++          "Star Desktop가 설치하지 않은 paseo 명령은 그대로 두었습니다. 제거하려면 직접 삭제하세요.",
+       },
+     },
+   },
+   rootError: {
+-    title: "Paseo에 문제가 발생했습니다.",
++    title: "Star Desktop에 문제가 발생했습니다.",
+     body: "앱을 다시 로드해 보세요. 이런 일이 계속 발생하면 신고할 때 아래 세부정보를 포함하세요.",
+     details: "세부",
+   },
+@@ -1890,7 +1890,7 @@ export const ko: TranslationResources = {
+   },
+   onboarding: {
+     setup: {
+-      title: "Paseo",
++      title: "Star Desktop",
+       stepCounter: "{{total}}단계 중 {{current}}단계",
+       skip: "설정 건너뛰기",
+       continue: "계속",
+@@ -1898,13 +1898,13 @@ export const ko: TranslationResources = {
+       steps: {
+         appearance: {
+           label: "모양",
+-          title: "Paseo에 오신 것을 환영합니다",
++          title: "Star Desktop에 오신 것을 환영합니다",
+           description: "먼저 모양을 골라 보세요",
+         },
+         providers: {
+           label: "제공자",
+           title: "제공자",
+-          description: "Paseo는 이 컴퓨터에 이미 설치된 에이전트 CLI를 사용합니다",
++          description: "Star Desktop는 이 컴퓨터에 이미 설치된 에이전트 CLI를 사용합니다",
+         },
+         projects: {
+           label: "프로젝트",
+@@ -1924,20 +1924,20 @@ export const ko: TranslationResources = {
+         },
+         orchestration: {
+           label: "오케스트레이션",
+-          title: "에이전트가 Paseo를 사용하도록 허용",
++          title: "에이전트가 Star Desktop를 사용하도록 허용",
+           description: "에이전트가 워크스페이스를 만들고 다른 에이전트와 대화하게 하세요",
+         },
+         phone: {
+           label: "모바일",
+           title: "어디서나 에이전트와 함께",
+           description:
+-            "모든 기능을 갖춘 네이티브 모바일 앱으로 휴대폰에서 어떤 Paseo 컴퓨터든 제어할 수 있습니다",
++            "모든 기능을 갖춘 네이티브 모바일 앱으로 휴대폰에서 어떤 Star Desktop 컴퓨터든 제어할 수 있습니다",
+           appStore: "App Store",
+           googlePlay: "Google Play",
+         },
+       },
+     },
+-    title: "Paseo에 오신 것을 환영합니다",
++    title: "Star Desktop에 오신 것을 환영합니다",
+     subtitle: "시작하려면 컴퓨터를 연결하세요",
+     actions: {
+       settings: "설정",
+@@ -2186,10 +2186,10 @@ export const ko: TranslationResources = {
+       description: "저장된 비밀번호가 이 호스트에서 거부되었습니다.",
+     },
+     updateRequired: {
+-      title: "연결하려면 Paseo를 업데이트하세요",
+-      incompatibleDescription: "이 호스트에는 최신 버전의 Paseo가 필요합니다.",
++      title: "연결하려면 Star Desktop를 업데이트하세요",
++      incompatibleDescription: "이 호스트에는 최신 버전의 Star Desktop가 필요합니다.",
+       unsupportedAuthDescription:
+-        "이 호스트에는 현재 버전의 Paseo에서 지원하지 않는 로그인 방식이 필요합니다.",
++        "이 호스트에는 현재 버전의 Star Desktop에서 지원하지 않는 로그인 방식이 필요합니다.",
+     },
+     pairingRequired: {
+       title: "페어링이 필요합니다",
+@@ -2240,7 +2240,7 @@ export const ko: TranslationResources = {
+       keyChanged: {
+         title: "호스트 식별 정보가 변경되었습니다",
+         description:
+-          "이 링크는 “{{label}}”과(와) 같은 호스트 ID를 사용하지만 암호화 키가 다릅니다. 해당 머신에서 Paseo를 초기화했거나, 누군가 호스트를 사칭하려는 경우에 발생합니다.",
++          "이 링크는 “{{label}}”과(와) 같은 호스트 ID를 사용하지만 암호화 키가 다릅니다. 해당 머신에서 Star Desktop를 초기화했거나, 누군가 호스트를 사칭하려는 경우에 발생합니다.",
+         passwordNote:
+           "식별 정보를 교체하면 이 호스트에 저장된 비밀번호가 삭제됩니다. 직접 이 호스트를 초기화한 경우에만 계속하세요.",
+         savedKeyLabel: "저장된 키",
+@@ -2309,7 +2309,7 @@ export const ko: TranslationResources = {
+     },
+     remoteSsh: {
+       title: "원격 SSH",
+-      helper: "원격 호스트에서 실행 중인 Paseo 데몬에 연결합니다.",
++      helper: "원격 호스트에서 실행 중인 Star Desktop 데몬에 연결합니다.",
+       fields: {
+         target: "SSH 호스트",
+         password: "데몬 비밀번호",
+@@ -2380,9 +2380,9 @@ export const ko: TranslationResources = {
+         "릴레이 없이 TCP, Tailscale 또는 다른 VPN을 통해 직접 연결하세요. QR 코드가 생성되지 않습니다.",
+       tailscaleDocs: "Tailscale 설정",
+       tailscaleDocsAccessibility: "Tailscale로 연결하는 방법 읽기",
+-      updateRequired: "Paseo 데스크톱에서 릴레이를 활성화하려면 호스트를 업데이트하세요.",
++      updateRequired: "Star Desktop 데스크톱에서 릴레이를 활성화하려면 호스트를 업데이트하세요.",
+       unavailable: "페어링 정보를 사용할 수 없습니다.",
+-      hint: "휴대폰의 Paseo로 이 QR 코드를 스캔하거나 아래 링크를 복사하세요.",
++      hint: "휴대폰의 Star Desktop로 이 QR 코드를 스캔하거나 아래 링크를 복사하세요.",
+       securityWarning:
+         "이 페어링 링크는 비밀번호처럼 취급하세요. 링크를 가진 사람은 누구나 이 데몬에 접근할 수 있습니다.",
+       passwordProtected:
+@@ -2419,7 +2419,7 @@ export const ko: TranslationResources = {
+   serviceUrl: {
+     title: "서비스 URL 열기",
+     message: "{{url}}을(를) 열까요?",
+-    inPaseo: "Paseo에서",
++    inPaseo: "Star Desktop에서",
+     externalBrowser: "외부 브라우저",
+     dontAskAgain: "다시 묻지 않기",
+   },
+@@ -2476,7 +2476,7 @@ export const ko: TranslationResources = {
+         alwaysUseFilename: "{{filename}}에 항상 사용",
+         option: "{{title}} — {{owner}}",
+         builtin: {
+-          owner: "Paseo",
++          owner: "Star Desktop",
+           markdown: "Markdown",
+           html: "HTML",
+           image: "이미지",
+@@ -2573,8 +2573,8 @@ export const ko: TranslationResources = {
+       other: "기타 도구 {{count}}개 사용함",
+     },
+     paseoCalls: {
+-      one: "Paseo를 {{count}}회 호출함",
+-      other: "Paseo를 {{count}}회 호출함",
++      one: "Star Desktop를 {{count}}회 호출함",
++      other: "Star Desktop를 {{count}}회 호출함",
+     },
+     and: "그리고",
+   },
+@@ -2745,7 +2745,7 @@ export const ko: TranslationResources = {
+       backToHosts: "호스트로 돌아가기",
+       routesTitle: "이 기기의 연결 방식",
+       routesInfo:
+-        "이 기기가 이 호스트에 연결할 때 사용하는 저장된 경로입니다. Paseo가 가장 빠른 경로를 선택합니다.",
++        "이 기기가 이 호스트에 연결할 때 사용하는 저장된 경로입니다. Star Desktop가 가장 빠른 경로를 선택합니다.",
+       addRoute: "경로 추가",
+       activeRoute: "활성",
+     },
+@@ -2816,7 +2816,7 @@ export const ko: TranslationResources = {
+       send: "보내기",
+       sending: "보내는 중...",
+       sentTitle: "테스트 알림을 보냈습니다",
+-      sentDescription: "Paseo가 알림을 운영 체제에 전달했습니다.",
++      sentDescription: "Star Desktop가 알림을 운영 체제에 전달했습니다.",
+       sendFailedTitle: "테스트 알림을 보낼 수 없음",
+     },
+     hostSections: {
+@@ -2843,10 +2843,10 @@ export const ko: TranslationResources = {
+       selection: "모델 선택",
+       automatic: "자동",
+       preferred: "수동",
+-      automaticHint: "Paseo가 사용 가능한 빠른 모델을 선택합니다",
+-      preferredHint: "Paseo에서 사용할 모델을 선택하세요",
++      automaticHint: "Star Desktop가 사용 가능한 빠른 모델을 선택합니다",
++      preferredHint: "Star Desktop에서 사용할 모델을 선택하세요",
+       model: "모델",
+-      modelHint: "이 모델만 사용합니다. 실패해도 Paseo는 다른 모델을 시도하지 않습니다",
++      modelHint: "이 모델만 사용합니다. 실패해도 Star Desktop는 다른 모델을 시도하지 않습니다",
+       instructions: "지침",
+       instructionsHint: "이 호스트에서 생성되는 모든 메타데이터에 적용됩니다",
+       instructionsPlaceholder:
+@@ -2928,10 +2928,10 @@ export const ko: TranslationResources = {
+       pluginExecutionBypass: {
+         label: "확인 없이 플러그인 실행",
+         description:
+-          "연결된 모든 호스트가 Paseo 내에서 플러그인 코드를 실행하고 다른 호스트에 접근할 수 있습니다",
++          "연결된 모든 호스트가 Star Desktop 내에서 플러그인 코드를 실행하고 다른 호스트에 접근할 수 있습니다",
+         confirmTitle: "확인 없이 플러그인을 실행할까요?",
+         confirmMessage:
+-          "연결된 모든 호스트가 Paseo 내에서 플러그인 코드를 실행하고 연결된 다른 호스트에 접근할 수 있습니다. 연결하는 모든 호스트를 신뢰하는 경우에만 켜세요.",
++          "연결된 모든 호스트가 Star Desktop 내에서 플러그인 코드를 실행하고 연결된 다른 호스트에 접근할 수 있습니다. 연결하는 모든 호스트를 신뢰하는 경우에만 켜세요.",
+         confirmAction: "켜기",
+       },
+       externalAppLinks: {
+@@ -3008,7 +3008,7 @@ export const ko: TranslationResources = {
+       serviceUrls: {
+         options: {
+           ask: "물어보기",
+-          inApp: "Paseo에서",
++          inApp: "Star Desktop에서",
+           external: "외부 브라우저",
+         },
+       },
+@@ -3101,13 +3101,13 @@ export const ko: TranslationResources = {
+         label: "앱 업데이트",
+         readyToInstall: "설치 준비됨: {{version}}",
+         downloadTitle: "데스크톱 업데이트 다운로드",
+-        downloadMessage: "이 컴퓨터에 Paseo 업데이트를 다운로드하고 설치합니다",
++        downloadMessage: "이 컴퓨터에 Star Desktop 업데이트를 다운로드하고 설치합니다",
+         downloadConfirm: "다운로드 및 설치",
+         download: "다운로드",
+         downloadTo: "{{version}} 다운로드",
+         downloading: "다운로드 중...",
+         installTitle: "데스크톱 업데이트 설치",
+-        installMessage: "이 컴퓨터의 Paseo를 업데이트합니다",
++        installMessage: "이 컴퓨터의 Star Desktop를 업데이트합니다",
+         installConfirm: "업데이트 설치",
+         update: "업데이트",
+         updateTo: "{{version}}(으)로 업데이트",
+@@ -3386,12 +3386,12 @@ export const ko: TranslationResources = {
+         ...en.settings.host.skills,
+         sectionTitle: "오케스트레이션 스킬",
+         title: "오케스트레이션 스킬",
+-        description: "에이전트에게 Paseo 도구 사용법을 알려 줍니다",
++        description: "에이전트에게 Star Desktop 도구 사용법을 알려 줍니다",
+         updateAvailable: "업데이트 사용 가능",
+-        updateTitle: "Paseo 스킬을 업데이트할까요?",
+-        uninstallTitle: "Paseo 스킬을 제거할까요?",
++        updateTitle: "Star Desktop 스킬을 업데이트할까요?",
++        uninstallTitle: "Star Desktop 스킬을 제거할까요?",
+         uninstallMessage:
+-          "~/.agents, ~/.claude, ~/.codex, ~/.gemini/config에서 모든 Paseo 오케스트레이션 스킬을 제거합니다.",
++          "~/.agents, ~/.claude, ~/.codex, ~/.gemini/config에서 모든 Star Desktop 오케스트레이션 스킬을 제거합니다.",
+         choose: "스킬 선택",
+         chooseAll: "모든 스킬",
+         chooseAllHint: "나중에 추가되는 항목을 포함하여 모든 번들 스킬을 설치된 상태로 유지합니다.",
+@@ -3440,7 +3440,7 @@ export const ko: TranslationResources = {
+           },
+           browser: {
+             title: "브라우저",
+-            hint: "로그인된 상태를 포함해 Paseo 브라우저 탭을 제어합니다. 신뢰하는 에이전트에만 활성화하세요.",
++            hint: "로그인된 상태를 포함해 Star Desktop 브라우저 탭을 제어합니다. 신뢰하는 에이전트에만 활성화하세요.",
+           },
+         },
+       },
+@@ -3449,7 +3449,7 @@ export const ko: TranslationResources = {
+         unavailable: "오케스트레이션을 관리하려면 이 호스트에 연결하세요",
+         enableTools: {
+           title: "도구 활성화",
+-          hint: "Paseo와 플러그인이 에이전트에 도구를 제공할 수 있게 합니다.",
++          hint: "Star Desktop와 플러그인이 에이전트에 도구를 제공할 수 있게 합니다.",
+           accessibilityLabel: "도구 활성화",
+           updateFailed: "도구를 업데이트할 수 없습니다.",
+         },
+@@ -3599,10 +3599,10 @@ export const ko: TranslationResources = {
+             "이 호스트는 연결되어 있지 않습니다. 재시작하기 전에 온라인 상태가 될 때까지 기다리세요.",
+           offlineTitle: "호스트 오프라인",
+           offlineMessage:
+-            "이 호스트는 오프라인입니다. Paseo가 자동으로 다시 연결하므로 다시 온라인이 될 때까지 기다린 후 재시작하세요.",
++            "이 호스트는 오프라인입니다. Star Desktop가 자동으로 다시 연결하므로 다시 온라인이 될 때까지 기다린 후 재시작하세요.",
+           requestFailedTitle: "오류",
+           requestFailedMessage:
+-            "재시작 요청을 보내지 못했습니다. Paseo가 자동으로 다시 연결하므로 호스트가 온라인으로 표시되면 다시 시도하세요.",
++            "재시작 요청을 보내지 못했습니다. Star Desktop가 자동으로 다시 연결하므로 호스트가 온라인으로 표시되면 다시 시도하세요.",
+           closeTerminals: "재시작하고 터미널 닫기",
+           closeTerminalsHint: "재시작하면서 이 호스트의 모든 터미널도 닫습니다.",
+           closeTerminalsConfirmMessage:
+@@ -3611,7 +3611,7 @@ export const ko: TranslationResources = {
+         },
+         update: {
+           desktopManagedHint:
+-            "이 데몬은 Paseo Desktop에서 관리됩니다. 호스트에서 Paseo 데스크톱을 업데이트합니다.",
++            "이 데몬은 Star Desktop에서 관리됩니다. 호스트에서 Star Desktop 데스크톱을 업데이트합니다.",
+           title: "데몬 업데이트",
+           hint: "데몬을 최신 버전으로 업데이트하고 다시 시작하세요.",
+           confirm: "업데이트",
+@@ -3817,7 +3817,7 @@ export const ko: TranslationResources = {
+         newScript: "새 스크립트",
+         editScript: "{{name}} 편집",
+         runAsService: "서비스로 실행",
+-        serviceHint: "Paseo가 프로세스를 감독하고 $PASEO_PORT를 통해 포트를 할당합니다",
++        serviceHint: "Star Desktop가 프로세스를 감독하고 $PASEO_PORT를 통해 포트를 할당합니다",
+         actions: {
+           add: "스크립트 추가",
+           edit: "편집",
+@@ -3826,7 +3826,7 @@ export const ko: TranslationResources = {
+       },
+       metadata: {
+         title: "메타데이터 생성",
+-        info: "Paseo가 메타데이터를 생성하는 데 사용하는 AI 프롬프트에 주입되는 프로젝트별 지침 - 브랜치 이름, 커밋 스타일, PR 형식 같은 팀 규칙을 적용하는 데 사용하세요",
++        info: "Star Desktop가 메타데이터를 생성하는 데 사용하는 AI 프롬프트에 주입되는 프로젝트별 지침 - 브랜치 이름, 커밋 스타일, PR 형식 같은 팀 규칙을 적용하는 데 사용하세요",
+         branchName: "브랜치 이름",
+         branchNamePlaceholder:
+           "브랜치에 feat/ 또는 fix/를 접두사로, 개인 브랜치에는 mb/를 붙이세요",
+diff --git a/packages/app/src/i18n/resources/plugin-gallery.ts b/packages/app/src/i18n/resources/plugin-gallery.ts
+index 91cca1e..e694614 100644
+--- a/packages/app/src/i18n/resources/plugin-gallery.ts
++++ b/packages/app/src/i18n/resources/plugin-gallery.ts
+@@ -97,7 +97,7 @@ export const pluginGallery = {
+         updatesCount: "Updates · {{count}}",
+         details: "Details",
+       },
+-      updateHostRequired: "Update your Paseo host to view plugin scorecards and revision history.",
++      updateHostRequired: "Update your Star Desktop host to view plugin scorecards and revision history.",
+       scorecard: {
+         notice:
+           "Automated and AI-assisted review of version {{version}}. A passing review is not a security guarantee.",
+@@ -245,7 +245,7 @@ export const pluginGallery = {
+         updatesCount: "التحديثات · {{count}}",
+         details: "التفاصيل",
+       },
+-      updateHostRequired: "حدّث مضيف Paseo لعرض بطاقة التقييم وسجل الإصدارات.",
++      updateHostRequired: "حدّث مضيف Star Desktop لعرض بطاقة التقييم وسجل الإصدارات.",
+       scorecard: {
+         notice:
+           "مراجعة آلية وبمساعدة الذكاء الاصطناعي للإصدار {{version}}. اجتياز المراجعة ليس ضمانًا أمنيًا.",
+@@ -386,7 +386,7 @@ export const pluginGallery = {
+         details: "Detalles",
+       },
+       updateHostRequired:
+-        "Actualiza tu host de Paseo para ver las tarjetas de evaluación y el historial de versiones.",
++        "Actualiza tu host de Star Desktop para ver las tarjetas de evaluación y el historial de versiones.",
+       scorecard: {
+         notice:
+           "Revisión automatizada y asistida por IA de la versión {{version}}. Aprobarla no es una garantía de seguridad.",
+@@ -532,7 +532,7 @@ export const pluginGallery = {
+         details: "Détails",
+       },
+       updateHostRequired:
+-        "Mettez à jour votre hôte Paseo pour afficher les fiches d’évaluation et l’historique des versions.",
++        "Mettez à jour votre hôte Star Desktop pour afficher les fiches d’évaluation et l’historique des versions.",
+       scorecard: {
+         notice:
+           "Revue automatisée et assistée par IA de la version {{version}} . Une revue validée ne constitue pas une garantie de sécurité.",
+@@ -686,7 +686,7 @@ export const pluginGallery = {
+         details: "詳細",
+       },
+       updateHostRequired:
+-        "プラグインのスコアカードと更新履歴を表示するには、Paseo ホストを更新してください。",
++        "プラグインのスコアカードと更新履歴を表示するには、Star Desktop ホストを更新してください。",
+       scorecard: {
+         notice: "バージョン {{version}} の自動・AI補助レビューです。通過は安全保証ではありません。",
+         reviewPolicy: "レビューポリシー",
+@@ -824,7 +824,7 @@ export const pluginGallery = {
+         updatesCount: "업데이트 · {{count}}",
+         details: "세부 정보",
+       },
+-      updateHostRequired: "플러그인 스코어카드와 버전 기록을 보려면 Paseo 호스트를 업데이트하세요.",
++      updateHostRequired: "플러그인 스코어카드와 버전 기록을 보려면 Star Desktop 호스트를 업데이트하세요.",
+       scorecard: {
+         notice:
+           "버전 {{version}}의 자동 및 AI 보조 검토 결과입니다. 통과가 보안 보장을 의미하지는 않습니다.",
+@@ -965,7 +965,7 @@ export const pluginGallery = {
+         details: "Detalhes",
+       },
+       updateHostRequired:
+-        "Atualize seu host Paseo para ver os cartões de avaliação e o histórico de versões.",
++        "Atualize seu host Star Desktop para ver os cartões de avaliação e o histórico de versões.",
+       scorecard: {
+         notice:
+           "Revisão automatizada e assistida por IA da versão {{version}}. Aprovação não é garantia de segurança.",
+@@ -1115,7 +1115,7 @@ export const pluginGallery = {
+         details: "Подробности",
+       },
+       updateHostRequired:
+-        "Обновите хост Paseo, чтобы просматривать карточки оценки и историю версий.",
++        "Обновите хост Star Desktop, чтобы просматривать карточки оценки и историю версий.",
+       scorecard: {
+         notice:
+           "Автоматическая и ИИ-проверка версии {{version}}. Прохождение проверки не является гарантией безопасности.",
+@@ -1254,7 +1254,7 @@ export const pluginGallery = {
+         updatesCount: "更新记录 · {{count}}",
+         details: "详情",
+       },
+-      updateHostRequired: "更新 Paseo 主机以查看插件评分卡和更新记录。",
++      updateHostRequired: "更新 Star Desktop 主机以查看插件评分卡和更新记录。",
+       scorecard: {
+         notice: "版本 {{version}} 经过自动化与 AI 辅助审核。通过审核不代表安全担保。",
+         reviewPolicy: "审核政策",
+diff --git a/packages/app/src/i18n/resources/plugin-settings.ts b/packages/app/src/i18n/resources/plugin-settings.ts
+index 58a3c32..8d3ecac 100644
+--- a/packages/app/src/i18n/resources/plugin-settings.ts
++++ b/packages/app/src/i18n/resources/plugin-settings.ts
+@@ -27,7 +27,7 @@ export const pluginSettings = {
+     clientExecution: {
+       promptTitle: "السماح للإضافة بالعمل في هذا التطبيق؟",
+       promptDescription:
+-        "تشغّل هذه الإضافة تعليمات برمجية غير معزولة داخل Paseo ويمكنها الوصول إلى المضيفين المتصلين. اسمح فقط بالإضافات التي تثق بها.",
++        "تشغّل هذه الإضافة تعليمات برمجية غير معزولة داخل Star Desktop ويمكنها الوصول إلى المضيفين المتصلين. اسمح فقط بالإضافات التي تثق بها.",
+       pluginLabel: "الإضافة",
+       hostLabel: "المضيف",
+       queueProgress: "{{step}} من {{total}}",
+@@ -103,7 +103,7 @@ export const pluginSettings = {
+     clientExecution: {
+       promptTitle: "¿Permitir este plugin en la app?",
+       promptDescription:
+-        "Este plugin ejecuta código sin aislamiento en Paseo y puede acceder a tus hosts conectados. Permite solo plugins de confianza.",
++        "Este plugin ejecuta código sin aislamiento en Star Desktop y puede acceder a tus hosts conectados. Permite solo plugins de confianza.",
+       pluginLabel: "Plugin",
+       hostLabel: "Host",
+       queueProgress: "{{step}} de {{total}}",
+@@ -180,7 +180,7 @@ export const pluginSettings = {
+     clientExecution: {
+       promptTitle: "Autoriser ce plugin dans l’app ?",
+       promptDescription:
+-        "Ce plugin exécute du code sans isolation dans Paseo et peut atteindre vos hôtes connectés. N’autorisez que les plugins fiables.",
++        "Ce plugin exécute du code sans isolation dans Star Desktop et peut atteindre vos hôtes connectés. N’autorisez que les plugins fiables.",
+       pluginLabel: "Plugin",
+       hostLabel: "Hôte",
+       queueProgress: "{{step}} sur {{total}}",
+@@ -257,7 +257,7 @@ export const pluginSettings = {
+     clientExecution: {
+       promptTitle: "このアプリでプラグインを許可しますか？",
+       promptDescription:
+-        "このプラグインは Paseo 内で分離されずにコードを実行し、接続中のホストにアクセスできます。信頼できるプラグインのみ許可してください。",
++        "このプラグインは Star Desktop 内で分離されずにコードを実行し、接続中のホストにアクセスできます。信頼できるプラグインのみ許可してください。",
+       pluginLabel: "プラグイン",
+       hostLabel: "ホスト",
+       queueProgress: "{{step}} / {{total}}",
+@@ -334,7 +334,7 @@ export const pluginSettings = {
+     clientExecution: {
+       promptTitle: "이 앱에서 플러그인 실행을 허용할까요?",
+       promptDescription:
+-        "이 플러그인은 Paseo 내에서 격리 없이 코드를 실행하며 연결된 호스트에 접근할 수 있습니다. 신뢰하는 플러그인만 허용하세요.",
++        "이 플러그인은 Star Desktop 내에서 격리 없이 코드를 실행하며 연결된 호스트에 접근할 수 있습니다. 신뢰하는 플러그인만 허용하세요.",
+       pluginLabel: "플러그인",
+       hostLabel: "호스트",
+       queueProgress: "{{step}} / {{total}}",
+@@ -410,7 +410,7 @@ export const pluginSettings = {
+     clientExecution: {
+       promptTitle: "Permitir plugin neste app?",
+       promptDescription:
+-        "Este plugin executa código sem isolamento no Paseo e pode acessar seus hosts conectados. Permita apenas plugins confiáveis.",
++        "Este plugin executa código sem isolamento no Star Desktop e pode acessar seus hosts conectados. Permita apenas plugins confiáveis.",
+       pluginLabel: "Plugin",
+       hostLabel: "Host",
+       queueProgress: "{{step}} de {{total}}",
+@@ -486,7 +486,7 @@ export const pluginSettings = {
+     clientExecution: {
+       promptTitle: "Разрешить плагин в этом приложении?",
+       promptDescription:
+-        "Этот плагин выполняет код в Paseo без изоляции и может обращаться к подключённым хостам. Разрешайте только доверенные плагины.",
++        "Этот плагин выполняет код в Star Desktop без изоляции и может обращаться к подключённым хостам. Разрешайте только доверенные плагины.",
+       pluginLabel: "Плагин",
+       hostLabel: "Хост",
+       queueProgress: "{{step}} из {{total}}",
+@@ -563,7 +563,7 @@ export const pluginSettings = {
+     clientExecution: {
+       promptTitle: "允许在此应用中运行此插件？",
+       promptDescription:
+-        "此插件会在 Paseo 中以无隔离方式运行代码，并可访问你已连接的主机。仅允许你信任的插件。",
++        "此插件会在 Star Desktop 中以无隔离方式运行代码，并可访问你已连接的主机。仅允许你信任的插件。",
+       pluginLabel: "插件",
+       hostLabel: "主机",
+       queueProgress: "{{step}} / {{total}}",
+diff --git a/packages/app/src/i18n/resources/pt-BR.ts b/packages/app/src/i18n/resources/pt-BR.ts
+index 3999709..c0e7982 100644
+--- a/packages/app/src/i18n/resources/pt-BR.ts
++++ b/packages/app/src/i18n/resources/pt-BR.ts
+@@ -424,7 +424,7 @@ export const ptBR: TranslationResources = {
+       details: "Detalhes",
+     },
+     dictation: {
+-      insecureContext: "Abra o Paseo por HTTPS ou em localhost para usar o microfone.",
++      insecureContext: "Abra o Star Desktop por HTTPS ou em localhost para usar o microfone.",
+       unsupported: "O ditado não está disponível neste navegador.",
+       noMicrophone: "Conecte um microfone e tente novamente.",
+       permissionDenied: "Permita o acesso ao microfone e tente novamente.",
+@@ -562,7 +562,7 @@ export const ptBR: TranslationResources = {
+       copied: "Copiado",
+     },
+     linkActions: {
+-      openInPaseo: "Abrir no Paseo",
++      openInPaseo: "Abrir no Star Desktop",
+       openInDefaultBrowser: "Abrir no navegador padrão",
+       openInExternalApp: "Abrir em aplicativo externo",
+       copyLink: "Copiar link",
+@@ -1066,7 +1066,7 @@ export const ptBR: TranslationResources = {
+           mergePrNoGithub:
+             "Merge da PR não está disponível agora porque o GitHub não está conectado",
+           archiveNotWorktree:
+-            "Arquivar não está disponível aqui porque este workspace não foi criado como um worktree do Paseo",
++            "Arquivar não está disponível aqui porque este workspace não foi criado como um worktree do Star Desktop",
+           mergePrNoForge:
+             "Merge da {{noun}} não está disponível agora porque o {{brand}} não está conectado",
+           mergePrMissing: "Merge da PR não está disponível porque ainda não há uma pull request",
+@@ -1444,7 +1444,7 @@ export const ptBR: TranslationResources = {
+       discord: "Discord",
+       github: "Criar issue no GitHub",
+       whatsNew: "Novidades",
+-      appName: "Paseo",
++      appName: "Star Desktop",
+     },
+     sections: {
+       sessions: "Histórico",
+@@ -1633,7 +1633,7 @@ export const ptBR: TranslationResources = {
+       close: "Fechar janela",
+     },
+     quitting: {
+-      title: "Saindo do Paseo...",
++      title: "Saindo do Star Desktop...",
+       detail: "Parando o daemon local.",
+     },
+     daemon: {
+@@ -1648,20 +1648,20 @@ export const ptBR: TranslationResources = {
+       },
+       management: {
+         title: "Gerenciar daemon integrado",
+-        hint: "Permitir que o Paseo inicie e pare o daemon integrado",
++        hint: "Permitir que o Star Desktop inicie e pare o daemon integrado",
+         pauseTitle: "Pausar daemon integrado",
+         pauseMessage:
+           "Isso vai parar o daemon integrado imediatamente. Agentes e terminais em execução conectados ao daemon integrado serão interrompidos.",
+         pauseAndStop: "Pausar e parar",
+         registrationFailed:
+-          "O daemon integrado foi iniciado, mas o Paseo não conseguiu salvar a conexão localhost. Desative e reative o gerenciamento do daemon ou adicione localhost manualmente.",
++          "O daemon integrado foi iniciado, mas o Star Desktop não conseguiu salvar a conexão localhost. Desative e reative o gerenciamento do daemon ou adicione localhost manualmente.",
+         pausedStopFailed:
+-          "O gerenciamento do daemon integrado foi pausado, mas o Paseo não conseguiu parar o daemon.",
++          "O gerenciamento do daemon integrado foi pausado, mas o Star Desktop não conseguiu parar o daemon.",
+         updateFailed: "Não foi possível atualizar o gerenciamento do daemon integrado.",
+       },
+       keepRunning: {
+         title: "Manter daemon em execução ao sair",
+-        hint: "O daemon continua em execução quando você sai do Paseo",
++        hint: "O daemon continua em execução quando você sai do Star Desktop",
+       },
+       logs: {
+         title: "Arquivo de log",
+@@ -1749,7 +1749,7 @@ export const ptBR: TranslationResources = {
+     },
+     rosetta: {
+       title: "Baixar a build para Apple Silicon",
+-      runningIntel: "Você está executando a build Intel do Paseo pelo Rosetta no Apple Silicon.",
++      runningIntel: "Você está executando a build Intel do Star Desktop pelo Rosetta no Apple Silicon.",
+       highCpu: "Isso causa alto uso de CPU. Baixe a build para Apple Silicon para corrigir.",
+       download: "Baixar",
+     },
+@@ -1791,7 +1791,7 @@ export const ptBR: TranslationResources = {
+         microphone: "O status do microfone ainda não foi verificado.",
+       },
+       testNotification: {
+-        title: "Teste de notificação do Paseo",
++        title: "Teste de notificação do Star Desktop",
+         body: "Se você consegue ver isto, as notificações desktop funcionam.",
+         notDelivered:
+           "A notificação não foi entregue. Verifique Ajustes do Sistema > Notificações.",
+@@ -1801,15 +1801,15 @@ export const ptBR: TranslationResources = {
+     integrations: {
+       cli: {
+         statusFailed: "Não foi possível verificar o status de instalação da CLI.",
+-        installFailed: "Não foi possível instalar a CLI do Paseo.",
+-        uninstallFailed: "Não foi possível desinstalar a CLI do Paseo.",
++        installFailed: "Não foi possível instalar a CLI do Star Desktop.",
++        uninstallFailed: "Não foi possível desinstalar a CLI do Star Desktop.",
+         keptForeign:
+-          "Um comando paseo que o Paseo não instalou foi mantido. Remova-o manualmente para desinstalar.",
++          "Um comando paseo que o Star Desktop não instalou foi mantido. Remova-o manualmente para desinstalar.",
+       },
+     },
+   },
+   rootError: {
+-    title: "O Paseo encontrou um problema.",
++    title: "O Star Desktop encontrou um problema.",
+     body: "Tente novamente para recarregar o app. Se isso continuar acontecendo, inclua os detalhes abaixo ao relatar o problema.",
+     details: "Detalhes",
+   },
+@@ -1912,7 +1912,7 @@ export const ptBR: TranslationResources = {
+   },
+   onboarding: {
+     setup: {
+-      title: "Paseo",
++      title: "Star Desktop",
+       stepCounter: "Etapa {{current}} de {{total}}",
+       skip: "Pular configuração",
+       continue: "Continuar",
+@@ -1920,13 +1920,13 @@ export const ptBR: TranslationResources = {
+       steps: {
+         appearance: {
+           label: "Aparência",
+-          title: "Boas-vindas ao Paseo",
++          title: "Boas-vindas ao Star Desktop",
+           description: "Vamos começar escolhendo uma aparência",
+         },
+         providers: {
+           label: "Provedores",
+           title: "Seus provedores",
+-          description: "O Paseo usa as CLIs de agentes já instaladas neste computador",
++          description: "O Star Desktop usa as CLIs de agentes já instaladas neste computador",
+         },
+         projects: {
+           label: "Projetos",
+@@ -1946,20 +1946,20 @@ export const ptBR: TranslationResources = {
+         },
+         orchestration: {
+           label: "Orquestração",
+-          title: "Deixe os agentes usarem o Paseo",
++          title: "Deixe os agentes usarem o Star Desktop",
+           description: "Deixe seus agentes criarem workspaces e conversarem com outros agentes",
+         },
+         phone: {
+           label: "Celular",
+           title: "Leve seus agentes com você",
+           description:
+-            "O app móvel nativo completo permite controlar qualquer computador com Paseo pelo seu celular",
++            "O app móvel nativo completo permite controlar qualquer computador com Star Desktop pelo seu celular",
+           appStore: "App Store",
+           googlePlay: "Google Play",
+         },
+       },
+     },
+-    title: "Bem-vindo ao Paseo",
++    title: "Bem-vindo ao Star Desktop",
+     subtitle: "Conecte seu computador para começar",
+     actions: {
+       settings: "Configurações",
+@@ -2209,10 +2209,10 @@ export const ptBR: TranslationResources = {
+       description: "A senha salva foi recusada por este host.",
+     },
+     updateRequired: {
+-      title: "Atualize o Paseo para conectar",
+-      incompatibleDescription: "Este host requer uma versão mais recente do Paseo.",
++      title: "Atualize o Star Desktop para conectar",
++      incompatibleDescription: "Este host requer uma versão mais recente do Star Desktop.",
+       unsupportedAuthDescription:
+-        "Este host requer um método de login não suportado por esta versão do Paseo.",
++        "Este host requer um método de login não suportado por esta versão do Star Desktop.",
+     },
+     pairingRequired: {
+       title: "Pareamento necessário",
+@@ -2263,7 +2263,7 @@ export const ptBR: TranslationResources = {
+       keyChanged: {
+         title: "A identidade do host mudou",
+         description:
+-          "Este link usa o mesmo ID de host que “{{label}}”, mas uma chave de criptografia diferente. Isso acontece se você redefiniu o Paseo nessa máquina, ou se alguém está tentando se passar pelo seu host.",
++          "Este link usa o mesmo ID de host que “{{label}}”, mas uma chave de criptografia diferente. Isso acontece se você redefiniu o Star Desktop nessa máquina, ou se alguém está tentando se passar pelo seu host.",
+         passwordNote:
+           "Substituir a identidade apaga a senha salva deste host. Continue apenas se você mesmo redefiniu este host.",
+         savedKeyLabel: "Chave salva",
+@@ -2334,7 +2334,7 @@ export const ptBR: TranslationResources = {
+     },
+     remoteSsh: {
+       title: "SSH remoto",
+-      helper: "Conecte-se a um daemon Paseo no host remoto.",
++      helper: "Conecte-se a um daemon Star Desktop no host remoto.",
+       fields: {
+         target: "Host SSH",
+         password: "Senha do daemon",
+@@ -2407,7 +2407,7 @@ export const ptBR: TranslationResources = {
+       tailscaleDocsAccessibility: "Ler como conectar pelo Tailscale",
+       updateRequired: "Atualize o host para ativar o relay pelo Paseo Desktop.",
+       unavailable: "Oferta de pareamento indisponível.",
+-      hint: "Escaneie este QR code com o Paseo no seu celular ou copie o link abaixo.",
++      hint: "Escaneie este QR code com o Star Desktop no seu celular ou copie o link abaixo.",
+       securityWarning:
+         "Trate este link de pareamento como uma senha. Qualquer pessoa com o link pode acessar este daemon.",
+       passwordProtected:
+@@ -2444,7 +2444,7 @@ export const ptBR: TranslationResources = {
+   serviceUrl: {
+     title: "Abrir URL do serviço",
+     message: "Abrir {{url}}?",
+-    inPaseo: "No Paseo",
++    inPaseo: "No Star Desktop",
+     externalBrowser: "Navegador externo",
+     dontAskAgain: "Não perguntar novamente",
+   },
+@@ -2501,7 +2501,7 @@ export const ptBR: TranslationResources = {
+         alwaysUseFilename: "Sempre usar para {{filename}}",
+         option: "{{title}} — {{owner}}",
+         builtin: {
+-          owner: "Paseo",
++          owner: "Star Desktop",
+           markdown: "Markdown",
+           html: "HTML",
+           image: "Imagem",
+@@ -2598,8 +2598,8 @@ export const ptBR: TranslationResources = {
+       other: "usou {{count}} outras ferramentas",
+     },
+     paseoCalls: {
+-      one: "chamou o Paseo {{count}} vez",
+-      other: "chamou o Paseo {{count}} vezes",
++      one: "chamou o Star Desktop {{count}} vez",
++      other: "chamou o Star Desktop {{count}} vezes",
+     },
+     and: "e",
+   },
+@@ -2770,7 +2770,7 @@ export const ptBR: TranslationResources = {
+       backToHosts: "Voltar para hosts",
+       routesTitle: "Como este dispositivo se conecta",
+       routesInfo:
+-        "Rotas salvas que este dispositivo usa para alcançar este host. O Paseo escolhe a mais rápida disponível.",
++        "Rotas salvas que este dispositivo usa para alcançar este host. O Star Desktop escolhe a mais rápida disponível.",
+       addRoute: "Adicionar rota",
+       activeRoute: "Ativa",
+     },
+@@ -2844,7 +2844,7 @@ export const ptBR: TranslationResources = {
+       send: "Enviar",
+       sending: "Enviando...",
+       sentTitle: "Notificação de teste enviada",
+-      sentDescription: "O Paseo entregou a notificação ao sistema operacional.",
++      sentDescription: "O Star Desktop entregou a notificação ao sistema operacional.",
+       sendFailedTitle: "Não foi possível enviar a notificação de teste",
+     },
+     hostSections: {
+@@ -2867,14 +2867,14 @@ export const ptBR: TranslationResources = {
+     metadataGeneration: {
+       title: "Geração de metadados",
+       description:
+-        "Escolha o modelo e as instruções usados pelo Paseo para títulos de espaços de trabalho, nomes de branches, mensagens de commit e rascunhos de pull request",
++        "Escolha o modelo e as instruções usados pelo Star Desktop para títulos de espaços de trabalho, nomes de branches, mensagens de commit e rascunhos de pull request",
+       selection: "Seleção de modelo",
+       automatic: "Automática",
+       preferred: "Manual",
+-      automaticHint: "O Paseo escolhe um modelo rápido disponível",
+-      preferredHint: "Escolha o modelo que o Paseo usa",
++      automaticHint: "O Star Desktop escolhe um modelo rápido disponível",
++      preferredHint: "Escolha o modelo que o Star Desktop usa",
+       model: "Modelo",
+-      modelHint: "Somente este modelo é usado. Se ele falhar, o Paseo não tenta outro modelo",
++      modelHint: "Somente este modelo é usado. Se ele falhar, o Star Desktop não tenta outro modelo",
+       instructions: "Instruções",
+       instructionsHint: "Aplicadas a todos os metadados gerados neste host",
+       instructionsPlaceholder:
+@@ -2956,10 +2956,10 @@ export const ptBR: TranslationResources = {
+       pluginExecutionBypass: {
+         label: "Executar plugins sem perguntar",
+         description:
+-          "Qualquer host conectado pode executar código de plugin no Paseo e acessar seus outros hosts",
++          "Qualquer host conectado pode executar código de plugin no Star Desktop e acessar seus outros hosts",
+         confirmTitle: "Executar plugins sem perguntar?",
+         confirmMessage:
+-          "Qualquer host conectado pode executar código de plugin no Paseo e acessar seus outros hosts conectados. Ative esta opção apenas se você confia em todos os hosts aos quais se conecta.",
++          "Qualquer host conectado pode executar código de plugin no Star Desktop e acessar seus outros hosts conectados. Ative esta opção apenas se você confia em todos os hosts aos quais se conecta.",
+         confirmAction: "Ativar",
+       },
+       externalAppLinks: {
+@@ -3037,7 +3037,7 @@ export const ptBR: TranslationResources = {
+       serviceUrls: {
+         options: {
+           ask: "Perguntar",
+-          inApp: "No Paseo",
++          inApp: "No Star Desktop",
+           external: "Navegador externo",
+         },
+       },
+@@ -3131,13 +3131,13 @@ export const ptBR: TranslationResources = {
+         label: "Atualizações do app",
+         readyToInstall: "Pronta para instalar: {{version}}",
+         downloadTitle: "Baixar atualização desktop",
+-        downloadMessage: "Isso baixa e instala a atualização do Paseo neste computador",
++        downloadMessage: "Isso baixa e instala a atualização do Star Desktop neste computador",
+         downloadConfirm: "Baixar e instalar",
+         download: "Baixar",
+         downloadTo: "Baixar {{version}}",
+         downloading: "Baixando...",
+         installTitle: "Instalar atualização desktop",
+-        installMessage: "Isso atualiza o Paseo neste computador",
++        installMessage: "Isso atualiza o Star Desktop neste computador",
+         installConfirm: "Instalar atualização",
+         update: "Atualizar",
+         updateTo: "Atualizar para {{version}}",
+@@ -3318,7 +3318,7 @@ export const ptBR: TranslationResources = {
+       commandLine: {
+         title: "Linha de comando",
+         description: "Controle agentes e execute scripts pelo terminal",
+-        accessibilityLabel: "Instalar a CLI do Paseo",
++        accessibilityLabel: "Instalar a CLI do Star Desktop",
+       },
+     },
+     permissions: {
+@@ -3419,12 +3419,12 @@ export const ptBR: TranslationResources = {
+         ...en.settings.host.skills,
+         sectionTitle: "Skills de orquestração",
+         title: "Skills de orquestração",
+-        description: "Ensine seus agentes a usar as ferramentas do Paseo",
++        description: "Ensine seus agentes a usar as ferramentas do Star Desktop",
+         updateAvailable: "Atualização disponível",
+-        updateTitle: "Atualizar Paseo skills?",
+-        uninstallTitle: "Desinstalar Paseo skills?",
++        updateTitle: "Atualizar Star Desktop skills?",
++        uninstallTitle: "Desinstalar Star Desktop skills?",
+         uninstallMessage:
+-          "Remove todas as skills de orquestração do Paseo de ~/.agents, ~/.claude, ~/.codex e ~/.gemini/config.",
++          "Remove todas as skills de orquestração do Star Desktop de ~/.agents, ~/.claude, ~/.codex e ~/.gemini/config.",
+         choose: "Escolher skills",
+         chooseAll: "Todas as skills",
+         chooseAllHint:
+@@ -3474,7 +3474,7 @@ export const ptBR: TranslationResources = {
+           },
+           browser: {
+             title: "Navegador",
+-            hint: "Controle abas do navegador do Paseo, incluindo sessões conectadas. Ative apenas para agentes confiáveis.",
++            hint: "Controle abas do navegador do Star Desktop, incluindo sessões conectadas. Ative apenas para agentes confiáveis.",
+           },
+         },
+       },
+@@ -3483,7 +3483,7 @@ export const ptBR: TranslationResources = {
+         unavailable: "Conecte-se a este host para gerenciar a orquestração",
+         enableTools: {
+           title: "Ativar ferramentas",
+-          hint: "Permite que o Paseo e plugins forneçam ferramentas aos agentes.",
++          hint: "Permite que o Star Desktop e plugins forneçam ferramentas aos agentes.",
+           accessibilityLabel: "Ativar ferramentas",
+           updateFailed: "Não foi possível atualizar as ferramentas.",
+         },
+@@ -3634,10 +3634,10 @@ export const ptBR: TranslationResources = {
+             "Este host não está conectado. Aguarde até ele ficar online antes de reiniciar.",
+           offlineTitle: "Host offline",
+           offlineMessage:
+-            "Este host está offline. O Paseo reconecta automaticamente. Aguarde ele voltar a ficar online antes de reiniciar.",
++            "Este host está offline. O Star Desktop reconecta automaticamente. Aguarde ele voltar a ficar online antes de reiniciar.",
+           requestFailedTitle: "Erro",
+           requestFailedMessage:
+-            "Falha ao enviar a solicitação de reinício. O Paseo reconecta automaticamente. Tente novamente quando o host aparecer como online.",
++            "Falha ao enviar a solicitação de reinício. O Star Desktop reconecta automaticamente. Tente novamente quando o host aparecer como online.",
+           closeTerminals: "Reiniciar e fechar terminais",
+           closeTerminalsHint: "Reinicia e também fecha todos os terminais abertos neste host.",
+           closeTerminalsConfirmMessage:
+@@ -3646,7 +3646,7 @@ export const ptBR: TranslationResources = {
+         },
+         update: {
+           desktopManagedHint:
+-            "Este daemon é gerenciado pelo Paseo Desktop. Atualize o Paseo Desktop no host.",
++            "Este daemon é gerenciado pelo Star Desktop. Atualize o Star Desktop no host.",
+           title: "Atualizar daemon",
+           hint: "Atualiza o daemon para a versão mais recente e o reinicia",
+           confirm: "Atualizar",
+@@ -3854,7 +3854,7 @@ export const ptBR: TranslationResources = {
+         newScript: "Novo script",
+         editScript: "Editar {{name}}",
+         runAsService: "Executar como serviço",
+-        serviceHint: "O Paseo supervisiona o processo e atribui uma porta via $PASEO_PORT",
++        serviceHint: "O Star Desktop supervisiona o processo e atribui uma porta via $PASEO_PORT",
+         actions: {
+           add: "Adicionar script",
+           edit: "Editar",
+@@ -3863,7 +3863,7 @@ export const ptBR: TranslationResources = {
+       },
+       metadata: {
+         title: "Geração de metadados",
+-        info: "Instruções específicas do projeto injetadas nos prompts de IA que o Paseo usa para gerar metadados. Use-as para aplicar convenções da sua equipe, como nomes de branch, estilo de commit ou formato de PR",
++        info: "Instruções específicas do projeto injetadas nos prompts de IA que o Star Desktop usa para gerar metadados. Use-as para aplicar convenções da sua equipe, como nomes de branch, estilo de commit ou formato de PR",
+         branchName: "Nomes de branch",
+         branchNamePlaceholder: "Prefixe branches com feat/ ou fix/, mb/ para branches pessoais",
+         commitMessage: "Mensagens de commit",
+diff --git a/packages/app/src/i18n/resources/ru.ts b/packages/app/src/i18n/resources/ru.ts
+index 77a2eb3..35f787b 100644
+--- a/packages/app/src/i18n/resources/ru.ts
++++ b/packages/app/src/i18n/resources/ru.ts
+@@ -424,7 +424,7 @@ export const ru: TranslationResources = {
+       details: "Подробности",
+     },
+     dictation: {
+-      insecureContext: "Чтобы использовать микрофон, откройте Paseo по HTTPS или на localhost.",
++      insecureContext: "Чтобы использовать микрофон, откройте Star Desktop по HTTPS или на localhost.",
+       unsupported: "Диктовка недоступна в этом браузере.",
+       noMicrophone: "Подключите микрофон и попробуйте снова.",
+       permissionDenied: "Разрешите доступ к микрофону и попробуйте снова.",
+@@ -563,7 +563,7 @@ export const ru: TranslationResources = {
+       copied: "Скопировано",
+     },
+     linkActions: {
+-      openInPaseo: "Открыть в Paseo",
++      openInPaseo: "Открыть в Star Desktop",
+       openInDefaultBrowser: "Открыть в браузере по умолчанию",
+       openInExternalApp: "Открыть во внешнем приложении",
+       copyLink: "Копировать ссылку",
+@@ -1063,7 +1063,7 @@ export const ru: TranslationResources = {
+           updateCurrent: "Обновление недоступно: эта ветка уже синхронизирована с {{baseRef}}.",
+           mergePrNoGithub: "Слияние PR сейчас недоступно: GitHub не подключён.",
+           archiveNotWorktree:
+-            "Архивирование недоступно: это рабочее пространство не было создано как worktree Paseo.",
++            "Архивирование недоступно: это рабочее пространство не было создано как worktree Star Desktop.",
+           mergePrNoForge: "Слияние {{noun}} сейчас недоступно: {{brand}} не подключён.",
+           mergePrMissing: "Слияние PR недоступно: PR ещё не создан.",
+           mergePrDraft: "Слияние PR недоступно: PR всё ещё является черновиком.",
+@@ -1437,7 +1437,7 @@ export const ru: TranslationResources = {
+       discord: "Discord",
+       github: "Создать issue на GitHub",
+       whatsNew: "Что нового",
+-      appName: "Paseo",
++      appName: "Star Desktop",
+     },
+     sections: {
+       sessions: "История",
+@@ -1627,7 +1627,7 @@ export const ru: TranslationResources = {
+       close: "Закрыть окно",
+     },
+     quitting: {
+-      title: "Завершение работы Paseo...",
++      title: "Завершение работы Star Desktop...",
+       detail: "Остановка локального демона.",
+     },
+     daemon: {
+@@ -1642,20 +1642,20 @@ export const ru: TranslationResources = {
+       },
+       management: {
+         title: "Управление встроенным демоном",
+-        hint: "Разрешить Paseo запускать и останавливать встроенный демон",
++        hint: "Разрешить Star Desktop запускать и останавливать встроенный демон",
+         pauseTitle: "Приостановить встроенный демон",
+         pauseMessage:
+           "Это немедленно остановит встроенный демон. Запущенные агенты и терминалы, подключенные к встроенному демону, будут остановлены.",
+         pauseAndStop: "Приостановить управление и остановить демон",
+         registrationFailed:
+-          "Встроенный демон запущен, но Paseo не удалось сохранить подключение к localhost. Выключите и снова включите управление демоном или добавьте localhost вручную.",
++          "Встроенный демон запущен, но Star Desktop не удалось сохранить подключение к localhost. Выключите и снова включите управление демоном или добавьте localhost вручную.",
+         pausedStopFailed:
+-          "Встроенное управление демоном было приостановлено, но Paseo не смог остановить демон.",
++          "Встроенное управление демоном было приостановлено, но Star Desktop не смог остановить демон.",
+         updateFailed: "Не удалось изменить настройки управления встроенным демоном.",
+       },
+       keepRunning: {
+         title: "Продолжать работу демона после выхода",
+-        hint: "Демон продолжит работать после выхода из Paseo",
++        hint: "Демон продолжит работать после выхода из Star Desktop",
+       },
+       logs: {
+         title: "Файл журнала",
+@@ -1744,7 +1744,7 @@ export const ru: TranslationResources = {
+     },
+     rosetta: {
+       title: "Загрузите сборку Apple Silicon",
+-      runningIntel: "Вы используете сборку Paseo для Intel через Rosetta на Apple Silicon.",
++      runningIntel: "Вы используете сборку Star Desktop для Intel через Rosetta на Apple Silicon.",
+       highCpu:
+         "Из-за этого процессор сильно загружен. Чтобы устранить проблему, скачайте сборку для Apple Silicon.",
+       download: "Скачать",
+@@ -1789,7 +1789,7 @@ export const ru: TranslationResources = {
+         microphone: "Состояние микрофона ещё не проверялось.",
+       },
+       testNotification: {
+-        title: "Тест уведомлений Paseo",
++        title: "Тест уведомлений Star Desktop",
+         body: "Если вы это видите, уведомления на рабочем столе работают.",
+         notDelivered:
+           "Уведомление не доставлено. Проверьте раздел «Уведомления» в системных настройках.",
+@@ -1802,12 +1802,12 @@ export const ru: TranslationResources = {
+         installFailed: "Не удалось установить Paseo CLI.",
+         uninstallFailed: "Не удалось удалить Paseo CLI.",
+         keptForeign:
+-          "Команда paseo, установленная не Paseo, оставлена. Чтобы удалить её, сделайте это вручную.",
++          "Команда paseo, установленная не Star Desktop, оставлена. Чтобы удалить её, сделайте это вручную.",
+       },
+     },
+   },
+   rootError: {
+-    title: "В Paseo возникла проблема.",
++    title: "В Star Desktop возникла проблема.",
+     body: "Попробуйте перезагрузить приложение. Если ошибка повторится, приложите приведённые ниже сведения к отчёту.",
+     details: "Подробности",
+   },
+@@ -1911,7 +1911,7 @@ export const ru: TranslationResources = {
+   },
+   onboarding: {
+     setup: {
+-      title: "Paseo",
++      title: "Star Desktop",
+       stepCounter: "Шаг {{current}} из {{total}}",
+       skip: "Пропустить настройку",
+       continue: "Продолжить",
+@@ -1919,13 +1919,13 @@ export const ru: TranslationResources = {
+       steps: {
+         appearance: {
+           label: "Оформление",
+-          title: "Добро пожаловать в Paseo",
++          title: "Добро пожаловать в Star Desktop",
+           description: "Начнём с выбора оформления",
+         },
+         providers: {
+           label: "Провайдеры",
+           title: "Ваши провайдеры",
+-          description: "Paseo использует CLI агентов, уже установленные на этом компьютере",
++          description: "Star Desktop использует CLI агентов, уже установленные на этом компьютере",
+         },
+         projects: {
+           label: "Проекты",
+@@ -1945,7 +1945,7 @@ export const ru: TranslationResources = {
+         },
+         orchestration: {
+           label: "Оркестрация",
+-          title: "Дайте агентам доступ к Paseo",
++          title: "Дайте агентам доступ к Star Desktop",
+           description:
+             "Разрешите агентам создавать рабочие пространства и общаться с другими агентами",
+         },
+@@ -1953,13 +1953,13 @@ export const ru: TranslationResources = {
+           label: "Мобильный",
+           title: "Агенты всегда под рукой",
+           description:
+-            "Полнофункциональное нативное мобильное приложение позволяет управлять любым компьютером с Paseo с телефона",
++            "Полнофункциональное нативное мобильное приложение позволяет управлять любым компьютером с Star Desktop с телефона",
+           appStore: "App Store",
+           googlePlay: "Google Play",
+         },
+       },
+     },
+-    title: "Добро пожаловать в Paseo",
++    title: "Добро пожаловать в Star Desktop",
+     subtitle: "Подключите компьютер, чтобы начать",
+     actions: {
+       settings: "Настройки",
+@@ -2208,10 +2208,10 @@ export const ru: TranslationResources = {
+       description: "Сохранённый пароль был отклонён этим хостом.",
+     },
+     updateRequired: {
+-      title: "Обновите Paseo для подключения",
+-      incompatibleDescription: "Для этого хоста требуется более новая версия Paseo.",
++      title: "Обновите Star Desktop для подключения",
++      incompatibleDescription: "Для этого хоста требуется более новая версия Star Desktop.",
+       unsupportedAuthDescription:
+-        "Этот хост требует способ входа, который не поддерживается этой версией Paseo.",
++        "Этот хост требует способ входа, который не поддерживается этой версией Star Desktop.",
+     },
+     pairingRequired: {
+       title: "Требуется сопряжение",
+@@ -2262,7 +2262,7 @@ export const ru: TranslationResources = {
+       keyChanged: {
+         title: "Идентификатор хоста изменился",
+         description:
+-          "Эта ссылка использует тот же ID хоста, что и «{{label}}», но другой ключ шифрования. Так бывает, если вы сбросили Paseo на этой машине, или если кто-то пытается выдать себя за ваш хост.",
++          "Эта ссылка использует тот же ID хоста, что и «{{label}}», но другой ключ шифрования. Так бывает, если вы сбросили Star Desktop на этой машине, или если кто-то пытается выдать себя за ваш хост.",
+         passwordNote:
+           "Замена удалит сохранённый пароль этого хоста. Продолжайте, только если вы сами сбросили этот хост.",
+         savedKeyLabel: "Сохранённый ключ",
+@@ -2333,7 +2333,7 @@ export const ru: TranslationResources = {
+     },
+     remoteSsh: {
+       title: "Удалённый SSH",
+-      helper: "Подключитесь к демону Paseo на удалённом хосте.",
++      helper: "Подключитесь к демону Star Desktop на удалённом хосте.",
+       fields: {
+         target: "Хост SSH",
+         password: "Пароль демона",
+@@ -2405,9 +2405,9 @@ export const ru: TranslationResources = {
+         "Без ретранслятора подключайтесь напрямую через TCP, Tailscale или другую VPN. QR-код создаваться не будет.",
+       tailscaleDocs: "Настроить Tailscale",
+       tailscaleDocsAccessibility: "Узнать, как подключиться через Tailscale",
+-      updateRequired: "Обновите хост, чтобы включить ретранслятор из Paseo Desktop.",
++      updateRequired: "Обновите хост, чтобы включить ретранслятор из Star Desktop.",
+       unavailable: "Данные для сопряжения недоступны.",
+-      hint: "Отсканируйте этот QR-код с помощью Paseo на телефоне или скопируйте ссылку ниже.",
++      hint: "Отсканируйте этот QR-код с помощью Star Desktop на телефоне или скопируйте ссылку ниже.",
+       securityWarning:
+         "Обращайтесь с этой ссылкой для сопряжения как с паролем. Любой, у кого она есть, может получить доступ к этому демону.",
+       passwordProtected:
+@@ -2444,7 +2444,7 @@ export const ru: TranslationResources = {
+   serviceUrl: {
+     title: "Открыть URL сервиса",
+     message: "Открыть {{url}}?",
+-    inPaseo: "В Paseo",
++    inPaseo: "В Star Desktop",
+     externalBrowser: "Внешний браузер",
+     dontAskAgain: "Больше не спрашивать",
+   },
+@@ -2501,7 +2501,7 @@ export const ru: TranslationResources = {
+         alwaysUseFilename: "Всегда использовать для {{filename}}",
+         option: "{{title}} — {{owner}}",
+         builtin: {
+-          owner: "Paseo",
++          owner: "Star Desktop",
+           markdown: "Markdown",
+           html: "HTML",
+           image: "Изображение",
+@@ -2599,8 +2599,8 @@ export const ru: TranslationResources = {
+       other: "использованы другие инструменты ({{count}})",
+     },
+     paseoCalls: {
+-      one: "выполнен {{count}} вызов Paseo",
+-      other: "выполнены вызовы Paseo ({{count}})",
++      one: "выполнен {{count}} вызов Star Desktop",
++      other: "выполнены вызовы Star Desktop ({{count}})",
+     },
+     and: "и",
+   },
+@@ -2772,7 +2772,7 @@ export const ru: TranslationResources = {
+       backToHosts: "Назад к хостам",
+       routesTitle: "Как подключается это устройство",
+       routesInfo:
+-        "Сохранённые маршруты, по которым это устройство подключается к хосту. Paseo выбирает самый быстрый.",
++        "Сохранённые маршруты, по которым это устройство подключается к хосту. Star Desktop выбирает самый быстрый.",
+       addRoute: "Добавить маршрут",
+       activeRoute: "Активный",
+     },
+@@ -2845,7 +2845,7 @@ export const ru: TranslationResources = {
+       send: "Отправить",
+       sending: "Отправка...",
+       sentTitle: "Тестовое уведомление отправлено",
+-      sentDescription: "Paseo передал уведомление операционной системе.",
++      sentDescription: "Star Desktop передал уведомление операционной системе.",
+       sendFailedTitle: "Не удалось отправить тестовое уведомление",
+     },
+     hostSections: {
+@@ -2868,15 +2868,15 @@ export const ru: TranslationResources = {
+     metadataGeneration: {
+       title: "Генерация метаданных",
+       description:
+-        "Выберите модель и инструкции, которые Paseo будет использовать для названий рабочих пространств и веток, сообщений коммитов и черновиков PR",
++        "Выберите модель и инструкции, которые Star Desktop будет использовать для названий рабочих пространств и веток, сообщений коммитов и черновиков PR",
+       selection: "Выбор модели",
+       automatic: "Автоматически",
+       preferred: "Вручную",
+-      automaticHint: "Paseo выбирает быструю доступную модель",
+-      preferredHint: "Выберите модель, которую использует Paseo",
++      automaticHint: "Star Desktop выбирает быструю доступную модель",
++      preferredHint: "Выберите модель, которую использует Star Desktop",
+       model: "Модель",
+       modelHint:
+-        "Используется только эта модель. Если она не сработает, Paseo не будет пробовать другую модель",
++        "Используется только эта модель. Если она не сработает, Star Desktop не будет пробовать другую модель",
+       instructions: "Инструкции",
+       instructionsHint: "Применяются ко всем метаданным, создаваемым на этом хосте",
+       instructionsPlaceholder:
+@@ -2959,10 +2959,10 @@ export const ru: TranslationResources = {
+       pluginExecutionBypass: {
+         label: "Запускать плагины без запроса",
+         description:
+-          "Любой подключённый хост может выполнять код плагинов в Paseo и обращаться к другим вашим хостам",
++          "Любой подключённый хост может выполнять код плагинов в Star Desktop и обращаться к другим вашим хостам",
+         confirmTitle: "Запускать плагины без запроса?",
+         confirmMessage:
+-          "Любой подключённый хост может выполнять код плагинов в Paseo и обращаться к другим подключённым хостам. Включайте эту настройку, только если доверяете каждому хосту, к которому подключаетесь.",
++          "Любой подключённый хост может выполнять код плагинов в Star Desktop и обращаться к другим подключённым хостам. Включайте эту настройку, только если доверяете каждому хосту, к которому подключаетесь.",
+         confirmAction: "Включить",
+       },
+       externalAppLinks: {
+@@ -3041,7 +3041,7 @@ export const ru: TranslationResources = {
+       serviceUrls: {
+         options: {
+           ask: "Спрашивать",
+-          inApp: "В Paseo",
++          inApp: "В Star Desktop",
+           external: "Внешний браузер",
+         },
+       },
+@@ -3116,7 +3116,7 @@ export const ru: TranslationResources = {
+       releaseChannel: {
+         label: "Канал выпуска",
+         description:
+-          "Переключитесь на бета-канал, чтобы раньше получать обновления и помогать развивать Paseo.",
++          "Переключитесь на бета-канал, чтобы раньше получать обновления и помогать развивать Star Desktop.",
+         stable: "Стабильный",
+         beta: "Бета",
+       },
+@@ -3137,13 +3137,13 @@ export const ru: TranslationResources = {
+         label: "Обновления приложения",
+         readyToInstall: "Версия {{version}} готова к установке",
+         downloadTitle: "Загрузить обновление настольного приложения",
+-        downloadMessage: "Это загрузит и установит обновление Paseo на этом компьютере.",
++        downloadMessage: "Это загрузит и установит обновление Star Desktop на этом компьютере.",
+         downloadConfirm: "Загрузить и установить",
+         download: "Загрузить",
+         downloadTo: "Загрузить {{version}}",
+         downloading: "Загрузка...",
+         installTitle: "Установить обновление настольного приложения",
+-        installMessage: "Это обновит Paseo на этом компьютере.",
++        installMessage: "Это обновит Star Desktop на этом компьютере.",
+         installConfirm: "Установить обновление",
+         update: "Обновить",
+         updateTo: "Обновить до {{version}}",
+@@ -3424,17 +3424,17 @@ export const ru: TranslationResources = {
+       },
+       skills: {
+         sectionTitle: "Навыки",
+-        title: "Навыки Paseo",
++        title: "Навыки Star Desktop",
+         description: "Установить встроенные навыки справки, плагинов и оркестрации",
+         docs: "Навыки",
+         openDocs: "Открыть документацию по навыкам",
+         unavailable: "Подключитесь к этому хосту, чтобы управлять навыками оркестрации",
+         unsupported: "Обновите этот хост, чтобы управлять навыками оркестрации",
+         updateAvailable: "Доступно обновление",
+-        updateTitle: "Обновить навыки Paseo?",
+-        uninstallTitle: "Удалить навыки Paseo?",
++        updateTitle: "Обновить навыки Star Desktop?",
++        uninstallTitle: "Удалить навыки Star Desktop?",
+         uninstallMessage:
+-          "Удаляет все навыки оркестрации Paseo из ~/.agents, ~/.claude, ~/.codex и ~/.gemini/config на этом хосте.",
++          "Удаляет все навыки оркестрации Star Desktop из ~/.agents, ~/.claude, ~/.codex и ~/.gemini/config на этом хосте.",
+         choose: "Выбрать навыки",
+         chooseAll: "Все навыки",
+         chooseAllHint: "Устанавливать все встроенные навыки, включая добавленные позже.",
+@@ -3483,7 +3483,7 @@ export const ru: TranslationResources = {
+           },
+           browser: {
+             title: "Браузер",
+-            hint: "Управление вкладками браузера Paseo, включая авторизованные сессии. Включайте только для доверенных агентов.",
++            hint: "Управление вкладками браузера Star Desktop, включая авторизованные сессии. Включайте только для доверенных агентов.",
+           },
+         },
+       },
+@@ -3492,7 +3492,7 @@ export const ru: TranslationResources = {
+         unavailable: "Подключитесь к этому хосту, чтобы управлять оркестрацией.",
+         enableTools: {
+           title: "Включить инструменты",
+-          hint: "Позволяет Paseo и плагинам предоставлять агентам инструменты.",
++          hint: "Позволяет Star Desktop и плагинам предоставлять агентам инструменты.",
+           accessibilityLabel: "Включить инструменты",
+           updateFailed: "Не удалось обновить инструменты.",
+         },
+@@ -3643,10 +3643,10 @@ export const ru: TranslationResources = {
+             "Этот хост не подключён. Дождитесь его появления в сети перед перезапуском.",
+           offlineTitle: "Хост не в сети",
+           offlineMessage:
+-            "Этот хост не в сети. Paseo переподключится автоматически. Дождитесь подключения перед перезапуском.",
++            "Этот хост не в сети. Star Desktop переподключится автоматически. Дождитесь подключения перед перезапуском.",
+           requestFailedTitle: "Ошибка",
+           requestFailedMessage:
+-            "Не удалось отправить запрос на перезапуск. Paseo переподключается автоматически. Повторите попытку, когда хост появится в сети.",
++            "Не удалось отправить запрос на перезапуск. Star Desktop переподключается автоматически. Повторите попытку, когда хост появится в сети.",
+           closeTerminals: "Перезапустить и закрыть терминалы",
+           closeTerminalsHint: "Перезапускает демон и закрывает все терминалы на этом хосте.",
+           closeTerminalsConfirmMessage:
+@@ -3655,7 +3655,7 @@ export const ru: TranslationResources = {
+         },
+         update: {
+           desktopManagedHint:
+-            "Этот демон управляется Paseo Desktop. Обновите Paseo Desktop на хосте.",
++            "Этот демон управляется Star Desktop. Обновите Star Desktop на хосте.",
+           title: "Обновить демон",
+           hint: "Обновить демон до последней версии и перезапустить его",
+           confirm: "Обновить",
+@@ -3864,7 +3864,7 @@ export const ru: TranslationResources = {
+         newScript: "Новый скрипт",
+         editScript: "Изменить {{name}}",
+         runAsService: "Запускать как сервис",
+-        serviceHint: "Paseo управляет процессом и назначает порт через переменную $PASEO_PORT.",
++        serviceHint: "Star Desktop управляет процессом и назначает порт через переменную $PASEO_PORT.",
+         actions: {
+           add: "Добавить скрипт",
+           edit: "Редактировать",
+@@ -3873,7 +3873,7 @@ export const ru: TranslationResources = {
+       },
+       metadata: {
+         title: "Генерация метаданных",
+-        info: "Инструкции для этого проекта, добавляемые в промпты ИИ, с помощью которых Paseo генерирует метаданные. Используйте их, чтобы соблюдать принятые в команде правила именования веток, оформления коммитов и формата PR.",
++        info: "Инструкции для этого проекта, добавляемые в промпты ИИ, с помощью которых Star Desktop генерирует метаданные. Используйте их, чтобы соблюдать принятые в команде правила именования веток, оформления коммитов и формата PR.",
+         branchName: "Названия веток",
+         branchNamePlaceholder:
+           "Добавляйте к веткам префиксы feat/ или fix/, а к личным веткам — mb/",
+diff --git a/packages/app/src/i18n/resources/zh-CN.ts b/packages/app/src/i18n/resources/zh-CN.ts
+index 936b8ed..24d9529 100644
+--- a/packages/app/src/i18n/resources/zh-CN.ts
++++ b/packages/app/src/i18n/resources/zh-CN.ts
+@@ -420,7 +420,7 @@ export const zhCN: TranslationResources = {
+       details: "详情",
+     },
+     dictation: {
+-      insecureContext: "请通过 HTTPS 或 localhost 打开 Paseo，以使用麦克风。",
++      insecureContext: "请通过 HTTPS 或 localhost 打开 Star Desktop，以使用麦克风。",
+       unsupported: "此浏览器无法使用听写。",
+       noMicrophone: "请连接麦克风，然后重试。",
+       permissionDenied: "请允许访问麦克风，然后重试。",
+@@ -557,7 +557,7 @@ export const zhCN: TranslationResources = {
+       copied: "已复制",
+     },
+     linkActions: {
+-      openInPaseo: "在 Paseo 中打开",
++      openInPaseo: "在 Star Desktop 中打开",
+       openInDefaultBrowser: "在默认浏览器中打开",
+       openInExternalApp: "在外部应用中打开",
+       copyLink: "复制链接",
+@@ -1038,7 +1038,7 @@ export const zhCN: TranslationResources = {
+           updateDirty: "有本地变更时无法更新，请先 commit 或 stash",
+           updateCurrent: "无法更新，因为此分支已与 {{baseRef}} 保持最新",
+           mergePrNoGithub: "当前无法 merge PR，因为 GitHub 未连接",
+-          archiveNotWorktree: "此处无法归档，因为此 workspace 不是作为 Paseo worktree 创建的",
++          archiveNotWorktree: "此处无法归档，因为此 workspace 不是作为 Star Desktop worktree 创建的",
+           mergePrNoForge: "当前无法 merge {{noun}}，因为 {{brand}} 未连接",
+           mergePrMissing: "无法 merge PR，因为还没有 pull request",
+           mergePrDraft: "无法 merge PR，因为 pull request 仍是 draft",
+@@ -1409,7 +1409,7 @@ export const zhCN: TranslationResources = {
+       discord: "Discord",
+       github: "创建 GitHub Issue",
+       whatsNew: "新功能",
+-      appName: "Paseo",
++      appName: "Star Desktop",
+     },
+     sections: {
+       sessions: "历史",
+@@ -1595,7 +1595,7 @@ export const zhCN: TranslationResources = {
+       close: "关闭窗口",
+     },
+     quitting: {
+-      title: "正在退出 Paseo...",
++      title: "正在退出 Star Desktop...",
+       detail: "正在停止本地 daemon。",
+     },
+     daemon: {
+@@ -1610,19 +1610,19 @@ export const zhCN: TranslationResources = {
+       },
+       management: {
+         title: "管理内置 daemon",
+-        hint: "让 Paseo 启动和停止内置 daemon",
++        hint: "让 Star Desktop 启动和停止内置 daemon",
+         pauseTitle: "暂停内置 daemon",
+         pauseMessage:
+           "这会立即停止内置 daemon。连接到内置 daemon 的运行中 agents 和 terminals 会被停止。",
+         pauseAndStop: "暂停并停止",
+         registrationFailed:
+-          "内置 daemon 已启动，但 Paseo 无法保存 localhost 连接。请关闭后重新开启 daemon 管理，或手动添加 localhost。",
+-        pausedStopFailed: "内置 daemon 管理已暂停，但 Paseo 无法停止 daemon。",
++          "内置 daemon 已启动，但 Star Desktop 无法保存 localhost 连接。请关闭后重新开启 daemon 管理，或手动添加 localhost。",
++        pausedStopFailed: "内置 daemon 管理已暂停，但 Star Desktop 无法停止 daemon。",
+         updateFailed: "无法更新内置 daemon 管理设置。",
+       },
+       keepRunning: {
+         title: "退出后保持 daemon 运行",
+-        hint: "退出 Paseo 后 daemon 会继续运行",
++        hint: "退出 Star Desktop 后 daemon 会继续运行",
+       },
+       logs: {
+         title: "日志文件",
+@@ -1704,7 +1704,7 @@ export const zhCN: TranslationResources = {
+     },
+     rosetta: {
+       title: "下载 Apple Silicon 构建",
+-      runningIntel: "你正在 Apple Silicon 上通过 Rosetta 运行 Paseo 的 Intel 构建。",
++      runningIntel: "你正在 Apple Silicon 上通过 Rosetta 运行 Star Desktop 的 Intel 构建。",
+       highCpu: "这会导致较高 CPU 使用率。下载 Apple Silicon 构建即可修复。",
+       download: "下载",
+     },
+@@ -1744,7 +1744,7 @@ export const zhCN: TranslationResources = {
+         microphone: "尚未检查麦克风状态。",
+       },
+       testNotification: {
+-        title: "Paseo 通知测试",
++        title: "Star Desktop 通知测试",
+         body: "如果你能看到这条通知，说明桌面通知可用。",
+         notDelivered: "通知未送达。请检查 System Settings > Notifications。",
+         failed: "发送通知失败。",
+@@ -1755,12 +1755,12 @@ export const zhCN: TranslationResources = {
+         statusFailed: "无法检查 CLI 安装状态。",
+         installFailed: "无法安装 Paseo CLI。",
+         uninstallFailed: "无法卸载 Paseo CLI。",
+-        keptForeign: "已保留一个不是由 Paseo 安装的 paseo 命令。如需卸载，请手动删除。",
++        keptForeign: "已保留一个不是由 Star Desktop 安装的 paseo 命令。如需卸载，请手动删除。",
+       },
+     },
+   },
+   rootError: {
+-    title: "Paseo 遇到了问题。",
++    title: "Star Desktop 遇到了问题。",
+     body: "请重试以重新加载应用。如果问题持续发生，请在报告时附上下面的详细信息。",
+     details: "详情",
+   },
+@@ -1861,7 +1861,7 @@ export const zhCN: TranslationResources = {
+   },
+   onboarding: {
+     setup: {
+-      title: "Paseo",
++      title: "Star Desktop",
+       stepCounter: "第 {{current}} 步，共 {{total}} 步",
+       skip: "跳过设置",
+       continue: "继续",
+@@ -1869,13 +1869,13 @@ export const zhCN: TranslationResources = {
+       steps: {
+         appearance: {
+           label: "外观",
+-          title: "欢迎使用 Paseo",
++          title: "欢迎使用 Star Desktop",
+           description: "先选择一个外观",
+         },
+         providers: {
+           label: "提供方",
+           title: "你的提供方",
+-          description: "Paseo 使用这台电脑上已安装的代理 CLI",
++          description: "Star Desktop 使用这台电脑上已安装的代理 CLI",
+         },
+         projects: {
+           label: "项目",
+@@ -1895,19 +1895,19 @@ export const zhCN: TranslationResources = {
+         },
+         orchestration: {
+           label: "编排",
+-          title: "让代理使用 Paseo",
++          title: "让代理使用 Star Desktop",
+           description: "让你的代理创建工作区并与其他代理对话",
+         },
+         phone: {
+           label: "移动端",
+           title: "随身带上你的代理",
+-          description: "功能完整的原生移动应用让你可以在手机上控制任意一台 Paseo 电脑",
++          description: "功能完整的原生移动应用让你可以在手机上控制任意一台 Star Desktop 电脑",
+           appStore: "App Store",
+           googlePlay: "Google Play",
+         },
+       },
+     },
+-    title: "欢迎使用 Paseo",
++    title: "欢迎使用 Star Desktop",
+     subtitle: "连接你的电脑即可开始",
+     actions: {
+       settings: "设置",
+@@ -2150,9 +2150,9 @@ export const zhCN: TranslationResources = {
+       description: "已保存的密码被此主机拒绝。",
+     },
+     updateRequired: {
+-      title: "更新 Paseo 以连接",
+-      incompatibleDescription: "此主机需要更新版本的 Paseo。",
+-      unsupportedAuthDescription: "此主机需要当前版本的 Paseo 不支持的登录方式。",
++      title: "更新 Star Desktop 以连接",
++      incompatibleDescription: "此主机需要更新版本的 Star Desktop。",
++      unsupportedAuthDescription: "此主机需要当前版本的 Star Desktop 不支持的登录方式。",
+     },
+     pairingRequired: {
+       title: "需要配对",
+@@ -2202,7 +2202,7 @@ export const zhCN: TranslationResources = {
+       keyChanged: {
+         title: "主机身份已更改",
+         description:
+-          "此链接使用与“{{label}}”相同的主机 ID，但加密密钥不同。如果你在那台机器上重置了 Paseo，或有人试图冒充你的主机，就会出现这种情况。",
++          "此链接使用与“{{label}}”相同的主机 ID，但加密密钥不同。如果你在那台机器上重置了 Star Desktop，或有人试图冒充你的主机，就会出现这种情况。",
+         passwordNote: "替换身份会清除此主机已保存的密码。仅当你亲自重置了此主机时才继续。",
+         savedKeyLabel: "已保存的密钥",
+         newKeyLabel: "新密钥",
+@@ -2270,7 +2270,7 @@ export const zhCN: TranslationResources = {
+     },
+     remoteSsh: {
+       title: "远程 SSH",
+-      helper: "连接到远程主机上运行的 Paseo 守护进程。",
++      helper: "连接到远程主机上运行的 Star Desktop 守护进程。",
+       fields: {
+         target: "SSH 主机",
+         password: "守护进程密码",
+@@ -2338,9 +2338,9 @@ export const zhCN: TranslationResources = {
+         "不使用中继时，请通过 TCP、Tailscale 或其他 VPN 直接连接。不会生成二维码。",
+       tailscaleDocs: "设置 Tailscale",
+       tailscaleDocsAccessibility: "了解如何通过 Tailscale 连接",
+-      updateRequired: "请更新主机，以便从 Paseo Desktop 启用中继。",
++      updateRequired: "请更新主机，以便从 Star Desktop 启用中继。",
+       unavailable: "配对 offer 不可用。",
+-      hint: "用手机上的 Paseo 扫描此二维码，或复制下方链接。",
++      hint: "用手机上的 Star Desktop 扫描此二维码，或复制下方链接。",
+       securityWarning: "请像保管密码一样保管此配对链接。任何获得此链接的人都可以访问此守护进程。",
+       passwordProtected: "需要密码。扫描此二维码的设备将输入此主机的密码。",
+       qrUnavailable: "二维码不可用。",
+@@ -2375,7 +2375,7 @@ export const zhCN: TranslationResources = {
+   serviceUrl: {
+     title: "打开服务 URL",
+     message: "打开 {{url}}？",
+-    inPaseo: "在 Paseo 中",
++    inPaseo: "在 Star Desktop 中",
+     externalBrowser: "外部浏览器",
+     dontAskAgain: "不再询问",
+   },
+@@ -2432,7 +2432,7 @@ export const zhCN: TranslationResources = {
+         alwaysUseFilename: "始终用于 {{filename}}",
+         option: "{{title}} — {{owner}}",
+         builtin: {
+-          owner: "Paseo",
++          owner: "Star Desktop",
+           markdown: "Markdown",
+           html: "HTML",
+           image: "图片",
+@@ -2529,8 +2529,8 @@ export const zhCN: TranslationResources = {
+       other: "使用了 {{count}} 个其他工具",
+     },
+     paseoCalls: {
+-      one: "调用了 Paseo {{count}} 次",
+-      other: "调用了 Paseo {{count}} 次",
++      one: "调用了 Star Desktop {{count}} 次",
++      other: "调用了 Star Desktop {{count}} 次",
+     },
+     and: "并",
+   },
+@@ -2700,7 +2700,7 @@ export const zhCN: TranslationResources = {
+       info: "此设备连接的主机。这里的名称、图标、徽章和连接路径仅影响此设备。",
+       backToHosts: "返回主机",
+       routesTitle: "此设备的连接方式",
+-      routesInfo: "此设备连接到该主机的已保存路径。Paseo 会自动选择最快的可用路径。",
++      routesInfo: "此设备连接到该主机的已保存路径。Star Desktop 会自动选择最快的可用路径。",
+       addRoute: "添加路径",
+       activeRoute: "当前使用",
+     },
+@@ -2771,7 +2771,7 @@ export const zhCN: TranslationResources = {
+       send: "发送",
+       sending: "正在发送...",
+       sentTitle: "测试通知已发送",
+-      sentDescription: "Paseo 已将通知交给操作系统。",
++      sentDescription: "Star Desktop 已将通知交给操作系统。",
+       sendFailedTitle: "无法发送测试通知",
+     },
+     hostSections: {
+@@ -2793,14 +2793,14 @@ export const zhCN: TranslationResources = {
+     plugins: pluginSettings["zh-CN"],
+     metadataGeneration: {
+       title: "元数据生成",
+-      description: "选择 Paseo 用于工作区标题、分支名称、提交消息和拉取请求草稿的模型和指令",
++      description: "选择 Star Desktop 用于工作区标题、分支名称、提交消息和拉取请求草稿的模型和指令",
+       selection: "模型选择",
+       automatic: "自动",
+       preferred: "手动",
+-      automaticHint: "Paseo 会选择一个可用的快速模型",
+-      preferredHint: "选择 Paseo 使用的模型",
++      automaticHint: "Star Desktop 会选择一个可用的快速模型",
++      preferredHint: "选择 Star Desktop 使用的模型",
+       model: "模型",
+-      modelHint: "只使用此模型。如果失败，Paseo 不会尝试其他模型",
++      modelHint: "只使用此模型。如果失败，Star Desktop 不会尝试其他模型",
+       instructions: "指令",
+       instructionsHint: "应用于此主机上生成的所有元数据",
+       instructionsPlaceholder:
+@@ -2881,10 +2881,10 @@ export const zhCN: TranslationResources = {
+       },
+       pluginExecutionBypass: {
+         label: "无需询问直接运行插件",
+-        description: "任何已连接的主机都可以在 Paseo 内运行插件代码，并访问您的其他主机",
++        description: "任何已连接的主机都可以在 Star Desktop 内运行插件代码，并访问您的其他主机",
+         confirmTitle: "无需询问直接运行插件？",
+         confirmMessage:
+-          "任何已连接的主机都可以在 Paseo 内运行插件代码，并访问您连接的其他主机。仅在信任您连接的每个主机时开启此选项。",
++          "任何已连接的主机都可以在 Star Desktop 内运行插件代码，并访问您连接的其他主机。仅在信任您连接的每个主机时开启此选项。",
+         confirmAction: "开启",
+       },
+       externalAppLinks: {
+@@ -2954,7 +2954,7 @@ export const zhCN: TranslationResources = {
+       serviceUrls: {
+         options: {
+           ask: "询问",
+-          inApp: "在 Paseo 中",
++          inApp: "在 Star Desktop 中",
+           external: "外部浏览器",
+         },
+       },
+@@ -3047,13 +3047,13 @@ export const zhCN: TranslationResources = {
+         label: "应用更新",
+         readyToInstall: "可安装：{{version}}",
+         downloadTitle: "下载桌面版更新",
+-        downloadMessage: "这会在此电脑上下载并安装 Paseo 更新",
++        downloadMessage: "这会在此电脑上下载并安装 Star Desktop 更新",
+         downloadConfirm: "下载并安装",
+         download: "下载",
+         downloadTo: "下载 {{version}}",
+         downloading: "正在下载...",
+         installTitle: "安装桌面版更新",
+-        installMessage: "这会更新此电脑上的 Paseo",
++        installMessage: "这会更新此电脑上的 Star Desktop",
+         installConfirm: "安装更新",
+         update: "更新",
+         updateTo: "更新到 {{version}}",
+@@ -3329,12 +3329,12 @@ export const zhCN: TranslationResources = {
+         ...en.settings.host.skills,
+         sectionTitle: "编排 skills",
+         title: "编排 skills",
+-        description: "教你的代理如何使用 Paseo 工具",
++        description: "教你的代理如何使用 Star Desktop 工具",
+         updateAvailable: "有更新可用",
+-        updateTitle: "更新 Paseo skills？",
+-        uninstallTitle: "卸载 Paseo skills？",
++        updateTitle: "更新 Star Desktop skills？",
++        uninstallTitle: "卸载 Star Desktop skills？",
+         uninstallMessage:
+-          "会从 ~/.agents、~/.claude、~/.codex、~/.gemini/config 移除所有 Paseo 编排 skills。",
++          "会从 ~/.agents、~/.claude、~/.codex、~/.gemini/config 移除所有 Star Desktop 编排 skills。",
+         choose: "选择 skills",
+         chooseAll: "全部 skills",
+         chooseAllHint: "保持安装所有内置 skills，包括以后新增的。",
+@@ -3383,7 +3383,7 @@ export const zhCN: TranslationResources = {
+           },
+           browser: {
+             title: "浏览器",
+-            hint: "控制 Paseo 浏览器标签页，包括已登录状态。仅对受信任的智能体启用。",
++            hint: "控制 Star Desktop 浏览器标签页，包括已登录状态。仅对受信任的智能体启用。",
+           },
+         },
+       },
+@@ -3392,7 +3392,7 @@ export const zhCN: TranslationResources = {
+         unavailable: "连接到这个 Host 以管理编排",
+         enableTools: {
+           title: "启用工具",
+-          hint: "允许 Paseo 和插件为智能体提供工具。",
++          hint: "允许 Star Desktop 和插件为智能体提供工具。",
+           accessibilityLabel: "启用工具",
+           updateFailed: "无法更新工具设置。",
+         },
+@@ -3536,9 +3536,9 @@ export const zhCN: TranslationResources = {
+           unavailableTitle: "Host 不可用",
+           unavailableMessage: "这个 Host 尚未连接。请等待它上线后再重启。",
+           offlineTitle: "Host 离线",
+-          offlineMessage: "这个 Host 已离线。Paseo 会自动重连，请等它恢复在线后再重启。",
++          offlineMessage: "这个 Host 已离线。Star Desktop 会自动重连，请等它恢复在线后再重启。",
+           requestFailedTitle: "错误",
+-          requestFailedMessage: "发送重启请求失败。Paseo 会自动重连，请在 Host 显示在线后重试。",
++          requestFailedMessage: "发送重启请求失败。Star Desktop 会自动重连，请在 Host 显示在线后重试。",
+           closeTerminals: "重启并关闭终端",
+           closeTerminalsHint: "重启的同时关闭此主机上的所有终端。",
+           closeTerminalsConfirmMessage:
+@@ -3546,7 +3546,7 @@ export const zhCN: TranslationResources = {
+           dialogFailedMessage: "无法打开重启确认对话框。",
+         },
+         update: {
+-          desktopManagedHint: "此 Daemon 由 Paseo Desktop 管理。请在 Host 上更新 Paseo Desktop。",
++          desktopManagedHint: "此 Daemon 由 Star Desktop 管理。请在 Host 上更新 Star Desktop。",
+           title: "Update daemon",
+           hint: "Update the daemon to the latest version and restart it",
+           confirm: "Update",
+@@ -3750,7 +3750,7 @@ export const zhCN: TranslationResources = {
+         newScript: "新建 script",
+         editScript: "编辑 {{name}}",
+         runAsService: "作为服务运行",
+-        serviceHint: "Paseo 会监管该进程，并通过 $PASEO_PORT 分配端口",
++        serviceHint: "Star Desktop 会监管该进程，并通过 $PASEO_PORT 分配端口",
+         actions: {
+           add: "添加 script",
+           edit: "编辑",
+@@ -3759,7 +3759,7 @@ export const zhCN: TranslationResources = {
+       },
+       metadata: {
+         title: "元数据生成",
+-        info: "注入到 Paseo 用来生成元数据的 AI prompts 中的 Project 专属指令，可用于强制执行团队约定，例如分支命名、提交风格或 PR 格式",
++        info: "注入到 Star Desktop 用来生成元数据的 AI prompts 中的 Project 专属指令，可用于强制执行团队约定，例如分支命名、提交风格或 PR 格式",
+         branchName: "分支名称",
+         branchNamePlaceholder: "分支以 feat/ 或 fix/ 开头，个人分支使用 mb/",
+         commitMessage: "提交消息",
+diff --git a/packages/app/src/screens/startup-splash-screen.tsx b/packages/app/src/screens/startup-splash-screen.tsx
+index 7ca152e..6c346e2 100644
+--- a/packages/app/src/screens/startup-splash-screen.tsx
++++ b/packages/app/src/screens/startup-splash-screen.tsx
+@@ -33,8 +33,8 @@ interface StartupSplashScreenProps {
+   };
+ }
+ 
+-const GITHUB_ISSUE_URL = "https://github.com/getpaseo/paseo/issues/new";
+-const DOCS_URL = "https://paseo.sh/docs";
++const GITHUB_ISSUE_URL = "https://github.com/GenLabsAI/star/issues/new";
++const DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
+ 
+ // On native this screen sits under the launch splash and takes over when it fades, so its logo
+ // matches the launch logo: 135dp wide, which the glyph reaches at this SVG size.

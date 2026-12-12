@@ -73,7 +73,22 @@ fn current_path(install_dir: &Path) -> PathBuf {
 /// legacy root binary remains the fallback for installs created before the
 /// versioned layout, or if the pointer is missing or corrupt.
 pub fn find_core() -> PathBuf {
-    find_core_in(&install_dir())
+    let candidate = find_core_in(&install_dir());
+    if candidate.is_file() {
+        return candidate;
+    }
+    // A release bundle ships the core beside the launcher. Without this, the
+    // first launch of a bundled install finds nothing at the managed path and
+    // downloads a core before it can answer anything -- which is exactly the
+    // wait an ACP client's `initialize` cannot survive.
+    core_beside_exe(&std::env::current_exe().unwrap_or_default()).unwrap_or(candidate)
+}
+
+/// The core that ships next to a launcher, if there is one.
+pub fn core_beside_exe(exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?;
+    let candidate = dir.join(core_binary_name());
+    candidate.is_file().then_some(candidate)
 }
 
 pub fn find_core_in(install_dir: &Path) -> PathBuf {
@@ -529,6 +544,19 @@ mod tests {
         fs::create_dir_all(&dir).expect("create version dir");
         fs::write(dir.join(core_binary_name()), version.as_bytes()).expect("write core");
         std::thread::sleep(Duration::from_millis(20));
+    }
+
+    #[test]
+    fn a_bundled_core_beside_the_launcher_is_found() {
+        let dir = temp_dir("beside");
+        let launcher = dir.join(if cfg!(windows) { "star.exe" } else { "star" });
+        fs::write(&launcher, b"launcher").expect("write launcher");
+        assert_eq!(core_beside_exe(&launcher), None);
+
+        let core = dir.join(core_binary_name());
+        fs::write(&core, b"core").expect("write core");
+        assert_eq!(core_beside_exe(&launcher), Some(core));
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
