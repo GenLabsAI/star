@@ -7,7 +7,7 @@ If a rule is missing, the run stops and changes nothing.
 
 ## State
 
-last-synced-upstream: 42d8fb5cbf42bc8b0e87cf703a79411fc9ea82b4
+last-synced-upstream: 229c5d2bd78b0fe1f32f051587a7cfa4cdb21dcb
 
 The script rewrites the line above after a merge that builds and passes the
 tests. Do not edit it by hand.
@@ -160,7 +160,53 @@ A path with no rule stops the run.
 
 - rule: merge
 - why: The import block differs only because each side uses a different
-  package. Keep both imports.
+  package. Keep both imports. Upstream's `NewPermissionDeniedResponse` takes
+  the response metadata; Star's took the context so a permission hook's
+  denial reason reaches the model.
+- how: one helper, `NewPermissionDeniedResponse(args ...any)`: a
+  `context.Context` argument supplies the hook reason, any other argument is
+  attached as metadata. Both call styles then work unchanged.
+
+### internal/agent/tools/edit.go
+
+- rule: merge
+- why: Star answers a denied edit in Plan Mode with the plan wording and
+  keeps the hook's reason; upstream moved the response metadata into the
+  constructor.
+- how: keep Star's `SessionMode(sessionID) == permission.ModePlan` branch
+  (metadata still attached with `fantasy.WithResponseMetadata`) and call
+  `NewPermissionDeniedResponse(edit.ctx, EditResponseMetadata{...})`
+  otherwise, so the hook reason and the metadata both survive.
+
+### internal/agent/tools/multiedit.go
+
+- rule: merge
+- why: Same as `edit.go`, without a Plan Mode branch.
+- how: `NewPermissionDeniedResponse(edit.ctx, MultiEditResponseMetadata{...})`.
+
+### internal/agent/tools/write.go
+
+- rule: merge
+- why: Same as `edit.go`, without a Plan Mode branch.
+- how: `NewPermissionDeniedResponse(ctx, WriteResponseMetadata{...})`.
+
+### internal/db/connect.go
+
+- rule: merge
+- why: Star records a migration error on the connection and starts anyway,
+  because the launcher owns the terminal at that point; upstream added
+  `reconcileRedatedMigrations` before `goose.Up`.
+- how: keep Star's `migrationErr` and its pool entry, and run `initGoose`,
+  then `reconcileRedatedMigrations`, then
+  `goose.Up(conn, "migrations", goose.WithAllowMissing())` in one `if/else if`
+  chain, so a failure is still recorded and never fatal.
+
+### internal/app/coder_agent_init_test.go
+
+- rule: merge
+- why: The fake coordinator must satisfy the merged interface.
+- how: keep Star's methods and take upstream's signatures, such as the
+  three-argument `Summarize`.
 
 ### internal/agent/tools/crush_info_test.go
 

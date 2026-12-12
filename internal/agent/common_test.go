@@ -11,6 +11,7 @@ import (
 	"charm.land/catwalk/v3/pkg/catwalk"
 	"charm.land/fantasy"
 	"charm.land/fantasy/providers/openaicompat"
+	"github.com/charmbracelet/crush/internal/agent/notify"
 	"github.com/charmbracelet/crush/internal/agent/prompt"
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/config"
@@ -18,9 +19,11 @@ import (
 	"github.com/charmbracelet/crush/internal/db"
 	"github.com/charmbracelet/crush/internal/filetracker"
 	"github.com/charmbracelet/crush/internal/history"
+	"github.com/charmbracelet/crush/internal/ledger"
 	"github.com/charmbracelet/crush/internal/lsp"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/permission"
+	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/stretchr/testify/require"
 
@@ -35,7 +38,10 @@ type fakeEnv struct {
 	permissions permission.Service
 	history     history.Service
 	filetracker *filetracker.Service
-	lspClients  *csync.Map[string, *lsp.Client]
+	// ledger is the session memory store; tests that exercise the render
+	// path attach it to the agent under test.
+	ledger     ledger.Service
+	lspClients *csync.Map[string, *lsp.Client]
 }
 
 // builderFunc builds a model whose HTTP traffic goes through the given
@@ -82,6 +88,7 @@ func testEnv(t *testing.T) fakeEnv {
 	q := db.New(conn)
 	sessions := session.NewService(q, conn)
 	messages := message.NewService(q)
+	memory := ledger.NewService(q)
 
 	permissions := permission.NewPermissionService(workingDir, false, []string{}, false, nil)
 	// Auto-approve every tool call so headless test/record runs never block
@@ -96,13 +103,14 @@ func testEnv(t *testing.T) fakeEnv {
 	})
 
 	return fakeEnv{
-		workingDir,
-		sessions,
-		messages,
-		permissions,
-		history,
-		&filetrackerService,
-		lspClients,
+		workingDir:  workingDir,
+		sessions:    sessions,
+		messages:    messages,
+		permissions: permissions,
+		history:     history,
+		filetracker: &filetrackerService,
+		ledger:      memory,
+		lspClients:  lspClients,
 	}
 }
 
@@ -113,6 +121,18 @@ func testConfigStore() *config.ConfigStore {
 }
 
 func testSessionAgent(env fakeEnv, large, small fantasy.LanguageModel, systemPrompt string, tools ...fantasy.AgentTool) SessionAgent {
+	return testSessionAgentWithNotifier(env, large, small, systemPrompt, nil, tools...)
+}
+
+// testSessionAgentWithNotifier is testSessionAgent with an agent notification
+// sink, so tests can observe events such as compaction.
+func testSessionAgentWithNotifier(
+	env fakeEnv,
+	large, small fantasy.LanguageModel,
+	systemPrompt string,
+	notifier pubsub.Publisher[notify.Notification],
+	tools ...fantasy.AgentTool,
+) SessionAgent {
 	largeModel := Model{
 		Model: large,
 		CatwalkCfg: catwalk.Model{
@@ -134,6 +154,7 @@ func testSessionAgent(env fakeEnv, large, small fantasy.LanguageModel, systemPro
 		Messages:     env.messages,
 		Tools:        tools,
 		Cfg:          testConfigStore(),
+		Notify:       notifier,
 	})
 	return agent
 }

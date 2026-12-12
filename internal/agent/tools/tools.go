@@ -3,6 +3,7 @@ package tools
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 
 	"charm.land/fantasy"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/permission"
 )
 
@@ -88,14 +90,40 @@ func UnsupportedMediaResponse(modelName string) fantasy.ToolResponse {
 
 // NewPermissionDeniedResponse returns a tool response indicating the user
 // denied permission, with StopTurn set so the agent loop does not retry.
-// If the context contains a hook denial reason, it includes that in the error.
-func NewPermissionDeniedResponse(ctx context.Context) fantasy.ToolResponse {
+// It accepts both argument styles used in this tree: a context is read for a
+// hook denial reason, and any other argument is attached as metadata.
+func NewPermissionDeniedResponse(args ...any) fantasy.ToolResponse {
 	msg := "User denied permission"
-	if reason, ok := permission.GetHookDenialReason(ctx); ok && reason != "" {
-		msg = fmt.Sprintf("Permission denied by hook: %s", reason)
+	var metadata any
+	for _, arg := range args {
+		switch v := arg.(type) {
+		case context.Context:
+			if reason, ok := permission.GetHookDenialReason(v); ok && reason != "" {
+				msg = fmt.Sprintf("Permission denied by hook: %s", reason)
+			}
+		default:
+			metadata = arg
+		}
 	}
 	resp := fantasy.NewTextErrorResponse(msg)
 	resp.StopTurn = true
+	if metadata != nil {
+		resp = fantasy.WithResponseMetadata(resp, metadata)
+	}
+	return withToolOutcome(resp, message.ToolResultOutcomeDenied)
+}
+
+// withToolOutcome records presentation semantics alongside ordinary tool
+// metadata without overwriting fields the tool already set.
+func withToolOutcome(resp fantasy.ToolResponse, outcome message.ToolResultOutcome) fantasy.ToolResponse {
+	fields := map[string]json.RawMessage{}
+	if resp.Metadata != "" {
+		_ = json.Unmarshal([]byte(resp.Metadata), &fields)
+	}
+	encodedOutcome, _ := json.Marshal(outcome)
+	fields["outcome"] = encodedOutcome
+	encoded, _ := json.Marshal(fields)
+	resp.Metadata = string(encoded)
 	return resp
 }
 
