@@ -122,13 +122,11 @@ func NewWriteTool(
 				return fantasy.ToolResponse{}, err
 			}
 			if !p {
-				resp := NewPermissionDeniedResponse(ctx)
-				resp = fantasy.WithResponseMetadata(resp, WriteResponseMetadata{
+				return NewPermissionDeniedResponse(ctx, WriteResponseMetadata{
 					Diff:      diff,
 					Additions: additions,
 					Removals:  removals,
-				})
-				return resp, nil
+				}), nil
 			}
 
 			if err = writeFileWithParents(filePath, []byte(params.Content)); err != nil {
