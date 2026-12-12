@@ -1,0 +1,19 @@
+diff --git a/packages/app/src/i18n/resources/en.ts b/packages/app/src/i18n/resources/en.ts
+index 71ceadc..3eb366b 100644
+--- a/packages/app/src/i18n/resources/en.ts
++++ b/packages/app/src/i18n/resources/en.ts
+@@ -1831,11 +1831,11 @@ export const en = {
+       },
+       importSession: {
+         title: "Import session",
+-        description: "Open a Claude Code, Codex or other session you started in a terminal",
++        description: "Open a Star session you started in a terminal",
+       },
+       setupProviders: {
+-        title: "Setup providers",
+-        description: "Configure Claude Code, Codex, and more",
++        title: "Setup Star",
++        description: "Configure the Star provider",
+       },
+       pairDevice: {
+         title: "Pair device",

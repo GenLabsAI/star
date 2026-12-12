@@ -1,0 +1,377 @@
+diff --git a/packages/app/src/components/hosts/host-picker.tsx b/packages/app/src/components/hosts/host-picker.tsx
+index a61f1e8..5864b97 100644
+--- a/packages/app/src/components/hosts/host-picker.tsx
++++ b/packages/app/src/components/hosts/host-picker.tsx
+@@ -9,6 +9,7 @@ import {
+ import { useTranslation } from "react-i18next";
+ import { Text, View } from "react-native";
+ import Check from "lucide-react-native/icons/check";
++import Cloud from "lucide-react-native/icons/cloud";
+ import Plus from "lucide-react-native/icons/plus";
+ import Server from "lucide-react-native/icons/server";
+ import Settings from "lucide-react-native/icons/settings";
+@@ -29,6 +30,7 @@ import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
+ import { PressHighlight } from "@/components/ui/press-highlight";
+ import { useIsCompactFormFactor } from "@/constants/layout";
+ import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
++import { starCloudLine, startStarCloudSession, useStarCloud } from "@/hosts/star-cloud";
+ import { defaultHostAppearance, resolveHostIcon, type HostAppearance } from "@/hosts/appearance";
+ import { HostConnectionLine, HostIconGlyph, HostLatencyLabel } from "@/hosts/host-icon";
+ import {
+@@ -54,12 +56,15 @@ export {
+ };
+ 
+ const SEARCHABLE_THRESHOLD = 10;
++/** The Cloud host is Star's, not a daemon profile the user added. */
++export const STAR_CLOUD_OPTION_ID = "star-cloud";
+ const DEFAULT_DESKTOP_MIN_WIDTH = 328;
+ const LEADING_RAIL_SIZE = 16;
+ const HOST_ROW_ICON_SIZE = 14;
+ type RenderHostOption = NonNullable<ComboboxProps["renderOption"]>;
+ 
+ const ThemedCheck = withUnistyles(Check);
++const ThemedCloud = withUnistyles(Cloud);
+ const ThemedPlus = withUnistyles(Plus);
+ const ThemedServer = withUnistyles(Server);
+ const ThemedSettings = withUnistyles(Settings);
+@@ -144,6 +149,55 @@ export function HostPickerOption({
+   );
+ }
+ 
++function CloudHostOption({
++  active,
++  onPress,
++  testID,
++}: {
++  active: boolean;
++  onPress: () => void;
++  testID?: string;
++}): ReactElement {
++  const state = useStarCloud();
++  const [hovered, setHovered] = useState(false);
++  const handlePointerEnter = useCallback(() => setHovered(true), []);
++  const handlePointerLeave = useCallback(() => setHovered(false), []);
++  const rowAccessibility = useComboboxOptionRowAccessibilityProps(false);
++  const line = starCloudLine(state);
++
++  return (
++    <View
++      style={styles.rowEnvelope}
++      onPointerEnter={handlePointerEnter}
++      onPointerLeave={handlePointerLeave}
++    >
++      <PressHighlight
++        {...rowAccessibility}
++        testID={testID}
++        onPress={onPress}
++        highlightStyle={styles.rowHighlighted}
++        style={[styles.hostRow, (hovered || active) && styles.rowHighlighted]}
++        accessibilityRole={rowAccessibility ? undefined : "button"}
++        accessibilityLabel="Cloud"
++      >
++        <View style={styles.leadingRailSlot}>
++          <ThemedCloud size={LEADING_RAIL_SIZE} uniProps={mutedIconMapping} />
++        </View>
++        <View style={styles.hostBody}>
++          <View style={styles.hostHeaderRow}>
++            <Text style={styles.hostName} numberOfLines={1}>
++              Cloud
++            </Text>
++          </View>
++          <Text style={[styles.cloudLine, state.status === "error" && styles.cloudLineError]}>
++            {line}
++          </Text>
++        </View>
++      </PressHighlight>
++    </View>
++  );
++}
++
+ function AllHostsOption({
+   active,
+   selected,
+@@ -354,6 +408,8 @@ export function HostPicker({
+         label: t("settings.enableBuiltInDaemon"),
+       });
+     }
++    // Exactly two entries for a Star user: this machine, then Cloud.
++    hostOptions.push({ id: STAR_CLOUD_OPTION_ID, label: "Cloud" });
+     return hostOptions;
+   }, [orderedHosts, includeAllHost, includeAddHost, includeEnableBuiltInDaemon, t]);
+ 
+@@ -379,6 +435,11 @@ export function HostPicker({
+         onEnableBuiltInDaemon?.();
+         return;
+       }
++      if (id === STAR_CLOUD_OPTION_ID) {
++        onOpenChange(false);
++        void startStarCloudSession();
++        return;
++      }
+       onSelect(id);
+       onOpenChange(false);
+     },
+@@ -407,6 +468,15 @@ export function HostPicker({
+           />
+         );
+       }
++      if (option.id === STAR_CLOUD_OPTION_ID) {
++        return (
++          <CloudHostOption
++            active={active}
++            onPress={onPress}
++            testID={hostOptionTestID?.(option.id)}
++          />
++        );
++      }
+       if (option.id === ADD_HOST_OPTION_ID) {
+         return (
+           <ActionOptionRow
+@@ -525,6 +595,14 @@ const styles = StyleSheet.create((theme) => ({
+   hostNameMuted: {
+     color: theme.colors.foregroundMuted,
+   },
++  cloudLine: {
++    fontSize: theme.fontSize.sm,
++    lineHeight: 16,
++    color: theme.colors.foregroundMuted,
++  },
++  cloudLineError: {
++    color: theme.colors.foregroundMuted,
++  },
+   hostTrailing: {
+     flexDirection: "row",
+     alignItems: "center",
+diff --git a/packages/app/src/components/left-sidebar.tsx b/packages/app/src/components/left-sidebar.tsx
+index cae6211..23b2ab5 100644
+--- a/packages/app/src/components/left-sidebar.tsx
++++ b/packages/app/src/components/left-sidebar.tsx
+@@ -404,9 +404,6 @@ function SidebarHostPicker({
+       open={isOpen}
+       onOpenChange={setIsOpen}
+       anchorRef={triggerRef}
+-      includeAddHost
+-      onAddHost={onAddHost}
+-      onManageHosts={onManageHosts}
+       showActiveConnection
+       searchable
+       title={label}
+diff --git a/packages/app/src/desktop/host.ts b/packages/app/src/desktop/host.ts
+index c8f2e1a..619adc6 100644
+--- a/packages/app/src/desktop/host.ts
++++ b/packages/app/src/desktop/host.ts
+@@ -258,6 +258,14 @@ export interface DesktopInvokeBridge {
+   invoke?: (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+ }
+ 
++/** The cloud session Star holds for this app, created by the signed-in account. */
++export interface StarCloudSession {
++  ok: boolean;
++  sessionId?: string;
++  relayUrl?: string;
++  message?: string;
++}
++
+ export interface DesktopHostBridge {
+   platform?: string;
+   deviceName?: string;
+@@ -277,6 +285,7 @@ export interface DesktopHostBridge {
+   webUtils?: DesktopWebUtilsBridge;
+   menu?: DesktopMenuBridge;
+   browser?: DesktopBrowserBridge;
++  startStarCloudSession?: () => Promise<StarCloudSession>;
+ }
+ 
+ declare global {
+diff --git a/packages/app/src/hosts/star-cloud.ts b/packages/app/src/hosts/star-cloud.ts
+new file mode 100644
+index 0000000..65db391
+--- /dev/null
++++ b/packages/app/src/hosts/star-cloud.ts
+@@ -0,0 +1,85 @@
++import { useSyncExternalStore } from "react";
++import { create } from "zustand";
++import { getDesktopHost } from "@/desktop/host";
++
++/**
++ * The Cloud host: one Star cloud session, created by the signed-in account and
++ * held for this app. Nothing here invents a connection: the desktop main
++ * process runs Star's own cloud client, and a failure is shown as the reason
++ * Star gave (no sign-in, no cloud access, no desktop app).
++ */
++export type StarCloudState =
++  | { status: "idle" }
++  | { status: "starting" }
++  | { status: "ready"; sessionId: string; relayUrl: string | null }
++  | { status: "error"; message: string };
++
++interface StarCloudStore {
++  state: StarCloudState;
++  start: () => Promise<void>;
++}
++
++const useStarCloudStore = create<StarCloudStore>((set, get) => ({
++  state: { status: "idle" },
++  async start() {
++    if (get().state.status === "starting") return;
++    const desktop = getDesktopHost();
++    if (!desktop?.startStarCloudSession) {
++      set({
++        state: {
++          status: "error",
++          message: "Cloud needs Star Desktop. Open this app from the desktop install.",
++        },
++      });
++      return;
++    }
++    set({ state: { status: "starting" } });
++    try {
++      const result = await desktop.startStarCloudSession();
++      if (!result.ok || !result.sessionId) {
++        set({
++          state: {
++            status: "error",
++            message: result.message ?? "Star could not start a cloud session.",
++          },
++        });
++        return;
++      }
++      set({
++        state: {
++          status: "ready",
++          sessionId: result.sessionId,
++          relayUrl: result.relayUrl ?? null,
++        },
++      });
++    } catch (error) {
++      set({ state: { status: "error", message: String(error) } });
++    }
++  },
++}));
++
++export function useStarCloud(): StarCloudState {
++  return useSyncExternalStore(
++    (listener) => useStarCloudStore.subscribe(listener),
++    () => useStarCloudStore.getState().state,
++    () => useStarCloudStore.getState().state,
++  );
++}
++
++export function startStarCloudSession(): Promise<void> {
++  return useStarCloudStore.getState().start();
++}
++
++/** One line under the Cloud row that says what the session is doing. */
++export function starCloudLine(state: StarCloudState): string {
++  switch (state.status) {
++    case "idle":
++      return "Start a cloud session";
++    case "starting":
++      return "Starting a cloud session…";
++    case "ready":
++      return `Cloud session ${state.sessionId}`;
++    case "error":
++      return state.message;
++  }
++}
+diff --git a/packages/desktop/src/features/star-cloud.ts b/packages/desktop/src/features/star-cloud.ts
+new file mode 100644
+index 0000000..9abb88b
+--- /dev/null
++++ b/packages/desktop/src/features/star-cloud.ts
+@@ -0,0 +1,60 @@
++import { execFile } from "node:child_process";
++import { existsSync } from "node:fs";
++import { homedir } from "node:os";
++import { join } from "node:path";
++
++export interface StarCloudSessionResult {
++  ok: boolean;
++  sessionId?: string;
++  relayUrl?: string;
++  message?: string;
++}
++
++/**
++ * The installed Star launcher: the managed layout puts it in `~/bin`, and PATH
++ * covers a portable install. Paseo never guesses another provider's binary.
++ */
++function starBinary(): string {
++  const name = process.platform === "win32" ? "star.exe" : "star";
++  const managed = join(homedir(), "bin", name);
++  return existsSync(managed) ? managed : "star";
++}
++
++/**
++ * Ask Star for one cloud session through its own account client, then hand the
++ * session id and relay straight back. A failure carries Star's own explanation
++ * (no sign-in, no cloud access) so the app can show it instead of a dead row.
++ */
++export function startStarCloudSession(): Promise<StarCloudSessionResult> {
++  return new Promise((resolve) => {
++    execFile(
++      starBinary(),
++      ["cloud", "session", "--json"],
++      { timeout: 90_000, windowsHide: true },
++      (error, stdout, stderr) => {
++        if (error) {
++          const message = (stderr || stdout || error.message).trim();
++          resolve({ ok: false, message: message || "Star could not start a cloud session." });
++          return;
++        }
++        try {
++          const parsed = JSON.parse(stdout) as {
++            session_id?: string;
++            relay_url?: string;
++          };
++          if (!parsed.session_id) {
++            resolve({ ok: false, message: "Star returned no cloud session." });
++            return;
++          }
++          resolve({
++            ok: true,
++            sessionId: parsed.session_id,
++            relayUrl: parsed.relay_url,
++          });
++        } catch {
++          resolve({ ok: false, message: "Star returned an unreadable cloud session." });
++        }
++      },
++    );
++  });
++}
+diff --git a/packages/desktop/src/main.ts b/packages/desktop/src/main.ts
+index fbd08ae..9a48733 100644
+--- a/packages/desktop/src/main.ts
++++ b/packages/desktop/src/main.ts
+@@ -9,6 +9,7 @@ log.initialize({ spyRendererConsole: true });
+ 
+ import { inheritLoginShellEnv } from "./login-shell-env.js";
+ 
++import { startStarCloudSession } from "./features/star-cloud.js";
+ import { createBrowserProfileCatalog } from "./features/browser-profile-catalog.js";
+ import path from "node:path";
+ import { randomBytes, randomUUID } from "node:crypto";
+@@ -438,6 +439,8 @@ if (PASEO_DEBUG) {
+ 
+ // The renderer pulls the pending path on mount via IPC — this avoids
+ // a race where the push event arrives before React registers its listener.
++ipcMain.handle("paseo:star-cloud-session", () => startStarCloudSession());
++
+ ipcMain.handle("paseo:get-pending-open-project", (event) => {
+   const webContentsId = event.sender.id;
+   const result = desktopWindowOwner.takePendingProject(webContentsId);
+diff --git a/packages/desktop/src/preload.ts b/packages/desktop/src/preload.ts
+index cc61fd4..fa93908 100644
+--- a/packages/desktop/src/preload.ts
++++ b/packages/desktop/src/preload.ts
+@@ -47,6 +47,9 @@ contextBridge.exposeInMainWorld("paseoDesktop", {
+   browserHostInstanceId: readArgValue("--paseo-browser-host-instance-id="),
+   invoke: (command: string, args?: Record<string, unknown>) =>
+     ipcRenderer.invoke("paseo:invoke", command, args),
++  // Star's cloud session: the renderer never spawns a process itself, and the
++  // desktop main process is the only place that can find the Star CLI.
++  startStarCloudSession: () => ipcRenderer.invoke("paseo:star-cloud-session"),
+   getPendingOpenProject: () =>
+     ipcRenderer.invoke("paseo:get-pending-open-project") as Promise<string | null>,
+   agentNavigation: {
