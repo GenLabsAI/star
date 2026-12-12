@@ -209,6 +209,18 @@ type SessionNote struct {
 	Text string `json:"text"`
 }
 
+// QueuedPromptRemoveRequest names the queued prompt to remove, by the
+// position the user sees.
+type QueuedPromptRemoveRequest struct {
+	Index int `json:"index"`
+}
+
+// QueuedPromptRemoveResponse carries the text of the removed prompt, so the
+// caller can put it back in the editor for editing.
+type QueuedPromptRemoveResponse struct {
+	Prompt string `json:"prompt"`
+}
+
 // ShellCommandRequest represents a request to run a shell command directly.
 type ShellCommandRequest struct {
 	SessionID string `json:"session_id"`

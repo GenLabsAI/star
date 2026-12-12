@@ -294,6 +294,19 @@ func (w *AppWorkspace) AgentReadyErr() error {
 	return nil
 }
 
+// AgentRemoveQueuedPrompt removes one queued prompt by the position the
+// user sees and returns its text.
+func (w *AppWorkspace) AgentRemoveQueuedPrompt(_ context.Context, sessionID string, index int) (string, error) {
+	if w.app.AgentCoordinator == nil {
+		return "", errors.New("agent coordinator not initialized")
+	}
+	prompt, ok := w.app.AgentCoordinator.RemoveQueuedPrompt(sessionID, index)
+	if !ok {
+		return "", errors.New("no queued message at that position")
+	}
+	return prompt, nil
+}
+
 func (w *AppWorkspace) AgentQueuedPrompts(sessionID string) int {
 	if w.app.Agent() == nil {
 		return 0

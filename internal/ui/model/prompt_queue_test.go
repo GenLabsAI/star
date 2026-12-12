@@ -50,6 +50,7 @@ type queueWorkspace struct {
 	err     error
 	steered []string
 	held    []string
+	removed []string
 }
 
 func (w *queueWorkspace) AgentRun(_ context.Context, _ string, prompt string, _ ...message.Attachment) error {
@@ -67,6 +68,16 @@ func (w *queueWorkspace) AgentRunQueued(_ context.Context, _ string, prompt stri
 	w.held = append(w.held, prompt)
 	w.queued = append(w.queued, prompt)
 	return nil
+}
+
+func (w *queueWorkspace) AgentRemoveQueuedPrompt(_ context.Context, _ string, index int) (string, error) {
+	if index < 0 || index >= len(w.queued) {
+		return "", errors.New("no queued message at that position")
+	}
+	prompt := w.queued[index]
+	w.queued = append(w.queued[:index], w.queued[index+1:]...)
+	w.removed = append(w.removed, prompt)
+	return prompt, nil
 }
 
 // newQueueUI returns a UI whose session s1 has a turn in flight.

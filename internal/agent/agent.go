@@ -221,6 +221,10 @@ type SessionAgent interface {
 	QueuedPrompts(sessionID string) int
 	QueuedPromptsList(sessionID string) []string
 	ClearQueue(sessionID string)
+	// RemoveQueuedPrompt removes one queued prompt by the position the
+	// user sees and returns its text, so a waiting prompt can be dropped
+	// or edited before it runs.
+	RemoveQueuedPrompt(sessionID string, index int) (string, bool)
 	AddNote(sessionID, text string)
 	Summarize(context.Context, string, Model, string, fantasy.ProviderOptions, func(context.Context, *fantasy.ProviderError) error) error
 	RestoreSummarize(context.Context, string) error
@@ -3305,6 +3309,51 @@ func (a *sessionAgent) ClearQueue(sessionID string) {
 		slog.Debug("Clearing queued prompts", "session_id", sessionID)
 		a.clearQueueAndNotify(sessionID)
 	}
+}
+
+// RemoveQueuedPrompt removes the queued prompt at the position the user
+// sees: the index counts only the prompts QueuedPromptsList shows, so hidden
+// continuations never shift it. It takes the session's dispatch lock so the
+// removal is ordered against a concurrent drain, and settles the removed
+// call like a cleared one, so a caller waiting on its RunID is not left
+// hanging.
+func (a *sessionAgent) RemoveQueuedPrompt(sessionID string, index int) (string, bool) {
+	if index < 0 {
+		return "", false
+	}
+	mu := a.sessionMu(sessionID)
+	mu.Lock()
+	queued, ok := a.messageQueue.Get(sessionID)
+	if !ok {
+		mu.Unlock()
+		return "", false
+	}
+	at, visible := -1, 0
+	for i, call := range queued {
+		if call.HiddenUserMessage {
+			continue
+		}
+		if visible == index {
+			at = i
+			break
+		}
+		visible++
+	}
+	if at < 0 {
+		mu.Unlock()
+		return "", false
+	}
+	removed := queued[at]
+	kept := slices.Delete(slices.Clone(queued), at, at+1)
+	if len(kept) == 0 {
+		a.messageQueue.Del(sessionID)
+	} else {
+		a.messageQueue.Set(sessionID, kept)
+	}
+	mu.Unlock()
+	slog.Debug("Removed queued prompt", "session_id", sessionID, "index", index)
+	a.settleDroppedCalls([]SessionAgentCall{removed})
+	return removed.Prompt, true
 }
 
 // AddNote keeps text for the session's next prompt, which the agent reads

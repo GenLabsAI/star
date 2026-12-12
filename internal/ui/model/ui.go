@@ -615,7 +615,10 @@ type UI struct {
 	// promptQueue is what the queue pill shows. Its server side is
 	// event-driven with a TTL backstop, fetched off-thread by
 	// dispatchPromptQueueRefresh (see workspace_cache.go).
-	promptQueue          promptQueue
+	promptQueue promptQueue
+	// queueSelected is the row the queue keys act on in the expanded
+	// queue list.
+	queueSelected        int
 	promptQueueCheckedAt time.Time
 	promptQueueInFlight  bool
 	// promptQueueGen is bumped by every queue state transition; an
@@ -1362,6 +1365,13 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 	case pubsub.Event[notify.RunComplete]:
+		// A failed turn leaves its queued prompts in the agent's queue;
+		// say so instead of letting them look sent.
+		if msg.Payload.Error != "" {
+			if n := m.promptQueue.Shown(); n > 0 {
+				cmds = append(cmds, util.ReportWarn(fmt.Sprintf("The turn failed. %d queued message(s) are still waiting; they run after your next message.", n)))
+			}
+		}
 		m.clearCloudTurn(msg.Payload.SessionID)
 		m.endPendingTurn(msg.Payload.SessionID)
 		if cmd := m.handlePlanHandoff(msg.Payload); cmd != nil {
@@ -1392,6 +1402,8 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, m.applyBusyState(msg)...)
 	case promptQueueMsg:
 		cmds = append(cmds, m.applyPromptQueue(msg)...)
+	case queuedPromptRemovedMsg:
+		cmds = append(cmds, m.applyQueuedPromptRemoved(msg)...)
 	case lspStatesMsg:
 		if cmd := m.applyLSPStates(msg); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -4428,6 +4440,12 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 		cmds = append(cmds, m.updateInitializeView(msg)...)
 		return tea.Batch(cmds...)
 	case uiChat, uiLanding:
+		if handled, cmd := m.handleQueueListKey(msg); handled {
+			if cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+			return tea.Batch(cmds...)
+		}
 		switch m.focus {
 		case uiFocusEditor:
 			// Handle completions if open.
@@ -5324,6 +5342,9 @@ func (m *UI) ShortHelp() []key.Binding {
 			if m.pillsExpanded && hasIncompleteTodos(m.session.Todos) && m.promptQueue.Shown() > 0 {
 				binds = append(binds, k.Chat.PillLeft)
 			}
+			if m.queueListFocused() {
+				binds = append(binds, k.Chat.QueueRemove, k.Chat.QueueEdit)
+			}
 		}
 	default:
 		// TODO: other states
@@ -5496,6 +5517,9 @@ func (m *UI) FullHelp() [][]key.Binding {
 			)
 			if m.pillsExpanded && hasIncompleteTodos(m.session.Todos) && m.promptQueue.Shown() > 0 {
 				binds = append(binds, []key.Binding{k.Chat.PillLeft})
+			}
+			if m.queueListFocused() {
+				binds = append(binds, []key.Binding{k.Chat.QueueRemove, k.Chat.QueueEdit})
 			}
 		}
 	default:
@@ -7325,6 +7349,9 @@ func (m *UI) cancelAgent() tea.Cmd {
 			m.bangCancel = nil
 		}
 
+		// A cancel clears the agent's queue: remember what was waiting so
+		// the user is told it never ran.
+		queuedAtCancel := m.promptQueue.Shown()
 		m.com.Workspace.AgentCancel(m.session.ID)
 		// Canceling an unattended (yeehaw) run also stands the editor
 		// back up: with the textarea retired there is nowhere to type
@@ -7340,12 +7367,18 @@ func (m *UI) cancelAgent() tea.Cmd {
 		m.todoIsSpinning = false
 		m.invalidateBusyCaches()
 		m.renderPills()
-		return m.dispatchBusyRefresh()
+		var cmds []tea.Cmd
+		if queuedAtCancel > 0 {
+			cmds = append(cmds, util.ReportWarn(fmt.Sprintf("Stopped. %d queued message(s) were not sent.", queuedAtCancel)))
+		}
+		cmds = append(cmds, m.dispatchBusyRefresh())
+		return tea.Batch(cmds...)
 	}
 
 	// Queued prompts pending: esc clears the queue, decided from the cached
 	// queue rather than a synchronous workspace probe.
 	if m.promptQueue.ServerQueued() {
+		cleared := len(m.promptQueue.fetched)
 		m.com.Workspace.AgentClearQueue(m.session.ID)
 		m.promptQueue.ClearServer()
 		m.promptQueueCheckedAt = time.Now()
@@ -7353,7 +7386,7 @@ func (m *UI) cancelAgent() tea.Cmd {
 		// cannot land and repopulate the pill we just emptied.
 		m.invalidatePromptQueue()
 		m.updateLayoutAndSize()
-		return nil
+		return util.ReportInfo(fmt.Sprintf("Cleared %d queued message(s).", cleared))
 	}
 
 	// First escape press - set canceling state and start timer.
