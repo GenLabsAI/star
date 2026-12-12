@@ -636,7 +636,7 @@ func (a *Agent) cmdSummarize(ctx context.Context, sessionID string) (string, err
 	if err := a.requireCoordinator(); err != nil {
 		return "", err
 	}
-	if err := a.app.AgentCoordinator.Summarize(ctx, sessionID); err != nil {
+	if err := a.app.AgentCoordinator.Summarize(ctx, sessionID, ""); err != nil {
 		return "", fmt.Errorf("summarization failed: %w", err)
 	}
 	return "Session summarized successfully.", nil

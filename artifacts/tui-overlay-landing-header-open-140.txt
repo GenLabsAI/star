@@ -41,4 +41,4 @@
  ┃                                                                                                                                         
  ┃                                                                                                                                         
 
- tab change focus • ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more
+  ▼ NORMAL   tab change focus • ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more
