@@ -1,0 +1,19 @@
+$ git -C /tmp/simhome/work/star status --porcelain
+ M README.md
+ D news/less-noise.md
+?? proof-cloud/
+
+$ cat proof-cloud/codeword.txt
+PLUMERIA-9F3C
+
+# the setup script a moved tree sends, run on a clean machine:
+Cloning into '/tmp/simhome/work/star'...
+branch 'feat/cloud-one-way' set up to track 'origin/feat/cloud-one-way'.
+Star: environment ready at /tmp/simhome/work/star
+Switched to a new branch 'star/handoff/ho_a62bfc1e68c243efaaa6dd8c0f818fa1'
+star-handoff: applied ho_a62bfc1e68c243efaaa6dd8c0f818fa1 (2190 tracked, 2 untracked entries)
+Star handoff ho_a62bfc1e68c243efaaa6dd8c0f818fa1 applied at /tmp/simhome/work/star
+Star: environment ready at /tmp/simhome/work/star
+Switched to a new branch 'star/handoff/ho_a62bfc1e68c243efaaa6dd8c0f818fa1'
+star-handoff: applied ho_a62bfc1e68c243efaaa6dd8c0f818fa1 (2190 tracked, 2 untracked entries)
+Star handoff ho_a62bfc1e68c243efaaa6dd8c0f818fa1 applied at /tmp/simhome/work/star
