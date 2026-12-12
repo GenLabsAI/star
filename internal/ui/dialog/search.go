@@ -10,6 +10,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/list"
@@ -66,6 +67,9 @@ type SearchDialog struct {
 
 	bodyArea image.Rectangle
 	errText  string
+	// noteText says in one line what the search does not cover, so an
+	// empty cloud side never reads as "nothing matched there".
+	noteText string
 
 	keyMap struct {
 		Select   key.Binding
@@ -142,6 +146,7 @@ func (s *SearchDialog) scheduleSearch() tea.Cmd {
 	query := strings.TrimSpace(s.input.Value())
 	if len(query) < searchMinQueryLen {
 		s.errText = ""
+		s.noteText = ""
 		s.list.SetItems()
 		return nil
 	}
@@ -218,9 +223,11 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 		searcher, ok := s.com.Workspace.(messageSearcher)
 		if !ok {
 			s.errText = "Search is unavailable in this workspace."
+			s.noteText = ""
 			s.list.SetItems()
 			return nil
 		}
+		s.noteText = cloud.SessionSearchLine()
 		return ActionCmd{Cmd: s.searchCmd(searcher, msg.generation, msg.query)}
 
 	case searchResultsMsg:
@@ -267,6 +274,9 @@ func (s *SearchDialog) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	if s.errText != "" {
 		rc.AddPart(t.Dialog.NormalItem.Render(s.errText))
+	}
+	if s.noteText != "" {
+		rc.AddPart(t.Dialog.NormalItem.Render(s.noteText))
 	}
 
 	bodyView := t.Dialog.List.Height(s.list.Height()).Render(s.list.Render())

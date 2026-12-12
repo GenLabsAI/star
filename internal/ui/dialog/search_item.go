@@ -3,6 +3,7 @@ package dialog
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/search"
@@ -33,7 +34,9 @@ func newSearchItems(sty *styles.Styles, results []search.Result) []list.Filterab
 	items := make([]list.FilterableItem, 0, len(results))
 	seen := make(map[string]struct{}, len(results))
 	for _, result := range results {
-		key := sanitizeLine(result.SessionTitle) + "\x00" + sanitizeLine(result.Snippet)
+		// The session is part of the key: the same words in two sessions are
+		// two hits the user needs to choose between.
+		key := result.SessionID + "\x00" + sanitizeLine(result.Snippet)
 		if _, ok := seen[key]; ok {
 			continue
 		}
@@ -82,8 +85,16 @@ func sanitizeLine(text string) string {
 
 // Render returns the string representation of the search item.
 func (s *SearchItem) Render(width int) string {
-	snippet := sanitizeLine(s.Snippet)
-	info := sanitizeLine(s.SessionTitle)
+	snippet := sanitizeLine(s.Result.Snippet)
+	info := sanitizeLine(s.Result.SessionTitle)
+	if s.Result.Time > 0 {
+		when := time.Unix(s.Result.Time, 0).Format("01-02 15:04")
+		if info != "" {
+			info = info + " · " + when
+		} else {
+			info = when
+		}
+	}
 
 	style := s.t.Dialog.NormalItem
 	if s.focused {
