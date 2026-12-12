@@ -2,7 +2,6 @@ package backend
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 
@@ -279,10 +278,13 @@ func TestSetCurrentSession_RepublishesPendingQuestion(t *testing.T) {
 	}
 }
 
-// TestCreateWorkspace_PermissionPromptsWaitPerTopLevelSession guards
-// against one unanswered permission prompt blocking every other session's;
-// a sub-agent's prompt must still wait for its parent session's.
-func TestCreateWorkspace_PermissionPromptsWaitPerTopLevelSession(t *testing.T) {
+// TestCreateWorkspace_DefaultModeDoesNotPrompt guards the default mode: a
+// workspace created without a mode asked for lets a permission-checked call
+// through without showing a prompt, for a top-level session and for a
+// sub-agent's session alike. It replaces
+// TestCreateWorkspace_PermissionPromptsWaitPerTopLevelSession, which guarded
+// the order of prompts that no longer appear by default.
+func TestCreateWorkspace_DefaultModeDoesNotPrompt(t *testing.T) {
 	xdgIsolated(t)
 	b := New(context.Background(), nil, func() {})
 	b.SetCreateGrace(2 * time.Second)
@@ -291,8 +293,7 @@ func TestCreateWorkspace_PermissionPromptsWaitPerTopLevelSession(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(t.Context())
-	var wg sync.WaitGroup
-	t.Cleanup(func() { cancel(); wg.Wait() })
+	t.Cleanup(cancel)
 	top, err := ws.Sessions.Create(ctx, "top")
 	require.NoError(t, err)
 	child, err := ws.Sessions.CreateTaskSession(ctx, "child-1", top.ID, "child")
@@ -301,37 +302,19 @@ func TestCreateWorkspace_PermissionPromptsWaitPerTopLevelSession(t *testing.T) {
 	require.NoError(t, err)
 
 	requests := ws.Permissions.Subscribe(ctx)
-	request := func(sessionID string) {
-		wg.Go(func() {
-			_, _ = ws.Permissions.Request(ctx, permission.CreatePermissionRequest{
-				SessionID: sessionID, ToolCallID: "tc-" + sessionID,
-				ToolName: "bash", Action: "execute", Path: ws.Path,
-			})
+
+	for _, sessionID := range []string{top.ID, child.ID, other.ID} {
+		ok, err := ws.Permissions.Request(ctx, permission.CreatePermissionRequest{
+			SessionID: sessionID, ToolCallID: "tc-" + sessionID,
+			ToolName: "bash", Action: "execute", Path: ws.Path,
 		})
-	}
-	next := func(wait time.Duration) (permission.PermissionRequest, bool) {
-		select {
-		case ev := <-requests:
-			return ev.Payload, true
-		case <-time.After(wait):
-			return permission.PermissionRequest{}, false
-		}
+		require.NoError(t, err)
+		require.True(t, ok, "the default mode must let the call through")
 	}
 
-	request(top.ID)
-	reqTop, ok := next(10 * time.Second)
-	require.True(t, ok)
-	require.Equal(t, top.ID, reqTop.SessionID)
-	request(child.ID)
-	request(other.ID)
-	reqOther, ok := next(10 * time.Second)
-	require.True(t, ok, "another session's prompt waited for an unanswered one")
-	require.Equal(t, other.ID, reqOther.SessionID, "a sub-agent's prompt must wait for its parent's")
-	_, ok = next(200 * time.Millisecond)
-	require.False(t, ok, "a sub-agent's prompt must wait for its parent's")
-
-	require.True(t, ws.Permissions.Grant(reqTop))
-	reqChild, ok := next(10 * time.Second)
-	require.True(t, ok)
-	require.Equal(t, child.ID, reqChild.SessionID)
+	select {
+	case ev := <-requests:
+		t.Fatalf("the default mode must not ask, got %T", ev.Payload)
+	case <-time.After(200 * time.Millisecond):
+	}
 }
