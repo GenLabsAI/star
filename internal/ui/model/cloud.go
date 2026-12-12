@@ -39,100 +39,45 @@ func (m *UI) cloudRunnerFor() cloudRunner {
 	return runner
 }
 
-// handoffRunner is the optional workspace capability behind "move this to
-// the cloud". AppWorkspace implements it; a remote workspace does not.
+// handoffRunner is the optional workspace capability behind "move this
+// thread to the cloud". AppWorkspace implements it; a remote workspace
+// does not.
 type handoffRunner interface {
 	AgentHandoffToCloud(ctx context.Context, sessionID string) (handoff.Summary, error)
 }
 
 // handoffDoneMsg reports a finished tree publish. The export and push run
-// off the UI goroutine, so the palette stays responsive.
+// off the UI goroutine, so typing stays responsive.
 type handoffDoneMsg struct {
 	sessionID string
 	summary   handoff.Summary
 	err       error
 }
 
-// handoffReturner is the optional workspace capability behind "bring this
-// back" and "reclaim". A remote workspace does not implement it.
-type handoffReturner interface {
-	AgentHandoffToLocal(ctx context.Context, sessionID string) (handoff.ReturnSummary, error)
-	AgentReclaimHandoff(ctx context.Context, sessionID string) error
-}
-
-// handoffReturnDoneMsg reports a finished return trip.
-type handoffReturnDoneMsg struct {
-	sessionID string
-	summary   handoff.ReturnSummary
-	err       error
-}
-
-// handoffReclaimDoneMsg reports that the local machine took the tree back.
-type handoffReclaimDoneMsg struct {
-	sessionID string
-	err       error
-}
-
-// handoffToLocal wakes the cloud machine so its resume step snapshots the
-// tree, then applies that tree here. Diverged local edits are never
-// overwritten: the cloud copy lands in a side worktree instead.
-func (m *UI) handoffToLocal() tea.Cmd {
-	loadCmd, err := m.ensureSession()
-	if err != nil {
-		return util.ReportError(err)
-	}
-	if m.com == nil || m.com.Workspace == nil {
-		return util.ReportError(errors.New("Handoff needs a local workspace (unavailable in client/server mode)"))
-	}
-	runner, _ := m.com.Workspace.(handoffReturner)
-	if runner == nil {
-		return util.ReportError(errors.New("Handoff needs a local workspace (unavailable in client/server mode)"))
-	}
-	sessionID := m.currentSessionID()
-	cmds := []tea.Cmd{util.ReportInfo("Bringing this session's working tree back from the cloud…")}
-	if loadCmd != nil {
-		cmds = append(cmds, loadCmd)
-	}
-	cmds = append(cmds, func() tea.Msg {
-		summary, herr := runner.AgentHandoffToLocal(context.Background(), sessionID)
-		return handoffReturnDoneMsg{sessionID: sessionID, summary: summary, err: herr}
-	})
-	return tea.Batch(cmds...)
-}
-
-// reclaimHandoff keeps local editing as the authoritative copy and bumps
-// the lease epoch so a cloud bundle still in flight is refused.
-func (m *UI) reclaimHandoff() tea.Cmd {
-	sessionID := m.currentSessionID()
-	cmd := func() tea.Msg {
-		var rerr error
-		if m.com != nil && m.com.Workspace != nil {
-			if runner, ok := m.com.Workspace.(handoffReturner); ok {
-				rerr = runner.AgentReclaimHandoff(context.Background(), sessionID)
-			}
-		}
-		return handoffReclaimDoneMsg{sessionID: sessionID, err: rerr}
-	}
-	return cmd
-}
-
-// handoffToCloud publishes the current session's dirty tree and flips the
-// session to cloud mode. The next prompt runs on the cloud machine from the
-// published tree; nothing about the local checkout changes.
+// handoffToCloud is `/cloud`: it publishes the current session's dirty
+// tree, records the move and flips the session to cloud mode. The thread
+// stays the same: the next prompt runs on the cloud machine from exactly
+// this tree and with this conversation as its history.
+//
+// There is no return trip. A second /cloud on a session that already
+// moved says so instead of pretending to bring it back.
 func (m *UI) handoffToCloud() tea.Cmd {
 	loadCmd, err := m.ensureSession()
 	if err != nil {
 		return util.ReportError(err)
 	}
 	if m.com == nil || m.com.Workspace == nil {
-		return util.ReportError(errors.New("Handoff needs a local workspace (unavailable in client/server mode)"))
+		return util.ReportError(errors.New("Star cannot move this thread without a local workspace."))
 	}
 	runner, _ := m.com.Workspace.(handoffRunner)
 	if runner == nil {
-		return util.ReportError(errors.New("Handoff needs a local workspace (unavailable in client/server mode)"))
+		return util.ReportError(errors.New("Star cannot move this thread without a local workspace."))
 	}
 	sessionID := m.currentSessionID()
-	cmds := []tea.Cmd{util.ReportInfo("Bundling this session's working tree for the cloud…")}
+	if m.cloudModeFor(sessionID) {
+		return util.ReportInfo("This thread already runs in the cloud, and there is no way back.")
+	}
+	var cmds []tea.Cmd
 	if loadCmd != nil {
 		cmds = append(cmds, loadCmd)
 	}
@@ -144,7 +89,7 @@ func (m *UI) handoffToCloud() tea.Cmd {
 }
 
 // shortHandoffID trims a handoff id for the one-line status row. The
-// full id is still in the handoff branch, the log and the transcript note.
+// full id is still in the handoff branch and the log.
 func shortHandoffID(id string) string {
 	if len(id) <= 12 {
 		return id
@@ -344,56 +289,16 @@ func (m *UI) handleCloudSubmit(content string, attachments []message.Attachment)
 	if trimmed == "/cloud push" || strings.HasPrefix(trimmed, "/cloud push ") {
 		return true, m.handleCloudPush(strings.TrimSpace(strings.TrimPrefix(trimmed, "/cloud push")))
 	}
-	if trimmed == "/cloud" || strings.HasPrefix(trimmed, "/cloud ") {
-		return true, m.toggleCloudMode(strings.TrimSpace(strings.TrimPrefix(trimmed, "/cloud")))
+	if trimmed == "/cloud" || trimmed == "/cloud move" {
+		return true, m.handoffToCloud()
+	}
+	if strings.HasPrefix(trimmed, "/cloud ") {
+		return true, util.ReportInfo("Type /cloud to move this thread and its files to the cloud. There is no way back.")
 	}
 	if m.cloudModeFor(m.currentSessionID()) {
 		return true, m.sendCloudMessage(content, attachments)
 	}
 	return false, nil
-}
-
-// toggleCloudMode flips cloud mode for the current session. /cloud
-// toggles, /cloud on|off sets explicitly; anything else explains usage.
-func (m *UI) toggleCloudMode(arg string) tea.Cmd {
-	loadCmd, err := m.ensureSession()
-	if err != nil {
-		return util.ReportError(err)
-	}
-	var cmds []tea.Cmd
-	if loadCmd != nil {
-		cmds = append(cmds, loadCmd)
-	}
-	if m.cloudRunnerFor() == nil {
-		cmds = append(cmds, util.ReportError(errors.New("Cloud mode needs a local workspace (unavailable in client/server mode)")))
-		return tea.Batch(cmds...)
-	}
-	sessionID := m.currentSessionID()
-	switch arg {
-	case "", "toggle":
-		m.setCloudMode(sessionID, !m.cloudModeFor(sessionID))
-	case "on":
-		m.setCloudMode(sessionID, true)
-	case "off":
-		m.setCloudMode(sessionID, false)
-	default:
-		cmds = append(cmds, util.ReportInfo("Usage: /cloud [on|off]"))
-		return tea.Batch(cmds...)
-	}
-	on := m.cloudModeFor(sessionID)
-	m.status.SetSessionPlace(m.sessionPlaceFor(sessionID), m.cloudMachineFor(sessionID))
-	cmds = append(cmds, m.persistSessionWhere(sessionID, on))
-	if on {
-		cmds = append(cmds, util.ReportInfo("Cloud mode on — prompts run on a cloud machine"))
-		cmds = append(cmds, m.startPreviewWatch())
-	} else {
-		// Switching back to local while the cloud machine holds the tree
-		// must not silently create a second writer. Reclaim bumps the
-		// epoch, which refuses any bundle still in flight.
-		cmds = append(cmds, m.reclaimHandoff())
-		cmds = append(cmds, util.ReportInfo("Cloud mode off — prompts run locally"))
-	}
-	return tea.Batch(cmds...)
 }
 
 // cloudTokenCheckMsg asks whether a cloud prompt needs a GitHub token
@@ -425,11 +330,12 @@ type cloudTokenStore interface {
 }
 
 // handleCloudPush asks the cloud agent to publish its work. Changes stay
-// on the orb; this is how the user accepts them. An empty branch gets a
-// per-session default so the command works without typing an argument.
+// on the cloud machine; this is how the user accepts them. An empty
+// branch gets a per-session default so the command works without typing
+// an argument.
 func (m *UI) handleCloudPush(branch string) tea.Cmd {
 	if !m.cloudModeFor(m.currentSessionID()) {
-		return util.ReportInfo("Turn cloud mode on with /cloud, then use /cloud push <branch> to publish the work.")
+		return util.ReportInfo("Type /cloud to move this thread to the cloud first, then /cloud push <branch> to publish the work.")
 	}
 	if branch == "" {
 		id := m.currentSessionID()
@@ -448,7 +354,7 @@ func (m *UI) handleCloudPush(branch string) tea.Cmd {
 func (m *UI) sendCloudMessage(content string, attachments []message.Attachment) tea.Cmd {
 	runner := m.cloudRunnerFor()
 	if runner == nil {
-		return util.ReportError(errors.New("Cloud mode needs a local workspace (unavailable in client/server mode)"))
+		return util.ReportError(errors.New("Star cannot run this thread in the cloud without a local workspace."))
 	}
 	checker, ok := runner.(cloudTokenChecker)
 	if !ok {
@@ -472,7 +378,7 @@ func (m *UI) sendCloudMessage(content string, attachments []message.Attachment) 
 func (m *UI) startCloudSend(content string, attachments []message.Attachment) tea.Cmd {
 	runner := m.cloudRunnerFor()
 	if runner == nil {
-		return util.ReportError(errors.New("Cloud mode needs a local workspace (unavailable in client/server mode)"))
+		return util.ReportError(errors.New("Star cannot run this thread in the cloud without a local workspace."))
 	}
 
 	// Any new prompt supersedes a pending, unconfirmed plan.

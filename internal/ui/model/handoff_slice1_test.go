@@ -63,9 +63,11 @@ func TestSessionPlaceSurvivesReload(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
 
-	// First process: /cloud on, then a cloud turn names its machine.
+	// First process: the session records that it moved, then a cloud turn
+	// names its machine.
 	first := runtimeUI(t, openRuntimeDB(t, dir))
-	runCmds(first, first.toggleCloudMode("on"))
+	first.setCloudMode("sess-1", true)
+	runCmds(first, first.persistSessionWhere("sess-1", true))
 	require.True(t, first.cloudModeFor("sess-1"), "cloud mode is on for this process")
 	require.Equal(t, PlaceCloud, first.sessionPlaceFor("sess-1"))
 	require.NoError(t, openRuntimeDB(t, dir).SetCloudSession(ctx, "sess-1", "3f2a1b9c-dead-beef"))
@@ -85,10 +87,28 @@ func TestSessionPlaceSurvivesReload(t *testing.T) {
 // that has never run in the cloud is recorded, and reported, as local.
 func TestSessionPlaceDefaultsToLocal(t *testing.T) {
 	first := runtimeUI(t, openRuntimeDB(t, t.TempDir()))
-	runCmds(first, first.toggleCloudMode("on"))
-	runCmds(first, first.toggleCloudMode("off"))
 	require.Equal(t, PlaceLocal, first.sessionPlaceFor("sess-1"))
 	require.Empty(t, first.cloudMachineFor("sess-1"))
+}
+
+// TestCloudCommandIsOneWay pins the product rule: `/cloud` moves a thread
+// up, and nothing in the composer moves it back. A moved thread stays on
+// the cloud even when the user types the old off switch.
+func TestCloudCommandIsOneWay(t *testing.T) {
+	u := runtimeUI(t, openRuntimeDB(t, t.TempDir()))
+	u.setCloudMode("sess-1", true)
+
+	handled, cmd := u.handleCloudSubmit("/cloud", nil)
+	require.True(t, handled)
+	require.NotNil(t, cmd)
+	_, movedAgain := cmd().(handoffDoneMsg)
+	require.False(t, movedAgain, "a moved thread is not moved again")
+	require.True(t, u.cloudModeFor("sess-1"), "there is no way back")
+
+	handled, cmd = u.handleCloudSubmit("/cloud off", nil)
+	require.True(t, handled, "the composer answers instead of sending it as a prompt")
+	cmd()
+	require.True(t, u.cloudModeFor("sess-1"), "/cloud off must not bring the thread home")
 }
 
 // TestCloudWorkReadyNoteNamesAHandledCommand pins the fix for the dead

@@ -185,6 +185,11 @@ func WirePrompt(prompt string, opts RunOptions) string {
 			brief = strings.Replace(brief, "Cloud workspace brief from Star:\n", "Cloud workspace brief from Star:\n"+line, 1)
 		}
 	}
+	// The transcript moved from the laptop rides ahead of the brief, so
+	// the cloud agent reads the whole thread before the new request.
+	if opts.Transcript != "" {
+		brief = opts.Transcript + "\n" + brief
+	}
 	if brief == "" {
 		return prompt
 	}

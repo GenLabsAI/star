@@ -2,16 +2,15 @@ package handoff
 
 // Mover is the product-side handoff: it bundles the session's tree,
 // publishes it where a cloud machine can fetch it, and keeps the result
-// until the next cloud turn picks it up. It also owns the return trip and
-// the single-writer lease.
+// until the next cloud turn picks it up.
 //
-// It deliberately does not talk to the cloud API. The cloud leg already
-// exists (internal/cloud) and only needs the reference; keeping the two
-// apart means a handoff is testable without an account and a cloud turn is
-// testable without a bundle.
+// The move is one way. There is no return trip, no side worktree and no
+// cloud-to-laptop download: once the tree is published and the lease is
+// with the cloud machine, the work belongs there. The Mover only needs the
+// cloud API's reference, which keeps a handoff testable without an account
+// and a cloud turn testable without a bundle.
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -44,36 +43,12 @@ type Summary struct {
 	Holder    string `json:"holder"`
 }
 
-// ReturnSummary is what a return trip did.
-type ReturnSummary struct {
-	// HandoffID is the id of the bundle rebuilt from the far side's
-	// snapshot. It is content-derived like every other bundle id.
-	HandoffID string `json:"handoff_id"`
-	// Commit is the far side's snapshot commit.
-	Commit string `json:"snapshot_commit"`
-	Branch string `json:"branch"`
-	// Mode is "direct" when the laptop's tree was still exactly the
-	// outbound tree, and "side" when it had diverged.
-	Mode string `json:"mode"`
-	// SideWorktree is where a diverged tree was checked out.
-	SideWorktree string `json:"side_worktree,omitempty"`
-	DiffPath     string `json:"diff_path,omitempty"`
-	Diff         string `json:"diff,omitempty"`
-	// Status is the far side's porcelain, captured with the snapshot.
-	Status    string `json:"status"`
-	Files     int    `json:"files"`
-	Untracked int    `json:"untracked"`
-	Deletions int    `json:"deletions"`
-	Epoch     int64  `json:"epoch"`
-}
-
 // Prepared is a published bundle waiting for a cloud turn.
 type Prepared struct {
 	Ref        CloudRef
 	Summary    Summary
 	BundlePath string
-	// Manifest is kept so a return trip can ask whether the local tree is
-	// still exactly the outbound tree without re-reading the bundle.
+	// Manifest is kept so a restart can answer what the tree was.
 	Manifest *Manifest
 }
 
@@ -92,15 +67,11 @@ type MoverOptions struct {
 	Token func(ctx context.Context) string
 	// RemoteURL overrides the push URL. Empty pushes to origin.
 	RemoteURL func() string
-	// Note appends an attributable line to the session transcript after a
-	// return trip. Optional.
-	Note func(ctx context.Context, sessionID, text string)
 	// Now overrides the clock, for tests.
 	Now func() time.Time
 }
 
-// Mover publishes session trees to a branch for a cloud machine and brings
-// them back.
+// Mover publishes session trees to a branch for a cloud machine.
 type Mover struct {
 	opts MoverOptions
 
@@ -127,12 +98,11 @@ func (m *Mover) now() time.Time {
 // MoveToCloud exports the session's dirty tree, publishes it on the
 // repository, records the handoff on the session, and returns what travels.
 // It does not start a cloud turn: the next prompt for the session does,
-// with the published reference attached.
+// with the published reference and the thread's transcript attached.
 //
 // The lease is taken before the first file is hashed. If another holder is
-// active -- in practice the cloud machine, because a previous handoff has
-// not come back -- this refuses instead of overwriting work that side has
-// not returned.
+// active -- in practice the cloud machine, because an earlier move put the
+// tree there -- this refuses instead of publishing a second copy.
 func (m *Mover) MoveToCloud(ctx context.Context, sessionID string) (Summary, error) {
 	if m == nil || m.opts.WorkingDir == nil {
 		return Summary{}, fmt.Errorf("Handoff needs a local workspace")
@@ -186,8 +156,7 @@ func (m *Mover) MoveToCloud(ctx context.Context, sessionID string) (Summary, err
 	}
 
 	// Ownership moves to the cloud machine at the same epoch: nothing the
-	// origin already sent becomes stale, and a second local handoff is
-	// refused until this one comes back or is reclaimed.
+	// origin already sent becomes stale.
 	cloudHolder := sessionruntime.CloudHolder(manifest.HandoffID)
 	ttl := sessionruntime.LeaseTTL(bundleSizeOf(bundlePath))
 	var leaseRecord LeaseRecord
@@ -265,184 +234,6 @@ func (m *Mover) MoveToCloud(ctx context.Context, sessionID string) (Summary, err
 	return summary, nil
 }
 
-// MoveToLocal brings the far side's tree back.
-//
-// It takes the lease, checks the snapshot's epoch against it, rebuilds a
-// normal v1 bundle and applies it. When the local tree is still exactly the
-// outbound tree the apply is direct; otherwise the bundle is checked out in
-// a side worktree and never overwrites the local edits.
-func (m *Mover) MoveToLocal(ctx context.Context, sessionID string) (ReturnSummary, error) {
-	if m == nil || m.opts.WorkingDir == nil {
-		return ReturnSummary{}, fmt.Errorf("Handoff needs a local workspace")
-	}
-	if m.opts.Leases == nil {
-		return ReturnSummary{}, fmt.Errorf("Handoff needs the ownership lease")
-	}
-	dir := strings.TrimSpace(m.opts.WorkingDir(sessionID))
-	if dir == "" {
-		return ReturnSummary{}, fmt.Errorf("Cannot find the working tree for this session")
-	}
-	lease, err := m.opts.Leases.Get(ctx, sessionID)
-	if err != nil {
-		return ReturnSummary{}, err
-	}
-	if !sessionruntime.IsCloudHolder(lease.Holder) {
-		return ReturnSummary{}, fmt.Errorf("This session's working tree is already here; there is nothing to bring back")
-	}
-	if !lease.Active(m.now()) {
-		return ReturnSummary{}, fmt.Errorf("%w: the cloud machine's hold on this tree lapsed; reclaim it, then try again", sessionruntime.ErrLeaseExpired)
-	}
-	// The row is the authority and this side owns it: a handback is proof
-	// the holder is alive, so extend the hold while the transfer happens.
-	// The sidecar can only be older than the row (a renewal the cloud
-	// cannot see), so the snapshot's own expiry is not re-checked here.
-	if renewed, err := m.opts.Leases.Renew(ctx, sessionID, lease.Holder, lease.Epoch, sessionruntime.LeaseTTL(0)); err == nil {
-		lease = renewed
-	}
-
-	commit, err := FetchReturn(ctx, dir, lease.HandoffID)
-	if err != nil {
-		return ReturnSummary{}, fmt.Errorf("%w: no snapshot for %s reached the repository (%v). Wake the cloud session once so its resume step snapshots the tree; if that already happened, the cloud machine's git credential cannot push", ErrNoReturn, lease.HandoffID, err)
-	}
-	snap, err := ReadReturnSnapshot(ctx, dir, commit)
-	if err != nil {
-		return ReturnSummary{}, err
-	}
-	if !returnEpochCurrent(lease.Epoch, snap.Lease.Epoch) {
-		return ReturnSummary{}, fmt.Errorf("%w: snapshot epoch %d, session epoch %d", sessionruntime.ErrLeaseStale, snap.Lease.Epoch, lease.Epoch)
-	}
-	if snap.Lease.Holder != lease.Holder {
-		return ReturnSummary{}, fmt.Errorf("%w: snapshot holder %q, session holder %q", sessionruntime.ErrLeaseHeld, snap.Lease.Holder, lease.Holder)
-	}
-
-	bundle, manifest, err := BuildReturnBundle(ctx, dir, snap)
-	if err != nil {
-		return ReturnSummary{}, err
-	}
-
-	// Divergence is a manifest comparison, not git status: an untracked
-	// file created locally after the handoff is still a divergence.
-	head, indexTree, worktreeTree, err := LocalTrees(ctx, dir)
-	if err != nil {
-		return ReturnSummary{}, err
-	}
-	direct := head == lease.Base && indexTree == lease.IndexTree && worktreeTree == lease.WorktreeTree
-
-	summary := ReturnSummary{
-		HandoffID: manifest.HandoffID,
-		Commit:    commit,
-		Branch:    snap.Branch,
-		Status:    strings.TrimRight(snap.Status, "\n"),
-		Files:     manifest.Stats.Tracked,
-		Untracked: manifest.Stats.Untracked,
-		Deletions: manifest.Stats.Deleted,
-		Epoch:     lease.Epoch,
-	}
-	readOpts := ApplyOptions{ExpectID: manifest.HandoffID}
-	if direct {
-		summary.Mode = "direct"
-		// The local tree is the exported tree, so it is dirty by
-		// definition and Apply's clean check does not apply. Force is
-		// safe here only because the trees were compared above.
-		readOpts.Force = true
-		if _, err := Apply(ctx, bytes.NewReader(bundle), dir, readOpts); err != nil {
-			return summary, err
-		}
-	} else {
-		summary.Mode = "side"
-		side, err := AddSideWorktree(ctx, dir, sessionID, manifest.HandoffID, lease.Base)
-		if err != nil {
-			return summary, err
-		}
-		summary.SideWorktree = side
-		if _, err := Apply(ctx, bytes.NewReader(bundle), side, readOpts); err != nil {
-			return summary, err
-		}
-		summary.Diff = TreeDiff(ctx, dir, side, 240)
-		if summary.Diff != "" {
-			path := SideWorktreeDiffPath(side)
-			if werr := os.WriteFile(path, []byte(summary.Diff), 0o644); werr == nil {
-				summary.DiffPath = path
-			}
-		}
-	}
-
-	if m.opts.Runtime != nil {
-		if err := m.opts.Runtime.SetLocalHandoff(ctx, sessionID, manifest.HandoffID); err != nil {
-			return summary, err
-		}
-	}
-	// The tree is home: release the cloud machine's hold so the laptop can
-	// publish again.
-	if err := m.opts.Leases.Release(ctx, sessionID, lease.Holder, lease.Epoch); err != nil {
-		return summary, err
-	}
-	if m.opts.Note != nil {
-		where := "directly into the session tree"
-		if summary.Mode == "side" {
-			where = "into the side worktree " + summary.SideWorktree + " (your local edits were left alone)"
-		}
-		m.opts.Note(ctx, sessionID, fmt.Sprintf("Picked up work from the cloud machine (handoff `%s`) %s.", summary.HandoffID, where))
-	}
-	return summary, nil
-}
-
-// returnEpochCurrent reports whether a snapshot's lease epoch still
-// describes the hold this machine granted. The far side snapshots one
-// epoch past the handoff it was given (the tree it saw is the one after
-// the hold began), so both the handed-out epoch and the one past it are
-// current; anything else is a superseded or foreign hold and is refused.
-func returnEpochCurrent(sessionEpoch, snapshotEpoch int64) bool {
-	return snapshotEpoch == sessionEpoch || snapshotEpoch == sessionEpoch+1
-}
-
-// ReturnCommit returns the newest return snapshot commit for the session's
-// handoff, or "" when there is none. It never applies anything. A caller
-// that is about to ask the cloud side to snapshot compares the commit
-// before and after: an unchanged commit means no snapshot was taken, and a
-// snapshot from an earlier wake is never mistaken for a fresh one.
-func (m *Mover) ReturnCommit(ctx context.Context, sessionID string) string {
-	if m == nil || m.opts.Leases == nil || m.opts.WorkingDir == nil {
-		return ""
-	}
-	lease, err := m.opts.Leases.Get(ctx, sessionID)
-	if err != nil || lease.HandoffID == "" {
-		return ""
-	}
-	dir := strings.TrimSpace(m.opts.WorkingDir(sessionID))
-	if dir == "" {
-		return ""
-	}
-	commit, err := FetchReturn(ctx, dir, lease.HandoffID)
-	if err != nil {
-		return ""
-	}
-	return commit
-}
-
-// Reclaim takes the working tree back on this machine without importing
-// anything, and bumps the lease epoch so any bundle already in flight is
-// refused instead of overwriting the local edits.
-func (m *Mover) Reclaim(ctx context.Context, sessionID string) (sessionruntime.Lease, error) {
-	if m == nil || m.opts.Leases == nil {
-		return sessionruntime.Lease{}, fmt.Errorf("Handoff needs the ownership lease")
-	}
-	lease, err := m.opts.Leases.Reclaim(ctx, sessionID, sessionruntime.LocalHolder())
-	if err != nil {
-		return sessionruntime.Lease{}, err
-	}
-	m.Clear(sessionID)
-	if m.opts.Runtime != nil {
-		if err := m.opts.Runtime.SetWhere(ctx, sessionID, sessionruntime.WhereLocal); err != nil {
-			return lease, err
-		}
-	}
-	if m.opts.Note != nil {
-		m.opts.Note(ctx, sessionID, fmt.Sprintf("Reclaimed this session's working tree on this machine (epoch %d). Any cloud copy of it is now stale and will be refused.", lease.Epoch))
-	}
-	return lease, nil
-}
-
 // RenewLease extends a cloud hold while that machine is actually taking
 // turns. Without it the lease would expire after the TTL even though the
 // holder is alive and working; with it the expiry means "the holder stopped
@@ -456,12 +247,6 @@ func (m *Mover) RenewLease(ctx context.Context, sessionID string) {
 		return
 	}
 	_, _ = m.opts.Leases.Renew(ctx, sessionID, lease.Holder, lease.Epoch, sessionruntime.LeaseTTL(0))
-}
-
-// ReclaimTree is Reclaim for callers that only need success or failure.
-func (m *Mover) ReclaimTree(ctx context.Context, sessionID string) error {
-	_, err := m.Reclaim(ctx, sessionID)
-	return err
 }
 
 // Lease returns the session's ownership record.

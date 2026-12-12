@@ -1099,57 +1099,21 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case handoffDoneMsg:
 		if msg.err != nil {
-			cmds = append(cmds, util.ReportError(msg.err))
+			// One plain sentence: what stopped the move. Nothing on this
+			// laptop changed, because the export runs before any write and
+			// a failed publish leaves the local tree alone.
+			cmds = append(cmds, util.ReportError(fmt.Errorf("Could not move this thread to the cloud: %v", msg.err)))
 			break
 		}
 		if msg.sessionID == m.currentSessionID() {
 			m.setCloudMode(msg.sessionID, true)
 			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
 		}
-		// Keep the confirmation to what changed on this row. The expiry,
-		// the next-prompt rule and the second-handoff refusal are all
-		// longer than the status row and used to clip the counts.
 		cmds = append(cmds, util.ReportInfo(fmt.Sprintf(
-			"Working tree published: %d tracked, %d untracked, %d deleted (handoff %s).",
-			msg.summary.Tracked, msg.summary.Untracked, msg.summary.Deleted, shortHandoffID(msg.summary.HandoffID),
+			"This thread moved to the cloud: %d changed, %d new, %d deleted. Keep typing here.",
+			msg.summary.Staged+msg.summary.Unstaged, msg.summary.Untracked, msg.summary.Deleted,
 		)))
-		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
-	case handoffReturnDoneMsg:
-		if msg.err != nil {
-			cmds = append(cmds, util.ReportError(msg.err))
-			break
-		}
-		if msg.sessionID == m.currentSessionID() {
-			m.setCloudMode(msg.sessionID, false)
-			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
-		}
-		text := fmt.Sprintf(
-			"Working tree brought back: %d tracked, %d untracked, %d deleted (handoff %s).",
-			msg.summary.Files, msg.summary.Untracked, msg.summary.Deletions, shortHandoffID(msg.summary.HandoffID),
-		)
-		if msg.summary.Mode == "side" {
-			// The one thing that must not be missed is that local edits
-			// were left alone; the worktree path goes in the transcript.
-			text += " Local edits kept; the cloud tree is in a side worktree."
-		} else {
-			text += " Applied directly."
-		}
-		cmds = append(cmds, util.ReportInfo(text))
-		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
-	case handoffReclaimDoneMsg:
-		if msg.err != nil {
-			cmds = append(cmds, util.ReportError(msg.err))
-			break
-		}
-		if msg.sessionID == m.currentSessionID() {
-			m.setCloudMode(msg.sessionID, false)
-			m.status.SetSessionPlace(m.sessionPlaceFor(msg.sessionID), m.cloudMachineFor(msg.sessionID))
-		}
-		cmds = append(cmds, util.ReportInfo("Reclaimed this session's working tree; any cloud copy is now stale."))
+		cmds = append(cmds, m.startPreviewWatch())
 		if cmd := m.loadSessionRuntime(msg.sessionID); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
@@ -2718,17 +2682,9 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
 			m.notifyBackend = selectNotificationBackend(m.caps, cfg)
 		}
 		m.dialog.CloseDialog(dialog.NotificationsID)
-	case dialog.ActionToggleCloudMode:
-		cmds = append(cmds, m.toggleCloudMode(""))
 	case dialog.ActionHandoffToCloud:
 		m.dialog.CloseDialog(dialog.CommandsID)
 		cmds = append(cmds, m.handoffToCloud())
-	case dialog.ActionHandoffToLocal:
-		m.dialog.CloseDialog(dialog.CommandsID)
-		cmds = append(cmds, m.handoffToLocal())
-	case dialog.ActionReclaimHandoff:
-		m.dialog.CloseDialog(dialog.CommandsID)
-		cmds = append(cmds, m.reclaimHandoff())
 	case dialog.ActionPushCloudWork:
 		cmds = append(cmds, m.handleCloudPush(""))
 	case dialog.ActionOpenPreview:

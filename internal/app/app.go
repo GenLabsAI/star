@@ -298,21 +298,6 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		Token: func(ctx context.Context) string {
 			return cloud.FindGitHubToken(ctx).Token
 		},
-		// A return trip is a real crossing, so it gets a line in the
-		// transcript that says where the tree came from.
-		Note: func(ctx context.Context, sessionID, text string) {
-			msg, err := app.Messages.Create(ctx, sessionID, message.CreateMessageParams{
-				Role:  message.System,
-				Parts: []message.ContentPart{message.TextContent{Text: text}},
-			})
-			if err != nil {
-				slog.Warn("Failed to note the handoff in the transcript", "error", err)
-				return
-			}
-			if err := app.Messages.Flush(ctx, msg.ID); err != nil {
-				slog.Warn("Failed to flush the handoff note", "error", err)
-			}
-		},
 	})
 	app.cleanupFuncs = append(
 		app.cleanupFuncs,

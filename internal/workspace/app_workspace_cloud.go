@@ -10,7 +10,6 @@ import (
 
 	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/envreport"
-	"github.com/charmbracelet/crush/internal/handoff"
 	"github.com/charmbracelet/crush/internal/message"
 )
 
@@ -76,9 +75,18 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 			opts.Handoff = &ref
 			opts.SetupScript = cloud.WithHandoff(ref, opts.SetupScript, cloud.RepoDirName(opts.Repo), opts.Repo.Branch)
 			opts.SetupHash = cloud.SetupHash(opts.SetupScript)
-			// The resume hook runs on every wake-up and snapshots the tree
-			// the previous turn left, so the laptop can bring it back.
-			opts.ResumeScript = cloud.WithHandoffResume(ref, opts.ResumeScript, cloud.RepoDirName(opts.Repo))
+			// The conversation travels with the tree on the one turn that
+			// has no cloud session yet. Once a runner names itself the
+			// history lives there, so later turns send only the new request.
+			if w.app.SessionRuntime != nil && w.app.Messages != nil {
+				if rt, rerr := w.app.SessionRuntime.Get(ctx, sessionID); rerr == nil && rt.HandoffID != "" && rt.CloudSessionID == "" {
+					seed, _, serr := cloud.TranscriptSeed(ctx, w.app.Messages, sessionID)
+					if serr != nil {
+						return serr
+					}
+					opts.Transcript = seed
+				}
+			}
 		}
 	}
 	// Price the turn from the selected model when its config carries a
@@ -141,51 +149,6 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 		_ = client.RunCloudSession(runCtx, w.app.Messages, w.app.RunCompletions(), sessionID, prompt, attachments, opts)
 	}()
 	return nil
-}
-
-// handbackRunOptions builds the cloud turn that wakes a session so its
-// resume hook can snapshot the working tree for the return trip. The model
-// does no work: the snapshot happens before the first model step.
-func (w *AppWorkspace) handbackRunOptions(ctx context.Context, sessionID string) (cloud.RunOptions, error) {
-	model := w.AgentSessionModel(sessionID)
-	opts, err := cloud.RunOptionsFromEnv(model.ModelCfg.Model, string(model.ModelCfg.Provider))
-	if err != nil {
-		return cloud.RunOptions{}, err
-	}
-	opts.Repo = cloud.ResolveRepo(ctx, w.WorkingDir(), handoff.WakePrompt)
-	opts.MCPServers = w.cloudMCPServers()
-	if opts.GitToken == "" {
-		opts.GitToken = w.cloudGitToken(sessionID)
-	}
-	if mid, baseURL, apiKey, ok := w.cloudModelCredentials(model); ok {
-		opts.Model, opts.ModelBaseURL, opts.ModelAPIKey = mid, baseURL, apiKey
-	}
-	if opts.NeedsModel() {
-		return cloud.RunOptions{}, fmt.Errorf("Handoff needs DECA_MODEL, DECA_MODEL_BASE_URL and DECA_MODEL_API_KEY, or a selected model whose provider has a base URL and API key")
-	}
-	opts.SetupScript, opts.SetupHash, opts.ResumeScript = cloud.AgentHookScripts(w.WorkingDir())
-	if opts.SetupScript == "" {
-		opts.SetupScript = cloud.GeneratedSetupScript(opts.Repo, w.cloudStackPlans())
-		opts.SetupHash = cloud.SetupHash(opts.SetupScript)
-	}
-	if ref, ok := w.app.Handoffs.CloudRef(ctx, sessionID); ok {
-		opts.Handoff = &ref
-		opts.SetupScript = cloud.WithHandoff(ref, opts.SetupScript, cloud.RepoDirName(opts.Repo), opts.Repo.Branch)
-		opts.SetupHash = cloud.SetupHash(opts.SetupScript)
-		opts.ResumeScript = cloud.WithHandoffResume(ref, opts.ResumeScript, cloud.RepoDirName(opts.Repo))
-	}
-	opts.OnCloudSession = func(cloudSessionID string) {
-		if w.app.Handoffs != nil {
-			w.app.Handoffs.RenewLease(context.Background(), sessionID)
-		}
-		if w.app.SessionRuntime == nil {
-			return
-		}
-		if err := w.app.SessionRuntime.SetCloudSession(context.Background(), sessionID, cloudSessionID); err != nil {
-			slog.Warn("Failed to record cloud session id", "error", err, "session", sessionID)
-		}
-	}
-	return opts, nil
 }
 
 // cloudModelCredentials resolves the selected session model's inference

@@ -89,32 +89,6 @@ func TestLeaseExpiryIsTheRecoveryPath(t *testing.T) {
 	require.ErrorIs(t, err, sessionruntime.ErrLeaseStale)
 }
 
-func TestReclaimBumpsTheEpochAndClearsTheHandoff(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	store := newLeases(t, t.TempDir())
-
-	local, err := store.Acquire(ctx, "sess-1", "laptop/aaaa", time.Hour)
-	require.NoError(t, err)
-	cloud, err := store.Transfer(ctx, "sess-1", sessionruntime.CloudHolder("ho_abc"), local.Epoch, time.Hour, sessionruntime.Handoff{
-		HandoffID: "ho_abc",
-		Branch:    "star/handoff/ho_abc",
-	})
-	require.NoError(t, err)
-
-	reclaimed, err := store.Reclaim(ctx, "sess-1", "laptop/bbbb")
-	require.NoError(t, err)
-	require.Equal(t, "laptop/bbbb", reclaimed.Holder)
-	require.Greater(t, reclaimed.Epoch, cloud.Epoch)
-	require.Empty(t, reclaimed.HandoffID)
-	require.Empty(t, reclaimed.Branch)
-	require.False(t, reclaimed.Active(time.Now()))
-
-	// The cloud copy's epoch is now stale: its bundle is refused.
-	_, err = store.CheckEpoch(ctx, "sess-1", cloud.Epoch)
-	require.ErrorIs(t, err, sessionruntime.ErrLeaseStale)
-}
-
 func TestReleaseLetsTheOtherMachinePublishAgain(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

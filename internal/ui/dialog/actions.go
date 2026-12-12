@@ -54,10 +54,7 @@ type (
 	ActionTogglePills             struct{}
 	ActionExternalEditor          struct{}
 	ActionToggleYoloMode          struct{}
-	ActionToggleCloudMode         struct{}
 	ActionHandoffToCloud          struct{}
-	ActionHandoffToLocal          struct{}
-	ActionReclaimHandoff          struct{}
 	ActionPushCloudWork           struct{}
 	ActionOpenPreview             struct{}
 	ActionRevokePreviews          struct{}
