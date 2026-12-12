@@ -52,6 +52,13 @@ var errInitTimeout = errors.New("Cloud runner did not answer initialize")
 // proceeds anyway so a runner without the handshake still works.
 var errRunnerNotReady = errors.New("cloud runner did not announce readiness")
 
+// handoffReadinessTimeout bounds the wait for a moved tree's runner. The
+// setup step clones the repository and applies the session's working tree
+// before the bridge attaches, so the readiness frame arrives minutes after
+// the relay opens. Sending acp_init before that would be dropped by the
+// relay and leave the turn waiting forever.
+const handoffReadinessTimeout = 12 * time.Minute
+
 // RunOptions configures one cloud turn.
 type RunOptions struct {
 	// BaseURL is the Agent Jobs API base, e.g. https://<genlabsapi-host>.
@@ -432,8 +439,14 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 		if !resume {
 			// The relay drops frames sent before the runner attaches, so
 			// wait for its readiness frame before configuring it. Older
-			// runners never send one; fall back after a short grace.
-			if msg, rerr := stream.next(3 * time.Second); rerr == nil {
+			// runners never send one; fall back after a short grace. A
+			// moved tree's setup is long, so its grace covers the clone
+			// and the apply instead of racing them.
+			readiness := 3 * time.Second
+			if turn.opts.Handoff != nil {
+				readiness = handoffReadinessTimeout
+			}
+			if msg, rerr := stream.next(readiness); rerr == nil {
 				process(&msg)
 			} else if !errors.Is(rerr, errRunnerNotReady) && !errors.Is(rerr, context.DeadlineExceeded) {
 				stream.close()
