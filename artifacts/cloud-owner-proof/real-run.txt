@@ -1,0 +1,298 @@
+t=1.5s account holds 17 runs before this proof
+t=101.1s client is ready
+t=106.3s cloud mode on (attempt 1)
+t=116.3s prompt submitted (244 chars) in cloud mode
+
+=== screen: 2. prompt submitted (t=116.3s) ===
+                                                                                                                                            
+ │ Do this on the cloud machine and nothing else, no file reads or edits. Step one: run  echo CLOUD-STEP-   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ ONE  and show its output. Step two: run  echo CLOUD-STEP-TWO && sleep 45  and show its output. Then      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ reply with both outputs and the word DONE.                                                               de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   CD77f!e=€_#=0b( 2s                                                                                       ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+                                                                                                            New Session                     
+                                                                                                                                            
+                                                                                                            master                          
+                                                                                                            ~/work                          
+                                                                                                                                            
+                                                                                                            ◇ Deca 2.6 Mini via Deca        
+                                                                                                              0% (0) $0.00                  
+                                                                                                                                            
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Ready?                                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ cloud turn running: cannot steer, esc cancels  CLOUD   tab focus chat • shift+tab mode …
+t=120.4s cloud run started: run=b6327270-4f7b-4620-9491-9cd0e9834cac thread=e211f693-16a8-406c-9d64-0e35911544c3 state=running
+
+=== screen: 3. turn running in cloud mode (t=120.4s) ===
+                                                                                                                                            
+ │ Do this on the cloud machine and nothing else, no file reads or edits. Step one: run  echo CLOUD-STEP-   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ ONE  and show its output. Step two: run  echo CLOUD-STEP-TWO && sleep 45  and show its output. Then      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ reply with both outputs and the word DONE.                                                               de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   &E0BE7fa_DADC=0 4s                                                                                       ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+                                                                                                            New Session                     
+                                                                                                                                            
+                                                                                                            master                          
+                                                                                                            ~/work                          
+                                                                                                                                            
+                                                                                                            ◇ Deca 2.6 Mini via Deca        
+                                                                                                              0% (0) $0.00                  
+                                                                                                                                            
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Ready?                                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ cloud turn running: cannot steer, esc cancels  CLOUD   tab focus chat • shift+tab mode …
+t=166.7s the turn is live: the account holds 3 events, the client is watching
+
+=== screen: 4. mid-turn, before the laptop closes (t=166.7s) ===
+                                                                                                                                            
+ │ Do this on the cloud machine and nothing else, no file reads or edits. Step one: run  echo CLOUD-STEP-   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ ONE  and show its output. Step two: run  echo CLOUD-STEP-TWO && sleep 45  and show its output. Then      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ reply with both outputs and the word DONE.                                                               de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   [orb] setup done: Star: environment ready at /home/runner/work/star Cloning into                         ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+   '/home/runner/work/star'...                                                                              ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            New Session                     
+                                                                                                                                            
+                                                                                                            master                          
+                                                                                                            ~/work                          
+                                                                                                                                            
+                                                                                                            ◇ Deca 2.6 Mini via Deca        
+                                                                                                              0% (0) $0.00                  
+                                                                                                                                            
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Prrrrrrrr...                                                                                                                           
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ cloud turn running: cannot steer, esc cancels  CLOUD   esc cancel • tab focus chat • shift+tab mode …
+t=169.7s CLIENT KILLED (pid 20265) with the turn mid-flight
+t=170.7s client process state after the kill: gone
+t=179.0s no client: run state=running ended_at=None thread last_sequence=3 events=3
+t=187.2s no client: run state=running ended_at=None thread last_sequence=3 events=3
+t=195.4s no client: run state=running ended_at=None thread last_sequence=3 events=3
+t=203.6s no client: run state=running ended_at=None thread last_sequence=3 events=3
+t=212.1s no client: run state=running ended_at=None thread last_sequence=3 events=3
+t=220.4s no client: run state=running ended_at=None thread last_sequence=3 events=3
+t=228.6s no client: run state=running ended_at=None thread last_sequence=3 events=3
+t=236.9s no client: run state=running ended_at=None thread last_sequence=3 events=3
+t=236.9s after 60s with no client: the run is running and the thread still holds 3 events
+t=336.0s client is ready
+
+=== screen: 6. cloud work: the turn that was running while closed (t=341.6s) ===
+                                                                                                                                            
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱  
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱    
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱     
+                                                                                                                                            
+  master ~/work                                                                                                                             
+                                                                                                                                            
+  ◇ Deca 2.6 Mini via Deca                                                                                                                  
+                                                                                                                                            
+  LSPs                           MCPs                           Skills                                                                      
+                                                                                                                                            
+  None                           None                           ● crush-config                                                              
+                                                                ● crush-hooks                                                               
+                                   ╭────────────────────────────────────────────────────────────────────╮                                   
+                                   │ Cloud work ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │                                   
+                                   │ Cloud turn                                        running · 2m ago │                                   
+                                   │ Cloud turn                                      finished · 11m ago │                                   
+                                   │ Cloud turn                                       running · 26m ago │                                   
+                                   │ Cloud turn                                       running · 40m ago │                                   
+                                   │ Cloud turn                                       running · 46m ago │                                   
+                                   │ Cloud turn                                        running · 9h ago │                                   
+                                   │ Cloud turn                                         failed · 9h ago │                                   
+                                   │ Cloud turn                                       finished · 9h ago │                                   
+                                   │ Cloud turn                                        stopped · 9h ago │                                   
+                                   │ Terminal transport                               starting · 1d ago │                                   
+                                   │ Terminal proof                                   starting · 1d ago │                                   
+                                   │                                                                    │                                   
+                                   │ ↑ previous • ↓ next • enter open • esc exit                        │                                   
+                                   ╰────────────────────────────────────────────────────────────────────╯                                   
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Ready...                                                                                                                               
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more
+
+=== screen: 7. the turn, opened again: Star re-attaches (t=349.8s) ===
+                                                                                                                                            
+ │ Do this on the cloud machine and nothing else, no file reads or edits. Step one: run  echo CLOUD-STEP-   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ ONE  and show its output. Step two: run  echo CLOUD-STEP-TWO && sleep 45  and show its output. Then      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ reply with both outputs and the word DONE.                                                               de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   [orb] setup done: Star: environment ready at /home/runner/work/star Cloning into                         ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+   '/home/runner/work/star'...                                                                              ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            New Session                     
+    ERROR  Interrupted                                                                                                                      
+                                                                                                            master                          
+   × Ran 1 command · 1 failed (double-click to expand)                                                      ~/work                          
+                                                                                                                                            
+                                                                                                            ◇ Deca 2.6 Mini via Deca        
+                                                                                                              0% (0) $0.00                  
+                                                                                                                                            
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Brrrrr...                                                                                                                              
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ enter steers · alt+enter queues  esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands …
+t=349.8s opened the running turn again; Star asks the cloud to continue it
+t=356.8s after re-attach: thread last_sequence=7 (was 3), events=7, run=running
+t=363.1s after re-attach: thread last_sequence=10 (was 7), events=10, run=done
+
+=== screen: 8. the turn finished after re-attaching (t=363.1s) ===
+                                                                                                                                            
+ │ Do this on the cloud machine and nothing else, no file reads or edits. Step one: run  echo CLOUD-STEP-   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ ONE  and show its output. Step two: run  echo CLOUD-STEP-TWO && sleep 45  and show its output. Then      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+ │ reply with both outputs and the word DONE.                                                               de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   [orb] setup done: Star: environment ready at /home/runner/work/star Cloning into                         ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+   '/home/runner/work/star'...                                                                              ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                                                 
+                                                                                                            New Session                     
+    ERROR  Interrupted                                                                                                                      
+                                                                                                            master                          
+   × Ran 1 command · 1 failed (double-click to expand)                                                      ~/work                          
+                                                                                                                                            
+   Step one output: CLOUD-STEP-ONE                                                                          ◇ Deca 2.6 Mini via Deca        
+                                                                                                              0% (0) $0.00                  
+   Step two output: CLOUD-STEP-TWO                                                                                                          
+                                                                                                            Modified Files ──────────────   
+   DONE                                                                                                                                     
+                                                                                                            None                            
+   ◇ deca-2.6-mini via  in 3m58s ────────────────────────────────────────────────────────────────────────                                   
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Brrrrr...                                                                                                                              
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ enter steers · alt+enter queues  esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands …
+t=363.1s run finished: state=done, 10 events in the thread, 7 of them after the client returned

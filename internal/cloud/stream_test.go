@@ -183,7 +183,7 @@ func TestCloudTurnResumesAfterConnectionDrop(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	relayURL := "ws" + strings.TrimPrefix(server.URL, "http")
-	require.NoError(t, NewClient(server.URL, "test", "").relayTurn(ctx, turn, relayURL, PromptBlocks("do the thing", nil)))
+	require.NoError(t, NewClient(server.URL, "test", "").relayTurn(ctx, turn, relayURL, PromptBlocks("do the thing", nil), relayStart{}))
 
 	require.Equal(t, "Hello world from the other side", msgs.assistantText())
 	require.Equal(t, int64(5), resumedAt, "resume must ask for frames after the last applied seq")
@@ -235,7 +235,7 @@ func TestCloudTurnPauseSendsCancelToRunner(t *testing.T) {
 	done := make(chan error, 1)
 	relayURL := "ws" + strings.TrimPrefix(server.URL, "http")
 	go func() {
-		done <- NewClient(server.URL, "test", "").relayTurn(ctx, turn, relayURL, PromptBlocks("work forever", nil))
+		done <- NewClient(server.URL, "test", "").relayTurn(ctx, turn, relayURL, PromptBlocks("work forever", nil), relayStart{})
 	}()
 
 	time.Sleep(700 * time.Millisecond)
@@ -286,6 +286,6 @@ func TestCloudTurnIgnoresDuplicateSequenceNumbers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	relayURL := "ws" + strings.TrimPrefix(server.URL, "http")
-	require.NoError(t, NewClient(server.URL, "test", "").relayTurn(ctx, turn, relayURL, PromptBlocks("x", nil)))
+	require.NoError(t, NewClient(server.URL, "test", "").relayTurn(ctx, turn, relayURL, PromptBlocks("x", nil), relayStart{}))
 	require.Equal(t, "once only", msgs.assistantText())
 }
