@@ -87,6 +87,7 @@ func (s *runCoordinator) AddNote(string, string)            {}
 func (s *runCoordinator) ListSettledMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
 	return nil, nil
 }
+
 func (s *runCoordinator) SummarizePreview(context.Context, string, string) (compaction.Preview, error) {
 	return compaction.Preview{}, nil
 }
