@@ -90,7 +90,10 @@ type KeyMap struct {
 	Models   key.Binding
 	Suspend  key.Binding
 	Sessions key.Binding
-	Tab      key.Binding
+	// CopySelection copies a selected range of text to the clipboard. It
+	// never quits.
+	CopySelection key.Binding
+	Tab           key.Binding
 
 	ShiftTab key.Binding
 	ModeMenu key.Binding
@@ -121,6 +124,10 @@ func DefaultKeyMap() KeyMap {
 		Sessions: key.NewBinding(
 			key.WithKeys("ctrl+s"),
 			key.WithHelp("ctrl+s", "sessions"),
+		),
+		CopySelection: key.NewBinding(
+			key.WithKeys("ctrl+insert"),
+			key.WithHelp("ctrl+insert", "copy selection"),
 		),
 		Tab: key.NewBinding(
 			key.WithKeys("tab"),
