@@ -150,7 +150,7 @@ func formatTokensAndCost(t *styles.Styles, tokens, contextWindow int64, cost flo
 		percentage = (float64(tokens) / float64(contextWindow)) * 100
 	}
 
-	formattedCost := t.ModelInfo.Cost.Render(fmt.Sprintf("$%.2f", cost))
+	formattedCost := t.ModelInfo.Cost.Render(formatCost(cost))
 
 	formattedTokens = t.ModelInfo.TokenCount.Render(fmt.Sprintf("(%s)", formattedTokens))
 	percentageText := fmt.Sprintf("%d%%", int(percentage))
@@ -164,6 +164,28 @@ func formatTokensAndCost(t *styles.Styles, tokens, contextWindow int64, cost flo
 	}
 
 	return fmt.Sprintf("%s %s", formattedTokens, formattedCost)
+}
+
+// formatCost renders a session's spend. Normal amounts keep two decimals, as
+// in $0.08. An amount under one cent keeps enough digits to show it: a real
+// cloud turn cost $0.0002932, and two decimals would read $0.00, as if the
+// turn were free.
+func formatCost(cost float64) string {
+	if cost <= 0 {
+		return "$0.00"
+	}
+	if cost >= 0.01 {
+		return fmt.Sprintf("$%.2f", cost)
+	}
+	// Fine enough to show the first nonzero digit, so a real turn never
+	// reads as free.
+	for _, digits := range []int{4, 6, 8} {
+		amount := strconv.FormatFloat(cost, 'f', digits, 64)
+		if strings.Trim(amount, "0.") != "" {
+			return "$" + amount
+		}
+	}
+	return "<$0.00000001"
 }
 
 // FormatCredits formats an integer with comma separators for thousands.
