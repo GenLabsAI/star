@@ -1935,7 +1935,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.dialog.CloseDialog(dialog.CommandsID)
 		m.dialog.OpenDialog(dialog.NewForkFrom(m.com, msg.points))
 	case forkCreatedMsg:
-		cmds = append(cmds, util.ReportInfo("Forked conversation"))
+		// A fork starts where its source was: a cloud conversation keeps
+		// cloud mode instead of quietly moving to this machine.
+		cloud := m.cloudModeFor(msg.sourceSessionID)
+		m.setCloudMode(msg.sessionID, cloud)
+		cmds = append(cmds, util.ReportInfo(forkReport(cloud)))
 		if cmd := m.loadSession(msg.sessionID); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
