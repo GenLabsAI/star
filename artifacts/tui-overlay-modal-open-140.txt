@@ -13,10 +13,14 @@
                                    │ Fork From... ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ 6 messages  │
  ▌ Added the guard and a test that │ Assistant  Added the guard and a test that forces the pos… latest  │   ◇
  ▌ recorded charge and skips the re│ You  Good. Add a regression test with a simulated timeout after c… │
-                                   │ Assistant  Found it: the consumer re-enqueues on any timeout, inc… │   Modified Files ──────────────
+                                   │ Assistant  Found it: the consumer re-enqueues on any timeout, inc… │   Credits ─────────────────────
                                    │ You  The duplicate charges all share the same idempotency key pre… │
-                                   │ Assistant  I'll start by looking at the payment service and the r… │   None
+                                   │ Assistant  I'll start by looking at the payment service and the r… │   ● unknown · reading
                                    │ You  Our checkout retries are double-charging customers. Can you … │
+                                   │                                                                    │   Modified Files ──────────────
+                                   │                                                                    │
+                                   │                                                                    │   None
+                                   │                                                                    │
                                    │                                                                    │   LSPs ────────────────────────
                                    │                                                                    │
                                    │                                                                    │   None
@@ -25,15 +29,11 @@
                                    │                                                                    │
                                    │                                                                    │   None
                                    │                                                                    │
-                                   │                                                                    │   Skills ──────────────────────
-                                   │                                                                    │
-                                   │                                                                    │   ● crush-config
-                                   │                                                                    │   ● crush-hooks
-                                   │ ↑↓ choose • enter fork • esc exit                                  │   ● jq
+                                   │ ↑↓ choose • enter fork • esc exit                                  │   Skills ──────────────────────
                                    ╰────────────────────────────────────────────────────────────────────╯
-
-
-
+                                                                                                            ● crush-config
+                                                                                                            ● crush-hooks
+                                                                                                            ● jq
 
 
 

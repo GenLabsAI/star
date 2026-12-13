@@ -44,6 +44,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0016-cli-help-branding.patch` | `stard --help` says Star Desktop CLI; onboarding, pairing and hub commands hidden from help |
 | `0017-empty-state-wording.patch` | Empty workspace cards say Setup Star and Open a Star session |
 | `0018-scheme-classification.patch` | Link classification uses `STAR_LINK_SCHEME` everywhere |
+| `0019-desktop-credits.patch` | The left sidebar shows the signed-in account's credits left, read through the Star CLI; one short line says why when it cannot be read |
 
 
 ## Kept on purpose

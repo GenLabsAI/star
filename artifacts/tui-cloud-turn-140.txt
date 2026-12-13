@@ -13,6 +13,10 @@
 
                                                                                                             ◇
 
+                                                                                                            Credits ─────────────────────
+
+                                                                                                            ● unknown · reading
+
                                                                                                             Modified Files ──────────────
 
                                                                                                             None
@@ -30,10 +34,6 @@
                                                                                                             ● crush-config
                                                                                                             ● crush-hooks
                                                                                                             ● jq
-
-
-
-
 
 
 

@@ -13,27 +13,27 @@
  line 188                                                                                                │
                                                                                                          │  ◇
  line 189                                                                                                │
-                                                                                                         │  Modified Files ──────────────
+                                                                                                         │  Credits ─────────────────────
  line 190                                                                                                │
-                                                                                                         │  None
+                                                                                                         │  ● unknown · reading
  line 191                                                                                                │
-                                                                                                         │  LSPs ────────────────────────
+                                                                                                         │  Modified Files ──────────────
  line 192                                                                                                │
                                                                                                          │  None
  line 193                                                                                                │
-                                                                                                         │  MCPs ────────────────────────
+                                                                                                         │  LSPs ────────────────────────
  line 194                                                                                                │
                                                                                                          │  None
  line 195                                                                                                │
-                                                                                                         │  Skills ──────────────────────
+                                                                                                         │  MCPs ────────────────────────
  line 196                                                                                                │
-                                                                                                         │  ● crush-config
- line 197                                                                                                │  ● crush-hooks
-                                                                                                         │  ● jq
+                                                                                                         │  None
+ line 197                                                                                                │
+                                                                                                         │  Skills ──────────────────────
  line 198                                                                                                ┃
-                                                                                                         ┃
- line 199
-
+                                                                                                         ┃  ● crush-config
+ line 199                                                                                                   ● crush-hooks
+                                                                                                            ● jq
      ,~
   ~~/(\
  ~/ / `

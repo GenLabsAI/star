@@ -13,27 +13,27 @@
  ▌                                                                                                       ┃
  ▌ ✓ Bash go test ./internal/auth/...                                                                    ┃  ◇
  ▌                                                                                                       ┃
- ▌    ok      github.com/charmbracelet/crush/internal/auth/oauth   0.31s                                 ┃  Modified Files ──────────────
+ ▌    ok      github.com/charmbracelet/crush/internal/auth/oauth   0.31s                                 ┃  Credits ─────────────────────
  ▌    --- FAIL: TestRefreshToken (0.01s)                                                                 ┃
- ▌        middleware_test.go:88: Error: Not equal:                                                       ┃  None
+ ▌        middleware_test.go:88: Error: Not equal:                                                       ┃  ● unknown · reading
  ▌            expected: "Bearer abc123"                                                                  ┃
- ▌            actual  : "Bearer "                                                                        ┃  LSPs ────────────────────────
+ ▌            actual  : "Bearer "                                                                        ┃  Modified Files ──────────────
  ▌    --- FAIL: TestRotateSession (0.02s)                                                                ┃
  ▌        middleware_test.go:140: Error: token was not rotated                                           │  None
  ▌    FAIL                                                                                               │
- ▌    FAIL    github.com/charmbracelet/crush/internal/auth    0.58s                                      │  MCPs ────────────────────────
+ ▌    FAIL    github.com/charmbracelet/crush/internal/auth    0.58s                                      │  LSPs ────────────────────────
  ▌    FAIL                                                                                               │
  ▌    exit status 1                                                                                      │  None
  ▌                                                                                                       │
- ▌ ✓ View internal/auth/middleware.go (limit=60, offset=180)                                             │  Skills ──────────────────────
+ ▌ ✓ View internal/auth/middleware.go (limit=60, offset=180)                                             │  MCPs ────────────────────────
  ▌                                                                                                       │
- ▌    181      180  func (m *Middleware) Refresh(ctx context.Context, sess *Session) error {             │  ● crush-config
- ▌    182      181      token, err := m.tokens.Rotate(ctx, sess.Token)                                   │  ● crush-hooks
- ▌    183      182      if err != nil {                                                                  │  ● jq
+ ▌    181      180  func (m *Middleware) Refresh(ctx context.Context, sess *Session) error {             │  None
+ ▌    182      181      token, err := m.tokens.Rotate(ctx, sess.Token)                                   │
+ ▌    183      182      if err != nil {                                                                  │  Skills ──────────────────────
  ▌    184      183          return fmt.Errorf("rotate token: %w", err)                                   │
- ▌    185      ...                                                                                       │
- ▌    186      212      sess.Token = token.Value                                                         │
- ▌    187      213      return m.sessions.Save(ctx, sess)                                                │
+ ▌    185      ...                                                                                       │  ● crush-config
+ ▌    186      212      sess.Token = token.Value                                                         │  ● crush-hooks
+ ▌    187      213      return m.sessions.Save(ctx, sess)                                                │  ● jq
  ▌
 
 
