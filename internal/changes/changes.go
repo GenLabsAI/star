@@ -125,6 +125,17 @@ func Diff(ctx context.Context, dir string) ([]byte, error) {
 // are NUL separated; renames and copies carry the original path in the
 // next entry. Paths under an ignored directory are dropped.
 func parsePorcelain(data, root string, ignore []string) []File {
+	if len(ignore) > 0 && root != "" {
+		// Git reports its root in long form. A caller's path can reach us
+		// as an 8.3 short name or through a symlink, and Rel between the
+		// two fails, so resolve both sides the same way first.
+		root = canonicalPath(root)
+		targets := make([]string, len(ignore))
+		for i, target := range ignore {
+			targets[i] = canonicalPath(target)
+		}
+		ignore = targets
+	}
 	entries := strings.Split(data, "\x00")
 	files := make([]File, 0, len(entries))
 	for i := 0; i < len(entries); i++ {
@@ -145,6 +156,15 @@ func parsePorcelain(data, root string, ignore []string) []File {
 		files = append(files, file)
 	}
 	return files
+}
+
+// canonicalPath returns the long, symlink-free form of p when the OS can give
+// it, and p itself otherwise.
+func canonicalPath(p string) string {
+	if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		return resolved
+	}
+	return p
 }
 
 // ignored reports whether a repository-relative path lives under one of
