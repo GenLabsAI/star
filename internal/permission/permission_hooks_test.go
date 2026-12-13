@@ -15,7 +15,8 @@ func TestPermissionService_PermissionRequestHook(t *testing.T) {
 
 	t.Run("hook allow auto-approves", func(t *testing.T) {
 		t.Parallel()
-		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{"decision":"allow"}'`}}}), "/tmp", "/tmp")
+		dir := t.TempDir()
+		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{"decision":"allow"}'`}}}), dir, dir)
 		service := permission.NewPermissionService("/tmp", nil, hookRunner)
 
 		granted, err := service.Request(t.Context(), permission.CreatePermissionRequest{
@@ -31,7 +32,8 @@ func TestPermissionService_PermissionRequestHook(t *testing.T) {
 
 	t.Run("hook deny auto-denies", func(t *testing.T) {
 		t.Parallel()
-		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{"decision":"deny"}'`}}}), "/tmp", "/tmp")
+		dir := t.TempDir()
+		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{"decision":"deny"}'`}}}), dir, dir)
 		service := permission.NewPermissionService("/tmp", nil, hookRunner)
 
 		granted, err := service.Request(t.Context(), permission.CreatePermissionRequest{
@@ -47,7 +49,8 @@ func TestPermissionService_PermissionRequestHook(t *testing.T) {
 
 	t.Run("hook with no decision allows the call", func(t *testing.T) {
 		t.Parallel()
-		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{}'`}}}), "/tmp", "/tmp")
+		dir := t.TempDir()
+		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{}'`}}}), dir, dir)
 		service := permission.NewPermissionService("/tmp", nil, hookRunner)
 
 		granted, err := service.Request(t.Context(), permission.CreatePermissionRequest{

@@ -15,9 +15,10 @@ import (
 func TestUpgradedLegacyMCPAllowlist(t *testing.T) {
 	t.Parallel()
 
+	dir := t.TempDir()
 	deny := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{
 		"PermissionRequest": {{Command: `echo '{"decision":"deny"}'`}},
-	}), "/tmp", "/tmp")
+	}), dir, dir)
 
 	allowed := mcpname.UpgradeAllowList([]string{"mcp_docker.io_list:execute"}, []string{"docker.io"})
 	s := permission.NewPermissionService(t.TempDir(), allowed, deny)

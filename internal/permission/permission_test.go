@@ -14,10 +14,14 @@ import (
 
 // denyingHook is a permission hook that refuses every call, so a test can see
 // whether the allow list or a hook approval let the call through.
-func denyingHook() *hooks.Runner {
+func denyingHook(t *testing.T) *hooks.Runner {
+	t.Helper()
+	// The runner stats its working directory, so give it one that exists on
+	// every OS: "/tmp" does not on Windows.
+	dir := t.TempDir()
 	return hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{
 		"PermissionRequest": {{Command: `echo '{"decision":"deny"}'`}},
-	}), "/tmp", "/tmp")
+	}), dir, dir)
 }
 
 // An allow-listed tool skips the permission hook; any other tool runs the
@@ -72,7 +76,7 @@ func TestPermissionService_AllowedCommands(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			service := permission.NewPermissionService("/tmp", tt.allowedTools, denyingHook())
+			service := permission.NewPermissionService("/tmp", tt.allowedTools, denyingHook(t))
 			granted, err := service.Request(t.Context(), permission.CreatePermissionRequest{
 				SessionID:  "s1",
 				ToolCallID: "call-1",
