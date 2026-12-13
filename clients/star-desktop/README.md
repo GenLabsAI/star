@@ -1,16 +1,18 @@
 # Star Desktop
 
-Star's GUI is [Paseo](https://github.com/getpaseo/paseo): a desktop app, a
-mobile app, and a web UI that the daemon serves. Star drives all of them as
-one **ACP provider**, the same way Paseo drives Claude Code, Codex or Copilot.
+Star Desktop is our app: a desktop app, a mobile app, and a web UI that the
+daemon serves. It is the pinned upstream app plus the patches in `patches/`,
+not a second product. Star drives all of them as one **ACP provider**, the
+same way the app drives Claude Code, Codex or Copilot.
 
-There is no Star-specific app to build, no fork to maintain and no patches.
-Paseo already runs any [Agent Client Protocol](https://agentclientprotocol.com/)
-agent, and `star acp` speaks ACP over stdio.
+The app runs any [Agent Client Protocol](https://agentclientprotocol.com/)
+agent, and `star acp` speaks ACP over stdio. The installed app is called **Star
+Desktop** everywhere a user can see it: the Start Menu entry, the window title,
+the apps list, the uninstall entry, the publisher and the shortcut icon.
 
 ## What is wired
 
-One entry in Paseo's config (`$PASEO_HOME/config.json`, default
+One entry in the app's config (`$PASEO_HOME/config.json`, default
 `~/.paseo/config.json`):
 
 ```json
@@ -29,7 +31,7 @@ One entry in Paseo's config (`$PASEO_HOME/config.json`, default
 
 The launcher writes it on every launch, before it touches the network, so
 there is no setup command to run and no provider to add by hand. `command`
-names the launcher by its absolute path, so Paseo can spawn Star even when
+names the launcher by its absolute path, so the app can spawn Star even when
 the environment it starts from does not carry the install directory on PATH
 (the Finder and the Start Menu do not read a shell profile). The launcher
 also passes its own path along, so this works for a launcher installed
@@ -37,10 +39,10 @@ anywhere, not just in `~/bin`; a core run with no launcher information (a
 checkout, `go run`) falls back to `star`, but it never replaces an entry
 that already names a real file.
 
-`star desktop` still writes the entry for a Paseo home the launcher does not
+`star desktop` still writes the entry for an app home the launcher does not
 manage, merging into whatever is already there: other providers, the daemon
-settings and the `features.webUi` flag all survive. `star paseo --check`
-exits non-zero unless it is wired, and `star paseo --print` shows the entry
+settings and the `features.webUi` flag all survive. `star desktop --check`
+exits non-zero unless it is wired, and `star desktop --print` shows the entry
 without writing anything.
 
 ## Both clients, one entry
@@ -62,17 +64,21 @@ End users never build this. They download the `star` launcher for their OS
 from a GitHub release and run it from wherever they put it. On first run the
 launcher:
 
-1. wires Star into Paseo's config (it runs before every network step,
+1. removes the app the old install left behind — its uninstaller runs, and its
+   Start Menu entries go, before any network work, so a feed with no desktop
+   installer cannot leave an old shortcut in place,
+2. wires Star into the app's config (it runs before every network step,
    and hands the core the launcher's absolute path),
-2. silently installs the latest Paseo desktop app per-user (no admin),
-3. adds a Start Menu entry on Windows (silent installs skip it).
+3. silently installs the latest Star Desktop per-user (no admin) and opens it,
+4. writes one Start Menu entry on Windows,
+   `Programs\Star Desktop.lnk` — the same file the installer writes, so the
+   menu holds one entry and not two.
 
-Every later `star` launch repeats the wiring, so a config Paseo rewrote, or
+Every later `star` launch repeats the wiring, so a config the app rewrote, or
 an install that moved, is repaired without the user doing anything. The same
-launch also replaces an older desktop app with the latest Paseo release, in
-step with the core update, and prints one line saying what it did or why it
-could not. `star --auto-update off` stops both updates and stays off across
-restarts.
+launch also replaces an older app with the latest Star Desktop, in step with
+the core update, and prints one line saying what it did or why it could not.
+`star --auto-update off` stops both updates and stays off across restarts.
 
 Everything happens in the background on `~/bin/desktop.log`, so the terminal
 stays with the Star TUI.
@@ -80,10 +86,11 @@ stays with the Star TUI.
 ## Requirements
 
 - A **Star install on disk**. The provider entry names the launcher by its
-  absolute path, so it does not have to be on PATH; Paseo spawns that path
+  absolute path, so it does not have to be on PATH; the app spawns that path
   directly. Install the launcher wherever you like and run it once.
-- Paseo's desktop app from its own [releases](https://github.com/getpaseo/paseo/releases),
-  or the CLI: `npm install -g @getpaseo/cli && paseo`.
+- The Star Desktop installer. Today the releases do not publish one, so a
+  clean install on Windows is described in
+  [docs/star-desktop-clean-install.md](../../docs/star-desktop-clean-install.md).
 
 ## Run the web UI by hand
 
@@ -109,18 +116,22 @@ without one, prompts come back with "agent is not configured".
 
 ## Releases
 
-Nothing here is built by this repo's pipeline: installers come from Paseo's
-own releases, and the Star side is only the config entry the launcher writes
-and `star desktop` repairs.
+Nothing here is built by this repo's pipeline yet: the releases publish `star`
+and `star-core` only. Star Desktop is built from the pinned upstream tree plus
+`patches/`. A Windows installer for it is what is still missing before `star`
+can fetch the app on its own; see
+[docs/star-desktop-clean-install.md](../../docs/star-desktop-clean-install.md).
 
 ## Troubleshooting
 
-- **No Star in Paseo's provider list.** Paseo was already open before Star
-  wired itself in: reopen the app (or `paseo reload`). To wire it without
-  reopening, run `star desktop`.
+- **No Star in the provider list.** The app was already open before Star
+  wired itself in: reopen the app. To wire it without reopening, run
+  `star desktop`.
 - **"Failed to spawn agent".** The launcher moved after the entry was
-  written: run `star` once to rewrite its path, then reopen Paseo.
-- **`star desktop` says the config is not valid JSON.** Paseo's config is
+  written: run `star` once to rewrite its path, then reopen the app.
+- **`star desktop` says the config is not valid JSON.** The app's config is
   shared state, so the command refuses to rewrite a file it cannot read.
   Fix or move the file, then run it again.
-- **The desktop app never appears.** Check `~/bin/desktop.log`.
+- **The desktop app never appears.** Check `~/bin/desktop.log`. If it says the
+  latest release has no Star Desktop installer, that is true today: no
+  installer is published yet.

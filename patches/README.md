@@ -44,6 +44,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0016-cli-help-branding.patch` | `stard --help` says Star Desktop CLI; onboarding, pairing and hub commands hidden from help |
 | `0017-empty-state-wording.patch` | Empty workspace cards say Setup Star and Open a Star session |
 | `0018-scheme-classification.patch` | Link classification uses `STAR_LINK_SCHEME` everywhere |
+| `0019-windows-install-identity.patch` | The Windows installer's Start Menu name, uninstall name, publisher and link location are pinned to Star Desktop, so no default and no old entry can put Paseo in the menu |
 
 
 ## Kept on purpose
@@ -53,6 +54,10 @@ or an upstream format, so they keep their names. `appId: sh.paseo.desktop` is
 kept as the upgrade identity: our installer can replace the old app in place,
 with one app and one shortcut. It is not shown to the user. The npm package
 names `@getpaseo/*` and the IPC channel prefix `paseo:` are internal too.
+
+No name a user reads may say Paseo. `launcher/tests/desktop_naming.rs` replays
+these patches and fails if the product name, executable, Start Menu name,
+uninstall name, publisher or installer file name says otherwise.
 
 Still needed before a release:
 
