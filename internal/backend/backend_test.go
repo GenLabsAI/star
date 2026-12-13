@@ -467,25 +467,25 @@ func TestPathDedupe_FirstWinsKeepsOriginalEnv(t *testing.T) {
 
 	originalEnv := []string{"FOO=bar"}
 	argsA := protoWS(cwd, dataDir, uuid.New().String())
-	argsA.PermissionMode = proto.WorkspacePermissionModeYolo
+	argsA.PermissionMode = proto.WorkspacePermissionModeYeehaw
 	argsA.Env = originalEnv
 	wsA, protoA, err := b.CreateWorkspace(argsA)
 	require.NoError(t, err)
-	require.Equal(t, proto.WorkspacePermissionModeYolo, protoA.PermissionMode)
+	require.Equal(t, proto.WorkspacePermissionModeYeehaw, protoA.PermissionMode)
 	require.Equal(t, originalEnv, wsA.Env)
 	require.Empty(t, protoA.Env, "proto responses must not leak workspace Env")
 
 	argsB := protoWS(cwd, dataDir, uuid.New().String())
-	argsB.PermissionMode = proto.WorkspacePermissionModeNormal
+	argsB.PermissionMode = proto.WorkspacePermissionModePlan
 	argsB.Debug = true
 	argsB.Env = []string{"BAZ=qux"}
 	wsB, protoB, err := b.CreateWorkspace(argsB)
 	require.NoError(t, err)
 	require.Equal(t, protoA.ID, protoB.ID)
-	require.Equal(t, proto.WorkspacePermissionModeYolo, protoB.PermissionMode, "first wins: PermissionMode must remain yolo")
+	require.Equal(t, proto.WorkspacePermissionModeYeehaw, protoB.PermissionMode, "first wins: PermissionMode must remain yeehaw")
 	require.Equal(t, originalEnv, wsB.Env, "workspace must keep the originating client's Env")
 	require.Empty(t, protoB.Env, "proto responses must not leak workspace Env")
-	require.Equal(t, permission.PermissionModeYolo, wsA.Cfg.Overrides().PermissionMode)
+	require.Equal(t, permission.ModeYeehaw, wsA.Cfg.Overrides().PermissionMode)
 
 	for _, listed := range b.ListWorkspaces() {
 		require.Empty(t, listed.Env, "ListWorkspaces must not leak workspace Env")
@@ -512,8 +512,8 @@ func TestCreateWorkspace_DefaultMode(t *testing.T) {
 		requested, want proto.WorkspacePermissionMode
 	}{
 		{"", proto.WorkspacePermissionModeSysadmin},
-		{proto.WorkspacePermissionModeNormal, proto.WorkspacePermissionModeNormal},
-		{proto.WorkspacePermissionModeYolo, proto.WorkspacePermissionModeYolo},
+		{proto.WorkspacePermissionModePlan, proto.WorkspacePermissionModePlan},
+		{proto.WorkspacePermissionModeYeehaw, proto.WorkspacePermissionModeYeehaw},
 	} {
 		cwd := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(cwd, "crush.json"), []byte(`{"options":{"default_mode":"sysadmin"}}`), 0o644))
@@ -751,30 +751,41 @@ func xdgIsolated(t *testing.T) {
 }
 
 // TestFirstWinsMismatch_LogsOnFlagDifferences verifies that the
-// debug mismatch line is emitted when any of PermissionMode, Debug, DataDir,
-// or Env differs between the first and second CreateWorkspace at
-// the same path, and that the existing workspace's Debug flag is
-// not overwritten.
+// debug mismatch line is emitted when Debug, DataDir, Env or a permission
+// mode other than the default differs between the first and second
+// CreateWorkspace at the same path, and that the existing workspace's Debug
+// flag is not overwritten. Star starts in the plain behaviour, so asking for a
+// named mode is a difference.
 func TestFirstWinsMismatch_LogsOnFlagDifferences(t *testing.T) {
 	tests := []struct {
-		name   string
-		mutate func(*proto.Workspace)
+		name     string
+		mutate   func(*proto.Workspace)
+		mismatch bool
 	}{
 		{
-			name:   "yolo",
-			mutate: func(p *proto.Workspace) { p.PermissionMode = proto.WorkspacePermissionModeYolo },
+			name:     "yeehaw",
+			mutate:   func(p *proto.Workspace) { p.PermissionMode = proto.WorkspacePermissionModeYeehaw },
+			mismatch: true,
 		},
 		{
-			name:   "debug",
-			mutate: func(p *proto.Workspace) { p.Debug = true },
+			name:     "sysadmin",
+			mutate:   func(p *proto.Workspace) { p.PermissionMode = proto.WorkspacePermissionModeSysadmin },
+			mismatch: true,
 		},
 		{
-			name:   "datadir",
-			mutate: func(p *proto.Workspace) { p.DataDir = "" },
+			name:     "debug",
+			mutate:   func(p *proto.Workspace) { p.Debug = true },
+			mismatch: true,
 		},
 		{
-			name:   "env",
-			mutate: func(p *proto.Workspace) { p.Env = []string{"NEW=val"} },
+			name:     "datadir",
+			mutate:   func(p *proto.Workspace) { p.DataDir = "" },
+			mismatch: true,
+		},
+		{
+			name:     "env",
+			mutate:   func(p *proto.Workspace) { p.Env = []string{"NEW=val"} },
+			mismatch: true,
 		},
 	}
 
@@ -802,11 +813,19 @@ func TestFirstWinsMismatch_LogsOnFlagDifferences(t *testing.T) {
 			_, _, err = b.CreateWorkspace(argsB)
 			require.NoError(t, err)
 
-			require.Contains(
-				t, buf.String(),
-				"Workspace flag mismatch on duplicate create",
-				"expected debug log for mismatching %s", tc.name,
-			)
+			if tc.mismatch {
+				require.Contains(
+					t, buf.String(),
+					"Workspace flag mismatch on duplicate create",
+					"expected debug log for mismatching %s", tc.name,
+				)
+			} else {
+				require.NotContains(
+					t, buf.String(),
+					"Workspace flag mismatch on duplicate create",
+					"%s is the mode the workspace already runs in", tc.name,
+				)
+			}
 			require.NotContains(t, buf.String(), "hunter2", "env values must not be logged")
 			require.NotContains(t, buf.String(), "NEW=val", "env values must not be logged")
 			// Existing workspace's PermissionMode and Debug must not change.

@@ -1,0 +1,1152 @@
+diff --git a/packages/app/e2e/browser/file-link-context-menu.spec.ts b/packages/app/e2e/browser/file-link-context-menu.spec.ts
+index b3661a9..b6d1717 100644
+--- a/packages/app/e2e/browser/file-link-context-menu.spec.ts
++++ b/packages/app/e2e/browser/file-link-context-menu.spec.ts
+@@ -135,9 +135,9 @@ test("links in chat and file tabs offer file actions and reveal the file in File
+ });
+ 
+ const UNIFIED_LINKS_REPLY = [
+-  "Open [general settings](paseo://settings/general),",
++  "Open [general settings](star://settings/general),",
+   "[editor link](vscode://file/tmp/example.ts),",
+-  "[blocked pairing](paseo://pair#offer=secret),",
++  "[blocked pairing](star://pair#offer=secret),",
+   "or [blocked script](javascript:alert(1)).",
+ ].join(" ");
+ 
+@@ -178,7 +178,7 @@ test("chat links classify internal, custom-scheme, and blocked URLs on web", asy
+     await expect(replyLink(page, "blocked pairing")).toHaveCount(0);
+     await expect(replyLink(page, "blocked script")).toHaveCount(0);
+ 
+-    // Middle-clicking an internal paseo:// link opens its SPA route in a new browser tab.
++    // Middle-clicking an internal star:// link opens its SPA route in a new browser tab.
+     const popupPromise = context.waitForEvent("page");
+     await internalLink.click({ button: "middle" });
+     const popup = await popupPromise;
+@@ -188,7 +188,7 @@ test("chat links classify internal, custom-scheme, and blocked URLs on web", asy
+       await popup.close();
+     }
+ 
+-    // Left-clicking an internal paseo:// link navigates inside Paseo without opening a new tab.
++    // Left-clicking an internal star:// link navigates inside Paseo without opening a new tab.
+     const pagesBeforeClick = context.pages().length;
+     await internalLink.click();
+     await expect(page).toHaveURL(/\/settings\/general$/);
+diff --git a/packages/app/e2e/mobile/appearance-keyboard/android.mjs b/packages/app/e2e/mobile/appearance-keyboard/android.mjs
+index cb56dec..46533a0 100644
+--- a/packages/app/e2e/mobile/appearance-keyboard/android.mjs
++++ b/packages/app/e2e/mobile/appearance-keyboard/android.mjs
+@@ -77,9 +77,9 @@ ad("cdp", "target", "select", targets[0].split(/\s+/)[0]);
+ 
+ try {
+   evaluate(`(${reactNative}).Keyboard.dismiss()`);
+-  ad("open", appId, "paseo://settings", "--platform", "android", "--no-test-ime");
++  ad("open", appId, "star://settings", "--platform", "android", "--no-test-ime");
+   ad("wait", "text", "Appearance", "5000");
+-  ad("open", appId, "paseo://settings/appearance", "--platform", "android", "--no-test-ime");
++  ad("open", appId, "star://settings/appearance", "--platform", "android", "--no-test-ime");
+   ad("wait", "text", "Code size", "5000");
+   const snapshot = JSON.parse(ad("snapshot", "-i", "--json"));
+   const numericFields = snapshot.data.nodes.filter(
+@@ -106,7 +106,7 @@ try {
+   ad(
+     "open",
+     appId,
+-    `paseo://settings/hosts/${encodeURIComponent(serverId)}/plugins`,
++    `star://settings/hosts/${encodeURIComponent(serverId)}/plugins`,
+     "--platform",
+     "android",
+     "--no-test-ime",
+diff --git a/packages/app/e2e/mobile/composer-keyboard/ios.mjs b/packages/app/e2e/mobile/composer-keyboard/ios.mjs
+index e7512bc..4780f0f 100644
+--- a/packages/app/e2e/mobile/composer-keyboard/ios.mjs
++++ b/packages/app/e2e/mobile/composer-keyboard/ios.mjs
+@@ -610,7 +610,7 @@ async function runFullscreenToggles(host) {
+ if (scenario !== "all") {
+   ad(
+     "open",
+-    `paseo://h/${serverId}/workspace/${workspaceId}?open=draft%3A${draftId}`,
++    `star://h/${serverId}/workspace/${workspaceId}?open=draft%3A${draftId}`,
+     "--platform",
+     "ios",
+     ...deviceArgs,
+@@ -622,7 +622,7 @@ if (scenario !== "all") {
+   else if (scenario === "fullscreen") {
+     await runFullscreenToggles("draft");
+     // New workspace hides its header in fullscreen, which resizes the dock on each toggle.
+-    ad("open", `paseo://new?serverId=${serverId}`, "--platform", "ios", ...deviceArgs);
++    ad("open", `star://new?serverId=${serverId}`, "--platform", "ios", ...deviceArgs);
+     await waitFor("new-workspace", (snap) => Boolean(nodeById(snap, "message-input-root")), 60_000);
+     await runFullscreenToggles("new-workspace");
+   } else throw new Error(`Unknown scenario: ${scenario}`);
+@@ -631,9 +631,9 @@ if (scenario !== "all") {
+ }
+ 
+ const hosts = [
+-  ["chat", `paseo://h/${serverId}/agent/${agentId}`],
+-  ["workspace-draft", `paseo://h/${serverId}/workspace/${workspaceId}?open=draft%3A${draftId}`],
+-  ["new-workspace", `paseo://new?serverId=${serverId}`],
++  ["chat", `star://h/${serverId}/agent/${agentId}`],
++  ["workspace-draft", `star://h/${serverId}/workspace/${workspaceId}?open=draft%3A${draftId}`],
++  ["new-workspace", `star://new?serverId=${serverId}`],
+ ];
+ for (const [host, url] of hosts) {
+   ad("open", url, "--platform", "ios", ...deviceArgs);
+diff --git a/packages/app/src/components/markdown/renderers.web.browser.test.tsx b/packages/app/src/components/markdown/renderers.web.browser.test.tsx
+index bd0f7d9..bb7b171 100644
+--- a/packages/app/src/components/markdown/renderers.web.browser.test.tsx
++++ b/packages/app/src/components/markdown/renderers.web.browser.test.tsx
+@@ -91,9 +91,9 @@ it("renders a pending streaming link as a non-interactive link-styled span", ()
+   expect(span?.style.overflowWrap).toBe("anywhere");
+ });
+ 
+-it("rewrites navigable paseo:// links to in-app web routes on browser web and keeps custom app schemes", () => {
++it("rewrites navigable star:// links to in-app web routes on browser web and keeps custom app schemes", () => {
+   const internalAnchor = renderAnchor({
+-    url: "paseo://h/srv-1/agent/agent-2",
++    url: "star://h/srv-1/agent/agent-2",
+     sourceType: "markdown",
+   });
+   expect(internalAnchor.getAttribute("href")).toBe("/h/srv-1/agent/agent-2");
+@@ -108,11 +108,11 @@ it("rewrites navigable paseo:// links to in-app web routes on browser web and ke
+ const BLOCKED_LINKS = [
+   { url: "javascript:alert(1)", sourceType: "markdown" as const },
+   { url: "ms-msdt:/id%20PCWDiagnostic", sourceType: "markdown" as const },
+-  { url: "paseo://pair#offer=secret", sourceType: "markdown" as const },
+-  { url: "paseo://app/chat", sourceType: "markdown" as const },
++  { url: "star://pair#offer=secret", sourceType: "markdown" as const },
++  { url: "star://app/chat", sourceType: "markdown" as const },
+ ];
+ 
+-it("renders blocked and unroutable paseo:// links as inert spans without an anchor", () => {
++it("renders blocked and unroutable star:// links as inert spans without an anchor", () => {
+   if (!Link) {
+     throw new Error("Expected a web link renderer");
+   }
+diff --git a/packages/app/src/components/markdown/renderers.web.tsx b/packages/app/src/components/markdown/renderers.web.tsx
+index ab1b35f..20c8451 100644
+--- a/packages/app/src/components/markdown/renderers.web.tsx
++++ b/packages/app/src/components/markdown/renderers.web.tsx
+@@ -76,14 +76,14 @@ function resolveWebAnchorHref(rawHref: string | undefined): string | undefined {
+   }
+   const classified = classifyLink(rawHref);
+   if (classified.kind === "block") {
+-    // Blocked schemes and unroutable paseo:// links become inert spans.
++    // Blocked schemes and unroutable star:// links become inert spans.
+     // Non-URL strings (reason === "invalid") stay intact for relative/workspace file paths.
+     return classified.reason === "invalid" ? rawHref : undefined;
+   }
+   if (classified.kind === "internal") {
+-    // On plain browser Web, rewrite navigable paseo:// links to their in-app route so
++    // On plain browser Web, rewrite navigable star:// links to their in-app route so
+     // middle-click opens a new Paseo Web tab instead of launching Desktop. On Electron,
+-    // keep paseo:// so setWindowOpenHandler routes it through the desktop opener.
++    // keep star:// so setWindowOpenHandler routes it through the desktop opener.
+     return getIsElectron() ? rawHref : buildInternalLinkRoute(classified.target);
+   }
+   return rawHref;
+diff --git a/packages/app/src/diagnostics/app-diagnostic-report.test.ts b/packages/app/src/diagnostics/app-diagnostic-report.test.ts
+index b330d56..67a5414 100644
+--- a/packages/app/src/diagnostics/app-diagnostic-report.test.ts
++++ b/packages/app/src/diagnostics/app-diagnostic-report.test.ts
+@@ -165,7 +165,7 @@ describe("app diagnostics report", () => {
+         "/tmp/paseo-secret.sock",
+         "\\\\.\\pipe\\paseo-secret",
+         "password=tcp-password",
+-        "paseo://pairing-secret",
++        "star://pairing-secret",
+       ].join("\n"),
+       [host],
+     );
+diff --git a/packages/app/src/diagnostics/app-diagnostic-report.ts b/packages/app/src/diagnostics/app-diagnostic-report.ts
+index e1db5c3..492ece3 100644
+--- a/packages/app/src/diagnostics/app-diagnostic-report.ts
++++ b/packages/app/src/diagnostics/app-diagnostic-report.ts
+@@ -113,7 +113,7 @@ export function redactAppDiagnosticReport(report: string, hosts: HostProfile[]):
+     redacted = redacted.split(value).join("[redacted]");
+   }
+   return redacted
+-    .replace(/paseo:\/\/\S+/gi, "paseo://[redacted]")
++    .replace(/paseo:\/\/\S+/gi, "star://[redacted]")
+     .replace(
+       /([?&](?:password|token|secret|key|publicKey|daemonPublicKeyB64)=)[^&\s"']+/gi,
+       "$1[redacted]",
+diff --git a/packages/app/src/external-protocol/mobile-policy.test.ts b/packages/app/src/external-protocol/mobile-policy.test.ts
+index 9f7e0c1..03c8446 100644
+--- a/packages/app/src/external-protocol/mobile-policy.test.ts
++++ b/packages/app/src/external-protocol/mobile-policy.test.ts
+@@ -59,13 +59,13 @@ describe("mobile external protocol consent runtime", () => {
+     expect(await fourth).toBe(false);
+   });
+ 
+-  it("refuses blocked and internal paseo:// URLs without creating a prompt", async () => {
++  it("refuses blocked and internal star:// URLs without creating a prompt", async () => {
+     const runtime = createMobileExternalProtocolRuntime(createFakeStorage());
+ 
+     expect(await runtime.policy.authorize("intent://scan")).toBe(false);
+     expect(await runtime.policy.authorize("content://com.android.contacts/1")).toBe(false);
+-    expect(await runtime.policy.authorize("paseo://h/s1/agent/a1")).toBe(false);
+-    expect(await runtime.policy.authorize("paseo://pair#offer=abc")).toBe(false);
++    expect(await runtime.policy.authorize("star://h/s1/agent/a1")).toBe(false);
++    expect(await runtime.policy.authorize("star://pair#offer=abc")).toBe(false);
+     expect(runtime.prompts.getPending()).toBeNull();
+   });
+ });
+diff --git a/packages/app/src/git/open-forge-url.test.ts b/packages/app/src/git/open-forge-url.test.ts
+index 8101699..c9ef0cb 100644
+--- a/packages/app/src/git/open-forge-url.test.ts
++++ b/packages/app/src/git/open-forge-url.test.ts
+@@ -11,7 +11,7 @@ describe("openForgeUrl", () => {
+     await openForgeUrl("https://github.com/getpaseo/paseo/actions/runs/1", opener);
+     await openForgeUrl("http://gitea.local/org/repo/pulls/2", opener);
+     await openForgeUrl("vscode://file/tmp/a.ts", opener);
+-    await openForgeUrl("paseo://h/s1/agent/a1", opener);
++    await openForgeUrl("star://h/s1/agent/a1", opener);
+     await openForgeUrl("javascript:alert(1)", opener);
+     await openForgeUrl(null, opener);
+     await openForgeUrl(undefined, opener);
+diff --git a/packages/app/src/navigation/open-internal-link.ts b/packages/app/src/navigation/open-internal-link.ts
+index 117a6bb..0b09ec5 100644
+--- a/packages/app/src/navigation/open-internal-link.ts
++++ b/packages/app/src/navigation/open-internal-link.ts
+@@ -23,7 +23,7 @@ const DEFAULT_DEPS: InternalLinkNavigatorDeps = {
+ };
+ 
+ /**
+- * Navigates to a validated `paseo://` internal link target through Paseo's
++ * Navigates to a validated `star://` internal link target through Paseo's
+  * route owners (`navigateToAgent`, `navigateToWorkspace`, `router.navigate`),
+  * preserving Expo Router stack invariants across Desktop, Web, and Mobile.
+  */
+diff --git a/packages/app/src/runtime/host-runtime.test.ts b/packages/app/src/runtime/host-runtime.test.ts
+index cf91297..e13790d 100644
+--- a/packages/app/src/runtime/host-runtime.test.ts
++++ b/packages/app/src/runtime/host-runtime.test.ts
+@@ -6307,7 +6307,7 @@ describe("HostRuntimeStore initial connection hint bootstrap", () => {
+         }),
+         "utf8",
+       ).toString("base64url");
+-      return `paseo://pair#offer=${encoded}`;
++      return `star://pair#offer=${encoded}`;
+     };
+ 
+     const initialImport = store.importConnectionLink(offerUrl("old-daemon-key"), "openProject");
+diff --git a/packages/app/src/stores/download-store.ts b/packages/app/src/stores/download-store.ts
+index ae7ac64..53da08a 100644
+--- a/packages/app/src/stores/download-store.ts
++++ b/packages/app/src/stores/download-store.ts
+@@ -335,7 +335,7 @@ function buildDownloadUrl(baseUrl: string, token: string): string {
+ 
+ /**
+  * Fetches the file instead of navigating to it. The app runs on another origin than the host
+- * (paseo://app on desktop), so a link to the download URL navigates the whole window, and any
++ * (star://app on desktop), so a link to the download URL navigates the whole window, and any
+  * response that is not the file (a proxy's 401 page, a 404) replaces the app.
+  */
+ async function fetchDownload(fetchFile: typeof fetch, url: string): Promise<Blob> {
+diff --git a/packages/app/src/utils/open-external-url.test.ts b/packages/app/src/utils/open-external-url.test.ts
+index cd1ba32..02344e2 100644
+--- a/packages/app/src/utils/open-external-url.test.ts
++++ b/packages/app/src/utils/open-external-url.test.ts
+@@ -9,16 +9,16 @@ describe("unified link opening", () => {
+     "ms-msdt:/id%20PCWDiagnostic",
+     "intent://scan",
+     "content://com.android.contacts/1",
+-    "paseo://pair#offer=secret",
+-    "paseo://app/chat",
+-    "paseo://unknown",
++    "star://pair#offer=secret",
++    "star://app/chat",
++    "star://unknown",
+     "/relative",
+     "invalid",
+   ])("safely ignores blocked or invalid URL %s for fire-and-forget callers", async (url) => {
+     await expect(openExternalUrl(url)).resolves.toBeUndefined();
+   });
+ 
+-  it("routes web, custom app, and internal paseo:// links consistently on Desktop", async () => {
++  it("routes web, custom app, and internal star:// links consistently on Desktop", async () => {
+     const desktopOpened: string[] = [];
+     const internalOpened: PaseoInternalLinkTarget[] = [];
+     const browserOpened: string[] = [];
+@@ -36,8 +36,8 @@ describe("unified link opening", () => {
+ 
+     await open("https://paseo.sh/docs");
+     await open("vscode://vscode-remote/ssh-remote+box/repo");
+-    await open("paseo://h/srv-1/agent/agent-2");
+-    await open("paseo://pair#offer=secret");
++    await open("star://h/srv-1/agent/agent-2");
++    await open("star://pair#offer=secret");
+     await open("javascript:alert(1)");
+ 
+     expect(desktopOpened).toEqual([
+@@ -48,7 +48,7 @@ describe("unified link opening", () => {
+     expect(browserOpened).toEqual([]);
+   });
+ 
+-  it("delegates web and custom app links to window.open on browser Web and navigates paseo:// in-app", async () => {
++  it("delegates web and custom app links to window.open on browser Web and navigates star:// in-app", async () => {
+     const browserOpened: string[] = [];
+     const internalOpened: PaseoInternalLinkTarget[] = [];
+ 
+@@ -63,15 +63,15 @@ describe("unified link opening", () => {
+ 
+     await open("https://paseo.sh/docs");
+     await open("vscode://file/tmp/a.ts");
+-    await open("paseo://settings/general");
+-    await open("paseo://app/chat");
++    await open("star://settings/general");
++    await open("star://app/chat");
+     await open("ms-msdt:/id");
+ 
+     expect(browserOpened).toEqual(["https://paseo.sh/docs", "vscode://file/tmp/a.ts"]);
+     expect(internalOpened).toEqual([{ kind: "route", route: "/settings/general" }]);
+   });
+ 
+-  it("runs mobile consent authorization for custom schemes, opens http(s) directly, and routes paseo:// in-app on Mobile", async () => {
++  it("runs mobile consent authorization for custom schemes, opens http(s) directly, and routes star:// in-app on Mobile", async () => {
+     const nativeOpened: string[] = [];
+     const internalOpened: PaseoInternalLinkTarget[] = [];
+     const authorizationRequests: string[] = [];
+@@ -92,8 +92,8 @@ describe("unified link opening", () => {
+     });
+ 
+     await open("https://paseo.sh/docs");
+-    await open("paseo://h/srv-1/workspace/ws-1");
+-    await open("paseo://pair#offer=secret");
++    await open("star://h/srv-1/workspace/ws-1");
++    await open("star://pair#offer=secret");
+     await open("intent://scan");
+     await open("mailto:person@example.com");
+     await open("obsidian://open?vault=notes");
+diff --git a/packages/desktop/e2e/packaged-app-smoke.js b/packages/desktop/e2e/packaged-app-smoke.js
+index 8ad6138..99a8e54 100644
+--- a/packages/desktop/e2e/packaged-app-smoke.js
++++ b/packages/desktop/e2e/packaged-app-smoke.js
+@@ -870,13 +870,13 @@ async function waitForPackagedAppPage(browser, deadline) {
+     const page = browser
+       .contexts()
+       .flatMap((context) => context.pages())
+-      .find((candidate) => candidate.url().startsWith("paseo://app/"));
++      .find((candidate) => candidate.url().startsWith("star://app/"));
+     if (page) {
+       return page;
+     }
+     await delay(250);
+   }
+-  throw new Error("Timed out waiting for the packaged paseo://app/ renderer");
++  throw new Error("Timed out waiting for the packaged star://app/ renderer");
+ }
+ 
+ async function assertPackagedRendererLoaded(page, deadline) {
+diff --git a/packages/desktop/e2e/plugin-links.electron.mjs b/packages/desktop/e2e/plugin-links.electron.mjs
+index 7f55030..3a4e58d 100644
+--- a/packages/desktop/e2e/plugin-links.electron.mjs
++++ b/packages/desktop/e2e/plugin-links.electron.mjs
+@@ -8,10 +8,10 @@ const VSCODE_SDK_OPEN_URL = "vscode://vscode-remote/ssh-remote+qa-box/home/user/
+ const CURSOR_CANCELLED_URL = "cursor://file/tmp/cancelled.ts";
+ const BLOCKED_FILE_URL = "file:///etc/passwd";
+ const BLOCKED_MSDT_URL = "ms-msdt:/id%20PCWDiagnostic";
+-const BLOCKED_PASEO_PAIR_URL = "paseo://pair#offer=evil-token";
+-const INTERNAL_SETTINGS_URL = "paseo://settings/general";
+-const INTERNAL_SESSIONS_URL = "paseo://sessions";
+-const INTERNAL_SCHEDULES_URL = "paseo://schedules";
++const BLOCKED_PASEO_PAIR_URL = "star://pair#offer=evil-token";
++const INTERNAL_SETTINGS_URL = "star://settings/general";
++const INTERNAL_SESSIONS_URL = "star://sessions";
++const INTERNAL_SCHEDULES_URL = "star://schedules";
+ 
+ export function seedPluginLinks(paseoHome, workspaceId, url, remoteWorkspaceId) {
+   const directory = path.join(paseoHome, "link-plugin");
+@@ -51,7 +51,7 @@ function Links({ navigation }) {
+     <Pressable accessibilityRole="button" onPress={() => { window.open(${JSON.stringify(BLOCKED_MSDT_URL)}, "_blank"); }}><Text>Open blocked ms-msdt via window.open</Text></Pressable>
+     <Pressable accessibilityRole="button" onPress={() => setShowSandboxEscape(true)}><Text>Trigger sandboxed iframe external link</Text></Pressable>
+     {showSandboxEscape ? <iframe title="sandbox-escape" sandbox="allow-scripts" src="data:text/html,${encodeURIComponent('<script>window.location.href="vscode://sandbox/escape";</script>')}" style={{ width: 1, height: 1, border: 0 }} /> : null}
+-    {showSandboxEscape ? <iframe title="sandbox-paseo-escape" sandbox="allow-scripts" src="data:text/html,${encodeURIComponent('<script>window.location.href="paseo://settings/general";</script>')}" style={{ width: 1, height: 1, border: 0 }} /> : null}
++    {showSandboxEscape ? <iframe title="sandbox-paseo-escape" sandbox="allow-scripts" src="data:text/html,${encodeURIComponent('<script>window.location.href="star://settings/general";</script>')}" style={{ width: 1, height: 1, border: 0 }} /> : null}
+     <Pressable accessibilityRole="button" onPress={() => navigation.openBrowser({ url: ${JSON.stringify(url)}, workspaceId: ${JSON.stringify(remoteWorkspaceId)}, serverId: "plugin-links-remote" })}><Text>Open remote workspace browser</Text></Pressable>
+     <Text role="status">{navigation.openBrowser ? "Browser available" : "Browser unavailable"}</Text>
+     <Pressable accessibilityRole="button" onPress={() => navigation.openBrowser({ url: ${JSON.stringify(url)}, workspaceId: ${JSON.stringify(workspaceId)} })}><Text>Open workspace browser</Text></Pressable>
+@@ -213,7 +213,7 @@ async function runCustomProtocolConsentChecks({
+       .poll(() => evaluateMain("return globalThis.__paseoTestExternalPrompts.length;"))
+       .toBe(2);
+ 
+-    // 4. Hard-blocked schemes, unroutable paseo://pair, and sandboxed iframes never prompt, navigate, or reach the OS.
++    // 4. Hard-blocked schemes, unroutable star://pair, and sandboxed iframes never prompt, navigate, or reach the OS.
+     await clickPluginLink(page, "Open blocked paseo pair via openExternalUrl");
+     await clickPluginLink(page, "Open blocked paseo pair via window.open");
+     await clickLocationLink(page, "Open blocked file via location");
+@@ -228,7 +228,7 @@ async function runCustomProtocolConsentChecks({
+       popups,
+     });
+ 
+-    // 5. Navigable paseo:// links route in-app via openExternalUrl, window.open, and location without leaving the app origin.
++    // 5. Navigable star:// links route in-app via openExternalUrl, window.open, and location without leaving the app origin.
+     await clickPluginLink(page, "Open internal settings via openExternalUrl");
+     await expect(page).toHaveURL(/\/settings\/general$/);
+     expect(await page.evaluate(() => window.location.origin)).toBe(appOrigin);
+diff --git a/packages/desktop/src/agent-navigation.test.ts b/packages/desktop/src/agent-navigation.test.ts
+index 3bc1206..8eb7347 100644
+--- a/packages/desktop/src/agent-navigation.test.ts
++++ b/packages/desktop/src/agent-navigation.test.ts
+@@ -2,27 +2,27 @@ import { describe, expect, it } from "vitest";
+ import { InternalNavigationInbox, parseInternalLinkFromArgv } from "./agent-navigation.js";
+ 
+ describe("desktop internal navigation", () => {
+-  it("finds navigable paseo:// links among Electron launch arguments", () => {
++  it("finds navigable star:// links among Electron launch arguments", () => {
+     expect(
+       parseInternalLinkFromArgv([
+         "/Applications/Paseo.app/Contents/MacOS/Paseo",
+         "--no-sandbox",
+-        "paseo://h/server-1/agent/agent-2",
++        "star://h/server-1/agent/agent-2",
+       ]),
+     ).toEqual({ kind: "agent", serverId: "server-1", agentId: "agent-2" });
+ 
+-    expect(parseInternalLinkFromArgv(["paseo", "paseo://h/server-1/workspace/ws-3"])).toEqual({
++    expect(parseInternalLinkFromArgv(["paseo", "star://h/server-1/workspace/ws-3"])).toEqual({
+       kind: "workspace",
+       serverId: "server-1",
+       workspaceId: "ws-3",
+     });
+ 
+-    expect(parseInternalLinkFromArgv(["paseo", "paseo://settings/general"])).toEqual({
++    expect(parseInternalLinkFromArgv(["paseo", "star://settings/general"])).toEqual({
+       kind: "route",
+       route: "/settings/general",
+     });
+ 
+-    expect(parseInternalLinkFromArgv(["paseo", "paseo://pair#offer=secret"])).toBeNull();
++    expect(parseInternalLinkFromArgv(["paseo", "star://pair#offer=secret"])).toBeNull();
+   });
+ 
+   it("holds navigation until the existing renderer is ready", () => {
+diff --git a/packages/desktop/src/features/external-protocol-policy.test.ts b/packages/desktop/src/features/external-protocol-policy.test.ts
+index 650ce37..3c2e3fe 100644
+--- a/packages/desktop/src/features/external-protocol-policy.test.ts
++++ b/packages/desktop/src/features/external-protocol-policy.test.ts
+@@ -21,7 +21,7 @@ afterEach(async () => {
+ });
+ 
+ describe("desktop external protocol policy (filesystem persistence)", () => {
+-  it("allows http/https without prompting and refuses dangerous or internal paseo:// URLs", async () => {
++  it("allows http/https without prompting and refuses dangerous or internal star:// URLs", async () => {
+     const userDataPath = await createTempUserData();
+     const prompt =
+       vi.fn<(request: ExternalProtocolPromptRequest) => Promise<ExternalProtocolPromptResult>>();
+@@ -31,8 +31,8 @@ describe("desktop external protocol policy (filesystem persistence)", () => {
+     expect(await policy.authorize("http://localhost:3000")).toBe(true);
+     expect(await policy.authorize("file:///etc/passwd")).toBe(false);
+     expect(await policy.authorize("ms-msdt:/id%20PCWDiagnostic")).toBe(false);
+-    expect(await policy.authorize("paseo://h/s1/agent/a1")).toBe(false);
+-    expect(await policy.authorize("paseo://app/chat")).toBe(false);
++    expect(await policy.authorize("star://h/s1/agent/a1")).toBe(false);
++    expect(await policy.authorize("star://app/chat")).toBe(false);
+     expect(await policy.authorize("javascript:alert(1)")).toBe(false);
+     expect(await policy.authorize("not-a-url")).toBe(false);
+     expect(prompt).not.toHaveBeenCalled();
+@@ -83,7 +83,7 @@ describe("desktop external protocol policy (filesystem persistence)", () => {
+       filePath,
+       JSON.stringify({
+         version: 1,
+-        allowedProtocols: ["file:", "MS-MSDT:", "paseo:", "intent:", "VSCODE:", "bad scheme"],
++        allowedProtocols: ["file:", "MS-MSDT:", "star:", "intent:", "VSCODE:", "bad scheme"],
+       }),
+       "utf8",
+     );
+diff --git a/packages/desktop/src/features/opener.test.ts b/packages/desktop/src/features/opener.test.ts
+index 2662c93..680349e 100644
+--- a/packages/desktop/src/features/opener.test.ts
++++ b/packages/desktop/src/features/opener.test.ts
+@@ -38,7 +38,7 @@ function windowOpenDetails(
+ }
+ 
+ describe("desktop unified opener", () => {
+-  it("opens web URLs, routes custom protocols through consent, routes internal paseo:// in-app, and ignores blocked URLs", async () => {
++  it("opens web URLs, routes custom protocols through consent, routes internal star:// in-app, and ignores blocked URLs", async () => {
+     const openedExternal: string[] = [];
+     const openedInternal: Array<{ target: PaseoInternalLinkTarget; parentWindow: unknown }> = [];
+     const prompt = vi
+@@ -56,7 +56,7 @@ describe("desktop unified opener", () => {
+         openedInternal.push({ target, parentWindow: options?.parentWindow ?? null });
+       },
+       policy,
+-      trustedOrigin: "paseo://app",
++      trustedOrigin: "star://app",
+     });
+ 
+     // Web URL opens externally without prompting.
+@@ -81,9 +81,9 @@ describe("desktop unified opener", () => {
+     expect(prompt).toHaveBeenCalledTimes(2);
+     expect(openedExternal).toHaveLength(3);
+ 
+-    // Navigable paseo:// URLs route internally to the sender window without prompting or touching OS.
+-    expect(await opener.open("paseo://h/srv-1/agent/agent-2", { parentWindow })).toBe(true);
+-    expect(await opener.open("paseo://settings/general", { parentWindow })).toBe(true);
++    // Navigable star:// URLs route internally to the sender window without prompting or touching OS.
++    expect(await opener.open("star://h/srv-1/agent/agent-2", { parentWindow })).toBe(true);
++    expect(await opener.open("star://settings/general", { parentWindow })).toBe(true);
+     expect(openedInternal).toEqual([
+       {
+         target: { kind: "agent", serverId: "srv-1", agentId: "agent-2" },
+@@ -96,13 +96,13 @@ describe("desktop unified opener", () => {
+     ]);
+     expect(openedExternal).toHaveLength(3);
+ 
+-    // Hard-blocked, invalid, and unroutable paseo:// URLs resolve false cleanly.
++    // Hard-blocked, invalid, and unroutable star:// URLs resolve false cleanly.
+     for (const input of [
+       "file:///private/data",
+       "javascript:alert(1)",
+-      "paseo://pair#offer=secret",
+-      "paseo://app/chat",
+-      "paseo://unknown",
++      "star://pair#offer=secret",
++      "star://app/chat",
++      "star://unknown",
+       "ms-msdt:/id%20PCWDiagnostic",
+       "intent://scan",
+       "/docs",
+@@ -135,7 +135,7 @@ describe("desktop unified opener", () => {
+       },
+       openInternal: async () => {},
+       policy,
+-      trustedOrigin: "paseo://app",
++      trustedOrigin: "star://app",
+     });
+ 
+     const result = opener.handleWindowOpen(windowOpenDetails(url, postBody), (error) => {
+@@ -147,7 +147,7 @@ describe("desktop unified opener", () => {
+     expect(prompt).not.toHaveBeenCalled();
+   });
+ 
+-  it("handles window.open for custom schemes and internal paseo:// links without creating popups", async () => {
++  it("handles window.open for custom schemes and internal star:// links without creating popups", async () => {
+     const openedExternal: string[] = [];
+     const openedInternal: PaseoInternalLinkTarget[] = [];
+     const prompt = vi.fn().mockResolvedValueOnce({ allowed: true, alwaysAllow: true });
+@@ -160,7 +160,7 @@ describe("desktop unified opener", () => {
+         openedInternal.push(target);
+       },
+       policy,
+-      trustedOrigin: "paseo://app",
++      trustedOrigin: "star://app",
+     });
+ 
+     expect(
+@@ -171,7 +171,7 @@ describe("desktop unified opener", () => {
+     await vi.waitFor(() => expect(openedExternal).toEqual(["vscode://file/a.ts"]));
+ 
+     expect(
+-      opener.handleWindowOpen(windowOpenDetails("paseo://h/s1/workspace/w1"), (error) => {
++      opener.handleWindowOpen(windowOpenDetails("star://h/s1/workspace/w1"), (error) => {
+         throw error;
+       }),
+     ).toEqual({ action: "deny" });
+@@ -193,12 +193,12 @@ describe("desktop unified opener", () => {
+         openedInternal.push(target);
+       },
+       policy,
+-      trustedOrigin: "paseo://app",
++      trustedOrigin: "star://app",
+     });
+ 
+     // Same-origin navigation (e.g. reload) is allowed untouched.
+     const sameOriginEvent = { preventDefault: vi.fn() };
+-    opener.handleWillNavigate(sameOriginEvent, "paseo://app/settings", (error) => {
++    opener.handleWillNavigate(sameOriginEvent, "star://app/settings", (error) => {
+       throw error;
+     });
+     expect(sameOriginEvent.preventDefault).not.toHaveBeenCalled();
+@@ -211,9 +211,9 @@ describe("desktop unified opener", () => {
+     expect(webEvent.preventDefault).toHaveBeenCalledTimes(1);
+     await vi.waitFor(() => expect(openedExternal).toEqual(["https://example.com/docs"]));
+ 
+-    // Internal paseo://h/... navigation is prevented (so origin stays paseo://app) and routed in-app.
++    // Internal star://h/... navigation is prevented (so origin stays star://app) and routed in-app.
+     const internalEvent = { preventDefault: vi.fn() };
+-    opener.handleWillNavigate(internalEvent, "paseo://h/s1/agent/a1", (error) => {
++    opener.handleWillNavigate(internalEvent, "star://h/s1/agent/a1", (error) => {
+       throw error;
+     });
+     expect(internalEvent.preventDefault).toHaveBeenCalledTimes(1);
+diff --git a/packages/desktop/src/features/session-permissions.test.ts b/packages/desktop/src/features/session-permissions.test.ts
+index f6b7cef..d4973d6 100644
+--- a/packages/desktop/src/features/session-permissions.test.ts
++++ b/packages/desktop/src/features/session-permissions.test.ts
+@@ -268,7 +268,7 @@ describe("main app session permissions", () => {
+         appScheme: "paseo",
+         devServerUrl: "http://localhost:8081",
+       }),
+-    ).toBe("paseo://app");
++    ).toBe("star://app");
+ 
+     expect(
+       resolveAppTrustedOrigin({
+@@ -291,21 +291,21 @@ describe("main app session permissions", () => {
+     const fake = createFakeSession();
+     const appWindow = { getType: () => "window" };
+ 
+-    installAppSessionPermissions(fake.session, { trustedOrigin: "paseo://app" });
++    installAppSessionPermissions(fake.session, { trustedOrigin: "star://app" });
+ 
+-    // Electron passes requestingOrigin with a trailing slash (e.g. "paseo://app/").
++    // Electron passes requestingOrigin with a trailing slash (e.g. "star://app/").
+     expect(
+-      fake.check(appWindow, "media", "paseo://app/", {
++      fake.check(appWindow, "media", "star://app/", {
+         isMainFrame: true,
+-        requestingUrl: "paseo://app/chat",
++        requestingUrl: "star://app/chat",
+         mediaType: "audio",
+       }),
+     ).toBe(true);
+     expect(
+       fake.request(appWindow, "media", {
+         isMainFrame: true,
+-        requestingUrl: "paseo://app/chat",
+-        securityOrigin: "paseo://app/",
++        requestingUrl: "star://app/chat",
++        securityOrigin: "star://app/",
+         mediaTypes: ["audio"],
+       }),
+     ).toBe(true);
+@@ -317,16 +317,16 @@ describe("main app session permissions", () => {
+       "fullscreen",
+     ]) {
+       expect(
+-        fake.check(appWindow, permission, "paseo://app/", {
++        fake.check(appWindow, permission, "star://app/", {
+           isMainFrame: true,
+-          requestingUrl: "paseo://app/chat",
++          requestingUrl: "star://app/chat",
+         }),
+       ).toBe(true);
+       expect(
+         fake.request(appWindow, permission, {
+           isMainFrame: true,
+-          requestingUrl: "paseo://app/chat",
+-          securityOrigin: "paseo://app/",
++          requestingUrl: "star://app/chat",
++          securityOrigin: "star://app/",
+         }),
+       ).toBe(true);
+     }
+@@ -455,8 +455,8 @@ describe("main app session permissions", () => {
+   it("is idempotent when installed twice on the app session", () => {
+     const fake = createFakeSession();
+ 
+-    installAppSessionPermissions(fake.session, { trustedOrigin: "paseo://app" });
+-    installAppSessionPermissions(fake.session, { trustedOrigin: "paseo://app" });
++    installAppSessionPermissions(fake.session, { trustedOrigin: "star://app" });
++    installAppSessionPermissions(fake.session, { trustedOrigin: "star://app" });
+ 
+     expect(fake.session.setPermissionCheckHandler).toHaveBeenCalledTimes(1);
+     expect(fake.session.setPermissionRequestHandler).toHaveBeenCalledTimes(1);
+@@ -471,16 +471,16 @@ describe("main app session permissions", () => {
+     const resolveParentWindow = vi.fn(() => ({ id: "main-win" }) as never);
+ 
+     installAppSessionPermissions(fake.session, {
+-      trustedOrigin: "paseo://app",
++      trustedOrigin: "star://app",
+       externalProtocolPolicy: { authorize },
+       resolveParentWindow,
+     });
+ 
+     // Permission check handler stays false so openExternal always goes through the async policy.
+     expect(
+-      fake.check(appWindow, "openExternal", "paseo://app/", {
++      fake.check(appWindow, "openExternal", "star://app/", {
+         isMainFrame: true,
+-        requestingUrl: "paseo://app/chat",
++        requestingUrl: "star://app/chat",
+       }),
+     ).toBe(false);
+ 
+@@ -488,7 +488,7 @@ describe("main app session permissions", () => {
+     expect(
+       await fake.requestAsync(appWindow, "openExternal", {
+         isMainFrame: true,
+-        requestingUrl: "paseo://app/chat",
++        requestingUrl: "star://app/chat",
+         externalURL: "vscode://vscode-remote/ssh-remote+box/repo",
+       }),
+     ).toBe(true);
+@@ -500,7 +500,7 @@ describe("main app session permissions", () => {
+     expect(
+       await fake.requestAsync(appWindow, "openExternal", {
+         isMainFrame: true,
+-        requestingUrl: "paseo://app/chat",
++        requestingUrl: "star://app/chat",
+         externalURL: "file:///etc/passwd",
+       }),
+     ).toBe(false);
+@@ -510,7 +510,7 @@ describe("main app session permissions", () => {
+     expect(
+       await fake.requestAsync(appWindow, "openExternal", {
+         isMainFrame: true,
+-        requestingUrl: "paseo://app/chat",
++        requestingUrl: "star://app/chat",
+       }),
+     ).toBe(false);
+     expect(authorize).not.toHaveBeenCalled();
+@@ -526,7 +526,7 @@ describe("main app session permissions", () => {
+     expect(
+       await fake.requestAsync(appWindow, "openExternal", {
+         isMainFrame: false,
+-        requestingUrl: "paseo://app/chat",
++        requestingUrl: "star://app/chat",
+         externalURL: "vscode://file/tmp/a.ts",
+       }),
+     ).toBe(false);
+@@ -535,7 +535,7 @@ describe("main app session permissions", () => {
+     expect(
+       await fake.requestAsync(guest, "openExternal", {
+         isMainFrame: true,
+-        requestingUrl: "paseo://app/chat",
++        requestingUrl: "star://app/chat",
+         externalURL: "vscode://file/tmp/a.ts",
+       }),
+     ).toBe(false);
+@@ -553,7 +553,7 @@ describe("main app session permissions", () => {
+     expect(
+       await fake.requestAsync(appWindow, "openExternal", {
+         isMainFrame: true,
+-        requestingUrl: "paseo://app/chat",
++        requestingUrl: "star://app/chat",
+         externalURL: "vscode://file/tmp/a.ts",
+       }),
+     ).toBe(false);
+diff --git a/packages/desktop/src/features/session-permissions.ts b/packages/desktop/src/features/session-permissions.ts
+index d05c1f8..9944d2d 100644
+--- a/packages/desktop/src/features/session-permissions.ts
++++ b/packages/desktop/src/features/session-permissions.ts
+@@ -28,7 +28,7 @@ const configuredSessionPolicies = new WeakMap<object, SessionPermissionPolicyKin
+ 
+ /**
+  * Extracts `scheme://host[:port]` from a URL or origin string, including custom
+- * privileged schemes such as `paseo://app/` whose WHATWG `URL.origin` is `"null"`.
++ * privileged schemes such as `star://app/` whose WHATWG `URL.origin` is `"null"`.
+  */
+ export function extractOrigin(raw: string | undefined): string | null {
+   if (!raw) {
+diff --git a/packages/desktop/src/window/renderer-recovery.test.ts b/packages/desktop/src/window/renderer-recovery.test.ts
+index 2d1ba58..0e9ef73 100644
+--- a/packages/desktop/src/window/renderer-recovery.test.ts
++++ b/packages/desktop/src/window/renderer-recovery.test.ts
+@@ -4,7 +4,7 @@ import { reloadWhenRendererExits } from "./renderer-recovery.js";
+ 
+ class Contents extends EventEmitter {
+   reloads = 0;
+-  url = "paseo://app/";
++  url = "star://app/";
+   getURL() {
+     return this.url;
+   }
+diff --git a/packages/desktop/src/window/window-manager.test.ts b/packages/desktop/src/window/window-manager.test.ts
+index 1f32410..60d0e23 100644
+--- a/packages/desktop/src/window/window-manager.test.ts
++++ b/packages/desktop/src/window/window-manager.test.ts
+@@ -166,7 +166,7 @@ describe("window-manager", () => {
+       editFlags: { canCut: false },
+     } as never;
+ 
+-    it("routes web, custom-scheme, and internal paseo:// links through onOpenLink in main window", () => {
++    it("routes web, custom-scheme, and internal star:// links through onOpenLink in main window", () => {
+       const opened: string[] = [];
+       const onOpenLink = (url: string) => opened.push(url);
+ 
+@@ -188,7 +188,7 @@ describe("window-manager", () => {
+ 
+       const internalItems = buildStandardContextMenuItems(
+         fakeContents,
+-        { ...(baseParams as object), linkURL: "paseo://h/s1/agent/a1" } as never,
++        { ...(baseParams as object), linkURL: "star://h/s1/agent/a1" } as never,
+         { onOpenLink },
+       );
+       expect(internalItems[0]?.label).toBe("Open Link in Paseo");
+@@ -197,7 +197,7 @@ describe("window-manager", () => {
+       expect(opened).toEqual([
+         "https://example.com/",
+         "vscode://file/a.ts",
+-        "paseo://h/s1/agent/a1",
++        "star://h/s1/agent/a1",
+       ]);
+     });
+ 
+@@ -208,7 +208,7 @@ describe("window-manager", () => {
+         "javascript:alert(1)",
+         "file:///etc/passwd",
+         "ms-msdt:/id",
+-        "paseo://pair#offer=abc",
++        "star://pair#offer=abc",
+       ]) {
+         const items = buildStandardContextMenuItems(
+           fakeContents,
+@@ -227,7 +227,7 @@ describe("window-manager", () => {
+ 
+       const webviewInternal = buildStandardContextMenuItems(
+         fakeContents,
+-        { ...(baseParams as object), linkURL: "paseo://h/s1/agent/a1" } as never,
++        { ...(baseParams as object), linkURL: "star://h/s1/agent/a1" } as never,
+         { onOpenLink, httpOnlyLinks: true },
+       );
+       expect(hasOpenLinkAction(webviewInternal)).toBe(false);
+diff --git a/packages/plugin/src/client/index.ts b/packages/plugin/src/client/index.ts
+index 82a09bb..6d27262 100644
+--- a/packages/plugin/src/client/index.ts
++++ b/packages/plugin/src/client/index.ts
+@@ -176,7 +176,7 @@ export declare function getPaseoClient(serverId: string): import("@getpaseo/clie
+  * Open a URL using Paseo's unified link policy:
+  * - HTTP(S) URLs open in the system browser
+  * - custom app schemes (such as `vscode://` or `mailto:`) go through platform consent
+- * - navigable `paseo://` links route inside Paseo
++ * - navigable `star://` links route inside Paseo
+  * - blocked or malformed URLs are ignored
+  */
+ export declare function openExternalUrl(url: string): Promise<void>;
+diff --git a/packages/protocol/src/agent-deep-link.test.ts b/packages/protocol/src/agent-deep-link.test.ts
+index a8f6ca9..c496b17 100644
+--- a/packages/protocol/src/agent-deep-link.test.ts
++++ b/packages/protocol/src/agent-deep-link.test.ts
+@@ -11,15 +11,15 @@ describe("agent deep links", () => {
+ 
+     const link = buildAgentDeepLink(target);
+ 
+-    expect(link).toBe("paseo://h/server%2Fmain/agent/agent%20123");
++    expect(link).toBe("star://h/server%2Fmain/agent/agent%20123");
+     expect(buildAgentDeepLinkRoute(target)).toBe("/h/server%2Fmain/agent/agent%20123");
+     expect(parseAgentDeepLink(link)).toEqual(target);
+   });
+ 
+   it("rejects links outside the exact agent route", () => {
+     expect(parseAgentDeepLink("https://h/server/agent/agent-1")).toBeNull();
+-    expect(parseAgentDeepLink("paseo://app/h/server/agent/agent-1")).toBeNull();
+-    expect(parseAgentDeepLink("paseo://h/server/agent/agent-1?message=hello")).toBeNull();
+-    expect(parseAgentDeepLink("paseo://h/server/agent/agent-1/extra")).toBeNull();
++    expect(parseAgentDeepLink("star://app/h/server/agent/agent-1")).toBeNull();
++    expect(parseAgentDeepLink("star://h/server/agent/agent-1?message=hello")).toBeNull();
++    expect(parseAgentDeepLink("star://h/server/agent/agent-1/extra")).toBeNull();
+   });
+ });
+diff --git a/packages/protocol/src/external-protocol-policy.test.ts b/packages/protocol/src/external-protocol-policy.test.ts
+index dee8eaa..c80ae12 100644
+--- a/packages/protocol/src/external-protocol-policy.test.ts
++++ b/packages/protocol/src/external-protocol-policy.test.ts
+@@ -27,7 +27,7 @@ function createMemoryStorage(initial: string[] = []): ExternalProtocolStorage &
+ }
+ 
+ describe("shared external protocol policy", () => {
+-  it("allows web URLs and rejects blocked or internal paseo:// URLs without prompting", async () => {
++  it("allows web URLs and rejects blocked or internal star:// URLs without prompting", async () => {
+     const prompt =
+       vi.fn<(request: ExternalProtocolPromptRequest) => Promise<ExternalProtocolPromptResult>>();
+     const policy = createExternalProtocolPolicy({
+@@ -37,8 +37,8 @@ describe("shared external protocol policy", () => {
+ 
+     expect(await policy.authorize("https://paseo.sh/docs")).toBe(true);
+     expect(await policy.authorize("http://localhost:3000")).toBe(true);
+-    expect(await policy.authorize("paseo://h/s1/agent/a1")).toBe(false);
+-    expect(await policy.authorize("paseo://pair#offer=abc")).toBe(false);
++    expect(await policy.authorize("star://h/s1/agent/a1")).toBe(false);
++    expect(await policy.authorize("star://pair#offer=abc")).toBe(false);
+     expect(await policy.authorize("file:///etc/passwd")).toBe(false);
+     expect(await policy.authorize("intent://scan")).toBe(false);
+     expect(await policy.authorize("ms-msdt:/id")).toBe(false);
+@@ -111,11 +111,11 @@ describe("shared external protocol policy", () => {
+   it("filters tampered persisted entries and fails closed on corrupt JSON", () => {
+     const json = JSON.stringify({
+       version: 1,
+-      allowedProtocols: ["file:", "paseo:", "intent:", "VSCODE:", "cursor:", "bad scheme"],
++      allowedProtocols: ["file:", "star:", "intent:", "VSCODE:", "cursor:", "bad scheme"],
+     });
+     expect(parsePersistedExternalProtocols(json)).toEqual(["cursor:", "vscode:"]);
+ 
+-    const serialized = serializePersistedExternalProtocols(["ZED:", "file:", "paseo:", "zed:"]);
++    const serialized = serializePersistedExternalProtocols(["ZED:", "file:", "star:", "zed:"]);
+     expect(parsePersistedExternalProtocols(serialized)).toEqual(["zed:"]);
+     expect(() => parsePersistedExternalProtocols("{bad")).toThrow();
+   });
+diff --git a/packages/protocol/src/internal-link.test.ts b/packages/protocol/src/internal-link.test.ts
+index c004f46..8bc7448 100644
+--- a/packages/protocol/src/internal-link.test.ts
++++ b/packages/protocol/src/internal-link.test.ts
+@@ -12,47 +12,47 @@ describe("internal Paseo links", () => {
+     const cases: Array<{ target: PaseoInternalLinkTarget; link: string; route: string }> = [
+       {
+         target: { kind: "agent", serverId: "server/main", agentId: "agent 123" },
+-        link: "paseo://h/server%2Fmain/agent/agent%20123",
++        link: "star://h/server%2Fmain/agent/agent%20123",
+         route: "/h/server%2Fmain/agent/agent%20123",
+       },
+       {
+         target: { kind: "workspace", serverId: "srv-1", workspaceId: "ws-42" },
+-        link: "paseo://h/srv-1/workspace/ws-42",
++        link: "star://h/srv-1/workspace/ws-42",
+         route: "/h/srv-1/workspace/ws-42",
+       },
+       {
+         target: { kind: "route", route: "/settings" },
+-        link: "paseo://settings",
++        link: "star://settings",
+         route: "/settings",
+       },
+       {
+         target: { kind: "route", route: "/settings/general" },
+-        link: "paseo://settings/general",
++        link: "star://settings/general",
+         route: "/settings/general",
+       },
+       {
+         target: { kind: "route", route: "/settings/notifications" },
+-        link: "paseo://settings/notifications",
++        link: "star://settings/notifications",
+         route: "/settings/notifications",
+       },
+       {
+         target: { kind: "route", route: "/sessions" },
+-        link: "paseo://sessions",
++        link: "star://sessions",
+         route: "/sessions",
+       },
+       {
+         target: { kind: "route", route: "/schedules" },
+-        link: "paseo://schedules",
++        link: "star://schedules",
+         route: "/schedules",
+       },
+       {
+         target: { kind: "route", route: "/open-project" },
+-        link: "paseo://open-project",
++        link: "star://open-project",
+         route: "/open-project",
+       },
+       {
+         target: { kind: "route", route: "/new" },
+-        link: "paseo://new",
++        link: "star://new",
+         route: "/new",
+       },
+     ];
+@@ -83,27 +83,27 @@ describe("internal Paseo links", () => {
+ 
+   it("rejects Electron bundle origin, pairing links, query/hash mutations, and unknown routes", () => {
+     const rejected = [
+-      "paseo://app/",
+-      "paseo://app/h/srv/agent/a1",
+-      "paseo://app/settings",
+-      "paseo://pair#offer=abc",
+-      "paseo://pair#connect=abc",
+-      "paseo://pair",
+-      "paseo://h/srv/agent/a1?message=hello",
+-      "paseo://h/srv/agent/a1#frag",
+-      "paseo://h/srv/agent/a1/extra",
+-      "paseo://h/srv/workspace/ws1?open=terminal:t1",
+-      "paseo://h/srv/unknown/id",
+-      "paseo://h/srv",
+-      "paseo://settings/unknown-section",
+-      "paseo://settings/general/extra",
+-      "paseo://new?dir=/tmp",
+-      "paseo://sessions/extra",
+-      "paseo://unknown",
+-      "paseo://user@settings",
+-      "paseo://settings:8080",
++      "star://app/",
++      "star://app/h/srv/agent/a1",
++      "star://app/settings",
++      "star://pair#offer=abc",
++      "star://pair#connect=abc",
++      "star://pair",
++      "star://h/srv/agent/a1?message=hello",
++      "star://h/srv/agent/a1#frag",
++      "star://h/srv/agent/a1/extra",
++      "star://h/srv/workspace/ws1?open=terminal:t1",
++      "star://h/srv/unknown/id",
++      "star://h/srv",
++      "star://settings/unknown-section",
++      "star://settings/general/extra",
++      "star://new?dir=/tmp",
++      "star://sessions/extra",
++      "star://unknown",
++      "star://user@settings",
++      "star://settings:8080",
+       "https://h/srv/agent/a1",
+-      "paseo://h/%E0%A4%A/agent/a1",
++      "star://h/%E0%A4%A/agent/a1",
+       "not-a-url",
+     ];
+ 
+diff --git a/packages/protocol/src/internal-link.ts b/packages/protocol/src/internal-link.ts
+index 4737210..6083b73 100644
+--- a/packages/protocol/src/internal-link.ts
++++ b/packages/protocol/src/internal-link.ts
+@@ -1,4 +1,4 @@
+-export const PASEO_LINK_SCHEME = "paseo:";
++export const STAR_LINK_SCHEME = "star:";
+ 
+ export const INTERNAL_SETTINGS_SECTION_SLUGS = [
+   "general",
+@@ -66,7 +66,7 @@ export function buildInternalLinkRoute(target: PaseoInternalLinkTarget): string
+ }
+ 
+ export function buildInternalLink(target: PaseoInternalLinkTarget): string {
+-  return `paseo:/${buildInternalLinkRoute(target)}`;
++  return `star:/${buildInternalLinkRoute(target)}`;
+ }
+ 
+ function parseHostTarget(segments: readonly string[]): PaseoInternalLinkTarget | null {
+@@ -107,7 +107,7 @@ function parseSettingsTarget(segments: readonly string[]): PaseoInternalLinkTarg
+ 
+ function isPlainInternalUrl(url: URL): boolean {
+   return (
+-    url.protocol.toLowerCase() === PASEO_LINK_SCHEME &&
++    url.protocol.toLowerCase() === STAR_LINK_SCHEME &&
+     !url.username &&
+     !url.password &&
+     !url.port &&
+@@ -117,10 +117,10 @@ function isPlainInternalUrl(url: URL): boolean {
+ }
+ 
+ /**
+- * Parses a navigable in-app `paseo://` URL into a typed target.
++ * Parses a navigable in-app `star://` URL into a typed target.
+  *
+- * Intentionally rejects Electron's bundle origin (`paseo://app/...`), host pairing
+- * links (`paseo://pair#offer=...` / `#connect=`), query/hash parameters, and unknown
++ * Intentionally rejects Electron's bundle origin (`star://app/...`), host pairing
++ * links (`star://pair#offer=...` / `#connect=`), query/hash parameters, and unknown
+  * paths so untrusted or non-navigable `paseo:` links are never routed or bounced out.
+  */
+ export function parseInternalLink(input: string): PaseoInternalLinkTarget | null {
+diff --git a/packages/protocol/src/link-classification.test.ts b/packages/protocol/src/link-classification.test.ts
+index eb06ca8..0f13d69 100644
+--- a/packages/protocol/src/link-classification.test.ts
++++ b/packages/protocol/src/link-classification.test.ts
+@@ -15,36 +15,36 @@ describe("link classification", () => {
+     });
+   });
+ 
+-  it("classifies navigable paseo:// URLs as internal", () => {
+-    expect(classifyLink("paseo://h/server-1/agent/agent-2")).toEqual({
++  it("classifies navigable star:// URLs as internal", () => {
++    expect(classifyLink("star://h/server-1/agent/agent-2")).toEqual({
+       kind: "internal",
+-      url: "paseo://h/server-1/agent/agent-2",
++      url: "star://h/server-1/agent/agent-2",
+       target: { kind: "agent", serverId: "server-1", agentId: "agent-2" },
+     });
+-    expect(classifyLink("paseo://h/server-1/workspace/ws-9")).toEqual({
++    expect(classifyLink("star://h/server-1/workspace/ws-9")).toEqual({
+       kind: "internal",
+-      url: "paseo://h/server-1/workspace/ws-9",
++      url: "star://h/server-1/workspace/ws-9",
+       target: { kind: "workspace", serverId: "server-1", workspaceId: "ws-9" },
+     });
+-    expect(classifyLink("paseo://settings/general")).toEqual({
++    expect(classifyLink("star://settings/general")).toEqual({
+       kind: "internal",
+-      url: "paseo://settings/general",
++      url: "star://settings/general",
+       target: { kind: "route", route: "/settings/general" },
+     });
+   });
+ 
+-  it("blocks unroutable or sensitive paseo:// URLs without falling through to external-protocol", () => {
++  it("blocks unroutable or sensitive star:// URLs without falling through to external-protocol", () => {
+     for (const candidate of [
+-      "paseo://app/chat",
+-      "paseo://pair#offer=secret",
+-      "paseo://pair#connect=secret",
+-      "paseo://agent/abc",
+-      "paseo://unknown",
++      "star://app/chat",
++      "star://pair#offer=secret",
++      "star://pair#connect=secret",
++      "star://agent/abc",
++      "star://unknown",
+       "PASEO://settings/not-a-section",
+     ]) {
+       expect(classifyLink(candidate), `expected unroutable-internal for ${candidate}`).toEqual({
+         kind: "block",
+-        protocol: "paseo:",
++        protocol: "star:",
+         reason: "unroutable-internal",
+       });
+     }
+@@ -122,7 +122,7 @@ describe("link classification", () => {
+     for (const invalid of [
+       "http:",
+       "https:",
+-      "paseo:",
++      "star:",
+       "file:",
+       "javascript:",
+       "ms-msdt:",
+diff --git a/packages/server/src/server/bootstrap.ts b/packages/server/src/server/bootstrap.ts
+index 0a16a8b..efdb730 100644
+--- a/packages/server/src/server/bootstrap.ts
++++ b/packages/server/src/server/bootstrap.ts
+@@ -831,8 +831,8 @@ async function assemblePaseoDaemon({
+ 
+   // CORS - allow same-origin + configured origins
+   const fixedAllowedOrigins = [
+-    // Packaged desktop renderers use the custom paseo:// protocol scheme.
+-    "paseo://app",
++    // Packaged desktop renderers use the custom star:// protocol scheme.
++    "star://app",
+     // For TCP, add localhost variants
+     ...(listenTarget.type === "tcp"
+       ? [
+diff --git a/packages/server/src/server/session/daemon/daemon-session.test.ts b/packages/server/src/server/session/daemon/daemon-session.test.ts
+index 6baa2d1..a8770fa 100644
+--- a/packages/server/src/server/session/daemon/daemon-session.test.ts
++++ b/packages/server/src/server/session/daemon/daemon-session.test.ts
+@@ -400,7 +400,7 @@ describe("DaemonSession", () => {
+     });
+     writeFileSync(
+       join(paseoHome, "daemon.log"),
+-      "first line\nrelay.secret.test:443 token=super-secret paseo://pairing-secret\n",
++      "first line\nrelay.secret.test:443 token=super-secret star://pairing-secret\n",
+     );
+ 
+     await subsystem.handleDiagnosticsRequest({ type: "diagnostics.request", requestId: "d-1" });
+diff --git a/packages/server/src/server/session/daemon/diagnostics.ts b/packages/server/src/server/session/daemon/diagnostics.ts
+index 9cff35c..4767dac 100644
+--- a/packages/server/src/server/session/daemon/diagnostics.ts
++++ b/packages/server/src/server/session/daemon/diagnostics.ts
+@@ -556,7 +556,7 @@ export function redactDiagnostic(
+   }
+ 
+   return redacted
+-    .replace(/paseo:\/\/\S+/gi, "paseo://[redacted]")
++    .replace(/paseo:\/\/\S+/gi, "star://[redacted]")
+     .replace(
+       /([?&](?:password|token|secret|key|publicKey|daemonPublicKeyB64)=)[^&\s"']+/gi,
+       "$1[redacted]",
+diff --git a/packages/app/app.config.js b/packages/app/app.config.js
+index bc1fdda..e4de6e3 100644
+--- a/packages/app/app.config.js
++++ b/packages/app/app.config.js
+@@ -107,7 +107,7 @@ export default {
+     version: nativeReleaseVersion.appVersion,
+     orientation: "default",
+     icon: "./assets/images/icon.png",
+-    scheme: "paseo",
++    scheme: "star",
+     userInterfaceStyle: "automatic",
+     newArchEnabled: true,
+     ios: {
+diff --git a/packages/desktop/src/main.ts b/packages/desktop/src/main.ts
+index 9a48733..3155b14 100644
+--- a/packages/desktop/src/main.ts
++++ b/packages/desktop/src/main.ts
+@@ -133,7 +133,7 @@ import {
+ import { InternalNavigationInbox, parseInternalLinkFromArgv } from "./agent-navigation.js";
+ 
+ const DEV_SERVER_URL = process.env.EXPO_DEV_URL ?? "http://localhost:8081";
+-const APP_SCHEME = "paseo";
++const APP_SCHEME = "star";
+ const PASEO_DEBUG = process.env.PASEO_DEBUG === "1";
+ const DISABLE_SINGLE_INSTANCE_LOCK = process.env.PASEO_DISABLE_SINGLE_INSTANCE_LOCK === "1";
+ const APP_NAME = process.env.PASEO_TEST_APP_NAME?.trim() || "Star Desktop";

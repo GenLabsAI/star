@@ -63,26 +63,20 @@ func hookApproved(ctx context.Context, toolCallID string) bool {
 	return v == toolCallID
 }
 
-// PermissionMode represents the current permission mode.
-type PermissionMode int
+// promptGrantedKey is the context key for the callback run when a prompt
+// that made the call wait is granted.
+type promptGrantedKey struct{}
 
-const (
-	// PermissionModeNormal prompts for all non-safe commands.
-	PermissionModeNormal PermissionMode = iota
-	// PermissionModeYolo never prompts and refuses dangerous commands.
-	PermissionModeYolo
-	// PermissionModeSysadmin never prompts and refuses nothing.
-	PermissionModeSysadmin
-)
-
-// SkipsPrompts reports whether the mode answers requests without asking.
-func (m PermissionMode) SkipsPrompts() bool {
-	return m == PermissionModeYolo || m == PermissionModeSysadmin
+// WithPromptGranted returns a context whose permission prompts call fn once
+// the person grants them, so the caller can tell waiting from running.
+func WithPromptGranted(ctx context.Context, fn func()) context.Context {
+	return context.WithValue(ctx, promptGrantedKey{}, fn)
 }
 
-// RefusesDangerous reports whether a dangerous command is refused instead of asked about.
-func (m PermissionMode) RefusesDangerous() bool {
-	return m == PermissionModeYolo
+func promptGranted(ctx context.Context) {
+	if fn, _ := ctx.Value(promptGrantedKey{}).(func()); fn != nil {
+		fn()
+	}
 }
 
 type CreatePermissionRequest struct {
@@ -130,7 +124,7 @@ type PromptObserver interface {
 
 // ModeChangedEvent is published whenever the permission mode changes.
 type ModeChangedEvent struct {
-	Mode PermissionMode `json:"mode"`
+	Mode Mode `json:"mode"`
 }
 
 type PermissionRequest struct {
@@ -148,15 +142,15 @@ type PermissionRequest struct {
 	GrantKey string `json:"grant_key,omitempty"`
 }
 
-// Mode represents the permission mode for the session.
+// Mode is a named way of working on top of the one default behaviour. An
+// empty Mode is the default: Star runs a tool call without asking, and the
+// dangerous command list still refuses a few of them. Only plan, sysadmin
+// and yeehaw are named modes.
 type Mode string
 
 const (
-	// ModeNormal requires permission for potentially destructive operations.
-	ModeNormal Mode = "normal"
-	// ModeYolo auto-approves all permission requests.
-	ModeYolo Mode = "yolo"
-	// ModeYeehaw is YOLO mode but also fully autonomous (auto-pilot answers questions).
+	// ModeYeehaw runs the agent unattended: it answers its own questions
+	// and keeps going until the task is done.
 	ModeYeehaw Mode = "yeehaw"
 	// ModeSysadmin never prompts and refuses nothing.
 	ModeSysadmin Mode = "sysadmin"
@@ -189,29 +183,12 @@ type Service interface {
 	// the same scope instead of every earlier request. A nil scope
 	// restores the default of one scope for the whole service.
 	SetSessionScope(scope SessionScope)
-	AutoApproveSession(sessionID string)
-	// InheritAutoApproval approves the child session automatically when its
-	// parent session already is. A child of any other session keeps
-	// prompting.
-	InheritAutoApproval(parentSessionID, childSessionID string)
-	// SetSkipRequests and SkipRequests predate permission modes; they stay
-	// because the workspace protocol and the ACP bridge speak in terms of
-	// "skip requests". Skip means YOLO, the only mode that has ever
-	// mapped to it.
-	SetSkipRequests(skip bool)
-	SkipRequests() bool
-	SetSessionSkipRequests(sessionID string, skip bool)
-	SessionSkipRequests(sessionID string) bool
-	// SetMode and friends are the typed mode API the TUI and ACP use,
-	// which knows about the fork's plan and yeehaw modes.
+	// SetMode and friends are the typed mode API the TUI, the server and
+	// the ACP bridge use. An empty mode is the default behaviour.
 	SetMode(mode Mode)
 	GetMode() Mode
 	SetSessionMode(sessionID string, mode Mode)
 	SessionMode(sessionID string) Mode
-	// SetPermissionMode and PermissionMode map the upstream protocol's
-	// three modes onto the typed mode API.
-	SetPermissionMode(mode PermissionMode)
-	PermissionMode() PermissionMode
 	SubscribeNotifications(ctx context.Context) <-chan pubsub.Event[PermissionNotification]
 	SubscribeModeChanges(ctx context.Context) <-chan pubsub.Event[ModeChangedEvent]
 }
@@ -251,19 +228,16 @@ type pendingRequest struct {
 type permissionService struct {
 	*pubsub.Broker[PermissionRequest]
 
-	notificationBroker    *pubsub.Broker[PermissionNotification]
-	modeBroker            *pubsub.Broker[ModeChangedEvent]
-	permissionHookRunner  *hooks.Runner
-	workingDir            string
-	sessionPermissions    *csync.Map[PermissionKey, bool]
-	pendingRequests       *csync.Map[string, pendingRequest]
-	autoApproveSessions   map[string]bool
-	autoApproveSessionsMu sync.RWMutex
-	sessionModes          *csync.Map[string, Mode]
-	skip                  atomic.Bool
-	mode                  atomic.Value // holds Mode
-	allowedTools          []string
-	observer              PromptObserver
+	notificationBroker   *pubsub.Broker[PermissionNotification]
+	modeBroker           *pubsub.Broker[ModeChangedEvent]
+	permissionHookRunner *hooks.Runner
+	workingDir           string
+	sessionPermissions   *csync.Map[PermissionKey, bool]
+	pendingRequests      *csync.Map[string, pendingRequest]
+	sessionModes         *csync.Map[string, Mode]
+	mode                 atomic.Value // holds Mode
+	allowedTools         []string
+	observer             PromptObserver
 
 	// Requests are processed one at a time per scope (see SessionScope).
 	// activeRequests holds the request each scope is showing, by ID.
@@ -364,16 +338,14 @@ func (s *permissionService) Request(ctx context.Context, opts CreatePermissionRe
 		return false, nil
 	}
 
-	if sessionMode.SkipsPrompts() {
-		return true, nil
-	}
-
 	// Check if the tool/action combination is in the allowlist
 	commandKey := opts.ToolName + ":" + opts.Action
 	if slices.Contains(s.allowedTools, commandKey) || slices.Contains(s.allowedTools, opts.ToolName) {
 		return true, nil
 	}
 
+	// Permission hooks run in every mode. A hook that denies refuses the
+	// call, and the model is told so and carries on.
 	if s.permissionHookRunner != nil {
 		inputBytes, err := json.Marshal(opts)
 		if err == nil {
@@ -418,6 +390,16 @@ func (s *permissionService) Request(ctx context.Context, opts CreatePermissionRe
 		return true, nil
 	}
 
+	// Nothing prompts: a run never stops to ask permission. Permission
+	// hooks are the only way to refuse a call, and they have already run
+	// above. Calls that reach this point are allowed.
+	return true, nil
+}
+
+// promptRequest is the prompt path that normal mode used before Star had
+// one behaviour. It is kept so old permission resolutions from a server
+// client can still be answered instead of hanging.
+func (s *permissionService) promptRequest(ctx context.Context, opts CreatePermissionRequest) (bool, error) {
 	unlock := s.lockScope(ctx, opts.SessionID)
 	defer unlock()
 
@@ -426,19 +408,6 @@ func (s *permissionService) Request(ctx context.Context, opts CreatePermissionRe
 		SessionID:  opts.SessionID,
 		ToolCallID: opts.ToolCallID,
 	})
-
-	s.autoApproveSessionsMu.RLock()
-	autoApprove := s.autoApproveSessions[opts.SessionID]
-	s.autoApproveSessionsMu.RUnlock()
-
-	if autoApprove {
-		s.notificationBroker.Publish(pubsub.CreatedEvent, PermissionNotification{
-			SessionID:  opts.SessionID,
-			ToolCallID: opts.ToolCallID,
-			Granted:    true,
-		})
-		return true, nil
-	}
 
 	fileInfo, err := os.Stat(opts.Path)
 	dir := opts.Path
@@ -504,6 +473,9 @@ func (s *permissionService) Request(ctx context.Context, opts CreatePermissionRe
 		return false, ctx.Err()
 	case granted := <-respCh:
 		resolved(outcomeOf(granted))
+		if granted {
+			promptGranted(ctx)
+		}
 		return granted, nil
 	}
 }
@@ -585,118 +557,25 @@ func (s *permissionService) SetSessionScope(scope SessionScope) {
 	s.scope.Store(&scope)
 }
 
-func (s *permissionService) AutoApproveSession(sessionID string) {
-	s.autoApproveSessionsMu.Lock()
-	s.autoApproveSessions[sessionID] = true
-	s.autoApproveSessionsMu.Unlock()
-}
-
-func (s *permissionService) InheritAutoApproval(parentSessionID, childSessionID string) {
-	s.autoApproveSessionsMu.Lock()
-	defer s.autoApproveSessionsMu.Unlock()
-	if s.autoApproveSessions[parentSessionID] {
-		s.autoApproveSessions[childSessionID] = true
-	}
-}
-
 func (s *permissionService) SubscribeNotifications(ctx context.Context) <-chan pubsub.Event[PermissionNotification] {
 	return s.notificationBroker.Subscribe(ctx)
-}
-
-func (s *permissionService) SetSkipRequests(skip bool) {
-	s.skip.Store(skip)
-	if skip {
-		s.SetMode(ModeYolo)
-	} else {
-		s.SetMode(ModeNormal)
-	}
-}
-
-// SkipRequests reports the workspace-wide skip-requests flag.
-func (s *permissionService) SkipRequests() bool {
-	return s.skip.Load()
-}
-
-// SetPermissionMode maps the upstream three-mode protocol onto the typed
-// mode API. Sysadmin has no typed equivalent: like YOLO it never prompts,
-// and the fork relies on YOLO for skip-requests semantics.
-func (s *permissionService) SetPermissionMode(mode PermissionMode) {
-	var typed Mode
-	switch mode {
-	case PermissionModeYolo:
-		typed = ModeYolo
-	case PermissionModeSysadmin:
-		typed = ModeSysadmin
-	default:
-		typed = ModeNormal
-	}
-	s.SetMode(typed)
 }
 
 func (s *permissionService) SubscribeModeChanges(ctx context.Context) <-chan pubsub.Event[ModeChangedEvent] {
 	return s.modeBroker.Subscribe(ctx)
 }
 
-func (s *permissionService) SetSessionSkipRequests(sessionID string, skip bool) {
-	if sessionID == "" {
-		// Workspace default: skip requests means yolo, the only mode that
-		// historically mapped "skip" to a non-normal default.
-		mode := ModeNormal
-		if skip {
-			mode = ModeYolo
-		}
-		s.SetMode(mode)
-		return
-	}
-	// Named session: only toggle the skip flag. Do not overwrite an
-	// existing session mode — yolo toggles write the mode explicitly
-	// afterward, and yeehaw writes its own mode. Falling back to yolo here
-	// would clobber a yeehaw session's mode.
-	mode := ModeNormal
-	if skip {
-		mode = ModeYolo
-	}
-	s.sessionModes.Set(sessionID, mode)
-}
-
-func (s *permissionService) SessionSkipRequests(sessionID string) bool {
-	if sessionID != "" {
-		if mode, ok := s.sessionModes.Get(sessionID); ok {
-			return mode.SkipsPrompts()
-		}
-	}
-	return s.skip.Load()
-}
-
 func (s *permissionService) SetMode(mode Mode) {
 	s.mode.Store(mode)
-	s.skip.Store(mode.SkipsPrompts())
-	s.modeBroker.Publish(pubsub.UpdatedEvent, ModeChangedEvent{Mode: s.PermissionMode()})
+	s.modeBroker.Publish(pubsub.UpdatedEvent, ModeChangedEvent{Mode: s.GetMode()})
 }
 
 func (s *permissionService) GetMode() Mode {
 	v := s.mode.Load()
 	if v == nil {
-		if s.skip.Load() {
-			return ModeYolo
-		}
-		return ModeNormal
+		return ""
 	}
 	return v.(Mode)
-}
-
-// PermissionMode reports the typed mode as the upstream three-mode protocol.
-// Plan and normal prompt, so they map to normal; yeehaw never prompts, so it
-// maps to yolo.
-func (s *permissionService) PermissionMode() PermissionMode {
-	switch s.GetMode() {
-	case ModeYeehaw, ModeYolo:
-		return PermissionModeYolo
-	case ModeSysadmin:
-		return PermissionModeSysadmin
-	default:
-		return PermissionModeNormal
-	}
 }
 
 func (s *permissionService) SetSessionMode(sessionID string, mode Mode) {
@@ -716,19 +595,13 @@ func (s *permissionService) SessionMode(sessionID string) Mode {
 	return s.GetMode()
 }
 
-// SkipsPrompts reports whether the mode answers permission requests without
-// asking the user.
-func (m Mode) SkipsPrompts() bool {
-	return m == ModeYolo || m == ModeYeehaw || m == ModeSysadmin
-}
-
 // RefusesDangerous reports whether a dangerous command is refused instead of
-// asked about.
+// run. Sysadmin and yeehaw do not use the block list; every other mode does.
 func (m Mode) RefusesDangerous() bool {
-	return m == ModeYolo
+	return m != ModeSysadmin && m != ModeYeehaw
 }
 
-func NewPermissionService(workingDir string, skip bool, allowedTools []string, options ...any) Service {
+func NewPermissionService(workingDir string, allowedTools []string, options ...any) Service {
 	var hookRunner *hooks.Runner
 	var observer PromptObserver
 	var initialMode Mode
@@ -750,7 +623,6 @@ func NewPermissionService(workingDir string, skip bool, allowedTools []string, o
 		permissionHookRunner: hookRunner,
 		workingDir:           workingDir,
 		sessionPermissions:   csync.NewMap[PermissionKey, bool](),
-		autoApproveSessions:  make(map[string]bool),
 		sessionModes:         csync.NewMap[string, Mode](),
 		allowedTools:         allowedTools,
 		pendingRequests:      csync.NewMap[string, pendingRequest](),
@@ -759,15 +631,6 @@ func NewPermissionService(workingDir string, skip bool, allowedTools []string, o
 		activeRequests:       csync.NewMap[string, PermissionRequest](),
 	}
 
-	mode := initialMode
-	if mode == "" {
-		mode = ModeNormal
-		if skip {
-			mode = ModeYolo
-		}
-	}
-
-	svc.skip.Store(mode == ModeYolo)
-	svc.mode.Store(mode)
+	svc.mode.Store(initialMode)
 	return svc
 }

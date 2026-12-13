@@ -351,6 +351,12 @@ type testWorkspace struct {
 	compactCalls      []bool
 	forkCalls         [][2]string
 	wakeupCancelCalls []string
+
+	// Calls the checkpoint handoff drives, recorded so the tests can assert
+	// which workspace method each answer reaches.
+	previewCalls []string
+	confirmCalls []string
+	discardCalls []string
 }
 
 func (w *testWorkspace) Config() *config.Config {
@@ -369,30 +375,6 @@ func (w *testWorkspace) AgentSetMain(agentID string) error {
 func (w *testWorkspace) UpdateAgentModel(context.Context) error {
 	w.updateCalls++
 	return nil
-}
-
-func (w *testWorkspace) PermissionSkipRequests() bool {
-	return w.permMode.SkipsPrompts()
-}
-
-func (w *testWorkspace) PermissionSetSkipRequests(skip bool) {
-	mode := permission.ModeNormal
-	if skip {
-		mode = permission.ModeYolo
-	}
-	w.permMode = mode
-}
-
-func (w *testWorkspace) PermissionSessionSkipRequests(sessionID string) bool {
-	return w.PermissionSessionMode(sessionID).SkipsPrompts()
-}
-
-func (w *testWorkspace) PermissionSetSessionSkipRequests(sessionID string, skip bool) {
-	mode := permission.ModeNormal
-	if skip {
-		mode = permission.ModeYolo
-	}
-	w.PermissionSetSessionMode(sessionID, mode)
 }
 
 func (w *testWorkspace) PermissionSessionMode(sessionID string) permission.Mode {
@@ -420,9 +402,6 @@ func (w *testWorkspace) PermissionSetMode(mode permission.Mode) {
 }
 
 func (w *testWorkspace) PermissionMode() permission.Mode {
-	if w.permMode == "" {
-		return permission.ModeNormal
-	}
 	return w.permMode
 }
 
@@ -508,21 +487,21 @@ func TestToggleInputMode(t *testing.T) {
 	t.Parallel()
 	ui, ws := newPlanUI(t, "sess-1")
 	ui.mode = uiInputModeCode
-	// The Shift+Tab cycle: code -> plan -> YOLO -> code. Only the input-mode
+	// The named permission mode is orthogonal: the cycle only flips between
+	// plan and code and leaves a sysadmin session alone. Only input-mode
 	// changes switch agents, which is what the update count tracks.
+	seedMode(ui, ws, permission.ModeSysadmin)
 	for _, want := range []struct {
 		mode    uiInputMode
-		perm    permission.Mode
 		updates int
 	}{
-		{uiInputModePlan, permission.ModeNormal, 1},
-		{uiInputModeCode, permission.ModeYolo, 2},
-		{uiInputModeCode, permission.ModeNormal, 2},
-		{uiInputModePlan, permission.ModeNormal, 3},
+		{uiInputModePlan, 1},
+		{uiInputModeCode, 2},
+		{uiInputModePlan, 3},
 	} {
 		applyModeSwitchMsg(ui, ui.toggleInputMode())
 		require.Equal(t, want.mode, ui.mode)
-		require.Equal(t, want.perm, ws.permMode)
+		require.Equal(t, permission.ModeSysadmin, ws.permMode)
 		require.Equal(t, want.updates, ws.updateCalls)
 	}
 }
@@ -555,14 +534,10 @@ func newPlanUI(t *testing.T, sessionID string) (*UI, *testWorkspace) {
 	return u, ws
 }
 
-// seedYolo puts the workspace and the UI's memoized permission mode in the
+// seedMode puts the workspace and the UI's memoized permission mode in the
 // same state the running UI keeps them in: every write goes through
 // setPermissionMode, so the cache never trails the workspace.
-func seedYolo(u *UI, ws *testWorkspace, on bool) {
-	mode := permission.ModeNormal
-	if on {
-		mode = permission.ModeYolo
-	}
+func seedMode(u *UI, ws *testWorkspace, mode permission.Mode) {
 	ws.PermissionSetMode(mode)
 	u.modeCache.set(mode)
 }
@@ -963,7 +938,7 @@ func TestSetInputMode_TracksModeSwitching(t *testing.T) {
 	require.True(t, ok)
 	require.NoError(t, msg.err)
 	require.Equal(t, uiInputModeCode, msg.mode)
-	require.Equal(t, permission.ModeNormal, msg.perm)
+	require.Empty(t, msg.perm, "the plain behaviour is the empty mode")
 }
 
 func TestHandlePlanHandoff_SetsPendingPlan(t *testing.T) {
@@ -1005,7 +980,7 @@ func TestPlanHandoffConfirm_ClearsPendingAndSwitchesMode(t *testing.T) {
 	inline, ok := u.activeInline.(*dialog.PlanHandoffInline)
 	require.True(t, ok)
 
-	cmd := inline.OnConfirm(false)
+	cmd := inline.OnConfirm()
 	require.NotNil(t, cmd)
 	// The switch is async: the mode only changes once the backend settles.
 	require.Equal(t, uiInputModePlan, u.mode)
@@ -1163,28 +1138,29 @@ func TestResetPlanModeState_KeepsFollowedPlanMode(t *testing.T) {
 	require.Empty(t, u.planReadySessionID, "the session's pending plan is still dropped")
 }
 
-func TestPlanHandoffExplicitPermissionMode(t *testing.T) {
+// The handoff no longer asks about a permission mode: confirming the plan
+// switches to the coder and leaves the session's named mode alone.
+func TestPlanHandoffKeepsPermissionMode(t *testing.T) {
 	t.Parallel()
-	for _, yolo := range []bool{false, true} {
-		u, ws := newPlanUI(t, "sess-1")
-		seedYolo(u, ws, !yolo)
-		u.openPlanHandoff()
-		inline := u.activeInline.(*dialog.PlanHandoffInline)
-		cmd := inline.OnConfirm(yolo)
-		require.Equal(t, yolo, ws.permMode != permission.ModeNormal)
-		require.Empty(t, ws.runPrompts, "wait for the coder model to finish switching")
-		switched := cmd().(modeSwitchedMsg)
-		require.NoError(t, switched.err)
-		require.Equal(t, "sess-1", switched.continueSessionID)
-	}
+	u, ws := newPlanUI(t, "sess-1")
+	seedMode(u, ws, permission.ModeSysadmin)
+	u.openPlanHandoff()
+	inline := u.activeInline.(*dialog.PlanHandoffInline)
+	cmd := inline.OnConfirm()
+	require.Equal(t, permission.ModeSysadmin, ws.permMode)
+	require.Empty(t, ws.runPrompts, "wait for the coder model to finish switching")
+	switched := cmd().(modeSwitchedMsg)
+	require.NoError(t, switched.err)
+	require.Equal(t, "sess-1", switched.continueSessionID)
 }
 
-func TestPlanPromptIgnoresYOLO(t *testing.T) {
+// Plan mode has its own prompt, and no permission-mode mark.
+func TestPlanPromptHasNoNamedModeMark(t *testing.T) {
 	t.Parallel()
 	u, _ := newPlanUI(t, "sess-1")
 	u.textarea.SetWidth(40)
 	u.textarea.Focus()
-	u.setEditorPrompt(permission.ModePlan)
+	u.setEditorPrompt(permission.ModeSysadmin)
 	require.Contains(t, u.textarea.View(), " P ")
 	require.NotContains(t, u.textarea.View(), " ! ")
 }
@@ -1205,32 +1181,25 @@ func TestGeneratedPlanContinuationIsHidden(t *testing.T) {
 	require.Equal(t, []string{"Implement the plan.", "Implement the plan."}, ws.runPrompts)
 }
 
-// A permissive mode picked outside the cycle (Ctrl+Y, or sysadmin from the
-// palette) closes the ring back to code; sysadmin is never a stop.
-func TestToggleInputModeCycleCompletesFromExplicitMode(t *testing.T) {
+// A named mode picked outside the cycle survives every Shift+Tab: the ring
+// only holds plan and code, so it never clears sysadmin or yeehaw.
+func TestToggleInputModeLeavesANamedModeAlone(t *testing.T) {
 	t.Parallel()
-	for _, start := range []permission.Mode{permission.ModeYolo, permission.ModeSysadmin} {
+	for _, start := range []permission.Mode{permission.ModeYeehaw, permission.ModeSysadmin} {
 		u, ws := newPlanUI(t, "sess-1")
 		u.mode = uiInputModeCode
 		u.setPermissionMode(start)
 
-		for _, want := range []struct {
-			mode uiInputMode
-			perm permission.Mode
-		}{
-			{uiInputModeCode, permission.ModeNormal},
-			{uiInputModePlan, permission.ModeNormal},
-			{uiInputModeCode, permission.ModeYolo},
-		} {
+		for _, want := range []uiInputMode{uiInputModePlan, uiInputModeCode, uiInputModePlan} {
 			applyModeSwitchMsg(u, u.toggleInputMode())
-			require.Equal(t, want.mode, u.mode)
-			require.Equal(t, want.perm, ws.permMode)
+			require.Equal(t, want, u.mode)
+			require.Equal(t, start, ws.permMode)
 		}
 	}
 }
 
-// Leaving plan mode pulls the user into YOLO coding, but a session already
-// on the sysadmin rung keeps it rather than being knocked down to YOLO.
+// Leaving plan mode returns to coding, and a session already on sysadmin
+// keeps it rather than losing the named mode on the way out.
 func TestToggleInputModeKeepsSysadminLeavingPlan(t *testing.T) {
 	t.Parallel()
 	u, ws := newPlanUI(t, "sess-1")
@@ -1239,19 +1208,6 @@ func TestToggleInputModeKeepsSysadminLeavingPlan(t *testing.T) {
 	applyModeSwitchMsg(u, u.toggleInputMode())
 	require.Equal(t, uiInputModeCode, u.mode)
 	require.Equal(t, permission.ModeSysadmin, ws.permMode)
-}
-
-func TestSwitchPlanToYolo(t *testing.T) {
-	t.Parallel()
-	for _, carriedYolo := range []bool{false, true} {
-		u, ws := newPlanUI(t, "sess-1")
-		seedYolo(u, ws, carriedYolo)
-
-		applyModeSwitchMsg(u, u.switchPlanToYolo())
-		require.Equal(t, uiInputModeCode, u.mode, "activating YOLO leaves plan mode")
-		require.Equal(t, permission.ModeYolo, ws.permMode, "YOLO ends up enabled regardless of the carried state")
-		require.Equal(t, config.AgentCoder, ws.setMainCalledWith)
-	}
 }
 
 func TestStatusModeBadge(t *testing.T) {
@@ -1264,14 +1220,55 @@ func TestStatusModeBadge(t *testing.T) {
 		perm  permission.Mode
 		badge string
 	}{
-		{"code", uiInputModeCode, permission.ModeNormal, ""},
-		{"yolo", uiInputModeCode, permission.ModeYolo, "YOLO MODE"},
+		{"plain", uiInputModeCode, "", ""},
 		{"sysadmin", uiInputModeCode, permission.ModeSysadmin, "SYSADMIN MODE"},
+		{"yeehaw", uiInputModeCode, permission.ModeYeehaw, "YEEHAW MODE"},
 		{"plan wins", uiInputModePlan, permission.ModeSysadmin, "PLAN MODE"},
 	} {
 		s.SetMode(tc.mode, tc.perm)
-		require.Contains(t, ansi.Strip(s.modeBadge()), tc.badge, tc.name)
+		require.Equal(t, tc.badge, strings.TrimSpace(ansi.Strip(s.modeBadge())), tc.name)
 	}
+
+	// Plain coding has no badge, so there is nothing to put a mode menu
+	// caret on. A named mode's badge opens the menu, led by a caret that
+	// points down, or up at the menu while it is open.
+	s.SetMode(uiInputModeCode, "")
+	s.SetModeMenu(true, false)
+	require.Empty(t, strings.TrimSpace(ansi.Strip(s.modeBadge())), "plain coding shows no permission badge")
+	s.SetMode(uiInputModeCode, permission.ModeSysadmin)
+	s.SetModeMenu(true, true)
+	require.Equal(t, "▲ SYSADMIN MODE", strings.TrimSpace(ansi.Strip(s.modeBadge())))
+}
+
+// The mode badge is clickable only where it opens the menu, and a message
+// covering it takes that away unless it is a mode banner, whose badge opens
+// the menu in its place.
+func TestStatusModeBadgeArea(t *testing.T) {
+	t.Parallel()
+	u, _ := newPlanUI(t, "sess-1")
+	s := NewStatus(u.com, u)
+	s.SetMode(uiInputModeCode, permission.ModeSysadmin)
+	area := image.Rect(0, 20, 100, 22)
+	scr := uv.NewScreenBuffer(100, 22)
+
+	s.Draw(scr, area)
+	require.False(t, s.ModeBadgeContains(1, 20), "the badge opens nothing here")
+
+	s.SetModeMenu(true, false)
+	s.Draw(scr, area)
+	width := ansi.StringWidth(s.modeBadge())
+	require.True(t, s.ModeBadgeContains(1, 20))
+	require.True(t, s.ModeBadgeContains(width, 20))
+	require.False(t, s.ModeBadgeContains(width+1, 20))
+	require.False(t, s.ModeBadgeContains(1, 21))
+
+	s.Show(util.InfoMsg{Type: util.InfoTypeSysadmin, Msg: sysadminModeBannerMsg})
+	s.Draw(scr, area)
+	require.True(t, s.ModeBadgeContains(1, 20), "a mode banner leads with the badge")
+
+	s.Show(util.InfoMsg{Type: util.InfoTypeError, Msg: "boom"})
+	s.Draw(scr, area)
+	require.False(t, s.ModeBadgeContains(1, 20), "an error covers the badge")
 }
 
 // A tall inline editor on a short terminal must leave the chat a few rows

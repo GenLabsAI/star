@@ -13,6 +13,7 @@ import (
 	mcptools "github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/app"
 	"github.com/charmbracelet/crush/internal/commands"
+	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/gitutil"
 	"github.com/charmbracelet/crush/internal/history"
@@ -324,11 +325,39 @@ func (w *AppWorkspace) AgentSetMain(agentID string) error {
 	return w.app.Agent().SetMainAgent(agentID)
 }
 
-func (w *AppWorkspace) AgentSummarize(ctx context.Context, sessionID string) error {
+func (w *AppWorkspace) AgentSummarizePreview(ctx context.Context, sessionID, instructions string) (compaction.Preview, error) {
+	if w.app.Agent() == nil {
+		return compaction.Preview{}, errors.New("agent coordinator not initialized")
+	}
+	return w.app.Agent().SummarizePreview(ctx, sessionID, instructions)
+}
+
+func (w *AppWorkspace) AgentConfirmSummarize(ctx context.Context, sessionID string, preview compaction.Preview) error {
 	if w.app.Agent() == nil {
 		return errors.New("agent coordinator not initialized")
 	}
-	return w.app.Agent().Summarize(ctx, sessionID)
+	return w.app.Agent().ConfirmSummarize(ctx, sessionID, preview)
+}
+
+func (w *AppWorkspace) AgentDiscardSummarize(ctx context.Context, sessionID, checkpointID string) error {
+	if w.app.Agent() == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	return w.app.Agent().DiscardSummarize(ctx, sessionID, checkpointID)
+}
+
+func (w *AppWorkspace) AgentRestoreSummarize(ctx context.Context, sessionID string) error {
+	if w.app.Agent() == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	return w.app.Agent().RestoreSummarize(ctx, sessionID)
+}
+
+func (w *AppWorkspace) AgentSummarize(ctx context.Context, sessionID, instructions string) error {
+	if w.app.Agent() == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	return w.app.Agent().Summarize(ctx, sessionID, instructions)
 }
 
 func (w *AppWorkspace) UpdateAgentModel(ctx context.Context) error {
@@ -387,28 +416,12 @@ func (w *AppWorkspace) HostContext(_ context.Context) (proto.HostContext, error)
 	return w.app.AgentCoordinator.HostContext(), nil
 }
 
-func (w *AppWorkspace) PermissionSkipRequests() bool {
-	return w.app.Permissions.SkipRequests()
-}
-
-func (w *AppWorkspace) PermissionSetSkipRequests(skip bool) {
-	w.app.Permissions.SetSkipRequests(skip)
-}
-
 func (w *AppWorkspace) PermissionMode() permission.Mode {
 	return w.app.Permissions.GetMode()
 }
 
 func (w *AppWorkspace) PermissionSetMode(mode permission.Mode) {
 	w.app.Permissions.SetMode(mode)
-}
-
-func (w *AppWorkspace) PermissionSessionSkipRequests(sessionID string) bool {
-	return w.app.Permissions.SessionSkipRequests(sessionID)
-}
-
-func (w *AppWorkspace) PermissionSetSessionSkipRequests(sessionID string, skip bool) {
-	w.app.Permissions.SetSessionSkipRequests(sessionID, skip)
 }
 
 func (w *AppWorkspace) PermissionSessionMode(sessionID string) permission.Mode {
@@ -447,6 +460,12 @@ func (w *AppWorkspace) SSHRespond(id, secret string) bool {
 
 func (w *AppWorkspace) SSHCancel(id string) bool {
 	return sshaskpass.DefaultPrompts().Cancel(id)
+}
+
+// -- Terminal --
+
+func (w *AppWorkspace) PersistShellCommand(ctx context.Context, sessionID, command, output string, exitCode int) error {
+	return shell.PersistOutput(ctx, w.app.Messages, sessionID, command, output, exitCode, w.store.Config().Options.DataDirectory)
 }
 
 // -- FileTracker --

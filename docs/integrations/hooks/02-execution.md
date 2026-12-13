@@ -160,11 +160,11 @@ Subagents (the task tool, `agentic_fetch`, and friends) fire none of them,
 so a notification hook on `TurnEnd` speaks once per prompt rather than once
 per delegated turn. The outer subagent tool call itself _is_ hooked.
 
-**Permission events** fire only when a prompt is actually shown. Calls that a
-`PreToolUse` hook allowed, that are on the allow-list, or that run in YOLO
-mode never prompt and so fire neither. `PermissionResult` always follows its
-`PermissionRequest`, even when the turn is cancelled while the prompt is open;
-its `decision` field says which way it went.
+**Permission events** never fire: Star never shows a permission prompt. A
+`PermissionRequest` hook is the permission decision itself; it runs before
+every tool call that is not on the allow-list and can allow or deny the call.
+A `PreToolUse` hook can also deny a call before that point. See
+[PreToolUse hooks](#pretooluse-hooks).
 
 **SessionEnd** fires once, for the session you were last working in, after the
 running turn has been cancelled (so you will see `Interrupt` first). It has a
@@ -173,8 +173,9 @@ or notifying; do the heavy work elsewhere.
 
 ### What each control field does
 
-- **`decision: "allow"`** — pre-approves the tool call, skips the permission
-  prompt. `"deny"` blocks it; the model sees the error and may retry.
+- **`decision: "allow"`** — marks the tool call allowed, so the
+  `PermissionRequest` hook does not run. `"deny"` blocks it; the model sees
+  the error and may retry.
 - **`halt: true`** — ends the entire turn. For `PreCompact`, blocks compaction
   instead.
 - **`updated_input`** — for `PreToolUse`: shallow-merge patch against tool

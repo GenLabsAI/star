@@ -241,18 +241,16 @@ func TestCrushInfo_MCPStates(t *testing.T) {
 	require.Less(t, filesystemIdx, githubIdx, "filesystem should appear before github")
 }
 
-func TestCrushInfo_YoloMode(t *testing.T) {
+func TestCrushInfo_PlainModeOmitsPermissions(t *testing.T) {
 	t.Parallel()
 
 	cfg := config.NewTestStore(&config.Config{
 		Providers:   csync.NewMap[string, config.ProviderConfig](),
 		Permissions: &config.Permissions{},
 	})
-	cfg.UpdateOverrides(func(o *config.RuntimeOverrides) { o.PermissionMode = permission.PermissionModeYolo })
 
 	output := buildCrushInfo(t.Context(), cfg, nil, nil, nil, nil)
-	require.Contains(t, output, "[permissions]")
-	require.Contains(t, output, "mode = yolo")
+	require.NotContains(t, output, "[permissions]", "the plain behaviour has no named mode to report")
 }
 
 func TestCrushInfo_SysadminMode(t *testing.T) {
@@ -262,7 +260,7 @@ func TestCrushInfo_SysadminMode(t *testing.T) {
 		Providers:   csync.NewMap[string, config.ProviderConfig](),
 		Permissions: &config.Permissions{},
 	})
-	cfg.UpdateOverrides(func(o *config.RuntimeOverrides) { o.PermissionMode = permission.PermissionModeSysadmin })
+	cfg.UpdateOverrides(func(o *config.RuntimeOverrides) { o.PermissionMode = permission.ModeSysadmin })
 
 	output := buildCrushInfo(t.Context(), cfg, nil, nil, nil, nil)
 	require.Contains(t, output, "[permissions]")
@@ -311,6 +309,9 @@ func TestCrushInfo_Options(t *testing.T) {
 	require.Contains(t, output, "[options]")
 	require.Contains(t, output, "auto_lsp = true")
 	require.Contains(t, output, "auto_summarize = false")
+	require.Contains(t, output, "compaction_prune_tool_results = true")
+	require.Contains(t, output, "observe_memory = false")
+	require.Contains(t, output, "compaction_tail = 15% of the context window")
 	require.Contains(t, output, "data_directory = /Users/user/project/.crush")
 	require.Contains(t, output, "debug = true")
 }

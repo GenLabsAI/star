@@ -186,6 +186,30 @@
         "program"
       ]
     },
+    "CompactionOptions": {
+      "properties": {
+        "prune_tool_results": {
+          "type": "boolean",
+          "description": "Once the context window is 60% full replace the output of stale tool calls with a one-line skeleton naming what ran; stored history is never modified",
+          "default": true
+        },
+        "tail_tokens": {
+          "type": "integer",
+          "description": "Tokens of recent conversation a compaction keeps verbatim. When unset this is 15% of the model's context window; a set value is capped at 25% of the window",
+          "examples": [
+            8000,
+            40000
+          ]
+        },
+        "observe_memory": {
+          "type": "boolean",
+          "description": "Record session memory at the end of each turn; memory is kept verbatim beside every checkpoint",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
     "Completions": {
       "properties": {
         "max_depth": {
@@ -910,6 +934,10 @@
             90
           ]
         },
+        "compaction": {
+          "$ref": "#/$defs/CompactionOptions",
+          "description": "Context compaction options"
+        },
         "data_directory": {
           "type": "string",
           "description": "Directory for storing application data. Relative paths are resolved against the working directory; absolute paths are used as-is.",
@@ -968,6 +996,11 @@
           "type": "boolean",
           "description": "Automatically setup LSPs based on root markers",
           "default": true
+        },
+        "worktree_isolation": {
+          "type": "boolean",
+          "description": "Auto-create git worktrees for subagent isolation",
+          "default": false
         },
         "progress": {
           "type": "boolean",
@@ -1045,7 +1078,7 @@
             "off"
           ],
           "description": "How core utilities run in Crush shells.",
-          "default": "auto"
+          "default": "turtle"
         },
         "cache_warming": {
           "type": "boolean",
@@ -1061,16 +1094,19 @@
             3000
           ]
         },
+        "save_plans": {
+          "type": "boolean",
+          "description": "Save each finished plan from the plan agent as a Markdown file in .crush/plans",
+          "default": true
+        },
         "default_mode": {
           "type": "string",
           "enum": [
-            "normal",
-            "yolo",
+            "plan",
             "sysadmin",
-            "plan"
+            "yeehaw"
           ],
-          "description": "Mode Crush starts in. yolo and sysadmin skip permission prompts (sysadmin also allows dangerous commands), plan starts the planning agent. The -y and -yy flags and --normal take precedence over yolo and sysadmin. crush run ignores this setting.",
-          "default": "normal"
+          "description": "Named mode Crush starts in. plan starts the planning agent, sysadmin blocks nothing, yeehaw runs unattended. Star never asks for permission in any mode; use permission hooks to refuse a call."
         }
       },
       "additionalProperties": false,
@@ -1098,7 +1134,7 @@
             ]
           },
           "type": "array",
-          "description": "Extra shell commands to treat as dangerous (prompted for in normal mode)"
+          "description": "Extra shell commands to treat as dangerous (refused except in sysadmin and yeehaw mode)"
         },
         "allowed_commands": {
           "items": {

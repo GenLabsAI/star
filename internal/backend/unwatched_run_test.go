@@ -2,13 +2,11 @@ package backend
 
 import (
 	"context"
-	"slices"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/crush/internal/app"
-	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -32,11 +30,10 @@ func (c *sessionRunCoordinator) Cancel(sessionID string) {
 	}
 }
 
-// startRun parks a run of sessionID on a permission prompt, which is
-// where a run waits while its tool needs the user's answer. It returns
-// the run's context and a channel that yields the prompt's error once
-// the run stops waiting.
-func (c *sessionRunCoordinator) startRun(t *testing.T, ws *Workspace, sessionID string) (context.Context, <-chan error) {
+// startRun parks a run of sessionID until its context is cancelled. Star
+// never prompts for permission, so a run is no longer held by a pending
+// prompt; the cancellation path this file guards is unchanged.
+func (c *sessionRunCoordinator) startRun(t *testing.T, sessionID string) (context.Context, <-chan error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	c.mu.Lock()
@@ -45,20 +42,9 @@ func (c *sessionRunCoordinator) startRun(t *testing.T, ws *Workspace, sessionID 
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := ws.Permissions.Request(ctx, permission.CreatePermissionRequest{
-			SessionID:  sessionID,
-			ToolCallID: "tc-" + sessionID,
-			ToolName:   "bash",
-			Action:     "execute",
-			Path:       ws.Path,
-		})
-		done <- err
+		<-ctx.Done()
+		done <- ctx.Err()
 	}()
-	require.Eventually(t, func() bool {
-		return slices.ContainsFunc(ws.Permissions.ActiveRequests(), func(req permission.PermissionRequest) bool {
-			return req.SessionID == sessionID
-		})
-	}, 10*time.Second, 5*time.Millisecond, "the run of %s must be waiting on its prompt", sessionID)
 	return ctx, done
 }
 
@@ -89,8 +75,8 @@ func attachViewing(t *testing.T, b *Backend, ws *Workspace, clientID, sessionID 
 	require.NoError(t, b.SetCurrentSession(t.Context(), ws.ID, clientID, sessionID))
 }
 
-// awaitCancelled waits for a parked run to stop waiting on its prompt and
-// checks that it stopped because it was cancelled.
+// awaitCancelled waits for a parked run to stop and checks that it stopped
+// because it was cancelled.
 func awaitCancelled(t *testing.T, done <-chan error, msg string) {
 	t.Helper()
 	select {
@@ -144,7 +130,7 @@ func TestClientDeparture_CancelsRunNobodyViews(t *testing.T) {
 			quitter, stayer := newClientID(t), newClientID(t)
 			attachViewing(t, b, ws, quitter, "s-quitter")
 			attachViewing(t, b, ws, stayer, "s-stayer")
-			_, done := coord.startRun(t, ws, "s-quitter")
+			_, done := coord.startRun(t, "s-quitter")
 
 			depart(t, b, ws, quitter)
 
@@ -153,8 +139,14 @@ func TestClientDeparture_CancelsRunNobodyViews(t *testing.T) {
 			_, err := b.GetWorkspace(ws.ID)
 			require.NoError(t, err, "the remaining client keeps the workspace")
 
-			// The remaining client's prompts are no longer held back.
-			coord.startRun(t, ws, "s-stayer")
+			// A run the remaining client starts is not cancelled by the
+			// departure.
+			_, kept := coord.startRun(t, "s-stayer")
+			select {
+			case err := <-kept:
+				t.Fatalf("the remaining client's run was cancelled: %v", err)
+			case <-time.After(50 * time.Millisecond):
+			}
 		})
 	}
 }
@@ -173,7 +165,7 @@ func TestClientDeparture_KeepsRunAnotherClientViews(t *testing.T) {
 	attachViewing(t, b, ws, quitter, "s-shared")
 	attachViewing(t, b, ws, watcher, "s-shared")
 	require.NoError(t, b.AttachClient(ws.ID, bystander))
-	run, done := coord.startRun(t, ws, "s-shared")
+	run, done := coord.startRun(t, "s-shared")
 
 	// The watcher's stream drops; it may still reconnect.
 	b.DetachClient(ws.ID, watcher)
@@ -197,7 +189,7 @@ func TestClientDeparture_KeepsNonInteractiveRun(t *testing.T) {
 	runner, tui := newClientID(t), newClientID(t)
 	attachViewing(t, b, ws, tui, "s-shared")
 	attachViewing(t, b, ws, runner, "s-shared")
-	run, done := coord.startRun(t, ws, "s-shared")
+	run, done := coord.startRun(t, "s-shared")
 
 	require.NoError(t, b.RetireClient(tui))
 	require.NoError(t, run.Err(), "a run driven by a connected crush run must keep going")

@@ -12,7 +12,6 @@ import (
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/lsp"
-	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/skills"
 )
 
@@ -359,30 +358,16 @@ func writePermissions(b *strings.Builder, cfg *config.ConfigStore) {
 	overrides := cfg.Overrides()
 
 	hasAllowedTools := c.Permissions != nil && len(c.Permissions.AllowedTools) > 0
-	isNonNormalMode := overrides.PermissionMode != permission.PermissionModeNormal ||
-		overrides.PermissionModeName != "" && overrides.PermissionModeName != permission.ModeNormal ||
-		overrides.SkipPermissionRequests
+	mode := overrides.PermissionMode
 
-	if !isNonNormalMode && !hasAllowedTools {
+	if mode == "" && !hasAllowedTools {
 		return
 	}
 
 	b.WriteString("[permissions]\n")
-	mode := overrides.PermissionModeName
-	if mode == "" {
-		switch overrides.PermissionMode {
-		case permission.PermissionModeSysadmin:
-			mode = permission.ModeSysadmin
-		case permission.PermissionModeYolo:
-			mode = permission.ModeYolo
-		default:
-			mode = permission.ModeNormal
-		}
+	if mode != "" {
+		fmt.Fprintf(b, "mode = %s\n", mode)
 	}
-	if overrides.SkipPermissionRequests && mode == permission.ModeNormal {
-		mode = permission.ModeYolo
-	}
-	fmt.Fprintf(b, "mode = %s\n", mode)
 	if hasAllowedTools {
 		sorted := slices.Clone(c.Permissions.AllowedTools)
 		slices.Sort(sorted)
@@ -423,6 +408,27 @@ func writeOptions(b *strings.Builder, cfg *config.ConfigStore) {
 	if p := c.Options.GetAutoSummarizeThreshold(); p > 0 {
 		opts = append(opts, kv{"auto_summarize_threshold", fmt.Sprintf("%d%%", p)})
 	}
+
+	// A compaction sizes its retained tail from the model's context window, so
+	// report the override when there is one rather than a number that would be
+	// wrong for most models.
+	tail := "15% of the context window"
+	pruneToolResults := true
+	observeMemory := false
+	if co := c.Options.Compaction; co != nil {
+		if co.TailTokens > 0 {
+			tail = fmt.Sprintf("%d tokens", co.TailTokens)
+		}
+		if co.PruneToolResults != nil {
+			pruneToolResults = *co.PruneToolResults
+		}
+		if co.ObserveMemory != nil {
+			observeMemory = *co.ObserveMemory
+		}
+	}
+	opts = append(opts, kv{"compaction_tail", tail})
+	opts = append(opts, kv{"compaction_prune_tool_results", fmt.Sprintf("%v", pruneToolResults)})
+	opts = append(opts, kv{"observe_memory", fmt.Sprintf("%v", observeMemory)})
 
 	if c.Options.TUI != nil {
 		opts = append(opts, kv{"compact_mode", fmt.Sprintf("%v", c.Options.TUI.CompactMode)})

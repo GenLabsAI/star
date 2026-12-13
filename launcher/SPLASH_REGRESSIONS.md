@@ -332,9 +332,14 @@ that a centred dialog sits at `(cols - width) / 2` at more than one size.
 ## 7. Core updated, launcher left behind
 
 The updater in `launcher/src/update.rs` installs `star-core` into a versioned
-directory. It does not replace the running `star` launcher. As a result,
-`star-core --version` can report the latest release while the splash is still
-being drawn by an older launcher.
+directory. Every launch installs a newer release there before the core starts,
+unless the user turned it off with `star --auto-update off`. That is the same
+versioned install the on-demand path uses, so a session that is already open
+keeps the file it started from.
+
+The launcher never replaces itself. As a result, `star-core --version` can
+report the latest release while the splash is still being drawn by an older
+launcher.
 
 If a splash bug "comes back" on a new version:
 

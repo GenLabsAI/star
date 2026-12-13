@@ -15,9 +15,19 @@ The launcher prints a gold breathing-star splash on the alt screen, hands the te
 
 ## Updating
 
-Star's launcher installs each `star-core` it downloads into a versioned directory under `bin/` and runs the newest one; running sessions keep the binary they started from.
+Every `star` launch checks for a newer release and, when there is one, installs `star-core` before starting it. The install goes into a versioned directory under `bin/` and only then moves the `current` pointer, so a session that is already running keeps the binary it started from and the next launch uses the new one. The same startup pass also brings the Paseo desktop app to its latest release, so the terminal agent and the desktop app do not drift apart. Each result is one line on the terminal: what was installed, or what failed and why.
 
 The launcher does not replace itself. When a release includes launcher changes (the splash handoff is one), download `star` / `star.exe` from the release archive and replace the current launcher with it.
+
+### Turning auto-update off
+
+```sh
+star --auto-update off     # or: star --auto-update=off
+star --auto-update status
+star --auto-update on
+```
+
+The setting is an `auto-update` file beside the downloaded versions in `bin/`, so it survives a restart. Setting `STAR_NO_AUTO_UPDATE=1` in the environment turns it off too. Either way it only stops a working install from being replaced: a machine with no core, or no desktop app, still gets its first install.
 
 ## Configuration
 
@@ -25,17 +35,23 @@ Star reads `crushrc` (a bash-powered config using builtins like `provider`, `mod
 
 ## Desktop and web UI
 
-The GUI is [Paseo](https://github.com/getpaseo/paseo), which drives Star the
-same way it drives any other agent: over the Agent Client Protocol. The launcher
-installs Paseo's desktop app in the background and wires Star into it on every
-launch, before it touches the network, so both the desktop app and the web UI
-the daemon serves list Star with no setup step and without Star having to be on
-Paseo's PATH. `star paseo` only repairs a config by hand; `star paseo --check`
-says whether it is wired.
+Star Desktop is our app. It is built from a pinned upstream commit plus the
+patch set in `patches/`, so the desktop code, the docs and the releases all live
+in this repository. The launcher installs Star Desktop in the background and
+wires Star into it on every launch, before it touches the network, so both the
+desktop app and the web UI the daemon serves list Star with no setup step and
+without Star having to be on the app's PATH. `star desktop` only repairs a
+config by hand; `star desktop --check` says whether it is wired.
 
-See [clients/paseo-star](clients/paseo-star/README.md) for the entry and what
-both clients read, and [demo/paseo-star](demo/paseo-star/README.md) for the web
-UI on its own.
+The desktop app starts its background service with `stard`. Deep links use the
+`star://` scheme. The relay ships off: a fresh config gets
+`daemon.relay.enabled: false`, and no pairing flow is offered.
+
+See [clients/star-desktop](clients/star-desktop/README.md) for the entry and
+what both clients read, and [demo/star-desktop](demo/star-desktop/README.md)
+for the web UI on its own. The branding work is described in
+[docs/star-desktop-rebrand.md](docs/star-desktop-rebrand.md) and
+[docs/star-desktop-stage6.md](docs/star-desktop-stage6.md).
 
 ## Releases
 

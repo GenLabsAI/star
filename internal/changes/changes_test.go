@@ -11,7 +11,7 @@ import (
 
 func gitCmd(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
 	cmd.Env = append(os.Environ(),
 		"GIT_AUTHOR_NAME=Star Test",
 		"GIT_AUTHOR_EMAIL=test@example.com",
@@ -43,7 +43,7 @@ func write(t *testing.T, dir, name, content string) {
 func TestCollectOutsideRepository(t *testing.T) {
 	t.Parallel()
 
-	summary, err := Collect(t.TempDir())
+	summary, err := Collect(t.Context(), t.TempDir())
 	require.NoError(t, err)
 	require.False(t, summary.Repository)
 	require.Empty(t, summary.Files)
@@ -57,7 +57,7 @@ func TestCollectCleanRepository(t *testing.T) {
 	gitCmd(t, dir, "add", ".")
 	gitCmd(t, dir, "commit", "-q", "-m", "init")
 
-	summary, err := Collect(dir)
+	summary, err := Collect(t.Context(), dir)
 	require.NoError(t, err)
 	require.True(t, summary.Repository)
 	require.Equal(t, "main", summary.Branch)
@@ -76,7 +76,7 @@ func TestCollectModifiedAndUntracked(t *testing.T) {
 	write(t, dir, "app.go", "package app\n\nfunc Run() {}\n")
 	write(t, dir, "notes.txt", "scratch\n")
 
-	summary, err := Collect(dir)
+	summary, err := Collect(t.Context(), dir)
 	require.NoError(t, err)
 	require.False(t, summary.Clean())
 	require.Len(t, summary.Files, 2)
@@ -85,7 +85,7 @@ func TestCollectModifiedAndUntracked(t *testing.T) {
 	require.Contains(t, summary.Stat, "app.go")
 	require.Positive(t, summary.PatchBytes)
 
-	patch, err := Diff(dir)
+	patch, err := Diff(t.Context(), dir)
 	require.NoError(t, err)
 	require.Contains(t, string(patch), "func Run() {}")
 	// Untracked files are listed but are not part of a git diff.
@@ -103,7 +103,7 @@ func TestCollectStagedAddition(t *testing.T) {
 	write(t, dir, "two.txt", "2\n")
 	gitCmd(t, dir, "add", "two.txt")
 
-	summary, err := Collect(dir)
+	summary, err := Collect(t.Context(), dir)
 	require.NoError(t, err)
 	require.Equal(t, []File{{Path: "two.txt", Status: "A "}}, summary.Files)
 }
@@ -120,7 +120,7 @@ func TestCollectWithIgnoresPath(t *testing.T) {
 	write(t, dir, ".crush/verify/logs/01-build.log", "ran\n")
 	write(t, dir, "notes.txt", "scratch\n")
 
-	summary, err := CollectWith(dir, Options{Ignore: []string{filepath.Join(dir, ".crush")}})
+	summary, err := CollectWith(t.Context(), dir, Options{Ignore: []string{filepath.Join(dir, ".crush")}})
 	require.NoError(t, err)
 	require.Equal(t, []File{
 		{Path: "app.go", Status: " M"},

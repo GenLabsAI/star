@@ -232,7 +232,7 @@ func Run(ctx context.Context, dir string, specs []Spec, opts Options) (*Result, 
 	// A change summary is supporting evidence; a repository that cannot
 	// be read must not block the build and test evidence. The bundle
 	// itself is not a change, even when it lands inside the tree.
-	summary, _ := changes.CollectWith(dir, changes.Options{Ignore: []string{bundle}})
+	summary, _ := changes.CollectWith(ctx, dir, changes.Options{Ignore: []string{bundle}})
 
 	started := time.Now()
 	result := &Result{
@@ -287,7 +287,7 @@ func Run(ctx context.Context, dir string, specs []Spec, opts Options) (*Result, 
 	result.DurationMS = time.Since(started).Milliseconds()
 	result.Verdict = gateCoverage(gateLive(verdictFor(result.Steps), result.Live), result.Coverage)
 
-	if err := writeBundle(result); err != nil {
+	if err := writeBundle(ctx, result); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -494,7 +494,7 @@ func Latest(dataDir string) (*Result, error) {
 	return &result, nil
 }
 
-func writeBundle(result *Result) error {
+func writeBundle(ctx context.Context, result *Result) error {
 	data, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
 		return fmt.Errorf("Failed to encode verification record: %w", err)
@@ -502,7 +502,7 @@ func writeBundle(result *Result) error {
 	if err := os.WriteFile(filepath.Join(result.Bundle, "verify.json"), data, 0o644); err != nil {
 		return fmt.Errorf("Failed to write verification record: %w", err)
 	}
-	if patch, err := changes.Diff(result.Workspace.Workspace.Dir); err == nil && len(patch) > 0 {
+	if patch, err := changes.Diff(ctx, result.Workspace.Workspace.Dir); err == nil && len(patch) > 0 {
 		_ = os.WriteFile(filepath.Join(result.Bundle, "changes.patch"), patch, 0o644)
 	}
 	if err := os.WriteFile(filepath.Join(result.Bundle, "summary.md"), []byte(SummaryMarkdown(*result)), 0o644); err != nil {

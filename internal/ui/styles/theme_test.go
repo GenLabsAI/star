@@ -203,9 +203,7 @@ func TestKeanu_ModeBadges(t *testing.T) {
 		"ModeBadgePlan":       s.Status.ModeBadgePlan,
 		"ModeBannerPlanBadge": s.Status.ModeBannerPlanBadge,
 		"ModeBannerPlan":      s.Status.ModeBannerPlan,
-		"ModeBadgeYolo":       s.Status.ModeBadgeYolo,
-		"ModeBannerYoloBadge": s.Status.ModeBannerYoloBadge,
-		"ModeBannerYolo":      s.Status.ModeBannerYolo,
+		"ModeBadgeSysadmin":   s.Status.ModeBadgeSysadmin,
 	}
 	for name, style := range badges {
 		fg := *hex(style.GetForeground())
@@ -293,11 +291,10 @@ func TestKitt_BadgeContrast(t *testing.T) {
 	}
 
 	badges := map[string]lipgloss.Style{
-		"FilePickerSelected":  s.FilePicker.Selected,
-		"ModeBadgeYolo":       s.Status.ModeBadgeYolo,
-		"ModeBannerYoloBadge": s.Status.ModeBannerYoloBadge,
-		"CompletionsFocused":  s.Completions.Focused,
-		"DialogSelectedItem":  s.Dialog.SelectedItem,
+		"FilePickerSelected": s.FilePicker.Selected,
+		"ModeBadgeSysadmin":  s.Status.ModeBadgeSysadmin,
+		"CompletionsFocused": s.Completions.Focused,
+		"DialogSelectedItem": s.Dialog.SelectedItem,
 	}
 	for name, style := range badges {
 		fg := *hex(style.GetForeground())
@@ -344,8 +341,8 @@ func TestKitt_TextContrast(t *testing.T) {
 }
 
 func TestKitt_ModeColorsAreDistinct(t *testing.T) {
-	// Plan, YOLO and Sysadmin each get their own fill so the active mode
-	// is obvious at a glance: green, amber and red respectively.
+	// Plan and Sysadmin each get their own fill so the active mode is
+	// obvious at a glance: green and red respectively.
 	const minBold = 3.0
 	s, err := LoadTheme("kitt")
 	if err != nil {
@@ -353,12 +350,10 @@ func TestKitt_ModeColorsAreDistinct(t *testing.T) {
 	}
 	modeBadges := map[string]lipgloss.Style{
 		"plan":     s.Status.ModeBadgePlan,
-		"yolo":     s.Status.ModeBadgeYolo,
 		"sysadmin": s.Status.ModeBadgeSysadmin,
 	}
 	promptIcons := map[string]lipgloss.Style{
 		"plan":     s.Editor.PromptPlanIconFocused,
-		"yolo":     s.Editor.PromptYoloIconFocused,
 		"sysadmin": s.Editor.PromptSysadminIconFocused,
 	}
 	for _, group := range []map[string]lipgloss.Style{modeBadges, promptIcons} {
@@ -379,7 +374,6 @@ func TestKitt_ModeColorsAreDistinct(t *testing.T) {
 
 	banners := map[string]lipgloss.Style{
 		"plan":     s.Status.ModeBannerPlan,
-		"yolo":     s.Status.ModeBannerYolo,
 		"sysadmin": s.Status.ModeBannerSysadmin,
 	}
 	const minAA = 4.5

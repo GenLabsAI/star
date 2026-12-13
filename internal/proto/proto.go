@@ -15,12 +15,11 @@ import (
 type WorkspacePermissionMode string
 
 const (
-	// WorkspacePermissionModeNormal prompts for all non-safe commands.
-	WorkspacePermissionModeNormal WorkspacePermissionMode = "normal"
-	// WorkspacePermissionModeYolo never prompts: it approves ordinary
-	// requests and blocks dangerous commands without asking.
-	WorkspacePermissionModeYolo WorkspacePermissionMode = "yolo"
-	// WorkspacePermissionModeSysadmin never prompts and blocks nothing.
+	// WorkspacePermissionModePlan makes the agent read-only.
+	WorkspacePermissionModePlan WorkspacePermissionMode = "plan"
+	// WorkspacePermissionModeYeehaw runs the agent unattended.
+	WorkspacePermissionModeYeehaw WorkspacePermissionMode = "yeehaw"
+	// WorkspacePermissionModeSysadmin never blocks anything.
 	WorkspacePermissionModeSysadmin WorkspacePermissionMode = "sysadmin"
 )
 
@@ -29,7 +28,6 @@ const (
 type Workspace struct {
 	ID             string                  `json:"id"`
 	Path           string                  `json:"path"`
-	YOLO           bool                    `json:"yolo,omitempty"`
 	Yeehaw         bool                    `json:"yeehaw,omitempty"`
 	PermissionMode WorkspacePermissionMode `json:"permission_mode,omitempty"`
 	Debug          bool                    `json:"debug,omitempty"`
@@ -342,13 +340,6 @@ type QuestionNotification struct {
 	SessionID string `json:"session_id"`
 }
 
-// PermissionSkipRequest represents a request to skip permission prompts.
-type PermissionSkipRequest struct {
-	SessionID string `json:"session_id,omitempty"`
-	Skip      bool   `json:"skip"`
-	Mode      string `json:"mode,omitempty"`
-}
-
 // PinentryKey is the wire format for the key a pinentry prompt
 // concerns, as far as GPG reported it.
 type PinentryKey struct {
@@ -430,13 +421,47 @@ type SSHNotification struct {
 	RequestID string `json:"request_id"`
 }
 
+// TerminalCall is the SSE wire format for an interactive terminal action
+// the agent asks a client to run: terminals open on the machine of the
+// user's TUI, not the server's. Only the client named by ClientID
+// receives it. A call with Op "cancel" withdraws the call with its ID.
+type TerminalCall struct {
+	ID         string          `json:"id"`
+	ClientID   string          `json:"client_id"`
+	SessionID  string          `json:"session_id"`
+	ToolCallID string          `json:"tool_call_id"`
+	Op         string          `json:"op"`
+	Params     json.RawMessage `json:"params,omitempty"`
+}
+
+// TerminalResult is the wire format for a client's answer to a
+// TerminalCall, sent from client to server via REST.
+type TerminalResult struct {
+	CallID   string `json:"call_id"`
+	Content  string `json:"content"`
+	Metadata string `json:"metadata,omitempty"`
+	IsError  bool   `json:"is_error,omitempty"`
+}
+
+// TerminalResponse is the server's response to a TerminalResult.
+type TerminalResponse struct {
+	Resolved bool `json:"resolved"`
+}
+
+// ShellCommandRecord is the wire format for storing a shell command the
+// user ran on the client's machine, such as an interactive terminal
+// session, as a message in the session.
+type ShellCommandRecord struct {
+	Command  string `json:"command"`
+	Output   string `json:"output"`
+	ExitCode int    `json:"exit_code"`
+}
+
 // PermissionSetModeRequest represents a request to set the permission mode.
 type PermissionSetModeRequest struct {
 	Mode WorkspacePermissionMode `json:"mode"`
 	// SessionID scopes the change to one session when non-empty.
 	SessionID string `json:"session_id,omitempty"`
-	// Skip is used when Mode is empty: it toggles skip-requests only.
-	Skip bool `json:"skip,omitempty"`
 }
 
 // PermissionModeEvent is the SSE payload published whenever the server-side

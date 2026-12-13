@@ -347,6 +347,7 @@ func Load(ctx context.Context, workingDir, dataDir string, debug bool) (*ConfigS
 	// Configure providers
 	valueResolver := NewShellVariableResolver(env, WithWorkingDir(workingDir))
 	store.resolver = valueResolver
+	store.configuredFromFile = configuredFromFiles(cfg)
 
 	// Hold writeMu during initial load to prevent configureProviders
 	// from triggering auto-reload via RemoveConfigField.
@@ -1864,16 +1865,16 @@ func (c *Config) ValidateCoreutils() error {
 }
 
 // ValidateDefaultMode rejects unknown default modes, so a typo fails at
-// startup instead of silently starting in normal mode.
+// startup instead of being ignored.
 func (c *Config) ValidateDefaultMode() error {
 	if c.Options == nil {
 		return nil
 	}
 	switch c.Options.DefaultMode {
-	case "", DefaultModeNormal, DefaultModeYolo, DefaultModeSysadmin, DefaultModePlan:
+	case "", DefaultModePlan, DefaultModeSysadmin, DefaultModeYeehaw:
 		return nil
 	default:
-		return fmt.Errorf("unknown default mode %q, expected normal, yolo, sysadmin, or plan", string(c.Options.DefaultMode))
+		return fmt.Errorf("unknown default mode %q, expected plan, sysadmin, or yeehaw", string(c.Options.DefaultMode))
 	}
 }
 

@@ -173,10 +173,10 @@ func loadProviders(ctx context.Context, cfg *Config) ([]catwalk.Provider, error)
 	wg.Wait()
 
 	if catwalkErr != nil {
-		catwalkErr = fmt.Errorf("Crush was unable to fetch an updated list of providers from %s/v3/providers. Consider setting CRUSH_DISABLE_PROVIDER_AUTO_UPDATE=1 to use the embedded providers bundled at the time of this Crush release. You can also update providers manually. For more info see crush update-providers --help.\n\nCause: %w", catwalkURL(), catwalkErr) //nolint:staticcheck
+		catwalkErr = fmt.Errorf("Crush was unable to fetch an updated list of providers from %s/v3/providers. Consider setting CRUSH_DISABLE_PROVIDER_AUTO_UPDATE=1 to use the embedded providers bundled at the time of this Crush release. You can also update providers manually. For more info see crush update-providers --help.\n\nCause: %w", catwalkURL(), catwalkErr)
 	}
 	if hyperErr != nil {
-		hyperErr = fmt.Errorf("Crush was unable to fetch updated information from Hyper: %w", hyperErr) //nolint:staticcheck
+		hyperErr = fmt.Errorf("Crush was unable to fetch updated information from Hyper: %w", hyperErr)
 	}
 	if hyperProvider.ID == "" {
 		return catwalkProviders, errors.Join(catwalkErr, hyperErr)

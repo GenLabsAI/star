@@ -81,11 +81,11 @@ windows show that session, both get the prompt. The first answer counts, and the
 other window's dialog goes away.
 
 Settings are shared, too. A workspace keeps the settings of the window that
-opened it, so a second window in the same project ignores its own `-y`,
-`--debug`, and `--data-dir` flags. A second window started with `-yy` still
-prints the sysadmin warning, but the mode doesn't change. And if you switch
-permission modes from inside the TUI, the change applies to every window in the
-workspace.
+opened it, so a second window in the same project ignores its own
+`--sysadmin`, `--yeehaw`, `--debug`, and `--data-dir` flags. A second window
+started with `-yy` or `--sysadmin` still prints the sysadmin warning, but the
+mode doesn't change. And if you switch a named mode from inside the TUI, the
+change applies to every window in the workspace.
 
 ### When a workspace closes
 

@@ -181,8 +181,8 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 					return nil
 				}
 				return ActionSearchJumpToMessage{
-					SessionID: si.Result.SessionID,
-					MessageID: si.Result.MessageID,
+					SessionID: si.SessionID,
+					MessageID: si.MessageID,
 				}
 			}
 		case key.Matches(msg, s.keyMap.Previous):

@@ -123,6 +123,109 @@ fn restore_terminal(stdout: &Arc<Mutex<io::Stdout>>) {
     }
 }
 
+/// Print the desktop results once the terminal is the user's again.
+///
+/// The desktop install runs on a background thread, so its one-line result
+/// cannot be written when it happens: the core owns the screen by then. It is
+/// shown here instead, when the screen is back, so a failure is never silent.
+fn flush_desktop_messages() {
+    let messages = desktop::take_messages();
+    if messages.is_empty() {
+        // A short launch can end while the background install is still
+        // writing. Say so: the next start tries again, and the details are in
+        // the log.
+        if desktop::install_interrupted() {
+            eprintln!(
+                "  Star Desktop update did not finish; it will try again on the next start (see {}).",
+                desktop::log_file().display()
+            );
+        }
+        return;
+    }
+    for message in messages {
+        eprintln!("  {message}");
+    }
+}
+
+/// `star --auto-update on|off|status`, handled before anything takes the
+/// screen.
+///
+/// The launcher owns this setting because the launcher is the piece that
+/// updates, and the value is a file beside the downloaded versions, so it
+/// survives a restart. Returns the exit code when the arguments ask for it.
+fn auto_update_command(args: &[String]) -> Option<i32> {
+    let mut value = None;
+    let mut handled = false;
+    for (index, arg) in args.iter().enumerate() {
+        if arg == "--auto-update" {
+            handled = true;
+            value = args.get(index + 1).map(String::as_str);
+            break;
+        }
+        if let Some(rest) = arg.strip_prefix("--auto-update=") {
+            handled = true;
+            value = Some(rest);
+            break;
+        }
+    }
+    if !handled {
+        return None;
+    }
+
+    let install_dir = update::install_dir();
+    let result = match value.unwrap_or("status") {
+        "on" | "true" => update::set_auto_update(&install_dir, true)
+            .map(|()| String::from("Star auto-update is on.")),
+        "off" | "false" => update::set_auto_update(&install_dir, false)
+            .map(|()| String::from("Star auto-update is off.")),
+        "status" => Ok(if update::auto_update_disabled(&install_dir) {
+            "Star auto-update is off."
+        } else {
+            "Star auto-update is on."
+        }
+        .to_string()),
+        other => Err(format!(
+            "unknown --auto-update value {other:?}; use on, off or status"
+        )),
+    };
+    Some(match result {
+        Ok(message) => {
+            println!("  {message}");
+            0
+        }
+        Err(error) => {
+            eprintln!("  {error}");
+            2
+        }
+    })
+}
+
+/// Install a newer core before this launch, and say so in one line.
+///
+/// This runs before the core starts, so no running session is touched: the
+/// install writes a new versioned binary and then moves the `current` pointer,
+/// and every other window keeps the file it started from. The next start uses
+/// the new version. Nothing happens when another instance already holds the
+/// install lock, or when the user turned auto-update off.
+fn auto_update_core(coord: &Coord, pid: u32) {
+    if !coord.acquire_install_lock(pid) {
+        return;
+    }
+    let outcome = update::auto_update_core(&update::install_dir());
+    coord.release_install_lock();
+
+    match outcome {
+        update::CoreUpdate::Updated { from, to } => match from {
+            Some(from) => eprintln!("  Star core updated to {to} (was {from})."),
+            None => eprintln!("  Star core updated to {to}."),
+        },
+        update::CoreUpdate::Failed(reason) => {
+            eprintln!("  Star core update failed: {reason}. Continuing on the installed version.");
+        }
+        update::CoreUpdate::Current | update::CoreUpdate::Off => {}
+    }
+}
+
 fn run_core(coord: &Coord) -> i32 {
     let pid = std::process::id();
     let stdout = Arc::new(Mutex::new(io::stdout()));
@@ -378,6 +481,13 @@ fn ensure_core(coord: &Coord, pid: u32) {
 }
 
 fn main() {
+    // The auto-update setting is answered by the launcher itself, before a
+    // splash could take the screen and swallow the answer.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(code) = auto_update_command(&args) {
+        std::process::exit(code);
+    }
+
     // Backups from a previous update could not be removed at the time because
     // this binary was still running. Nothing holds them now.
     let pid = std::process::id();
@@ -392,6 +502,16 @@ fn main() {
     // splash so the user sees one setup pass instead of a launch error.
     ensure_core(&coord, pid);
 
+    // A newer release is installed before the core starts, so this launch runs
+    // it and no open session is interrupted. The desktop app moves to its own
+    // latest release in the same startup pass.
+    //
+    // Only an interactive launch updates: a one-shot command (`star dirs`,
+    // `star --version`) is scripted and must not wait on a download.
+    if !is_one_shot(&args) {
+        auto_update_core(&coord, pid);
+    }
+
     // Desktop installs in the background while the core boots. It never
     // blocks the terminal and never fails the launch.
     desktop::ensure_desktop_async();
@@ -404,6 +524,7 @@ fn main() {
 
         if exit_code != coord::EXIT_INITIATOR && exit_code != coord::EXIT_FOLLOWER {
             coord.unregister(pid);
+            flush_desktop_messages();
             std::process::exit(exit_code);
         }
 
@@ -436,6 +557,7 @@ fn main() {
             coord.unregister(pid);
             coord.clear_request();
             eprintln!("\r\n  the update did not complete cleanly; stopping here\r\n");
+            flush_desktop_messages();
             std::process::exit(1);
         }
 
