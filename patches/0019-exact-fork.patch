@@ -1,0 +1,385 @@
+diff --git a/packages/app/src/hooks/use-fork-agent.ts b/packages/app/src/hooks/use-fork-agent.ts
+index 5ecb08e..de47bd2 100644
+--- a/packages/app/src/hooks/use-fork-agent.ts
++++ b/packages/app/src/hooks/use-fork-agent.ts
+@@ -11,6 +11,7 @@ import type { AgentScreenAgent } from "@/hooks/use-agent-screen-state-machine";
+ import { useStableEvent } from "@/hooks/use-stable-event";
+ import { useHostFeature } from "@/runtime/host-features";
+ import { generateDraftId } from "@/stores/draft-keys";
++import { navigateToAgent } from "@/utils/navigate-to-agent";
+ import { navigateToWorkspace } from "@/stores/navigation-active-workspace-store";
+ import { useSessionStore } from "@/stores/session-store";
+ import {
+@@ -126,6 +127,7 @@ export function useForkAgent(
+   const router = useRouter();
+   const client = useSessionStore((state) => state.sessions[serverId]?.client ?? null);
+   const supportsAgentForkContext = useHostFeature(serverId, "agentForkContext") && !readOnly;
++  const supportsExactFork = useHostFeature(serverId, "agentExactFork") && !readOnly;
+ 
+   return useStableEvent(async ({ agentId, agent, workspaceId, target, boundary }) => {
+     try {
+@@ -136,6 +138,19 @@ export function useForkAgent(
+       if (!client) {
+         throw new Error(t("workspace.terminal.hostDisconnected"));
+       }
++      // Star and other ACP providers with a native fork copy their own
++      // conversation, so the new tab starts with the same messages instead of
++      // the summarised text. Providers without one answer `unsupported` and
++      // keep the draft below. Forking into a new workspace still needs the
++      // draft, because the copy has to live in the new checkout.
++      if (supportsExactFork && target === "tab") {
++        const exact = await client.forkAgentExactly(agentId);
++        if (exact.agentId) {
++          // The copy lives in the same workspace as the source agent.
++          navigateToAgent({ serverId, agentId: exact.agentId, workspaceId });
++          return;
++        }
++      }
+       const draftSetup = buildForkDraftSetup(agent);
+       const prepareForkDraft = async () => {
+         const draftId = generateDraftId();
+diff --git a/packages/client/src/daemon-client-core.ts b/packages/client/src/daemon-client-core.ts
+index 914bdda..7d755b9 100644
+--- a/packages/client/src/daemon-client-core.ts
++++ b/packages/client/src/daemon-client-core.ts
+@@ -1073,6 +1073,18 @@ export interface AgentForkContextOptions {
+   requestId?: string;
+ }
+ 
++export interface AgentExactForkOptions {
++  requestId?: string;
++}
++
++export interface AgentExactForkResult {
++  /** The new agent, or null when the provider cannot copy a conversation exactly. */
++  agentId: string | null;
++  agent: AgentSnapshotPayload | null;
++  /** True when the provider has no exact fork; the caller keeps the summarised fork. */
++  unsupported: boolean;
++}
++
+ type AgentRefreshedStatusPayload = z.infer<typeof AgentRefreshedStatusPayloadSchema>;
+ type RestartRequestedStatusPayload = z.infer<typeof RestartRequestedStatusPayloadSchema>;
+ type ShutdownRequestedStatusPayload = z.infer<typeof ShutdownRequestedStatusPayloadSchema>;
+@@ -4774,6 +4786,50 @@ export class DaemonClientCore {
+     return payload;
+   }
+ 
++  /**
++   * Copies an agent's conversation exactly through the provider's own fork call.
++   * Providers without one answer `unsupported` so the caller can keep its
++   * summarised fork instead of failing.
++   */
++  async forkAgentExactly(
++    agentId: string,
++    options: AgentExactForkOptions = {},
++  ): Promise<AgentExactForkResult> {
++    const resolvedRequestId = this.createRequestId(options.requestId);
++    const message = this.codec.parseInbound({
++      type: "agent.fork_exact.request",
++      agentId,
++      requestId: resolvedRequestId,
++    });
++
++    const payload = await this.sendRequest({
++      requestId: resolvedRequestId,
++      message,
++      // Copying a long transcript takes longer than a timeline read.
++      timeout: 60000,
++      options: { skipQueue: true },
++      select: (msg) => {
++        if (msg.type !== "agent.fork_exact.response") {
++          return null;
++        }
++        if (msg.payload.requestId !== resolvedRequestId) {
++          return null;
++        }
++        return msg.payload;
++      },
++    });
++
++    if (payload.error) {
++      throw new Error(payload.error);
++    }
++
++    return {
++      agentId: payload.forkedAgentId,
++      agent: payload.agent,
++      unsupported: payload.unsupported,
++    };
++  }
++
+   // ============================================================================
+   // Agent Interaction
+   // ============================================================================
+diff --git a/packages/protocol/src/messages.ts b/packages/protocol/src/messages.ts
+index b7d3e1e..ea8d336 100644
+--- a/packages/protocol/src/messages.ts
++++ b/packages/protocol/src/messages.ts
+@@ -2377,6 +2377,12 @@ export const AgentForkContextRequestMessageSchema = z.object({
+   requestId: z.string(),
+ });
+ 
++export const AgentExactForkRequestMessageSchema = z.object({
++  type: z.literal("agent.fork_exact.request"),
++  agentId: z.string(),
++  requestId: z.string(),
++});
++
+ export const SetAgentModeRequestMessageSchema = z.object({
+   type: z.literal("set_agent_mode_request"),
+   agentId: z.string(),
+@@ -3971,6 +3977,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
+   ProviderSubagentTimelineRequestMessageSchema,
+   SetAgentTimelineSubscriptionRequestMessageSchema,
+   AgentForkContextRequestMessageSchema,
++  AgentExactForkRequestMessageSchema,
+   SetAgentModeRequestMessageSchema,
+   SetAgentModelRequestMessageSchema,
+   SetAgentThinkingRequestMessageSchema,
+@@ -4443,6 +4450,8 @@ export const ServerInfoStatusPayloadSchema = z
+         terminalsSurviveRestart: z.boolean().optional(),
+         // COMPAT(agentForkContext): added in v0.1.102, remove gate after 2026-12-28.
+         agentForkContext: z.boolean().optional(),
++        // Exact forks copy the provider's own conversation instead of a summary.
++        agentExactFork: z.boolean().optional(),
+         // COMPAT(agentForkContextCursor): added in v0.1.108, remove gate after 2027-01-14.
+         agentForkContextCursor: z.boolean().optional(),
+         // COMPAT(providerSubagents): added in v0.1.107, remove gate after 2027-01-12.
+@@ -5826,6 +5835,20 @@ export const AgentForkContextResponseMessageSchema = z.object({
+   }),
+ });
+ 
++export const AgentExactForkResponseMessageSchema = z.object({
++  type: z.literal("agent.fork_exact.response"),
++  payload: z.object({
++    requestId: z.string(),
++    agentId: z.string(),
++    forkedAgentId: z.string().nullable(),
++    agent: AgentSnapshotPayloadSchema.nullable(),
++    // The provider cannot copy a conversation exactly. The client keeps the
++    // summarised fork instead; this is not an error.
++    unsupported: z.boolean(),
++    error: z.string().nullable(),
++  }),
++});
++
+ export const CancelAgentResponseMessageSchema = z.object({
+   type: z.literal("cancel_agent_response"),
+   payload: z.object({
+@@ -8358,6 +8381,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
+   SetAgentTimelineSubscriptionResponseMessageSchema,
+   AgentAttentionRequiredMessageSchema,
+   AgentForkContextResponseMessageSchema,
++  AgentExactForkResponseMessageSchema,
+   CancelAgentResponseMessageSchema,
+   ClearAgentAttentionResponseMessageSchema,
+   WorkspaceCreateResponseSchema,
+@@ -8605,6 +8629,7 @@ export type AgentTimelineListPromptsResponseMessage = z.infer<
+   typeof AgentTimelineListPromptsResponseMessageSchema
+ >;
+ export type AgentForkContextResponseMessage = z.infer<typeof AgentForkContextResponseMessageSchema>;
++export type AgentExactForkResponseMessage = z.infer<typeof AgentExactForkResponseMessageSchema>;
+ export type CancelAgentResponseMessage = z.infer<typeof CancelAgentResponseMessageSchema>;
+ export type SendAgentMessageResponseMessage = z.infer<typeof SendAgentMessageResponseMessageSchema>;
+ export type AgentProviderSwitchResponseMessage = z.infer<
+@@ -8746,6 +8771,7 @@ export type ProjectSuggestion = z.infer<typeof ProjectSuggestionSchema>;
+ export type ProjectSuggestionsResponse = z.infer<typeof ProjectSuggestionsResponseSchema>;
+ export type FetchAgentRequestMessage = z.infer<typeof FetchAgentRequestMessageSchema>;
+ export type AgentForkContextRequestMessage = z.infer<typeof AgentForkContextRequestMessageSchema>;
++export type AgentExactForkRequestMessage = z.infer<typeof AgentExactForkRequestMessageSchema>;
+ export type SendAgentMessageRequest = z.infer<typeof SendAgentMessageRequestSchema>;
+ export type AgentProviderSwitchRequest = z.infer<typeof AgentProviderSwitchRequestSchema>;
+ export type WaitForFinishRequest = z.infer<typeof WaitForFinishRequestSchema>;
+diff --git a/packages/server/src/server/agent/agent-sdk-types.ts b/packages/server/src/server/agent/agent-sdk-types.ts
+index af2fb08..3478eaf 100644
+--- a/packages/server/src/server/agent/agent-sdk-types.ts
++++ b/packages/server/src/server/agent/agent-sdk-types.ts
+@@ -875,6 +875,12 @@ export interface AgentSession {
+   ): Promise<AgentPermissionResult | void>;
+   /** Null until a new provider process could resume this session; see docs/providers.md. */
+   describePersistence(): AgentPersistenceHandle | null;
++  /**
++   * Copy this conversation up to now into a new provider session and return the
++   * new session's provider handle. Present only on providers whose protocol can
++   * fork today: ACP agents that advertise `sessionCapabilities.fork`.
++   */
++  forkSession?(cwd: string): Promise<string>;
+   /**
+    * Resolve once every foreground turn that predates this call can no longer run or become active.
+    * Calling while already idle is a successful no-op. Reject only when foreground ownership is
+diff --git a/packages/server/src/server/agent/providers/acp-agent.ts b/packages/server/src/server/agent/providers/acp-agent.ts
+index 37d1785..2e481c5 100644
+--- a/packages/server/src/server/agent/providers/acp-agent.ts
++++ b/packages/server/src/server/agent/providers/acp-agent.ts
+@@ -2272,6 +2272,34 @@ export class ACPAgentSession implements AgentSession, ACPClient {
+     }
+   }
+ 
++  /**
++   * Copies this conversation up to now into a new provider session and returns
++   * the new session's id. The protocol call is the unstable `session/fork`;
++   * agents that do not advertise `sessionCapabilities.fork` reject here, and
++   * the caller keeps the summarised fork.
++   */
++  async forkSession(cwd: string): Promise<string> {
++    if (!this.agentCapabilities?.sessionCapabilities?.fork) {
++      throw new Error(`${this.provider} does not support ACP session fork`);
++    }
++    const connection = this.connection;
++    const sessionId = this.sessionId;
++    if (!connection || !sessionId || this.closed) {
++      throw new Error(`${this.provider} has no open session to fork`);
++    }
++    const response = await this.runACPRequest(() =>
++      connection.unstable_forkSession({
++        sessionId,
++        cwd,
++        mcpServers: this.acpMcpServers(),
++      }),
++    );
++    if (!response.sessionId) {
++      throw new Error(`${this.provider} forked the session but returned no session id`);
++    }
++    return response.sessionId;
++  }
++
+   // History resumes exist to replay persisted events into the canonical
+   // timeline; the provider process is released once replay finishes so
+   // archived agents hold no resident runtime. Interactive work goes through
+diff --git a/packages/server/src/server/authorization/operation-permissions.ts b/packages/server/src/server/authorization/operation-permissions.ts
+index 00862ec..5066465 100644
+--- a/packages/server/src/server/authorization/operation-permissions.ts
++++ b/packages/server/src/server/authorization/operation-permissions.ts
+@@ -27,6 +27,7 @@ const INBOUND_PERMISSION = {
+   "agent.config.apply.request": ["workspace.write", "hub.execute"],
+   "agent.detach.request": "workspace.write",
+   "agent.fork_context.request": "workspace.read",
++  "agent.fork_exact.request": "workspace.write",
+   "agent.provider_subagents.list.request": "workspace.read",
+   "agent.background_work.list.request": "workspace.read",
+   "agent.background_work.stop.request": ["workspace.write", "hub.execute"],
+@@ -287,6 +288,7 @@ const OUTBOUND_PERMISSION = {
+   "agent.config.apply.response": ["workspace.write", "hub.execute"],
+   "agent.detach.response": "workspace.write",
+   "agent.fork_context.response": "workspace.read",
++  "agent.fork_exact.response": "workspace.write",
+   "agent.provider_subagents.list.response": "workspace.read",
+   "agent.provider_subagents.timeline.get.response": "workspace.read",
+   "agent.provider_subagents.update": "workspace.read",
+diff --git a/packages/server/src/server/session.ts b/packages/server/src/server/session.ts
+index bddc2c6..f03dd80 100644
+--- a/packages/server/src/server/session.ts
++++ b/packages/server/src/server/session.ts
+@@ -3493,6 +3493,8 @@ export class Session {
+         return this.handleAgentTimelineSubscription(msg, source);
+       case "agent.fork_context.request":
+         return this.handleAgentForkContextRequest(msg);
++      case "agent.fork_exact.request":
++        return this.handleAgentExactForkRequest(msg);
+       default:
+         return undefined;
+     }
+@@ -9899,6 +9901,88 @@ export class Session {
+     }
+   }
+ 
++  /**
++   * Copies a conversation exactly when the provider can fork it, then imports
++   * the copy as a new agent. A provider without a fork call answers
++   * `unsupported`, and the app keeps its summarised fork.
++   */
++  private async handleAgentExactForkRequest(
++    msg: Extract<SessionInboundMessage, { type: "agent.fork_exact.request" }>,
++  ): Promise<void> {
++    try {
++      const agent = this.agentManager.getAgent(msg.agentId);
++      if (!agent) {
++        throw new Error(`Unknown agent: ${msg.agentId}`);
++      }
++      const session = agent.session;
++      const forkSession = session?.forkSession;
++      if (!session || !forkSession) {
++        this.emit({
++          type: "agent.fork_exact.response",
++          payload: {
++            requestId: msg.requestId,
++            agentId: msg.agentId,
++            forkedAgentId: null,
++            agent: null,
++            unsupported: true,
++            error: null,
++          },
++        });
++        return;
++      }
++
++      if (!agent.workspaceId) {
++        throw new Error(`Agent has no workspace to hold its fork: ${msg.agentId}`);
++      }
++      const providerHandleId = await forkSession.call(session, agent.cwd);
++      const { snapshot, timelineSize } = await importProviderSession({
++        request: {
++          provider: agent.provider,
++          providerHandleId,
++          cwd: agent.cwd,
++          workspaceId: agent.workspaceId,
++          requestId: msg.requestId,
++        },
++        workspaceProvisioning: this.workspaceProvisioning,
++        agentManager: this.agentManager,
++        agentStorage: this.agentStorage,
++        logger: this.sessionLogger,
++      });
++      const agentPayload = await this.buildAgentPayload(snapshot);
++      this.sessionLogger.info(
++        { agentId: msg.agentId, forkedAgentId: snapshot.id, timelineSize },
++        "Copied an agent exactly",
++      );
++      this.emit({
++        type: "agent.fork_exact.response",
++        payload: {
++          requestId: msg.requestId,
++          agentId: msg.agentId,
++          forkedAgentId: snapshot.id,
++          agent: agentPayload,
++          unsupported: false,
++          error: null,
++        },
++      });
++    } catch (error) {
++      this.sessionLogger.error(
++        { err: error, agentId: msg.agentId },
++        "Failed to handle agent.fork_exact.request",
++      );
++      this.emit({
++        type: "agent.fork_exact.response",
++        payload: {
++          requestId: msg.requestId,
++          agentId: msg.agentId,
++          forkedAgentId: null,
++          agent: null,
++          unsupported: false,
++          error: error instanceof Error ? error.message : String(error),
++        },
++      });
++    }
++  }
++
+   private async prepareAgentMessage(agentId: string, text: string): Promise<void> {
+     await ensureAgentLoaded(agentId, {
+       agentManager: this.agentManager,
+diff --git a/packages/server/src/server/websocket-server.ts b/packages/server/src/server/websocket-server.ts
+index 069601d..1d9d5f1 100644
+--- a/packages/server/src/server/websocket-server.ts
++++ b/packages/server/src/server/websocket-server.ts
+@@ -2658,6 +2658,9 @@ export class VoiceAssistantWebSocketServer {
+         terminalsSurviveRestart: true,
+         // COMPAT(agentForkContext): added in v0.1.102, remove gate after 2026-12-28.
+         agentForkContext: true,
++        // Exact forks copy the provider's own conversation (ACP session/fork)
++        // instead of a summarised text attachment.
++        agentExactFork: true,
+         // COMPAT(agentForkContextCursor): added in v0.1.108, remove gate after 2027-01-14.
+         agentForkContextCursor: true,
+         // COMPAT(providerSubagents): added in v0.1.107, remove gate after 2027-01-12.

@@ -44,6 +44,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0016-cli-help-branding.patch` | `stard --help` says Star Desktop CLI; onboarding, pairing and hub commands hidden from help |
 | `0017-empty-state-wording.patch` | Empty workspace cards say Setup Star and Open a Star session |
 | `0018-scheme-classification.patch` | Link classification uses `STAR_LINK_SCHEME` everywhere |
+| `0019-exact-fork.patch` | Fork in a new tab is an exact copy for Star: the app asks the daemon, the daemon calls Star's ACP `session/fork` and opens the copy; other providers keep the summarised draft |
 
 
 ## Kept on purpose
