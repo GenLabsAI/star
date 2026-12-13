@@ -153,6 +153,9 @@ type Coordinator interface {
 	QueuedPrompts(sessionID string) int
 	QueuedPromptsList(sessionID string) []string
 	ClearQueue(sessionID string)
+	// RemoveQueuedPrompt removes one queued prompt by the position the
+	// user sees and returns its text.
+	RemoveQueuedPrompt(sessionID string, index int) (string, bool)
 	AddNote(sessionID, text string)
 	Summarize(context.Context, string, string) error
 	RestoreSummarize(context.Context, string) error
@@ -1973,6 +1976,10 @@ func (c *coordinator) CancelAll() {
 
 func (c *coordinator) ClearQueue(sessionID string) {
 	c.currentAgent().ClearQueue(sessionID)
+}
+
+func (c *coordinator) RemoveQueuedPrompt(sessionID string, index int) (string, bool) {
+	return c.currentAgent().RemoveQueuedPrompt(sessionID, index)
 }
 
 func (c *coordinator) AddNote(sessionID, text string) {

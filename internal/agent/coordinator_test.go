@@ -48,6 +48,7 @@ func (m *mockSessionAgent) IsBusy() bool                                   { ret
 func (m *mockSessionAgent) QueuedPrompts(sessionID string) int             { return 0 }
 func (m *mockSessionAgent) QueuedPromptsList(sessionID string) []string    { return nil }
 func (m *mockSessionAgent) ClearQueue(sessionID string)                    {}
+func (m *mockSessionAgent) RemoveQueuedPrompt(string, int) (string, bool)  { return "", false }
 func (m *mockSessionAgent) AddNote(sessionID, text string)                 {}
 func (m *mockSessionAgent) RestoreSummarize(context.Context, string) error { return nil }
 func (m *mockSessionAgent) SummarizePreview(context.Context, string, Model, string, fantasy.ProviderOptions, func(context.Context, *fantasy.ProviderError) error) (compaction.Preview, error) {

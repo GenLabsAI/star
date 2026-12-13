@@ -503,6 +503,10 @@ func (w *ClientWorkspace) AgentClearQueue(sessionID string) {
 	_ = w.client.ClearAgentSessionQueuedPrompts(context.Background(), w.workspaceID(), sessionID)
 }
 
+func (w *ClientWorkspace) AgentRemoveQueuedPrompt(ctx context.Context, sessionID string, index int) (string, error) {
+	return w.client.RemoveAgentSessionQueuedPrompt(ctx, w.workspaceID(), sessionID, index)
+}
+
 func (w *ClientWorkspace) AgentSetMain(agentID string) error {
 	if err := w.client.SetMainAgent(context.Background(), w.workspaceID(), agentID); err != nil {
 		return err
