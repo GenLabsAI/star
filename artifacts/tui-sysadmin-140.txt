@@ -13,27 +13,27 @@
  line 187                                                                                                │
                                                                                                          │  ◇
  line 188                                                                                                │
-                                                                                                         │  Modified Files ──────────────
+                                                                                                         │  Credits ─────────────────────
  line 189                                                                                                │
-                                                                                                         │  None
+                                                                                                         │  ● unknown · reading
  line 190                                                                                                │
-                                                                                                         │  LSPs ────────────────────────
+                                                                                                         │  Modified Files ──────────────
  line 191                                                                                                │
                                                                                                          │  None
  line 192                                                                                                │
-                                                                                                         │  MCPs ────────────────────────
+                                                                                                         │  LSPs ────────────────────────
  line 193                                                                                                │
                                                                                                          │  None
  line 194                                                                                                │
-                                                                                                         │  Skills ──────────────────────
+                                                                                                         │  MCPs ────────────────────────
  line 195                                                                                                │
-                                                                                                         │  ● crush-config
- line 196                                                                                                │  ● crush-hooks
-                                                                                                         │  ● jq
+                                                                                                         │  None
+ line 196                                                                                                │
+                                                                                                         │  Skills ──────────────────────
  line 197                                                                                                │
-                                                                                                         ┃
- line 198                                                                                                ┃
-                                                                                                         ┃
+                                                                                                         ┃  ● crush-config
+ line 198                                                                                                ┃  ● crush-hooks
+                                                                                                         ┃  ● jq
  line 199
 
 
