@@ -18,7 +18,7 @@ import (
 func newTestModeMenu(t *testing.T, current Mode, w, h int, pressed bool) (*ModeMenu, uv.ScreenBuffer) {
 	t.Helper()
 	sty := styles.CharmtonePantera()
-	d := NewModeMenu(&common.Common{Styles: &sty}, current, ModeNormal, image.Pt(1, h-2), pressed)
+	d := NewModeMenu(&common.Common{Styles: &sty}, current, ModeNone, image.Pt(1, h-2), pressed)
 	return d, drawModeMenu(d, w, h)
 }
 
@@ -55,7 +55,7 @@ func click(x, y int, button tea.MouseButton) tea.MouseClickMsg {
 func TestModeMenuOpensUpFromTheBadge(t *testing.T) {
 	t.Parallel()
 
-	d, _ := newTestModeMenu(t, ModeNormal, 100, 40, false)
+	d, _ := newTestModeMenu(t, ModeNone, 100, 40, false)
 	require.Equal(t, 1, d.frame.Min.X, "the menu lines up with the badge")
 	require.Equal(t, 38, d.frame.Max.Y, "the menu sits right on top of the badge")
 	require.True(t, d.HandlesHover(), "the menu focuses the mode under the pointer")
@@ -66,15 +66,15 @@ func TestModeMenuOpensUpFromTheBadge(t *testing.T) {
 func TestModeMenuHitRowsMatchWhatIsDrawn(t *testing.T) {
 	t.Parallel()
 
-	d, scr := newTestModeMenu(t, ModeYolo, 100, 40, false)
+	d, scr := newTestModeMenu(t, ModeSysadmin, 100, 40, false)
 	lines := strings.Split(screenText(scr), "\n")
 	for m, o := range modeOptions {
 		r := d.rows[m]
 		require.Contains(t, lines[r.Min.Y], Mode(m).title(), "first row of %s", o.name)
 		require.Contains(t, lines[r.Max.Y-1], o.desc, "last row of %s", o.name)
 	}
-	require.Contains(t, lines[d.rows[ModeYolo].Min.Y], "YOLO MODE ✓", "the current mode is checked after its name")
-	require.NotContains(t, lines[d.rows[ModeNormal].Min.Y], "✓")
+	require.Contains(t, lines[d.rows[ModeSysadmin].Min.Y], "SYSADMIN MODE ✓", "the current mode is checked after its name")
+	require.NotContains(t, lines[d.rows[ModePlan].Min.Y], "✓")
 }
 
 // The check mark is green whatever the mode it marks.
@@ -121,7 +121,7 @@ func TestModeMenuFocusTintsTheName(t *testing.T) {
 
 	descY := func(m Mode) int { return d.rows[m].Max.Y - 1 }
 	require.Equal(t, rgba(findCell(t, scr, descY(ModePlan), "P").Style.Fg),
-		rgba(findCell(t, scr, descY(ModeSysadmin), "N").Style.Fg), "descriptions keep one color")
+		rgba(findCell(t, scr, descY(ModeSysadmin), "B").Style.Fg), "descriptions keep one color")
 }
 
 // findCell returns the first cell on row y that holds content.
@@ -143,14 +143,14 @@ func TestModeMenuFitsTheScreen(t *testing.T) {
 
 	for _, size := range []struct{ w, h int }{{120, 40}, {60, 20}, {30, 12}, {20, 8}} {
 		sty := styles.CharmtonePantera()
-		d := NewModeMenu(&common.Common{Styles: &sty}, ModeNormal, ModeNormal, image.Pt(1, size.h-2), false)
+		d := NewModeMenu(&common.Common{Styles: &sty}, ModeNone, ModeNone, image.Pt(1, size.h-2), false)
 		lines := drawFits(t, d, size.w, size.h)
 		text := strings.Join(lines, "\n")
 		for _, o := range modeOptions {
 			require.Contains(t, text, strings.ToUpper(o.name), "%dx%d", size.w, size.h)
 		}
 		if size.h < 15 {
-			require.NotContains(t, text, modeOptions[ModeNormal].desc, "%dx%d", size.w, size.h)
+			require.NotContains(t, text, modeOptions[ModePlan].desc, "%dx%d", size.w, size.h)
 		}
 	}
 }
@@ -158,31 +158,33 @@ func TestModeMenuFitsTheScreen(t *testing.T) {
 func TestModeMenuKeys(t *testing.T) {
 	t.Parallel()
 
-	d, _ := newTestModeMenu(t, ModeNormal, 100, 40, false)
-	require.Equal(t, ModeNormal, d.selected, "the current mode starts focused")
+	d, _ := newTestModeMenu(t, ModeNone, 100, 40, false)
+	require.Equal(t, ModeNone, d.selected, "plain coding has no mode focused")
 
 	require.Nil(t, d.HandleMsg(modeKey("up")))
 	require.Equal(t, ModeSysadmin, d.selected, "up wraps to the last mode")
 	require.Nil(t, d.HandleMsg(modeKey("down")))
-	require.Equal(t, ModeNormal, d.selected, "down wraps to the first mode")
+	require.Equal(t, ModeYeehaw, d.selected, "down moves to the next mode")
+	require.Nil(t, d.HandleMsg(modeKey("down")))
+	require.Equal(t, ModePlan, d.selected, "down wraps to the first mode")
 	require.Nil(t, d.HandleMsg(modeKey("j")))
 	require.Nil(t, d.HandleMsg(modeKey("j")))
-	require.Equal(t, ModeYolo, d.selected)
+	require.Equal(t, ModeYeehaw, d.selected)
 	require.Nil(t, d.HandleMsg(modeKey("k")))
-	require.Equal(t, ModePlan, d.selected)
+	require.Equal(t, ModeSysadmin, d.selected)
 
-	require.Equal(t, ActionSelectMode{Mode: ModePlan}, d.HandleMsg(modeKey("enter")))
-	for i, want := range []Mode{ModeNormal, ModePlan, ModeYolo, ModeSysadmin} {
+	require.Equal(t, ActionSelectMode{Mode: ModeSysadmin}, d.HandleMsg(modeKey("enter")))
+	for i, want := range []Mode{ModePlan, ModeSysadmin, ModeYeehaw} {
 		require.Equal(t, ActionSelectMode{Mode: want}, d.HandleMsg(modeKey(string(rune('1'+i)))))
 	}
-	require.Nil(t, d.HandleMsg(modeKey("5")))
+	require.Nil(t, d.HandleMsg(modeKey("4")))
 	require.IsType(t, ActionClose{}, d.HandleMsg(modeKey("esc")))
 }
 
 func TestModeMenuMouse(t *testing.T) {
 	t.Parallel()
 
-	d, _ := newTestModeMenu(t, ModeNormal, 100, 40, false)
+	d, _ := newTestModeMenu(t, ModeNone, 100, 40, false)
 
 	x, y := modePoint(d, ModeSysadmin)
 	require.Nil(t, d.HandleMsg(tea.MouseMotionMsg(tea.Mouse{X: x, Y: y})))
@@ -193,9 +195,9 @@ func TestModeMenuMouse(t *testing.T) {
 	require.Nil(t, d.HandleMsg(tea.MouseMotionMsg(tea.Mouse{X: 90, Y: 5})))
 	require.Equal(t, ModePlan, d.selected, "leaving the menu keeps the focus")
 
-	x, y = modePoint(d, ModeYolo)
-	require.Equal(t, ActionSelectMode{Mode: ModeYolo}, d.HandleMsg(click(x, y, tea.MouseLeft)))
-	require.Equal(t, ActionSetDefaultMode{Mode: ModeYolo}, d.HandleMsg(click(x, y, tea.MouseRight)),
+	x, y = modePoint(d, ModeYeehaw)
+	require.Equal(t, ActionSelectMode{Mode: ModeYeehaw}, d.HandleMsg(click(x, y, tea.MouseLeft)))
+	require.Equal(t, ActionSetDefaultMode{Mode: ModeYeehaw}, d.HandleMsg(click(x, y, tea.MouseRight)),
 		"a right-click makes the mode the default")
 	require.Nil(t, d.HandleMsg(click(x, y, tea.MouseMiddle)), "other buttons do nothing")
 	require.Nil(t, d.HandleMsg(click(d.frame.Min.X+3, d.frame.Min.Y, tea.MouseRight)),
@@ -215,46 +217,46 @@ func TestModeMenuDragToPick(t *testing.T) {
 		return tea.MouseReleaseMsg(tea.Mouse{X: x, Y: y, Button: tea.MouseLeft})
 	}
 
-	d, _ := newTestModeMenu(t, ModeNormal, 100, 40, true)
-	x, y := modePoint(d, ModeYolo)
+	d, _ := newTestModeMenu(t, ModeNone, 100, 40, true)
+	x, y := modePoint(d, ModeYeehaw)
 	require.Nil(t, d.HandleMsg(tea.MouseMotionMsg(tea.Mouse{X: x, Y: y, Button: tea.MouseLeft})))
-	require.Equal(t, ActionSelectMode{Mode: ModeYolo}, d.HandleMsg(release(x, y)))
+	require.Equal(t, ActionSelectMode{Mode: ModeYeehaw}, d.HandleMsg(release(x, y)))
 
-	d, _ = newTestModeMenu(t, ModeNormal, 100, 40, true)
+	d, _ = newTestModeMenu(t, ModeNone, 100, 40, true)
 	require.Nil(t, d.HandleMsg(release(2, 38)), "releasing on the badge keeps the menu open")
 	require.Nil(t, d.HandleMsg(release(x, y)), "a release with no press picks nothing")
 
 	// A press on the menu's frame waits for a drag onto a mode too.
 	require.Nil(t, d.HandleMsg(click(d.frame.Min.X+3, d.frame.Min.Y, tea.MouseLeft)))
-	require.Equal(t, ActionSelectMode{Mode: ModeYolo}, d.HandleMsg(release(x, y)))
+	require.Equal(t, ActionSelectMode{Mode: ModeYeehaw}, d.HandleMsg(release(x, y)))
 }
 
 func TestModeMenuFollowsItsAnchor(t *testing.T) {
 	t.Parallel()
 
-	d, _ := newTestModeMenu(t, ModeNormal, 100, 40, false)
+	d, _ := newTestModeMenu(t, ModeNone, 100, 40, false)
 	d.SetAnchor(image.Pt(1, 28))
 	drawModeMenu(d, 100, 40)
 	require.Equal(t, 28, d.frame.Max.Y, "a resize moves the menu with its badge")
 }
 
-// The default mode carries a tag before its number, except Normal, whose
-// name already says it, and the menu keeps its size when the default moves.
+// The default mode carries a tag before its number, and the menu keeps its
+// size when the default moves.
 func TestModeMenuTagsTheDefault(t *testing.T) {
 	t.Parallel()
 
-	d, scr := newTestModeMenu(t, ModeNormal, 100, 40, false)
+	d, scr := newTestModeMenu(t, ModePlan, 100, 40, false)
 	frame := d.frame
 	lines := strings.Split(screenText(scr), "\n")
-	require.Equal(t, "NORMAL MODE ✓ 1", rowWords(lines[d.rows[ModeNormal].Min.Y]))
-	for _, m := range []Mode{ModePlan, ModeYolo, ModeSysadmin} {
+	require.Equal(t, "PLAN MODE ✓ 1", rowWords(lines[d.rows[ModePlan].Min.Y]))
+	for _, m := range []Mode{ModeSysadmin, ModeYeehaw} {
 		require.NotContains(t, lines[d.rows[m].Min.Y], "(default)")
 	}
 
-	d.SetDefaultMode(ModeYolo)
+	d.SetDefaultMode(ModeSysadmin)
 	lines = strings.Split(screenText(drawModeMenu(d, 100, 40)), "\n")
-	require.Equal(t, "YOLO MODE (default) 3", rowWords(lines[d.rows[ModeYolo].Min.Y]))
-	require.NotContains(t, lines[d.rows[ModeNormal].Min.Y], "(default)")
+	require.Equal(t, "SYSADMIN MODE (default) 2", rowWords(lines[d.rows[ModeSysadmin].Min.Y]))
+	require.NotContains(t, lines[d.rows[ModePlan].Min.Y], "(default)")
 	require.Equal(t, frame, d.frame, "moving the default does not resize the menu")
 }
 
@@ -262,19 +264,19 @@ func TestModeMenuTagsTheDefault(t *testing.T) {
 func TestModeMenuShiftSetsTheDefault(t *testing.T) {
 	t.Parallel()
 
-	d, _ := newTestModeMenu(t, ModeNormal, 100, 40, false)
+	d, _ := newTestModeMenu(t, ModeNone, 100, 40, false)
 	d.HandleMsg(modeKey("down"))
 	require.Equal(t, ActionSetDefaultMode{Mode: ModePlan},
 		d.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift}))
 	require.Equal(t, ActionSetDefaultMode{Mode: ModePlan},
 		d.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter, Text: "\r", Mod: tea.ModShift}))
-	require.Equal(t, ActionSetDefaultMode{Mode: ModeYolo},
+	require.Equal(t, ActionSetDefaultMode{Mode: ModeYeehaw},
 		d.HandleMsg(tea.KeyPressMsg{Code: '3', Text: "#", Mod: tea.ModShift}))
-	require.Equal(t, ActionSelectMode{Mode: ModeYolo}, d.HandleMsg(modeKey("3")), "a plain number still switches")
+	require.Equal(t, ActionSelectMode{Mode: ModeYeehaw}, d.HandleMsg(modeKey("3")), "a plain number still switches")
 
-	d, _ = newTestModeMenu(t, ModeNormal, 100, 40, true)
-	x, y := modePoint(d, ModeYolo)
-	require.Equal(t, ActionSetDefaultMode{Mode: ModeYolo},
+	d, _ = newTestModeMenu(t, ModeNone, 100, 40, true)
+	x, y := modePoint(d, ModeYeehaw)
+	require.Equal(t, ActionSetDefaultMode{Mode: ModeYeehaw},
 		d.HandleMsg(tea.MouseReleaseMsg(tea.Mouse{X: x, Y: y, Button: tea.MouseLeft, Mod: tea.ModShift})),
 		"letting go of a drag with shift held sets the default")
 	x, y = modePoint(d, ModePlan)
@@ -288,22 +290,25 @@ func TestModeMenuShiftSetsTheDefault(t *testing.T) {
 func TestModeMenuNumberKeysOnAnyLayout(t *testing.T) {
 	t.Parallel()
 
-	d, _ := newTestModeMenu(t, ModeNormal, 100, 40, false)
+	d, _ := newTestModeMenu(t, ModeNone, 100, 40, false)
+	// Sysadmin is already the default, so setting it again does not stop to
+	// ask for confirmation and the picks below answer directly.
+	d.SetDefaultMode(ModeSysadmin)
 	for _, tc := range []struct {
 		name string
 		key  tea.KeyPressMsg
 		want Action
 	}{
-		{"US 1", tea.KeyPressMsg{Code: '1', Text: "1"}, ActionSelectMode{Mode: ModeNormal}},
-		{"US shift+2", tea.KeyPressMsg{Code: '2', ShiftedCode: '@', Text: "@", Mod: tea.ModShift}, ActionSetDefaultMode{Mode: ModePlan}},
-		{"Programmer Dvorak key in the 1 position types &", tea.KeyPressMsg{Code: '&', BaseCode: '1', Text: "&"}, ActionSelectMode{Mode: ModeNormal}},
-		{"Programmer Dvorak shift and the 3 key", tea.KeyPressMsg{Code: '{', ShiftedCode: '5', BaseCode: '3', Text: "5", Mod: tea.ModShift}, ActionSetDefaultMode{Mode: ModeYolo}},
-		{"Programmer Dvorak types the digit 1", tea.KeyPressMsg{Code: '(', ShiftedCode: '1', BaseCode: '5', Text: "1", Mod: tea.ModShift}, ActionSelectMode{Mode: ModeNormal}},
-		{"a terminal without alternate keys sends the digit", tea.KeyPressMsg{Code: '4', Text: "4"}, ActionSelectMode{Mode: ModeSysadmin}},
-		// Ghostty leaves the key's position out when the typed text is it.
-		{"Ghostty: shift and the & key in the 1 spot types 1", tea.KeyPressMsg{Code: '&', ShiftedCode: '1', Text: "1", Mod: tea.ModShift}, ActionSetDefaultMode{Mode: ModeNormal}},
-		{"Ghostty: shift and the ( key in the 5 spot types 1", tea.KeyPressMsg{Code: '(', ShiftedCode: '1', BaseCode: '5', Text: "1", Mod: tea.ModShift}, ActionSelectMode{Mode: ModeNormal}},
-		{"Ghostty: US shift+1", tea.KeyPressMsg{Code: '1', ShiftedCode: '!', Text: "!", Mod: tea.ModShift}, ActionSetDefaultMode{Mode: ModeNormal}},
+		{"US 1", tea.KeyPressMsg{Code: '1', Text: "1"}, ActionSelectMode{Mode: ModePlan}},
+		{"US shift+2", tea.KeyPressMsg{Code: '2', ShiftedCode: '@', Text: "@", Mod: tea.ModShift}, ActionSetDefaultMode{Mode: ModeSysadmin}},
+		{"Programmer Dvorak key in the 1 position types &", tea.KeyPressMsg{Code: '&', BaseCode: '1', Text: "&"}, ActionSelectMode{Mode: ModePlan}},
+		{"Programmer Dvorak shift and the 3 key", tea.KeyPressMsg{Code: '{', ShiftedCode: '5', BaseCode: '3', Text: "5", Mod: tea.ModShift}, ActionSetDefaultMode{Mode: ModeYeehaw}},
+		{"Programmer Dvorak types the digit 1", tea.KeyPressMsg{Code: '(', ShiftedCode: '1', BaseCode: '5', Text: "1", Mod: tea.ModShift}, ActionSelectMode{Mode: ModePlan}},
+		{"a terminal without alternate keys sends the digit", tea.KeyPressMsg{Code: '4', Text: "4"}, nil},
+		// Ghostty leaves out the key's position out when the typed text is it.
+		{"Ghostty: shift and the & key in the 1 spot types 1", tea.KeyPressMsg{Code: '&', ShiftedCode: '1', Text: "1", Mod: tea.ModShift}, ActionSetDefaultMode{Mode: ModePlan}},
+		{"Ghostty: shift and the ( key in the 5 spot types 1", tea.KeyPressMsg{Code: '(', ShiftedCode: '1', BaseCode: '5', Text: "1", Mod: tea.ModShift}, ActionSelectMode{Mode: ModePlan}},
+		{"Ghostty: US shift+1", tea.KeyPressMsg{Code: '1', ShiftedCode: '!', Text: "!", Mod: tea.ModShift}, ActionSetDefaultMode{Mode: ModePlan}},
 		{"German AltGr+Q types @", tea.KeyPressMsg{Code: '@', BaseCode: 'q', Text: "@"}, nil},
 		{"legacy shift+2 is just a symbol", tea.KeyPressMsg{Code: '@', Text: "@"}, nil},
 		{"ctrl+1 is not a pick", tea.KeyPressMsg{Code: '1', Mod: tea.ModCtrl}, nil},
@@ -318,7 +323,9 @@ func TestModeMenuNumberKeysOnAnyLayout(t *testing.T) {
 func TestModeMenuNumberKeysWithoutKeyPositions(t *testing.T) {
 	t.Parallel()
 
-	d, _ := newTestModeMenu(t, ModeNormal, 100, 40, false)
+	d, _ := newTestModeMenu(t, ModeNone, 100, 40, false)
+	// Sysadmin is already the default, so its picks answer directly.
+	d.SetDefaultMode(ModeSysadmin)
 	at := tea.KeyPressMsg{Code: '@', Text: "@"}
 	require.Nil(t, d.HandleMsg(at), "a terminal that reports positions sends the digit instead")
 
@@ -327,8 +334,8 @@ func TestModeMenuNumberKeysWithoutKeyPositions(t *testing.T) {
 		require.Equal(t, ActionSetDefaultMode{Mode: Mode(i)},
 			d.HandleMsg(tea.KeyPressMsg{Code: rune(sym[0]), Text: sym}), sym)
 	}
-	require.IsType(t, ActionCmd{}, d.HandleMsg(tea.KeyPressMsg{Code: '$', Text: "$"}), "Sysadmin still asks twice")
-	require.Equal(t, ActionSelectMode{Mode: ModePlan}, d.HandleMsg(modeKey("2")), "a plain number still switches")
+	require.Nil(t, d.HandleMsg(tea.KeyPressMsg{Code: '$', Text: "$"}), "there is no fourth mode")
+	require.Equal(t, ActionSelectMode{Mode: ModeSysadmin}, d.HandleMsg(modeKey("2")), "a plain number still switches")
 	require.Nil(t, d.HandleMsg(tea.KeyPressMsg{Code: '%', Text: "%"}))
 }
 
@@ -338,14 +345,14 @@ func TestModeMenuNumberKeysWithoutKeyPositions(t *testing.T) {
 func TestModeMenuDefaultKey(t *testing.T) {
 	t.Parallel()
 
-	d, _ := newTestModeMenu(t, ModeNormal, 100, 40, false)
+	d, _ := newTestModeMenu(t, ModeNone, 100, 40, false)
 	dKey := tea.KeyPressMsg{Code: 'd', Text: "d"}
 	require.Nil(t, d.HandleMsg(dKey))
 	lines := strings.Split(screenText(drawModeMenu(d, 100, 40)), "\n")
 	require.Contains(t, lines[d.frame.Min.Y], "Set default", "the title says what the next pick does")
-	require.Equal(t, "1-4/enter", d.ShortHelp()[0].Help().Key)
-	require.Equal(t, ActionSetDefaultMode{Mode: ModeYolo}, d.HandleMsg(modeKey("3")))
-	require.Equal(t, ActionSelectMode{Mode: ModeYolo}, d.HandleMsg(modeKey("3")), "it is used up by one pick")
+	require.Equal(t, "1-3/enter", d.ShortHelp()[0].Help().Key)
+	require.Equal(t, ActionSetDefaultMode{Mode: ModeYeehaw}, d.HandleMsg(modeKey("3")))
+	require.Equal(t, ActionSelectMode{Mode: ModeYeehaw}, d.HandleMsg(modeKey("3")), "it is used up by one pick")
 	require.Equal(t, "shift+enter", d.ShortHelp()[1].Help().Key, "where shift works, the hint is shift")
 	d.SetKeyPositions(false)
 	require.Equal(t, "d", d.ShortHelp()[1].Help().Key, "where it doesn't, as in tmux, the hint is d")
@@ -357,7 +364,7 @@ func TestModeMenuDefaultKey(t *testing.T) {
 
 	d.HandleMsg(dKey)
 	require.Nil(t, d.HandleMsg(modeKey("esc")), "esc cancels it without closing the menu")
-	require.Equal(t, ActionSelectMode{Mode: ModeNormal}, d.HandleMsg(modeKey("1")))
+	require.Equal(t, ActionSelectMode{Mode: ModePlan}, d.HandleMsg(modeKey("1")))
 
 	d.HandleMsg(dKey)
 	x, y := modePoint(d, ModePlan)
@@ -366,9 +373,9 @@ func TestModeMenuDefaultKey(t *testing.T) {
 	// Sysadmin still needs asking twice, and the default key in between
 	// keeps the first request.
 	d.HandleMsg(dKey)
-	require.IsType(t, ActionCmd{}, d.HandleMsg(modeKey("4")))
+	require.IsType(t, ActionCmd{}, d.HandleMsg(modeKey("2")))
 	d.HandleMsg(dKey)
-	require.Equal(t, ActionSetDefaultMode{Mode: ModeSysadmin}, d.HandleMsg(modeKey("4")))
+	require.Equal(t, ActionSetDefaultMode{Mode: ModeSysadmin}, d.HandleMsg(modeKey("2")))
 }
 
 // Making Sysadmin the default starts every session with nothing blocked, so
@@ -376,23 +383,23 @@ func TestModeMenuDefaultKey(t *testing.T) {
 func TestModeMenuConfirmsSysadminDefault(t *testing.T) {
 	t.Parallel()
 
-	d, _ := newTestModeMenu(t, ModeNormal, 100, 40, false)
-	shift4 := tea.KeyPressMsg{Code: '4', Mod: tea.ModShift}
+	d, _ := newTestModeMenu(t, ModeNone, 100, 40, false)
+	shift2 := tea.KeyPressMsg{Code: '2', Mod: tea.ModShift}
 
-	require.IsType(t, ActionCmd{}, d.HandleMsg(shift4), "the first request only warns")
+	require.IsType(t, ActionCmd{}, d.HandleMsg(shift2), "the first request only warns")
 	lines := strings.Split(screenText(drawModeMenu(d, 100, 40)), "\n")
 	require.Contains(t, lines[d.rows[ModeSysadmin].Min.Y], "(again to confirm)")
 	require.Nil(t, d.HandleMsg(tea.KeyPressMsg{Code: tea.KeyLeftShift, Mod: tea.ModShift}), "pressing shift alone keeps it pending")
-	require.Equal(t, ActionSetDefaultMode{Mode: ModeSysadmin}, d.HandleMsg(shift4))
+	require.Equal(t, ActionSetDefaultMode{Mode: ModeSysadmin}, d.HandleMsg(shift2))
 
-	require.IsType(t, ActionCmd{}, d.HandleMsg(shift4))
+	require.IsType(t, ActionCmd{}, d.HandleMsg(shift2))
 	d.HandleMsg(modeKey("down"))
-	require.IsType(t, ActionCmd{}, d.HandleMsg(shift4), "anything in between cancels it")
+	require.IsType(t, ActionCmd{}, d.HandleMsg(shift2), "anything in between cancels it")
 
 	x, y := modePoint(d, ModeSysadmin)
 	right := tea.MouseClickMsg(tea.Mouse{X: x, Y: y, Button: tea.MouseRight})
 	release := tea.MouseReleaseMsg(tea.Mouse{X: x, Y: y, Button: tea.MouseRight})
-	d, _ = newTestModeMenu(t, ModeNormal, 100, 40, false)
+	d, _ = newTestModeMenu(t, ModeNone, 100, 40, false)
 	require.IsType(t, ActionCmd{}, d.HandleMsg(right))
 	require.Nil(t, d.HandleMsg(release), "letting go of the first click keeps it pending")
 	require.Equal(t, ActionSetDefaultMode{Mode: ModeSysadmin}, d.HandleMsg(right))

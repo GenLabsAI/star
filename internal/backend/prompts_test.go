@@ -172,69 +172,6 @@ func TestRootSessionID(t *testing.T) {
 // client switching into a session with a pending permission request
 // re-receives the request on the workspace event stream, while
 // switching to an unrelated session delivers nothing.
-func TestSetCurrentSession_RepublishesPendingPermission(t *testing.T) {
-	t.Parallel()
-	b, ws, a := newPromptsTestBackend(t)
-	ctx := context.Background()
-
-	events, err := b.SubscribeEvents(ctx, ws.ID)
-	require.NoError(t, err)
-
-	reqCtx, cancelReq := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		_, _ = a.Permissions.Request(reqCtx, permission.CreatePermissionRequest{
-			SessionID:  "s-1",
-			ToolCallID: "tc-1",
-			ToolName:   "bash",
-			Action:     "execute",
-			Path:       ws.Path,
-		})
-	}()
-	defer func() { cancelReq(); <-done }()
-
-	var active permission.PermissionRequest
-	require.Eventually(t, func() bool {
-		pending := a.Permissions.ActiveRequests()
-		if len(pending) == 0 {
-			return false
-		}
-		active = pending[0]
-		return true
-	}, 10*time.Second, 5*time.Millisecond, "request must be pending")
-	require.Equal(t, "tc-1", active.ToolCallID)
-
-	// Absorb the original publish, then attach a client.
-	drainQuiet(events, 300*time.Millisecond)
-
-	cid := uuid.New().String()
-	require.NoError(t, b.AttachClient(ws.ID, cid))
-
-	// Switching to an unrelated session must not re-publish.
-	require.NoError(t, b.SetCurrentSession(ctx, ws.ID, cid, "s-2"))
-	select {
-	case ev := <-events:
-		t.Fatalf("unexpected event for unrelated session: %v", ev)
-	case <-time.After(200 * time.Millisecond):
-	}
-
-	// Switching to the owning session must re-publish the request.
-	require.NoError(t, b.SetCurrentSession(ctx, ws.ID, cid, "s-1"))
-	select {
-	case ev := <-events:
-		reqEv, ok := ev.Payload.(pubsub.Event[permission.PermissionRequest])
-		require.True(t, ok, "expected permission request event, got %T", ev.Payload)
-		require.Equal(t, "s-1", reqEv.Payload.SessionID)
-		require.Equal(t, "tc-1", reqEv.Payload.ToolCallID)
-		require.Equal(t, active.ID, reqEv.Payload.ID, "same pending request")
-	case <-time.After(10 * time.Second):
-		t.Fatal("expected re-published permission request")
-	}
-}
-
-// TestSetCurrentSession_RepublishesPendingQuestion verifies the same
-// re-delivery for a pending question batch.
 func TestSetCurrentSession_RepublishesPendingQuestion(t *testing.T) {
 	t.Parallel()
 	b, ws, a := newPromptsTestBackend(t)

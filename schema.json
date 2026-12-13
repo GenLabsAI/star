@@ -997,6 +997,11 @@
           "description": "Automatically setup LSPs based on root markers",
           "default": true
         },
+        "worktree_isolation": {
+          "type": "boolean",
+          "description": "Auto-create git worktrees for subagent isolation",
+          "default": false
+        },
         "progress": {
           "type": "boolean",
           "description": "Show indeterminate progress updates during long operations",
@@ -1097,13 +1102,11 @@
         "default_mode": {
           "type": "string",
           "enum": [
-            "normal",
-            "yolo",
+            "plan",
             "sysadmin",
-            "plan"
+            "yeehaw"
           ],
-          "description": "Mode Crush starts in. yolo and sysadmin skip permission prompts (sysadmin also allows dangerous commands), plan starts the planning agent. The -y and -yy flags, --sysadmin, and --normal take precedence over yolo and sysadmin. crush run ignores this setting.",
-          "default": "yolo"
+          "description": "Named mode Crush starts in. plan starts the planning agent, sysadmin blocks nothing, yeehaw runs unattended. Star never asks for permission in any mode; use permission hooks to refuse a call."
         }
       },
       "additionalProperties": false,
@@ -1131,7 +1134,7 @@
             ]
           },
           "type": "array",
-          "description": "Extra shell commands to treat as dangerous (prompted for in normal mode)"
+          "description": "Extra shell commands to treat as dangerous (refused except in sysadmin and yeehaw mode)"
         },
         "allowed_commands": {
           "items": {

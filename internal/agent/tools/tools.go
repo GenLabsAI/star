@@ -132,7 +132,7 @@ func withToolOutcome(resp fantasy.ToolResponse, outcome message.ToolResultOutcom
 func NewPlanModeDeniedResponse() fantasy.ToolResponse {
 	// Do not set StopTurn = true. In Plan Mode, the agent is expected to
 	// continue reading and planning even if a destructive command is blocked.
-	return fantasy.NewTextErrorResponse("Action denied: Crush is in Plan Mode (read-only). To execute this command, ask the user to switch to Normal or Yolo mode.")
+	return fantasy.NewTextErrorResponse("Action denied: Star is in Plan Mode (read-only). Ask the user to leave plan mode to run this command.")
 }
 
 // ghAvailable indicates whether the `gh` CLI is available on PATH.

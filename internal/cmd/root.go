@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	_ "embed"
 	"errors"
@@ -74,10 +73,15 @@ func init() {
 	rootCmd.PersistentFlags().BoolP("debug", "d", false, "Debug")
 	rootCmd.PersistentFlags().StringVarP(&clientHost, "host", "H", server.DefaultHost(), "Connect to a specific star server host (for advanced users)")
 	rootCmd.Flags().BoolP("help", "h", false, "Help")
-	rootCmd.PersistentFlags().CountP("yolo", "y", "Skip permission prompts: -y to stop being asked and block dangerous commands, -yy or --sysadmin to allow them too")
-	rootCmd.PersistentFlags().Bool("sysadmin", false, "Skip permission prompts and allow dangerous commands, same as -yy")
-	rootCmd.PersistentFlags().Bool("yeehaw", false, "Fully autonomous YOLO mode: never stops for user input")
-	rootCmd.PersistentFlags().Bool("normal", false, "Ask before running commands that need permission, overriding a yolo or sysadmin default_mode")
+	// -y, --yolo, -yy and --normal are kept only to say plainly that those
+	// modes are gone. -yy still asks for sysadmin, the mode that keeps the
+	// same spelling. Nothing reads yolo or normal for behaviour.
+	rootCmd.PersistentFlags().CountP("yolo", "y", "Removed. Star never asks for permission; use --yeehaw to run unattended")
+	rootCmd.PersistentFlags().Bool("sysadmin", false, "Block nothing: -yy or --sysadmin")
+	rootCmd.PersistentFlags().Bool("yeehaw", false, "Run unattended: never stop for user input")
+	rootCmd.PersistentFlags().Bool("normal", false, "Removed. Star never asks for permission; use a permission hook to refuse a call")
+	_ = rootCmd.PersistentFlags().MarkHidden("yolo")
+	_ = rootCmd.PersistentFlags().MarkHidden("normal")
 	rootCmd.MarkFlagsMutuallyExclusive("yolo", "sysadmin", "normal")
 	rootCmd.PersistentFlags().Bool("clean", false, "Start without reading any config, plugins, skills, context files, custom commands, or saved sessions")
 	rootCmd.PersistentFlags().StringSlice("channels", nil, "MCP servers to enable as channels (repeatable), e.g. --channels server:webhook")
@@ -123,6 +127,7 @@ var rootCmd = &cobra.Command{
 				return err
 			}
 		}
+		warnRemovedModeFlags(cmd)
 		return resolveFlagPaths(cmd)
 	},
 	Example: `
@@ -138,18 +143,12 @@ cat README.md | star run "make this more glamorous" > GLAMOROUS_README.md
 # Run with debug logging in a specific directory
 star --debug --cwd /path/to/project
 
-# Run in yolo mode (skip permission prompts, block dangerous commands)
-star -y
-
-# Run in sysadmin mode (skip prompts and allow dangerous commands too)
+# Block nothing at all (sysadmin mode)
 star -yy
 star --sysadmin
 
-# Run fully autonomously, driving itself until the task is done
+# Run fully autonomously, driving itself until the task is done (yeehaw mode)
 star --yeehaw
-
-# Ask for permission again, even when default_mode is yolo or sysadmin
-crush --normal
 
 # Run with custom data directory
 star --data-dir /path/to/custom/.crush
@@ -311,10 +310,10 @@ func takeResumeToken() string {
 // resumeCommand returns the command a terminal runs to bring Crush back after
 // it restarts, without the session, which the UI adds. It keeps the flags
 // that say where sessions live, so the session is found again, and the
-// prompt overrides, so the agent behaves the same. It drops --yolo,
-// --sysadmin, and --channels on purpose: a terminal resumes without asking
-// the user, so a resumed Crush must not skip permission prompts or act on
-// outside events unless the user opts in again.
+// prompt overrides, so the agent behaves the same. It drops --sysadmin and
+// --channels on purpose: a terminal resumes without asking the user, so a
+// resumed Star must not block every command or act on outside events unless
+// the user opts in again.
 func resumeCommand(cmd *cobra.Command) []string {
 	exe := os.Args[0]
 	if !filepath.IsAbs(exe) && filepath.Base(exe) != exe {
@@ -532,24 +531,39 @@ func setupWorkspace(cmd *cobra.Command) (workspace.Workspace, func(), error) {
 // rather than being spelled out twice.
 const sysadminModeWarning = "Warning: sysadmin mode is active. Every command is auto-approved, and the block list that catches dangerous commands at run time is switched off."
 
-// requestedPermissionMode returns the permission mode the command line asks
-// for, or "" when it leaves the choice to options.default_mode. `crush run`
-// never takes yolo or sysadmin from default_mode, just as it never starts in
-// plan mode: default_mode only shapes interactive sessions, so a headless run
-// skips prompts and the dangerous command block list only when -y, -yy, or
-// --sysadmin says so.
+// removedYoloWarning and removedNormalWarning are the plain sentences a
+// removed mode flag prints. They name the mode, say it is gone, and name
+// what to use instead of it.
+const (
+	removedYoloWarning   = "yolo mode is gone: Star never asks for permission. Use --yeehaw to run unattended, or a permission hook to refuse a call."
+	removedNormalWarning = "normal mode is gone: Star never asks for permission. Use a permission hook to refuse a call."
+)
+
+// warnRemovedModeFlags tells the user that a removed mode flag no longer
+// selects a mode. It never stops the run: a script that passes -y still
+// starts, and the person who typed it learns what replaced it.
+func warnRemovedModeFlags(cmd *cobra.Command) {
+	w := cmd.ErrOrStderr()
+	if count, _ := cmd.Flags().GetCount("yolo"); count == 1 {
+		fmt.Fprintln(w, removedYoloWarning)
+	}
+	if normal, _ := cmd.Flags().GetBool("normal"); normal {
+		fmt.Fprintln(w, removedNormalWarning)
+	}
+}
+
+// requestedPermissionMode returns the named mode the command line asks for,
+// or "" when it leaves the choice to options.default_mode. -y and --normal
+// no longer select anything; -yy and --sysadmin still select sysadmin.
 func requestedPermissionMode(cmd *cobra.Command) proto.WorkspacePermissionMode {
 	yoloCount, _ := cmd.Flags().GetCount("yolo")
 	yeehaw, _ := cmd.Flags().GetBool("yeehaw")
 	sysadmin, _ := cmd.Flags().GetBool("sysadmin")
-	normal, _ := cmd.Flags().GetBool("normal")
 	switch {
-	case yeehaw || yoloCount == 1:
-		return proto.WorkspacePermissionModeYolo
+	case yeehaw:
+		return proto.WorkspacePermissionModeYeehaw
 	case sysadmin || yoloCount > 1:
 		return proto.WorkspacePermissionModeSysadmin
-	case normal || cmd.Name() == "run":
-		return proto.WorkspacePermissionModeNormal
 	}
 	return ""
 }
@@ -582,22 +596,12 @@ func setupLocalWorkspace(cmd *cobra.Command, store *config.ConfigStore) (workspa
 		if mode := requestedPermissionMode(cmd); mode != "" {
 			o.PermissionMode = proto.ProtoModeToPermission(mode)
 		}
-		switch {
-		case yeehaw:
-			o.SkipPermissionRequests = true
-			o.PermissionMode = permission.PermissionModeYolo
-			o.PermissionModeName = permission.ModeYeehaw
-			o.YeehawMode = true
-		case o.PermissionMode.SkipsPrompts():
-			o.SkipPermissionRequests = true
-			if o.PermissionMode == permission.PermissionModeSysadmin {
-				o.PermissionModeName = permission.ModeSysadmin
-			} else {
-				o.PermissionModeName = permission.ModeYolo
-			}
+		if yeehaw {
+			o.PermissionMode = permission.ModeYeehaw
 		}
+		o.YeehawMode = o.PermissionMode == permission.ModeYeehaw
 	})
-	if store.Overrides().PermissionMode == permission.PermissionModeSysadmin {
+	if store.Overrides().PermissionMode == permission.ModeSysadmin {
 		fmt.Fprintln(os.Stderr, sysadminModeWarning)
 	}
 
@@ -719,7 +723,6 @@ func connectToServer(cmd *cobra.Command) (*client.Client, *proto.Workspace, func
 	}
 
 	debug, _ := cmd.Flags().GetBool("debug")
-	yoloCount, _ := cmd.Flags().GetCount("yolo")
 	yeehaw, _ := cmd.Flags().GetBool("yeehaw")
 	channels, _ := cmd.Flags().GetStringSlice("channels")
 	dataDir, _ := cmd.Flags().GetString("data-dir")
@@ -745,7 +748,6 @@ func connectToServer(cmd *cobra.Command) (*client.Client, *proto.Workspace, func
 		Path:           cwd,
 		DataDir:        dataDir,
 		Debug:          debug,
-		YOLO:           yoloCount > 0 || yeehaw,
 		Yeehaw:         yeehaw,
 		PermissionMode: wsPermMode,
 		Channels:       channels,
@@ -805,8 +807,8 @@ func sayGoodbye(c *client.Client, workspaceID string) {
 // configured default, so only the sysadmin warning applies to it.
 func warnPermissionMode(w io.Writer, requested, actual proto.WorkspacePermissionMode) {
 	if actual == "" {
-		// The server predates reporting the mode.
-		actual = cmp.Or(requested, proto.WorkspacePermissionModeNormal)
+		// No named mode is set, which is the plain behaviour.
+		actual = requested
 	}
 	if requested != "" && actual != requested {
 		fmt.Fprintf(w, "Warning: this project is already open on the server in %s mode, and it stays in that mode.\n", actual)

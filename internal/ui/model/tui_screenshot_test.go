@@ -331,8 +331,8 @@ func CaptureTUIShots(t *testing.T, dir string, shots []TUIShot) {
 func TestTUIScreenshots(t *testing.T) {
 	dir := TUIShotDir(t)
 
-	yolo := TUIShotSetup(func(u *UI) {
-		u.setPermissionMode(permission.ModeYolo)
+	sysadmin := TUIShotSetup(func(u *UI) {
+		u.setPermissionMode(permission.ModeSysadmin)
 	})
 	yeehaw := TUIShotSetup(func(u *UI) {
 		u.setYeehawMode(true)
@@ -352,7 +352,7 @@ func TestTUIScreenshots(t *testing.T) {
 	shots := []TUIShot{
 		{Name: "normal-140", Width: 140, Height: 45},
 		{Name: "normal-100", Width: 100, Height: 30},
-		{Name: "yolo-140", Width: 140, Height: 45, Setup: yolo},
+		{Name: "sysadmin-140", Width: 140, Height: 45, Setup: sysadmin},
 		{Name: "yeehaw-fade0-140", Width: 140, Height: 45, Setup: yeehaw},
 		{Name: "yeehaw-fade5-140", Width: 140, Height: 45, Setup: yeehaw, Warmup: 5},
 		{Name: "yeehaw-done-140", Width: 140, Height: 45, Setup: yeehaw, Warmup: 15},

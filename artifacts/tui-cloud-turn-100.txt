@@ -26,4 +26,4 @@
  ┃                                                                                                 
  ┃                                                                                                 
 
-  ▼ NORMAL  CLOUD   tab focus editor • shift+tab mode • ctrl+p commands • ctrl+l models • ↑↓ scroll 
+  CLOUD   tab focus editor • shift+tab mode • ctrl+p commands • ctrl+l models • ↑↓ scroll …

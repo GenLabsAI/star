@@ -1,7 +1,6 @@
 package permission_test
 
 import (
-	"sync"
 	"testing"
 
 	"github.com/charmbracelet/crush/internal/config"
@@ -17,7 +16,7 @@ func TestPermissionService_PermissionRequestHook(t *testing.T) {
 	t.Run("hook allow auto-approves", func(t *testing.T) {
 		t.Parallel()
 		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{"decision":"allow"}'`}}}), "/tmp", "/tmp")
-		service := permission.NewPermissionService("/tmp", false, nil, hookRunner)
+		service := permission.NewPermissionService("/tmp", nil, hookRunner)
 
 		granted, err := service.Request(t.Context(), permission.CreatePermissionRequest{
 			SessionID:  "s1",
@@ -33,7 +32,7 @@ func TestPermissionService_PermissionRequestHook(t *testing.T) {
 	t.Run("hook deny auto-denies", func(t *testing.T) {
 		t.Parallel()
 		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{"decision":"deny"}'`}}}), "/tmp", "/tmp")
-		service := permission.NewPermissionService("/tmp", false, nil, hookRunner)
+		service := permission.NewPermissionService("/tmp", nil, hookRunner)
 
 		granted, err := service.Request(t.Context(), permission.CreatePermissionRequest{
 			SessionID:  "s1",
@@ -46,32 +45,19 @@ func TestPermissionService_PermissionRequestHook(t *testing.T) {
 		assert.False(t, granted, "hook-denied call should return denied")
 	})
 
-	t.Run("hook none falls back to normal prompt", func(t *testing.T) {
+	t.Run("hook with no decision allows the call", func(t *testing.T) {
 		t.Parallel()
 		hookRunner := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{"PermissionRequest": {{Command: `echo '{}'`}}}), "/tmp", "/tmp")
-		service := permission.NewPermissionService("/tmp", false, nil, hookRunner)
+		service := permission.NewPermissionService("/tmp", nil, hookRunner)
 
-		// Because it falls back, we need a subscriber to resolve it
-		events := service.Subscribe(t.Context())
-		var (
-			wg      sync.WaitGroup
-			granted bool
-			err     error
-		)
-		wg.Go(func() {
-			granted, err = service.Request(t.Context(), permission.CreatePermissionRequest{
-				SessionID:  "s1",
-				ToolCallID: "call-3",
-				ToolName:   "bash",
-				Action:     "execute",
-				Path:       "/tmp",
-			})
+		granted, err := service.Request(t.Context(), permission.CreatePermissionRequest{
+			SessionID:  "s1",
+			ToolCallID: "call-3",
+			ToolName:   "bash",
+			Action:     "execute",
+			Path:       "/tmp",
 		})
-
-		event := <-events
-		service.Grant(event.Payload)
-		wg.Wait()
 		require.NoError(t, err)
-		assert.True(t, granted)
+		assert.True(t, granted, "nothing prompts, so the call runs")
 	})
 }

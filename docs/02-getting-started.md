@@ -42,24 +42,17 @@ Let's design a small CLI in Go with lipgloss that has some neat facts
 on pigeons and then renders a random one whenever the CLI is ran
 ```
 
-### The permission popup
+### Permission
 
-By default, Star starts in `yolo` mode: it does not ask before running tool
-calls. Permission hooks still run in that mode, so a hook can refuse a call.
-Start with `--normal` to get the permission popup back — file writes, edits,
-and most commands then need your consent first. Switch between the options
-with the arrow keys, approve for the session or just once, or deny. See
-[Permissions](/configuration/permissions) for auto-approving the safe
-stuff.
+Star never stops to ask before running a tool call. A tool call runs unless a
+permission hook refuses it. See [Permissions](/configuration/permissions) to
+write a hook, or to allow and block specific tools and commands.
 
-The `bash` tool additionally runs a small set of read-only commands (`ls`,
-`pwd`, `git status`, `git log`, …) without prompting. Crush parses the command
-to decide, so it applies only when the whole command is provably inert: a
-redirection, a variable assignment, a command substitution, a pipeline, or an
-argument that mutates state (`git branch -D`, `git remote set-url`) all fall
-back to the normal permission prompt.
-
-![Permission popup](/img/crush/permissions.png)
+The `bash` tool blocks a small set of dangerous commands (`curl`, `ssh`,
+`sudo`, …) without asking. Star parses the command to decide, so the block
+applies only when the whole command is provably dangerous: a wrapper, a
+pipeline, or an argument that changes state still names the command and is
+refused. Sysadmin and yeehaw mode skip the block list.
 
 ### Queue it up
 

@@ -21,7 +21,7 @@ without its `config` and `skills` fields, which are long:
 {
   "id": "87a8a3cb-354f-4372-a2cf-e1a2674da4fe",
   "path": "/home/me/src/app",
-  "permission_mode": "normal",
+  "permission_mode": "sysadmin",
   "data_dir": "/home/me/src/app/.crush",
   "version": "v0.101.0"
 }
@@ -36,7 +36,7 @@ up the new workspace:
 
 | Field             | What it does                                                                                                                     |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `permission_mode` | `normal` asks before anything risky. `yolo` never asks, but blocks dangerous commands. `sysadmin` never asks and blocks nothing. |
+| `permission_mode` | `plan` makes the agent read-only. `sysadmin` blocks nothing. `yeehaw` runs unattended. Empty is the plain behaviour: never ask, block dangerous commands. |
 | `data_dir`        | Where the project's data goes. Defaults to the `data-directory` config option, or `.crush` in the project.                       |
 | `debug`           | Turns on the workspace's `debug` option.                                                                                         |
 | `env`             | A list of `KEY=value` strings for commands run through the `shell` endpoint.                                                     |

@@ -1,20 +1,27 @@
-package permission
+package permission_test
 
 import (
 	"testing"
 
+	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/hooks"
 	"github.com/charmbracelet/crush/internal/mcpname"
+	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/stretchr/testify/require"
 )
 
 // Allow-lists written with pre-rename MCP names are upgraded at load and
-// still approve the renamed tool.
+// still skip the permission hook.
 func TestUpgradedLegacyMCPAllowlist(t *testing.T) {
 	t.Parallel()
 
+	deny := hooks.NewRunner(hooks.Static(map[string][]config.HookConfig{
+		"PermissionRequest": {{Command: `echo '{"decision":"deny"}'`}},
+	}), "/tmp", "/tmp")
+
 	allowed := mcpname.UpgradeAllowList([]string{"mcp_docker.io_list:execute"}, []string{"docker.io"})
-	s := NewPermissionService(t.TempDir(), false, allowed)
-	ok, err := s.Request(t.Context(), CreatePermissionRequest{
+	s := permission.NewPermissionService(t.TempDir(), allowed, deny)
+	ok, err := s.Request(t.Context(), permission.CreatePermissionRequest{
 		SessionID:  "s1",
 		ToolCallID: "c1",
 		ToolName:   mcpname.Tool("docker.io", "list"),

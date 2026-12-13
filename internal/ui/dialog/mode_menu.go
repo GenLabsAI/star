@@ -21,31 +21,37 @@ const ModeMenuID = "mode_menu"
 // Mode is a way of working the mode menu switches between.
 type Mode int
 
-// The modes in menu order: the Shift+Tab cycle, then sysadmin, which is only
-// ever picked on purpose. A mode's number key is its position.
+// The modes in menu order. A mode's number key is its position. ModeNone is
+// the plain behaviour: none of the named modes is on.
 const (
-	ModeNormal Mode = iota
+	ModeNone Mode = iota - 1
 	ModePlan
-	ModeYolo
 	ModeSysadmin
+	ModeYeehaw
 )
 
 // modeOptions names each mode and says what it does, indexed by [Mode].
 var modeOptions = [...]struct{ name, desc string }{
-	ModeNormal:   {"Normal", "Prompts before making edits and running commands."},
 	ModePlan:     {"Plan", "Plans work with you before writing code."},
-	ModeYolo:     {"YOLO", "Never asks for permission, but blocks dangerous commands."},
-	ModeSysadmin: {"Sysadmin", "Never asks for permission. Blocks nothing. Use carefully."},
+	ModeSysadmin: {"Sysadmin", "Blocks nothing. Use carefully."},
+	ModeYeehaw:   {"Yeehaw", "Runs unattended until the task is done."},
 }
 
-// String returns the mode's name.
+// String returns the mode's name, or the empty string when no named mode is
+// on.
 func (m Mode) String() string {
+	if m < ModePlan || int(m) >= len(modeOptions) {
+		return ""
+	}
 	return modeOptions[m].name
 }
 
-// title returns the mode's name as the menu lists it, as in "YOLO MODE".
+// title returns the mode's name as the menu lists it, as in "SYSADMIN MODE".
 func (m Mode) title() string {
-	return strings.ToUpper(modeOptions[m].name) + " MODE"
+	if name := m.String(); name != "" {
+		return strings.ToUpper(name) + " MODE"
+	}
+	return ""
 }
 
 const (
@@ -137,8 +143,8 @@ func NewModeMenu(com *common.Common, current, def Mode, anchor image.Point, pres
 		key.WithHelp("d", "set default"),
 	)
 	d.keyMap.Pick = key.NewBinding(
-		key.WithKeys("1", "2", "3", "4"),
-		key.WithHelp("1-4", "pick"),
+		key.WithKeys("1", "2", "3"),
+		key.WithHelp("1-3", "pick"),
 	)
 	d.keyMap.Close = escKey("close")
 	return d
@@ -177,7 +183,7 @@ func (d *ModeMenu) SetAnchor(p image.Point) {
 func (d *ModeMenu) ShortHelp() []key.Binding {
 	if d.settingDefault {
 		return dialogHelp(
-			key.NewBinding(key.WithKeys("1"), key.WithHelp("1-4/enter", "set default")),
+			key.NewBinding(key.WithKeys("1"), key.WithHelp("1-3/enter", "set default")),
 			key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "cancel")),
 		)
 	}
@@ -374,8 +380,8 @@ func (d *ModeMenu) accent(m Mode) color.Color {
 	switch m {
 	case ModePlan:
 		return t.PlanAccent
-	case ModeYolo:
-		return t.YoloAccent
+	case ModeYeehaw:
+		return t.YeehawAccent
 	case ModeSysadmin:
 		return t.SysadminAccent
 	default:
@@ -454,12 +460,10 @@ func (d *ModeMenu) optionLines(m Mode, w int, withDesc bool) []string {
 		check, checkW = space(1)+t.Check.String(), modeMenuCheckWidth
 	}
 	// A quiet note follows the default mode's name, but only where the
-	// whole name still fits beside it. Normal goes without: its name
-	// already says it is the default.
-	// While making Sysadmin the default waits to be confirmed, its row
-	// says so in its accent instead.
+	// whole name still fits beside it. While making Sysadmin the default
+	// waits to be confirmed, its row says so in its accent instead.
 	note := t.DefaultTag
-	show := m == d.def && m != ModeNormal
+	show := m == d.def && m != ModeNone
 	if m == ModeSysadmin && d.confirmSysadmin {
 		note = note.UnsetString().Foreground(d.accent(m)).SetString("(again to confirm)")
 		show = true
