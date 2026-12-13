@@ -109,6 +109,25 @@ func TestForkPointsFromMessagesNewestFirst(t *testing.T) {
 	require.Equal(t, "old question with whitespace", points[2].Preview)
 }
 
+func TestForkKeepsTheSourceMode(t *testing.T) {
+	u := NewScreenshotUI(t)
+
+	// A cloud conversation forks into a cloud one, so the copy keeps working
+	// on the cloud instead of silently running on this machine.
+	u.setCloudMode("sess-cloud", true)
+	u.Update(forkCreatedMsg{sourceSessionID: "sess-cloud", sessionID: "forked-cloud"})
+	require.True(t, u.cloudModeFor("forked-cloud"), "a cloud fork must stay on the cloud")
+
+	// A local conversation forks into a local one.
+	u.setCloudMode("sess-local", false)
+	u.Update(forkCreatedMsg{sourceSessionID: "sess-local", sessionID: "forked-local"})
+	require.False(t, u.cloudModeFor("forked-local"), "a local fork must stay local")
+
+	// The reports name where each fork runs.
+	require.Contains(t, forkReport(true), "cloud")
+	require.NotContains(t, forkReport(false), "cloud")
+}
+
 func TestForkDialogForksSelectedPoint(t *testing.T) {
 	u := NewScreenshotUI(t)
 	dlg := dialog.NewForkFrom(u.com, []dialog.ForkPoint{

@@ -18,8 +18,11 @@ type forkPointsLoadedMsg struct {
 }
 
 // forkCreatedMsg reports that a fork session was created and should be loaded.
+// sourceSessionID is the conversation it was copied from, so the fork can
+// start with the same mode (local or cloud) as its source.
 type forkCreatedMsg struct {
-	sessionID string
+	sourceSessionID string
+	sessionID       string
 }
 
 // forkPreviewLimit bounds the snippet shown per message in the fork dialog.
@@ -73,8 +76,18 @@ func (m *UI) forkSession(sessionID, messageID string) tea.Cmd {
 		if err != nil {
 			return util.ReportError(err)()
 		}
-		return forkCreatedMsg{sessionID: forked.ID}
+		return forkCreatedMsg{sourceSessionID: sessionID, sessionID: forked.ID}
 	}
+}
+
+// forkReport says where the fork's prompts will run. A fork of a cloud
+// conversation keeps running on the cloud; it never drops to local work
+// without telling the user.
+func forkReport(cloud bool) string {
+	if cloud {
+		return "Forked conversation — the fork runs on the cloud like the original."
+	}
+	return "Forked conversation"
 }
 
 // forkPreview collapses whitespace and truncates a message so the dialog shows
