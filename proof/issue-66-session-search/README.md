@@ -16,6 +16,8 @@ Branch with the code: `feat/session-search`.
 | `03-cli-json.json` | `--json`, the shape Star Desktop's bridge can call: `hits[]` with session, kind, time, excerpt, plus `cloud.status` and `cloud.route`. |
 | `10-tui-search.txt` | The TUI search dialog (ctrl+p → search, then `deploy`). Hits from two sessions, each row showing the session title and the time. The cloud line sits under the query. |
 | `11-tui-opened.txt` | After pressing Enter on a hit: the session opens at its transcript ("The release job waits on a health check…"). |
+| `12-clientserver-search.txt` | The same search in client/server mode: this terminal is a client, the sessions live in a `star server` process started by hand. The hits are the server's answer to `GET /v1/workspaces/{id}/search`, and each row still shows the session title and the time. |
+| `13-clientserver-opened.txt` | Enter on the first hit in client/server mode: the session opens at its transcript. |
 | `04-timing.txt` | Query time on this account: 0–1 ms across 10 runs, whole command 0.05–0.06 s including process start. |
 
 ## How it stays fast
@@ -38,12 +40,15 @@ Branch with the code: `feat/session-search`.
   carries `cloud.status: "unavailable"` with the route that is missing:
   `GET /deca/v1/cloud/sessions?q=<text>`. Cloud turns run from this machine
   already write into the local database, so those sessions are found here.
-- **Star Desktop.** Its History search (Paseo v0.20.2) matches session titles,
-  project and branch, not message text. The desktop app never reads Star's
-  database, so message-text search there needs a Paseo patch that calls
-  `star session search --json` through the desktop bridge, the same way
-  `patches/0006-cloud-host.patch` calls `star cloud session --json`. That patch
-  is not in this branch, and no frame here comes from the desktop app.
+- **The Star Desktop patch, not run.** `patches/0019-session-search.patch` adds
+  the desktop patch this proof was missing: the History search calls
+  `star session search <words> --all --json` through the desktop bridge, the
+  same way `patches/0006-cloud-host.patch` calls `star cloud session --json`.
+  Each hit shows the time, the session title and one line around the match, and
+  opening it goes to the imported thread or shows `star session show --json`
+  read-only. The patch applies on top of patches 0001-0018 and the app
+  typechecks with it, but I did not run the built desktop app, so no frame here
+  comes from it.
 
 ## Reproduce
 
@@ -60,4 +65,8 @@ star --data-dir <dir> session search deploy --json
 
 # 4. TUI
 star --data-dir <dir>        # then ctrl+p, "search", Enter, type "deploy"
+
+# 5. Client/server mode: the search runs in the server
+star --data-dir <dir> server --host unix:///tmp/proof.sock
+CRUSH_CLIENT_SERVER=1 star --data-dir <dir> --host unix:///tmp/proof.sock
 ```

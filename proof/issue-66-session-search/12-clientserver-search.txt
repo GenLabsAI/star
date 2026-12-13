@@ -1,0 +1,38 @@
+               ╭────────────────────────────────────────────────────────────────────────────────────────╮
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱│ Search ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╭──╮╶─│                                                                                        │╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╮  │ > deploy                                                                               │╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╯  │                                                                                        │╱╱╱╱╱╱╱╱╱╱
+               │ Cloud sessions: not searched — the account API has no cloud session search call.       │
+  /tmp/proof-pr│ Ship the deploy pipeline                       Ship the deploy pipeline · 12-12 23:40  │
+               │ The deploy pipeline keeps timing out on the s… Ship the deploy pipeline · 12-12 20:40  │
+  ◇ Proof Model│ Done. The deploy pipeline now writes release note… Release notes for v2 · 12-12 03:41  │
+               │ The release job waits on a health check that … Ship the deploy pipeline · 12-12 20:41  │
+  LSPs         │                                                                                        │
+               │                                                                                        │
+  None         │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+               │                                                                                        │
+   > Ready?    │                                                                                        │
+ :::           │                                                                                        │
+ :::           │                                                                                        │
+               │                                                                                        │
+  ▼ NORMAL   ta│ enter open • ↑↓ choose • esc exit                                                      │ctrl+c quit …
+               ╰────────────────────────────────────────────────────────────────────────────────────────╯
