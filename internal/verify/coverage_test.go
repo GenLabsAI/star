@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/charmbracelet/crush/internal/envreport"
@@ -36,11 +37,12 @@ func TestParseCoverageProfileRejectsGarbage(t *testing.T) {
 func TestPlanCoverageForGo(t *testing.T) {
 	t.Parallel()
 
-	spec, reason := PlanCoverage([]envreport.Stack{{Name: "Go"}}, "/tmp/bundle")
+	bundle := t.TempDir()
+	spec, reason := PlanCoverage([]envreport.Stack{{Name: "Go"}}, bundle)
 	require.Empty(t, reason)
 	require.Contains(t, spec.command, "go test -coverprofile=")
 	require.Contains(t, spec.command, "./...")
-	require.Equal(t, "/tmp/bundle/coverage.out", spec.profile)
+	require.Equal(t, filepath.Join(bundle, "coverage.out"), spec.profile)
 }
 
 func TestPlanCoverageExplainsMissingProvider(t *testing.T) {
