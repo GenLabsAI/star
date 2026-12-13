@@ -217,6 +217,41 @@ func (a *Agent) LoadSession(ctx context.Context, params acp.LoadSessionRequest) 
 	}, nil
 }
 
+// ForkSession copies a session's transcript into a new session and returns
+// the copy's id. The source session is not changed. It is the work behind
+// the ACP `session/fork` call (see fork_bridge.go), and it uses the same
+// message copy as the terminal's fork.
+func (a *Agent) ForkSession(ctx context.Context, sourceSessionID string) (string, error) {
+	if _, err := a.app.Sessions.Get(ctx, sourceSessionID); err != nil {
+		return "", acp.NewInvalidParams(fmt.Sprintf("unknown session %q", sourceSessionID))
+	}
+
+	// Settle in-flight state so the copy reads the transcript the client
+	// sees, not a partial one.
+	if coord := a.app.AgentCoordinator; coord != nil {
+		if _, err := coord.ListSettledMessages(ctx, sourceSessionID); err != nil {
+			return "", err
+		}
+	}
+	if err := a.app.Messages.FlushAll(ctx); err != nil {
+		return "", err
+	}
+
+	msgs, err := a.app.Messages.List(ctx, sourceSessionID)
+	if err != nil {
+		return "", err
+	}
+	if len(msgs) == 0 {
+		return "", acp.NewInvalidParams(fmt.Sprintf("session %q has no messages to fork", sourceSessionID))
+	}
+
+	forked, err := a.app.Sessions.Fork(ctx, sourceSessionID, msgs[len(msgs)-1].ID, "")
+	if err != nil {
+		return "", err
+	}
+	return forked.ID, nil
+}
+
 // SetSessionMode handles mode switching for ACP sessions.
 func (a *Agent) SetSessionMode(ctx context.Context, params acp.SetSessionModeRequest) (acp.SetSessionModeResponse, error) {
 	slog.Debug("ACP SetSessionMode", "session_id", params.SessionId, "mode_id", params.ModeId)
