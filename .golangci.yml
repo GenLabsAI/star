@@ -50,6 +50,11 @@ linters:
         text: "SA4023"
         linters:
           - staticcheck
+      # AGENTS.md requires log and error messages to start with a capital
+      # letter, so ST1005 is the wrong rule for this repo.
+      - text: "ST1005"
+        linters:
+          - staticcheck
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0

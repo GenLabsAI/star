@@ -237,7 +237,7 @@ star --continue
 			if runErr != nil {
 				event.Error(runErr)
 				slog.Error("TUI run error", "error", runErr)
-				return errors.New("Star crashed. If metrics are enabled, we were notified about it. If you'd like to report it, please copy the stacktrace above and open an issue at https://github.com/charmbracelet/crush/issues/new?template=bug.yml") //nolint:staticcheck
+				return errors.New("Star crashed. If metrics are enabled, we were notified about it. If you'd like to report it, please copy the stacktrace above and open an issue at https://github.com/charmbracelet/crush/issues/new?template=bug.yml")
 			}
 			return nil
 		})

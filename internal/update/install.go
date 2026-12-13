@@ -237,7 +237,9 @@ func extractTarCore(archive []byte, dest string) error {
 		if err != nil {
 			return fmt.Errorf("could not read the downloaded archive: %w", err)
 		}
-		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA {
+		// '\x00' is tar.TypeRegA, the old-style regular file that some
+		// archivers still write.
+		if header.Typeflag != tar.TypeReg && header.Typeflag != '\x00' {
 			continue
 		}
 		if path.Base(strings.ReplaceAll(header.Name, "\\", "/")) != wanted {
@@ -436,10 +438,10 @@ func safeVersion(version string) bool {
 		version != "." &&
 		version != ".." &&
 		strings.IndexFunc(version, func(r rune) bool {
-			return !(r >= 'a' && r <= 'z' ||
-				r >= 'A' && r <= 'Z' ||
-				r >= '0' && r <= '9' ||
-				r == '.' || r == '-' || r == '_')
+			return (r < 'a' || r > 'z') &&
+				(r < 'A' || r > 'Z') &&
+				(r < '0' || r > '9') &&
+				r != '.' && r != '-' && r != '_'
 		}) == -1
 }
 
