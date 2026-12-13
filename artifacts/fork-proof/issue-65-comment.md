@@ -69,7 +69,7 @@ A long thread forks in well under a second.
 ### Proof
 
 These frames come from the real Star binary, running in a 170x45 terminal.
-The model behind it is a small scripted local endpoint: this machine has no
+The model behind it is a small scripted local model: this machine has no
 provider keys. Everything above the model is the real app — the fork
 command, the message copy, the session store, the cloud setting, the session
 list and the screen.
