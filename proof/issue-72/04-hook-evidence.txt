@@ -1,0 +1,15 @@
+Script started on 2026-12-13 00:07:37+00:00 [COMMAND="/tmp/proof/evidence.sh" <not executed on terminal>]
+$ python3 -c "read the hook input"
+event:       PermissionRequest
+tool_name:   bash
+command:     touch STAR-TOOL-RAN.txt && echo STAR-TOOL-RAN
+
+$ cat /tmp/proof/hook-calls.txt
+hook-ran
+
+$ cat /tmp/proof/hook-output.json
+{"version":1,"decision":"deny","reason":"the proof hook refused this call"}
+$ ls STAR-TOOL-RAN.txt
+ls: cannot access 'STAR-TOOL-RAN.txt': No such file or directory
+
+Script done on 2026-12-13 00:07:37+00:00 [COMMAND_EXIT_CODE="2"]

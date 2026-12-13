@@ -1,0 +1,1 @@
+yolo mode is gone: Star never asks for permission. Use --yeehaw to run unattended, or a permission hook to refuse a call.

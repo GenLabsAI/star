@@ -1,0 +1,35 @@
+
+ │ Run the bash tool now                                                                ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   ✓ Ran 1 command (double-click to expand)                                             de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                        ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+   STAR-FINAL-ANSWER: the run continued after the refused call.                         ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                        ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+   ◇ Fake Model via Fake in 0s • 00:05 ──────────────────────────────────────────────   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+                                                                                        STAR-FINAL-ANSWER: the run
+                                                                                        continued after the refused
+
+                                                                                        master
+                                                                                        /tmp/proof/work
+
+                                                                                        ◇ Fake Model via Fake
+                                                                                          0% (18) $0.00
+
+                                                                                        Modified Files ──────────────
+
+                                                                                        None
+
+                                                                                        LSPs ────────────────────────
+ ╭─ Mode ──────────────────────────────────────╮
+ │                                             │                                        None
+ │   PLAN MODE                              1  │
+ │   Plans work with you before writing code.  │                                        MCPs ────────────────────────
+ │   SYSADMIN MODE                          2  │
+ │   Blocks nothing. Use carefully.            │                                        None
+ │   YEEHAW MODE                            3  │
+ │   Runs unattended until the task is done.   │                                        Skills ──────────────────────
+ │                                             │
+ ╰─────────────────────────────────────────────╯                                        ● crush-config
+ enter switch • d set default • esc close • ↑/↓ choose • 1-3 pick                       ● crush-hooks
+

@@ -1,0 +1,42 @@
+{
+  "providers": {
+    "fake": {
+      "name": "Fake",
+      "type": "completions",
+      "base_url": "http://127.0.0.1:18080/v1",
+      "api_key": "test",
+      "models": [
+        {
+          "id": "fake-model",
+          "name": "Fake Model",
+          "context_window": 200000,
+          "default_max_tokens": 4096
+        }
+      ]
+    }
+  },
+  "models": {
+    "large": {
+      "provider": "fake",
+      "model": "fake-model"
+    },
+    "small": {
+      "provider": "fake",
+      "model": "fake-model"
+    }
+  },
+  "options": {
+    "disable_provider_auto_update": true,
+    "disable_metrics": true
+  },
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "name": "proof-refusal",
+        "matcher": "^bash$",
+        "command": "/tmp/proof/hook.sh",
+        "timeout": 10
+      }
+    ]
+  }
+}

@@ -1,0 +1,35 @@
+
+ │ Run the bash tool now                                                                ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   × Ran 1 command · 1 failed (double-click to expand)                                  de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                        ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+   STAR-FINAL-ANSWER: the run continued after the refused call.                         ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                        ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+   ◇ Fake Model via Fake in 0s • 00:07 ──────────────────────────────────────────────   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+                                                                                        STAR-FINAL-ANSWER: the run
+                                                                                        continued after the refused
+
+                                                                                        master
+                                                                                        /tmp/proof/work
+
+                                                                                        ◇ Fake Model via Fake
+                                                                                          0% (18) $0.00
+
+                                                                                        Modified Files ──────────────
+
+                                                                                        None
+
+                                                                                        LSPs ────────────────────────
+
+                                                                                        None
+
+                                                                                        MCPs ────────────────────────
+
+                                                                                        None
+   > Ready?
+ :::                                                                                    Skills ──────────────────────
+ :::
+                                                                                        ● crush-config
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …               ● crush-hooks
+

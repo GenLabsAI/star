@@ -1,0 +1,1 @@
+normal mode is gone: Star never asks for permission. Use a permission hook to refuse a call.
