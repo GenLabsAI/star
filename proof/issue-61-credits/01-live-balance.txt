@@ -1,13 +1,13 @@
                                                                                                                                                       
  │ Run  echo hi  with bash, then reply with exactly: WALRUS                                                           ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
                                                                                                                       ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
-   × Ran 1 command · 1 failed (double-click to expand)                                                                de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ✓ Ran 1 command (double-click to expand)                                                                           de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
                                                                                                                       ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
-   ✓ Ran 1 command (double-click to expand)                                                                           ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+   WALRUS                                                                                                             ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
                                                                                                                       ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
-   WALRUS                                                                                                             ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ◇ Deca 2.6 Mini via Deca in 3s • 00:58 ─────────────────────────────────────────────────────────────────────────   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
                                                                                                                                                       
-   ◇ Deca 2.6 Mini via Deca in 9s • 00:43 ─────────────────────────────────────────────────────────────────────────   Run echo hi in bash             
+                                                                                                                      Generate Title                  
                                                                                                                                                       
                                                                                                                       master                          
                                                                                                                       /workspace/chats/854c3096d06f   
@@ -36,9 +36,9 @@
                                                                                                                       Skills ──────────────────────   
                                                                                                                                                       
                                                                                                                       ● crush-config                  
-   > Ready?                                                                                                           ● crush-hooks                   
+   > Ready for instructions                                                                                           ● crush-hooks                   
  :::                                                                                                                  ● jq                            
  :::                                                                                                                                                  
                                                                                                                                                       
-  ▼ NORMAL   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …                                         
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar • ctrl+j newline …                                    
                                                                                                                                                       
