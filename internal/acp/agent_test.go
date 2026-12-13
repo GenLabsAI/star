@@ -3,6 +3,7 @@ package acp
 import (
 	"encoding/base64"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -260,7 +261,7 @@ func TestExtractPromptContent_ResourceLink(t *testing.T) {
 		acp.TextBlock("read this file"),
 		{ResourceLink: &acp.ContentBlockResourceLink{
 			Name:     "data.txt",
-			Uri:      "file://" + filePath,
+			Uri:      fileURI(filePath),
 			MimeType: &mimeType,
 		}},
 	}
@@ -332,7 +333,7 @@ func TestExtractPromptContent_MixedBlocks(t *testing.T) {
 		}),
 		{ResourceLink: &acp.ContentBlockResourceLink{
 			Name:     "config.yaml",
-			Uri:      "file://" + filePath,
+			Uri:      fileURI(filePath),
 			MimeType: &textMime,
 		}},
 		{Image: &acp.ContentBlockImage{
@@ -393,6 +394,23 @@ func TestURIToPath(t *testing.T) {
 	for _, tt := range tests {
 		require.Equal(t, tt.want, uriToPath(tt.uri), "uriToPath(%q)", tt.uri)
 	}
+}
+
+// fileURI spells a local path as a file URI. A plain "file://" prefix is not
+// enough on Windows: the drive letter must come after a slash, as in
+// "file:///C:/dir/file".
+func fileURI(path string) string {
+	p := filepath.ToSlash(path)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
+}
+
+func TestURIToPath_FileURIResolvesToNativePath(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "file.txt")
+	require.Equal(t, path, uriToPath(fileURI(path)))
 }
 
 func TestFilenameFromURI(t *testing.T) {

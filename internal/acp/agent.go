@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/charmbracelet/crush/internal/attention"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/csync"
+	"github.com/charmbracelet/crush/internal/filepathext"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/version"
 	"github.com/coder/acp-go-sdk"
@@ -482,9 +484,15 @@ func uriToPath(uri string) string {
 		if err != nil {
 			return ""
 		}
-		return parsed.Path
+		p := parsed.Path
+		if runtime.GOOS == "windows" && len(p) >= 3 && p[0] == '/' && p[2] == ':' {
+			// A file URI spells a drive letter as "/C:/dir/file"; the
+			// leading slash is not part of the Windows path.
+			p = filepath.FromSlash(p[1:])
+		}
+		return p
 	}
-	if filepath.IsAbs(uri) {
+	if filepathext.SmartIsAbs(uri) {
 		return uri
 	}
 	return ""
