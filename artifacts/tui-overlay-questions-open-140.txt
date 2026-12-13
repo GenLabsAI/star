@@ -13,10 +13,6 @@
                                                                                                     Fork 
  ▌ Added the guard and a test that forces the post-commit timeout. The charging path now sees the           ◇
  ▌ recorded charge and skips the retry. All checkout tests pass.                                         
-                                                                                                            Credits ─────────────────────
-
-                                                                                                            ● unknown · reading
-
                                                                                                             Modified Files ──────────────
 
                                                                                                             None
@@ -33,7 +29,11 @@
 
                                                                                                             ● crush-config
                                                                                                             ● crush-hooks
-  ?  Which checkout flow should I keep?                                                                     ● jq
+                                                                                                            ● jq
+
+
+
+  ?  Which checkout flow should I keep?
 
  ┃ Retry with an idempotency guard
 

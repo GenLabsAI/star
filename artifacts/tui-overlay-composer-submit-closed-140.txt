@@ -13,17 +13,13 @@
                                                                                                     Fork 
  ▌ Added the guard and a test that forces the post-commit timeout. The charging path now sees the           ◇
  ▌ recorded charge and skips the retry. All checkout tests pass.                                         
-                                                                                                            Credits ─────────────────────
+                                                                                                            Modified Files ──────────────
  │ SUBMITTED_LINE_ONE: investigate the double charge                                                     
- │ SUBMITTED_LINE_TWO: trace the retry scheduler                                                            ● unknown · reading
+ │ SUBMITTED_LINE_TWO: trace the retry scheduler                                                            None
  │ SUBMITTED_LINE_THREE: check the consumer guard                                                        
- │ SUBMITTED_LINE_FOUR: write the regression test                                                           Modified Files ──────────────
+ │ SUBMITTED_LINE_FOUR: write the regression test                                                           LSPs ────────────────────────
 
    ......d........ 0s                                                                                       None
-
-                                                                                                            LSPs ────────────────────────
-
-                                                                                                            None
 
                                                                                                             MCPs ────────────────────────
 
@@ -37,7 +33,11 @@
 
 
 
- ┃ Working!                                                                                                
+
+
+
+
+ ┃ Brrrrr...                                                                                               
  ┃  
  ┃  
 

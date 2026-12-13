@@ -13,12 +13,8 @@
                                    │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
  ▌ Added the guard and a test that │                                                                    │   ◇
  ▌ recorded charge and skips the re│ > fork                                                             │
-                                   │                                                                    │   Credits ─────────────────────
-                                   │ Fork From...                                                       │
-                                   │                                                                    │   ● unknown · reading
-                                   │                                                                    │
                                    │                                                                    │   Modified Files ──────────────
-                                   │                                                                    │
+                                   │ Fork From...                                                       │
                                    │                                                                    │   None
                                    │                                                                    │
                                    │                                                                    │   LSPs ────────────────────────
@@ -29,11 +25,15 @@
                                    │                                                                    │
                                    │                                                                    │   None
                                    │                                                                    │
-                                   │ enter confirm • esc exit • ↑/↓ choose                              │   Skills ──────────────────────
+                                   │                                                                    │   Skills ──────────────────────
+                                   │                                                                    │
+                                   │                                                                    │   ● crush-config
+                                   │                                                                    │   ● crush-hooks
+                                   │ enter confirm • esc exit • ↑/↓ choose                              │   ● jq
                                    ╰────────────────────────────────────────────────────────────────────╯
-                                                                                                            ● crush-config
-                                                                                                            ● crush-hooks
-                                                                                                            ● jq
+
+
+
 
 
 

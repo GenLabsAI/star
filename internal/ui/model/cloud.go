@@ -243,7 +243,6 @@ func (m *UI) startCloudSend(content string, attachments []message.Attachment) te
 		return util.ReportWarn("Cloud turns can't be steered: a cloud session runs one prompt at a time. esc cancels it, then send this.")
 	}
 	common.StartTurn(sessionID)
-	cmds = append(cmds, m.startCreditsRun())
 	if m.showPendingTurn(sessionID, content, attachments) {
 		m.chat.ScrollToBottom()
 	}

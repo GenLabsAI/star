@@ -13,27 +13,27 @@
  line 188                                                                                                │
                                                                                                          │  ◇
  line 189                                                                                                │
-                                                                                                         │  Credits ─────────────────────
- line 190                                                                                                │
-                                                                                                         │  ● unknown · reading
- line 191                                                                                                │
                                                                                                          │  Modified Files ──────────────
+ line 190                                                                                                │
+                                                                                                         │  None
+ line 191                                                                                                │
+                                                                                                         │  LSPs ────────────────────────
  line 192                                                                                                │
                                                                                                          │  None
  line 193                                                                                                │
-                                                                                                         │  LSPs ────────────────────────
+                                                                                                         │  MCPs ────────────────────────
  line 194                                                                                                │
                                                                                                          │  None
  line 195                                                                                                │
-                                                                                                         │  MCPs ────────────────────────
- line 196                                                                                                │
-                                                                                                         │  None
- line 197                                                                                                │
                                                                                                          │  Skills ──────────────────────
+ line 196                                                                                                │
+                                                                                                         │  ● crush-config
+ line 197                                                                                                │  ● crush-hooks
+                                                                                                         │  ● jq
  line 198                                                                                                ┃
-                                                                                                         ┃  ● crush-config
- line 199                                                                                                   ● crush-hooks
-                                                                                                            ● jq
+                                                                                                         ┃
+ line 199
+
                                                           ,~
                                                         ~/(\
                                                ~ _____~/ / `

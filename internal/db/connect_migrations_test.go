@@ -27,8 +27,7 @@ func TestConnect_AppliesMigrationsBehindCurrentVersion(t *testing.T) {
 
 	// The version an older build recorded for a migration file that no longer
 	// exists. It puts the database ahead of the migrations that follow.
-	_, err = raw.ExecContext(
-		t.Context(),
+	_, err = raw.Exec(
 		`INSERT INTO goose_db_version (version_id, is_applied) VALUES (?, ?)`,
 		int64(20260920000000), true,
 	)
@@ -94,7 +93,7 @@ func TestConnect_StartsWithExistingSchemaWhenMigrationsFail(t *testing.T) {
 
 	// The Prism migration adds this column; pre-adding it makes that
 	// migration fail with a duplicate column error.
-	_, err = raw.ExecContext(t.Context(), `ALTER TABLE messages ADD COLUMN prism_model_id TEXT`)
+	_, err = raw.Exec(`ALTER TABLE messages ADD COLUMN prism_model_id TEXT`)
 	require.NoError(t, err)
 	require.NoError(t, raw.Close())
 

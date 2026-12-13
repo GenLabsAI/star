@@ -735,10 +735,6 @@ type UI struct {
 	// shows limits that do not apply to it.
 	usageProvider string
 
-	// credits is the Credits readout: the account balance, what the run in
-	// progress has spent and what the last run cost.
-	credits creditsState
-
 	// gitBranch is the workspace's checked-out branch as of the last poll,
 	// empty when there is none to show. Reading it costs a file read
 	// locally and a request in client/server mode, so renders take it from
@@ -974,11 +970,6 @@ func (m *UI) Init() tea.Cmd {
 	// first frame and keep it fresh. The fetch is a no-op unless the current
 	// model's provider declares where to read it.
 	cmds = append(cmds, m.fetchUsage(), m.usageTicker())
-	// The account balance is shown from the first frame on, and a run reads
-	// it again at its start and end; there is no idle poll.
-	if cmd := m.requestCredits(true); cmd != nil {
-		cmds = append(cmds, cmd)
-	}
 	// The branch is shown from the first frame on, so read it now and keep
 	// polling for checkouts made outside Crush.
 	cmds = append(cmds, m.fetchGitBranch(), m.gitBranchTicker())
@@ -1369,11 +1360,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pubsub.Event[notify.RunComplete]:
 		m.clearCloudTurn(msg.Payload.SessionID)
 		m.endPendingTurn(msg.Payload.SessionID)
-		if m.session != nil && msg.Payload.SessionID == m.session.ID {
-			if cmd := m.endCreditsRun(); cmd != nil {
-				cmds = append(cmds, cmd)
-			}
-		}
 		if cmd := m.handlePlanHandoff(msg.Payload); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
@@ -1470,10 +1456,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.session = msg.session
 		m.sidebarOffset = 0
 		m.sessionFiles = msg.files
-		// A new session is a fresh look at the account.
-		if cmd := m.requestCredits(true); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
 
 		// The yeehaw presentation belongs to the session in view: leaving a
 		// session takes its horse with it, and a session the user armed gets
@@ -1681,13 +1663,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case pubsub.UpdatedEvent:
 			cmds = append(cmds, m.updateSessionMessage(msg.Payload))
-			// A finished reply is a finished step, which is when the gateway
-			// charges it: read the balance so the run's cost so far moves.
-			if m.credits.tracker.Running() && assistantStepFinished(msg.Payload) {
-				if cmd := m.requestCredits(false); cmd != nil {
-					cmds = append(cmds, cmd)
-				}
-			}
 		case pubsub.DeletedEvent:
 			m.chat.RemoveMessage(msg.Payload.ID)
 			m.chat.RemoveMessage(chat.AssistantInfoID(msg.Payload.ID))
@@ -2321,12 +2296,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.fetchHyperCredits())
 		}
 		cmds = append(cmds, m.hyperCreditsTicker())
-	case creditsMsg:
-		cmds = append(cmds, m.applyCredits(msg))
-	case creditsChargeCheckMsg:
-		// The charge for the run that just ended may have landed by now.
-		m.credits.chargeCheck = true
-		cmds = append(cmds, m.requestCredits(true))
 	case usageUpdatedMsg:
 		m.usageMeters = msg.meters
 		m.usageProvider = msg.provider
@@ -4848,7 +4817,6 @@ func (m *UI) drawHeaderWith(scr uv.Screen, area uv.Rectangle, compact, detailsTo
 		m.lspErrorCount(),
 		m.hyperCredits,
 		m.usageForCurrentModel(),
-		m.creditsHeader(),
 		m.gitBranchLabel(),
 		m.subAgentsRunning,
 		m.backgroundJobs,
@@ -7016,7 +6984,6 @@ func (m *UI) sendMessageInternal(content string, hidden, queue bool, attachments
 	m.animClock.frozen = false
 	if !queued {
 		common.StartTurn(sessionID)
-		cmds = append(cmds, m.startCreditsRun())
 		echo := content
 		echoAttachments := attachments
 		if hidden {

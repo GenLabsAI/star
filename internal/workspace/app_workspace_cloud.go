@@ -79,7 +79,10 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 			slog.Warn("Failed to read session for cloud usage", "error", err)
 			return
 		}
-		sess.PromptTokens = usage.InputTokens
+		// Count the context the way a local turn does (contextTokens in
+		// internal/agent/agent.go): cached reads and cache writes occupy
+		// the window too.
+		sess.PromptTokens = usage.InputTokens + usage.CacheReadTokens + usage.CacheCreateTokens
 		sess.CompletionTokens = usage.OutputTokens
 		sess.Cost += cost
 		if _, err := w.app.Sessions.Save(ctx, sess); err != nil {

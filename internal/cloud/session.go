@@ -109,7 +109,3 @@ func sessionID() string {
 	}
 	return StoredSessionID()
 }
-
-// SessionID is sessionID for callers outside this package, so a balance
-// read uses exactly the credential cloud runs already authenticate with.
-func SessionID() string { return sessionID() }

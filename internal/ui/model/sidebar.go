@@ -173,8 +173,6 @@ func (m *UI) updateSidebarScrollState() {
 		"",
 		m.modelInfo(contentWidth),
 		"",
-		m.creditsInfo(contentWidth),
-		"",
 	}
 	subAgents := m.subAgentStatuses()
 	if subAgentSection := m.subAgentsInfo(subAgents, contentWidth, len(subAgents), true); subAgentSection != "" {
@@ -249,9 +247,6 @@ func (m *UI) sidebarFingerprint(width, height int) uint64 {
 		fmt.Fprint(h, ";")
 	}
 	fmt.Fprintf(h, "%d|%d|%v|%v|", m.session.CompletionTokens, m.session.PromptTokens, m.session.Cost, m.session.EstimatedUsage)
-	// The Credits section draws its own state, which changes with no other
-	// input when a balance read lands.
-	fmt.Fprintf(h, "%s|", m.credits.tracker.State())
 	if model := m.selectedLargeModel(); model != nil {
 		fmt.Fprintf(h, "%s|%s|%v|%v|%v|", model.CatwalkCfg.Name, model.ModelCfg.Provider,
 			model.CatwalkCfg.CanReason(), model.ModelCfg.Think, model.ModelCfg.ReasoningEffort)

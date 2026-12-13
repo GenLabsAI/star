@@ -13,14 +13,10 @@
  ▌    src                                                                                            
  ▌                                                                                                          ◇
  ▌ ✓ View /tmp/cloud-demo/NOTES.md
- ▌                                                                                                          Credits ─────────────────────
+ ▌                                                                                                          Modified Files ──────────────
  ▌    1        1  # Cloud workspace                                                                    
- ▌    2        2  This machine is not your laptop.                                                          ● unknown · reading
+ ▌    2        2  This machine is not your laptop.                                                          None
  ▌    3        3  Prompts run here; the TUI streams the results back.                                  
-                                                                                                            Modified Files ──────────────
-
-                                                                                                            None
-
                                                                                                             LSPs ────────────────────────
 
                                                                                                             None
@@ -34,6 +30,10 @@
                                                                                                             ● crush-config
                                                                                                             ● crush-hooks
                                                                                                             ● jq
+
+
+
+
 
 
 

@@ -112,7 +112,7 @@ func TestDetectRepoReadsOrigin(t *testing.T) {
 	}
 	dir := t.TempDir()
 	run := func(args ...string) {
-		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 		out, err := cmd.CombinedOutput()
 		require.NoError(t, err, string(out))
 	}

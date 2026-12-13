@@ -78,7 +78,6 @@ func (h *header) drawHeader(
 	lspErrorCount int,
 	hyperCredits *int,
 	usageMeters []usage.Meter,
-	creditsLine string,
 	gitBranch string,
 	runningSubAgents int,
 	backgroundJobs int,
@@ -118,7 +117,6 @@ func (h *header) drawHeader(
 		availDetailWidth,
 		hyperCredits,
 		usageMeters,
-		creditsLine,
 		gitBranch,
 		runningSubAgents,
 		backgroundJobs,
@@ -159,7 +157,6 @@ func renderHeaderDetails(
 	availWidth int,
 	hyperCredits *int,
 	usageMeters []usage.Meter,
-	creditsLine string,
 	gitBranch string,
 	runningSubAgents int,
 	backgroundJobs int,
@@ -199,12 +196,6 @@ func renderHeaderDetails(
 	if com.IsHyper() && hyperCredits != nil {
 		hc := t.Header.HypercreditIcon.Render(styles.HypercreditIcon) + " " + t.Header.Percentage.Render(common.FormatCredits(*hyperCredits))
 		parts = append(parts, hc)
-	}
-
-	// The account's credit balance, or that it is unknown. One segment,
-	// never a stream: the sidebar carries the reason and the run costs.
-	if creditsLine != "" {
-		parts = append(parts, t.Header.Percentage.Render(creditsLine))
 	}
 
 	// Show the meters the model in use draws from by tag and share used.
