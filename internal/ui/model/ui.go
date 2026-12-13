@@ -4307,6 +4307,24 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 
+	// A selection is text the user asked for, so ctrl+c and ctrl+insert copy
+	// it instead of quitting, and no quit warning appears. ctrl+insert always
+	// copies and never quits; ctrl+c with nothing selected keeps the usual
+	// quit path below.
+	if !m.dialog.ContainsDialog(dialog.QuitID) {
+		copyKey := key.Matches(msg, m.keyMap.CopySelection)
+		quitKey := key.Matches(msg, m.keyMap.Quit)
+		if copyKey || quitKey {
+			if cmd, copied := m.copySelection(); copied {
+				cmds = append(cmds, cmd)
+				return tea.Batch(cmds...)
+			}
+			if copyKey {
+				return tea.Batch(cmds...)
+			}
+		}
+	}
+
 	if key.Matches(msg, m.keyMap.Quit) && !m.dialog.ContainsDialog(dialog.QuitID) {
 		// Always handle quit keys first
 		if cmd := m.openQuitDialog(); cmd != nil {
@@ -8873,6 +8891,28 @@ func handleMCPResourcesEvent(ws workspace.Workspace, name string) tea.Cmd {
 		ws.MCPRefreshResources(context.Background(), name)
 		return nil
 	}
+}
+
+// copySelection copies the selected text through the copy path the editor and
+// the chat already use. It reports whether there was a selection to copy, so a
+// key that must not quit knows to stay put.
+func (m *UI) copySelection() (tea.Cmd, bool) {
+	chatSelected := m.chat != nil && m.chat.HasHighlight()
+	editorSelected := m.textarea.HasSelection()
+	// The selection in the view the user works in wins, so an editor
+	// selection left behind cannot shadow text just marked in the chat.
+	if chatSelected && m.focus != uiFocusEditor {
+		return m.copyChatHighlight(), true
+	}
+	if editorSelected {
+		text := m.textarea.SelectedText()
+		m.textarea.ClearSelection()
+		return common.CopyToClipboardWithCallback(text, "Selection copied to clipboard", nil), true
+	}
+	if chatSelected {
+		return m.copyChatHighlight(), true
+	}
+	return nil, false
 }
 
 func (m *UI) copyChatHighlight() tea.Cmd {
