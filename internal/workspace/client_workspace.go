@@ -325,9 +325,15 @@ func (w *ClientWorkspace) ListAllUserMessages(ctx context.Context) ([]message.Me
 	return protoToMessages(msgs), nil
 }
 
-// SearchMessages is not yet available over the remote workspace API.
-func (w *ClientWorkspace) SearchMessages(context.Context, string, search.SearchOpts) ([]search.Result, error) {
-	return nil, errors.New("search is not available in client/server mode yet")
+// SearchMessages searches session titles and message text through the
+// server, so the search box works in client/server mode as it does
+// in-process.
+func (w *ClientWorkspace) SearchMessages(ctx context.Context, query string, opts search.SearchOpts) ([]search.Result, error) {
+	results, err := w.client.SearchMessages(ctx, w.workspaceID(), query, opts.Limit)
+	if err != nil {
+		return nil, err
+	}
+	return protoToSearchResults(results), nil
 }
 
 // -- Agent --
@@ -1984,6 +1990,24 @@ func protoToMessage(m proto.Message) message.Message {
 	}
 
 	return msg
+}
+
+func protoToSearchResults(results []proto.SearchResult) []search.Result {
+	out := make([]search.Result, len(results))
+	for i, r := range results {
+		out[i] = search.Result{
+			SessionID:    r.SessionID,
+			SessionTitle: r.SessionTitle,
+			MessageID:    r.MessageID,
+			Role:         r.Role,
+			Kind:         r.Kind,
+			Source:       r.Source,
+			Snippet:      r.Snippet,
+			Time:         r.Time,
+			Rank:         r.Rank,
+		}
+	}
+	return out
 }
 
 func protoToMessages(msgs []proto.Message) []message.Message {

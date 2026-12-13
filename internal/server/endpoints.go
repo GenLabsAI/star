@@ -190,6 +190,17 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Fails(404, 500).
 			Handle(c.handleGetWorkspaceSessions),
 
+		apigen.Get("/v1/workspaces/{id}/search").
+			Summary("Search session titles and message text").
+			Description("One indexed query over every session in the workspace. A hit is a session whose title matches or a message whose text matches; each carries its time and a one-line snippet.").
+			Tags("sessions").
+			PathParam("id", "Workspace ID").
+			RequiredQueryParam("q", "Words to find, matched in every session").
+			QueryParam("limit", "Maximum hits to return (default 50, max 200)").
+			Responds([]proto.SearchResult{}).
+			Fails(400, 404, 500).
+			Handle(c.handleGetWorkspaceSearch),
+
 		apigen.Post("/v1/workspaces/{id}/sessions").
 			Summary("Create session").
 			Tags("sessions").

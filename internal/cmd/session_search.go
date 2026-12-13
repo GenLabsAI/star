@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/charmbracelet/crush/internal/db"
 	"github.com/charmbracelet/crush/internal/event"
 	"github.com/charmbracelet/crush/internal/message"
+	"github.com/charmbracelet/crush/internal/projects"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/x/ansi"
@@ -27,6 +30,7 @@ var (
 	sessionSearchJSON  bool
 	sessionSearchLimit int
 	sessionSearchIn    string
+	sessionSearchAll   bool
 )
 
 var sessionSearchCmd = &cobra.Command{
@@ -43,6 +47,10 @@ Cloud sessions are not searched yet: the account API has no call that lists an
 account's cloud sessions by text. The command says so in one line instead of
 showing an empty result. Cloud turns run from this machine already write into
 this database, so those sessions are found here.
+
+Star keeps one database per project. --all searches this machine's own database
+and every project it has opened, newest hit first, so a session from another
+project is not missed.
 
 Open a hit with ` + "`star --session <hash>`" + `, or press Enter on it in the
 search dialog of the TUI. Use --json for machine-readable output.`,
@@ -61,6 +69,7 @@ func init() {
 	sessionSearchCmd.Flags().BoolVar(&sessionSearchJSON, "json", false, "output in JSON format")
 	sessionSearchCmd.Flags().IntVar(&sessionSearchLimit, "limit", 50, "maximum hits to return")
 	sessionSearchCmd.Flags().StringVar(&sessionSearchIn, "in", "", "search only inside this session")
+	sessionSearchCmd.Flags().BoolVar(&sessionSearchAll, "all", false, "search every project on this machine, not just this one")
 	sessionCmd.AddCommand(sessionSearchCmd)
 }
 
@@ -78,14 +87,20 @@ func runSessionSearch(cmd *cobra.Command, args []string) error {
 	}
 	defer cleanup()
 
-	svc := search.NewService(conn, message.NewService(db.New(conn)))
-	start := time.Now()
-	results, err := svc.Search(ctx, query, search.SearchOpts{
+	opts := search.SearchOpts{
 		SessionID: sessionSearchIn,
 		Limit:     sessionSearchLimit,
-	})
+	}
+	start := time.Now()
+	results, err := search.NewService(conn, message.NewService(db.New(conn))).Search(ctx, query, opts)
 	if err != nil {
 		return fmt.Errorf("search failed: %w", err)
+	}
+	if sessionSearchAll {
+		results, err = searchEveryProject(ctx, query, opts)
+		if err != nil {
+			return fmt.Errorf("search failed: %w", err)
+		}
 	}
 	elapsed := time.Since(start)
 
@@ -219,6 +234,72 @@ func localSearchDB(cmd *cobra.Command) (context.Context, *sql.DB, func(), error)
 		return nil, nil, nil, fmt.Errorf("failed to connect to database: %w", err)
 	}
 	return ctx, conn, func() { conn.Close() }, nil
+}
+
+// searchEveryProject searches this machine's own database and every project
+// it has opened. Star keeps one database per project, so a session from a
+// project that is not the current one is invisible without this. Results are
+// merged newest first, which is the order a person scanning all their work
+// expects.
+func searchEveryProject(ctx context.Context, query string, opts search.SearchOpts) ([]search.Result, error) {
+	dirs := make([]string, 0, 8)
+	seen := make(map[string]struct{}, 8)
+	addDir := func(dir string) {
+		dir = strings.TrimSpace(dir)
+		if dir == "" {
+			return
+		}
+		key := dir
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			key = resolved
+		}
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		dirs = append(dirs, dir)
+	}
+
+	if cfg := config.GlobalConfigData(); cfg != "" {
+		addDir(filepath.Dir(cfg))
+	}
+	if list, err := projects.Load(); err == nil {
+		for _, project := range list.Projects {
+			addDir(project.DataDir)
+		}
+	}
+
+	var results []search.Result
+	for _, dir := range dirs {
+		// Never create a database just to search it.
+		if _, err := os.Stat(filepath.Join(dir, "crush.db")); err != nil {
+			continue
+		}
+		conn, err := db.Connect(ctx, dir)
+		if err != nil {
+			continue
+		}
+		found, err := search.NewService(conn, message.NewService(db.New(conn))).Search(ctx, query, opts)
+		_ = conn.Close()
+		if err != nil {
+			continue
+		}
+		results = append(results, found...)
+	}
+
+	slices.SortStableFunc(results, func(a, b search.Result) int {
+		switch {
+		case a.Time > b.Time:
+			return -1
+		case a.Time < b.Time:
+			return 1
+		}
+		return 0
+	})
+	if len(results) > opts.Limit {
+		results = results[:opts.Limit]
+	}
+	return results, nil
 }
 
 // sessionSearchHit is one hit in the JSON output. Star Desktop reads this
