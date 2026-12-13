@@ -3,6 +3,7 @@ package dialog
 import (
 	"context"
 	"image"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/list"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // SearchID is the identifier for the search dialog.
@@ -26,8 +28,14 @@ const (
 	// searchDebounce is how long the query must sit still before it is
 	// searched, so typing a word runs one search instead of one per key.
 	searchDebounce = 150 * time.Millisecond
-	// searchResultLimit caps the results fetched per search.
-	searchResultLimit = 50
+	// searchResultLimit caps the ranked hits fetched per search. The dialog
+	// shows a short page of them and reveals more on request.
+	searchResultLimit = 60
+	// searchPageSize is the short first page. A few good matches are easier
+	// to pick from than a wall of rows.
+	searchPageSize = 8
+	// searchHint is what the dialog says before anything is typed.
+	searchHint = "Search every session: your messages, the agent's answers and the commands it ran."
 )
 
 // searchDebounceMsg fires once the query has been quiet for
@@ -65,24 +73,35 @@ type SearchDialog struct {
 	// instead of overwriting the newer query's results.
 	searchGeneration uint64
 
+	// results is every ranked hit the last search returned; page is how many
+	// of them are shown. Tab reveals more, so the list stays short but the
+	// rest is one key away.
+	results []search.Result
+	page    int
+
 	bodyArea image.Rectangle
 	errText  string
-	// noteText says in one line what the search does not cover, so an
-	// empty cloud side never reads as "nothing matched there".
+	// noteText says what narrowed the search, how many hits are hidden, and
+	// what the search does not cover, so an empty cloud side never reads as
+	// "nothing matched there".
 	noteText string
+	// noticeText explains an empty list: nothing matched, or every word was
+	// too common to search.
+	noticeText string
 
 	keyMap struct {
 		Select   key.Binding
 		Next     key.Binding
 		Previous key.Binding
 		UpDown   key.Binding
+		More     key.Binding
 		Close    key.Binding
 	}
 }
 
 // ShortHelp implements help.KeyMap.
 func (s *SearchDialog) ShortHelp() []key.Binding {
-	return []key.Binding{s.keyMap.Select, s.keyMap.UpDown, s.keyMap.Close}
+	return []key.Binding{s.keyMap.Select, s.keyMap.UpDown, s.keyMap.More, s.keyMap.Close}
 }
 
 // FullHelp implements help.KeyMap.
@@ -95,7 +114,8 @@ var _ Dialog = (*SearchDialog)(nil)
 // NewSearch creates a new search dialog.
 func NewSearch(com *common.Common) (*SearchDialog, error) {
 	s := &SearchDialog{
-		com: com,
+		com:  com,
+		page: searchPageSize,
 	}
 
 	helpModel := help.New()
@@ -107,7 +127,7 @@ func NewSearch(com *common.Common) (*SearchDialog, error) {
 
 	s.input = textinput.New()
 	s.input.SetVirtualCursor(false)
-	s.input.Placeholder = "Search across sessions (min 3 chars)..."
+	s.input.Placeholder = "Search every session..."
 	s.input.SetStyles(com.Styles.TextInput)
 	s.input.Focus()
 
@@ -127,8 +147,13 @@ func NewSearch(com *common.Common) (*SearchDialog, error) {
 		key.WithKeys("up", "down"),
 		key.WithHelp("↑↓", "choose"),
 	)
+	s.keyMap.More = key.NewBinding(
+		key.WithKeys("tab"),
+		key.WithHelp("tab", "more"),
+	)
 	s.keyMap.Close = CloseKey
 
+	s.noteText = searchHint
 	return s, nil
 }
 
@@ -142,12 +167,15 @@ func (s *SearchDialog) ID() string {
 func (s *SearchDialog) scheduleSearch() tea.Cmd {
 	s.searchGeneration++
 	generation := s.searchGeneration
+	s.noticeText = ""
 
 	query := strings.TrimSpace(s.input.Value())
 	if len(query) < searchMinQueryLen {
 		s.errText = ""
-		s.noteText = ""
+		s.results = nil
+		s.page = searchPageSize
 		s.list.SetItems()
+		s.noteText = searchHint
 		return nil
 	}
 
@@ -190,6 +218,13 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 					MessageID: si.MessageID,
 				}
 			}
+		case key.Matches(msg, s.keyMap.More):
+			// Reveal the next page of matches without a new search.
+			if s.page < len(s.results) {
+				s.page = min(s.page+searchPageSize, len(s.results))
+				s.fillPage()
+				s.updateNote()
+			}
 		case key.Matches(msg, s.keyMap.Previous):
 			s.list.Focus()
 			if s.list.IsSelectedFirst() {
@@ -220,6 +255,17 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 		if msg.generation != s.searchGeneration {
 			return nil
 		}
+		// The query decides the filters and the words, and a query of
+		// nothing but common words has nothing to search. Say so instead
+		// of returning the whole archive.
+		parsed := search.ParseQuery(msg.query, time.Now())
+		if parsed.AllCommon {
+			s.results = nil
+			s.list.SetItems()
+			s.noticeText = "Every word there is a common word. Add a word that carries meaning."
+			s.noteText = ""
+			return nil
+		}
 		searcher, ok := s.com.Workspace.(messageSearcher)
 		if !ok {
 			s.errText = "Search is unavailable in this workspace."
@@ -227,7 +273,7 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 			s.list.SetItems()
 			return nil
 		}
-		s.noteText = cloud.SessionSearchLine()
+		s.noteText = searchFilterNote(parsed)
 		return ActionCmd{Cmd: s.searchCmd(searcher, msg.generation, msg.query)}
 
 	case searchResultsMsg:
@@ -240,11 +286,19 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 			return nil
 		}
 		s.errText = ""
-		s.list.SetItems(newSearchItems(s.com.Styles, msg.results)...)
+		s.results = msg.results
+		s.page = searchPageSize
+		s.fillPage()
 		if s.list.Len() > 0 {
 			s.list.SetSelected(0)
+			s.list.ScrollToTop()
 		}
-		s.list.ScrollToTop()
+		if len(msg.results) == 0 {
+			s.noticeText = "No session matches that. Try fewer words, or a word you remember."
+		} else {
+			s.noticeText = ""
+		}
+		s.updateNote()
 
 	case common.CoalescedWheelMsg:
 		if image.Pt(msg.Mouse.X, msg.Mouse.Y).In(s.bodyArea) {
@@ -254,12 +308,61 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 	return nil
 }
 
+// fillPage shows the first s.page ranked hits.
+func (s *SearchDialog) fillPage() {
+	shown := s.results
+	if len(shown) > s.page {
+		shown = shown[:s.page]
+	}
+	s.list.SetItems(newSearchItems(s.com.Styles, shown)...)
+}
+
+// updateNote says how many matches are hidden and what the search does not
+// cover.
+func (s *SearchDialog) updateNote() {
+	parts := make([]string, 0, 3)
+	if filters := searchFilterNote(search.ParseQuery(s.input.Value(), time.Now())); filters != "" {
+		parts = append(parts, filters)
+	}
+	if hidden := len(s.results) - min(s.page, len(s.results)); hidden > 0 {
+		parts = append(parts, pluralText(hidden, "more match", "more matches")+" · tab shows them")
+	}
+	parts = append(parts, cloud.SessionSearchLine())
+	s.noteText = strings.Join(parts, " · ")
+}
+
+// searchFilterNote names the filters a query carries, so a narrowed list never
+// looks like a broken search.
+func searchFilterNote(q search.Query) string {
+	var parts []string
+	if q.Since > 0 {
+		parts = append(parts, "since "+search.SinceValue(q.Since))
+	}
+	if len(q.Sources) > 0 && !(len(q.Sources) == 1 && q.Sources[0] == search.SourceLocal) {
+		parts = append(parts, "source "+strings.Join(q.Sources, ","))
+	}
+	if q.Project != "" {
+		parts = append(parts, "project "+q.Project)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// pluralText picks the singular or plural form.
+func pluralText(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
 // Draw implements Dialog.
 func (s *SearchDialog) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := s.com.Styles
 	s.bodyArea = area
-	width := max(0, min(defaultDialogMaxWidth+20, area.Dx()-t.Dialog.View.GetHorizontalBorderSize()))
-	height := max(0, min(defaultDialogHeight+10, area.Dy()-t.Dialog.View.GetVerticalBorderSize()))
+	// Search takes the room it can: a row carries a part label, a line of
+	// context and the session title, and a narrow dialog cuts all three.
+	width := max(0, min(defaultDialogMaxWidth+40, area.Dx()-4))
+	height := max(0, min(defaultDialogHeight+10, area.Dy()-4))
 	innerWidth := width - t.Dialog.View.GetHorizontalFrameSize()
 
 	sizeDialogInput(t, &s.input, innerWidth)
@@ -275,8 +378,14 @@ func (s *SearchDialog) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	if s.errText != "" {
 		rc.AddPart(t.Dialog.NormalItem.Render(s.errText))
 	}
+	if s.noticeText != "" {
+		rc.AddPart(t.Dialog.NormalItem.Render(ansi.Truncate(s.noticeText, innerWidth, "…")))
+	}
+
+	// The filters, the hidden matches and what the search does not cover sit
+	// directly above the list, so they are visible even when the list is empty.
 	if s.noteText != "" {
-		rc.AddPart(t.Dialog.NormalItem.Render(s.noteText))
+		rc.AddPart(t.Dialog.NormalItem.Render(ansi.Truncate(s.noteText, innerWidth, "…")))
 	}
 
 	bodyView := t.Dialog.List.Height(s.list.Height()).Render(s.list.Render())

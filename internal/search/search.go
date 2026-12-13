@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"regexp"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/charmbracelet/crush/internal/message"
@@ -15,16 +15,26 @@ import (
 const (
 	// KindSession is a hit on a session's title: the whole session matches.
 	KindSession = "session"
-	// KindMessage is a hit on the text of one message.
+	// KindMessage is a hit on the text of one part of one message.
 	KindMessage = "message"
 )
 
-// SourceLocal marks a hit that came from this machine's database. Cloud
-// sessions from this machine run their turns into the same database, so they
-// are local hits too. Hits from the account's other cloud sessions would carry
-// a cloud source, but the account API has no route that searches them yet; see
-// cloud.SearchSessions.
-const SourceLocal = "local"
+// Search result limits. A short list of good hits is the point; a caller that
+// wants to page asks for more.
+const (
+	// defaultResultLimit is used when a caller asks for none.
+	defaultResultLimit = 40
+	// maxResultLimit caps one search, so a common word cannot make the
+	// ranking walk an unbounded number of rows.
+	maxResultLimit = 200
+	// minCandidatePool is the smallest pool ranked for one query. Ranking
+	// drops weak hits, so the pool must be wider than the answer.
+	minCandidatePool = 60
+	// titleCandidateLimit caps how many session titles enter the ranking.
+	titleCandidateLimit = 40
+	// thinPool is the pool size below which a broader pass runs as well.
+	thinPool = 6
+)
 
 // Result represents a search match.
 type Result struct {
@@ -32,14 +42,25 @@ type Result struct {
 	SessionTitle string
 	MessageID    string
 	Role         string
-	// Kind says what matched: a session title or a message's text.
+	// Kind says what matched: a session title or a message part.
 	Kind string
+	// Part says where in the session the match is: the title, the user's
+	// message, the agent's answer, a command, tool output or thinking.
+	Part string
+	// PartLabel is [PartLabel] of Part, so every surface prints the same
+	// words for it.
+	PartLabel string
 	// Source says where the hit lives. Only [SourceLocal] exists today.
 	Source string
+	// Project is the project the hit belongs to, when the search covered
+	// more than one. Callers doing that set it.
+	Project string
 	// Snippet is one line of context around the match, with the matched
 	// words wrapped in `{{` and `}}`. For a title hit it is the title.
 	Snippet string
-	Rank    float64
+	// Rank is the relevance score. Higher is better, and the order of a
+	// result list is this score, then time.
+	Rank float64
 	// Time is when the hit happened, in Unix seconds: the message's creation
 	// time, or the session's last update for a title hit.
 	Time int64
@@ -49,8 +70,16 @@ type Result struct {
 type SearchOpts struct {
 	SessionID string
 	Roles     []string
-	Limit     int
-	Offset    int
+	// Limit is the most hits to return. Zero uses a sensible default.
+	Limit int
+	// Offset skips that many of the best hits, for paging.
+	Offset int
+	// Since keeps hits newer than this Unix second. A `since:` word in the
+	// query narrows this further.
+	Since int64
+	// Sources limits the search to local or cloud sessions. Empty means
+	// local, which is all that exists today.
+	Sources []string
 }
 
 // Service provides cross-session message and title search.
@@ -75,37 +104,51 @@ func NewService(db *sql.DB, messages message.Service) Service {
 	}
 }
 
-// searchableTerms splits a query into the words that carry searchable
-// characters. Words made only of punctuation carry no tokens and are dropped.
-func searchableTerms(query string) []string {
-	terms := make([]string, 0, len(query))
-	for _, term := range strings.Fields(query) {
-		if !hasSearchableRune(term) {
-			continue
-		}
-		terms = append(terms, term)
+// matchMode says how strict the full-text pass is.
+type matchMode int
+
+const (
+	// matchAll requires every query word: the precise pass.
+	matchAll matchMode = iota
+	// matchAny accepts any query word: the "some of the words" pass.
+	matchAny
+	// matchLoose matches only the beginning of each word: the last thing
+	// tried, so a typo in the middle still finds something.
+	matchLoose
+)
+
+// matchExpression turns query words into an FTS5 MATCH expression.
+//
+// FTS5 reads quotes, brackets, parentheses, asterisks, colons and keywords
+// such as AND and OR as syntax, so every word is quoted as literal text
+// (embedded quotes are doubled, FTS5's escape). Each word gets a prefix
+// marker, so the list narrows while the last word is still being typed:
+// "migra deplo" finds the deploy notes about migrations.
+func matchExpression(terms []string, mode matchMode) string {
+	if len(terms) == 0 {
+		return ""
 	}
-	return terms
+	quoted := make([]string, 0, len(terms))
+	for _, term := range terms {
+		if mode == matchLoose {
+			term = firstRunes(term, 4)
+		}
+		quoted = append(quoted, `"`+strings.ReplaceAll(term, `"`, `""`)+`"*`)
+	}
+	joiner := " AND "
+	if mode != matchAll {
+		joiner = " OR "
+	}
+	return strings.Join(quoted, joiner)
 }
 
-// matchQuery converts a raw user query into an FTS5 MATCH expression.
-//
-// FTS5 reads characters such as quotes, brackets, parentheses, asterisks
-// and colons, and keywords such as AND, OR and NOT, as query syntax. Passing
-// the raw query through makes anything containing them fail outright with a
-// syntax error, so every whitespace-separated term is quoted as literal text
-// (embedded quotes are doubled, FTS5's escape) and the terms are joined with
-// AND so adding words narrows the results.
-//
-// Terms without any letters or numbers carry no searchable tokens and are
-// dropped; a query made only of punctuation searches for nothing.
-func matchQuery(query string) string {
-	terms := searchableTerms(query)
-	quoted := make([]string, len(terms))
-	for i, term := range terms {
-		quoted[i] = `"` + strings.ReplaceAll(term, `"`, `""`) + `"`
+// firstRunes returns the first n runes of s.
+func firstRunes(s string, n int) string {
+	runes := []rune(s)
+	if len(runes) <= n {
+		return s
 	}
-	return strings.Join(quoted, " AND ")
+	return string(runes[:n])
 }
 
 // hasSearchableRune reports whether s contains a rune the FTS5 tokenizer
@@ -126,65 +169,127 @@ func escapeLike(term string) string {
 	return strings.ReplaceAll(term, "_", `\_`)
 }
 
-// Search finds sessions whose title matches, then messages whose text
-// matches. Title hits come first because they point at the session itself;
-// they are capped so a common word in titles cannot crowd out message hits.
+// Search finds the sessions that match a query, best match first.
+//
+// It runs a precise pass (every word), and only when that is thin a broader
+// pass (any word), and only when that is empty a loose pass (the start of each
+// word). The candidates from those passes are ranked together by [Rank], which
+// drops weak hits, so "some of the words" never floods the list.
 func (s *service) Search(ctx context.Context, query string, opts SearchOpts) ([]Result, error) {
-	match := matchQuery(query)
-	if match == "" {
+	now := time.Now()
+	q := ParseQuery(query, now)
+	if opts.Since > q.Since {
+		q.Since = opts.Since
+	}
+	if len(opts.Sources) > 0 && q.Sources == nil {
+		q.Sources = opts.Sources
+	}
+	if q.Empty() || !q.WantsLocal() {
 		return nil, nil
 	}
 	if opts.Limit <= 0 {
-		opts.Limit = 50
+		opts.Limit = defaultResultLimit
 	}
-	if opts.Limit > 200 {
-		opts.Limit = 200
+	if opts.Limit > maxResultLimit {
+		opts.Limit = maxResultLimit
 	}
 	if opts.Offset < 0 {
 		opts.Offset = 0
 	}
 
-	titleCap := max(1, opts.Limit/4)
-	if opts.SessionID == "" {
-		titles, err := s.searchTitles(ctx, query, titleCap)
-		if err != nil {
-			return nil, err
-		}
-		results := titles
-		msgOpts := opts
-		msgOpts.Limit = opts.Limit - len(titles)
-		if msgOpts.Limit <= 0 {
-			return results, nil
-		}
-		messages, err := s.searchMessages(ctx, match, msgOpts)
-		if err != nil {
-			return nil, err
-		}
-		return append(results, messages...), nil
+	pool := max(opts.Limit*3, minCandidatePool)
+	pool = min(pool, maxResultLimit*2)
+
+	candidates, err := s.candidates(ctx, q, opts, pool)
+	if err != nil {
+		return nil, err
 	}
 
-	return s.searchMessages(ctx, match, opts)
+	results := CollapseTitles(Rank(q, candidates, now))
+	// A quarter of the list at most is session titles, so a common word in
+	// many titles cannot crowd out the messages the search exists to find.
+	results = CapTitles(results, max(1, opts.Limit/4))
+	if opts.Offset > 0 {
+		if opts.Offset >= len(results) {
+			return nil, nil
+		}
+		results = results[opts.Offset:]
+	}
+	if len(results) > opts.Limit {
+		results = results[:opts.Limit]
+	}
+	return results, nil
 }
 
-// searchTitles matches every word of the query against a session's title.
-// SQLite's LIKE is case-insensitive for ASCII, and sessions are few compared
-// with messages, so this stays a small scan next to the indexed message
-// search.
-func (s *service) searchTitles(ctx context.Context, query string, limit int) ([]Result, error) {
-	terms := searchableTerms(query)
-	if len(terms) == 0 || limit <= 0 {
+// candidates gathers the possible hits for a query: session titles, then the
+// indexed message parts, widening only while the pool is thin.
+func (s *service) candidates(ctx context.Context, q Query, opts SearchOpts, pool int) ([]Candidate, error) {
+	titles, err := s.searchTitles(ctx, q, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	seen := make(map[string]struct{}, pool)
+	candidates := make([]Candidate, 0, pool+len(titles))
+	add := func(found []Candidate) {
+		for _, c := range found {
+			key := c.SessionID + "\x00" + c.MessageID + "\x00" + c.Part
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			candidates = append(candidates, c)
+		}
+	}
+	add(titles)
+
+	passes := []matchMode{matchAll}
+	// Any word is only worth a pass when the precise one is thin, and the
+	// loose pass only when nothing at all was found.
+	passes = append(passes, matchAny)
+	if len(q.Terms) == 1 && len([]rune(q.Terms[0])) >= 5 {
+		passes = append(passes, matchLoose)
+	}
+
+	for i, mode := range passes {
+		if i > 0 && len(candidates) >= thinPool {
+			break
+		}
+		found, err := s.searchMessages(ctx, q, opts, mode, pool)
+		if err != nil {
+			return nil, err
+		}
+		add(found)
+	}
+	return candidates, nil
+}
+
+// searchTitles matches any query word against a session's title. SQLite's LIKE
+// is case-insensitive for ASCII, and sessions are few compared with messages,
+// so this stays a small scan next to the indexed message search. The ranking
+// decides which title hits are good enough to show.
+func (s *service) searchTitles(ctx context.Context, q Query, opts SearchOpts) ([]Candidate, error) {
+	if opts.SessionID != "" || len(q.Terms) == 0 {
 		return nil, nil
 	}
 
 	var b strings.Builder
-	b.WriteString(`SELECT id, COALESCE(title, ''), updated_at FROM sessions WHERE 1=1`)
-	args := make([]any, 0, len(terms)+1)
-	for _, term := range terms {
-		b.WriteString(` AND title LIKE ? ESCAPE '\'`)
+	b.WriteString(`SELECT id, COALESCE(title, ''), updated_at FROM sessions WHERE (`)
+	args := make([]any, 0, len(q.Terms)+2)
+	for i, term := range q.Terms {
+		if i > 0 {
+			b.WriteString(" OR ")
+		}
+		b.WriteString(`title LIKE ? ESCAPE '\'`)
 		args = append(args, "%"+escapeLike(term)+"%")
 	}
-	b.WriteString(` ORDER BY updated_at DESC LIMIT ?`)
-	args = append(args, limit)
+	b.WriteString(")")
+	if q.Since > 0 {
+		b.WriteString(" AND updated_at >= ?")
+		args = append(args, q.Since)
+	}
+	b.WriteString(" ORDER BY updated_at DESC LIMIT ?")
+	args = append(args, titleCandidateLimit)
 
 	rows, err := s.db.QueryContext(ctx, b.String(), args...)
 	if err != nil {
@@ -192,38 +297,29 @@ func (s *service) searchTitles(ctx context.Context, query string, limit int) ([]
 	}
 	defer rows.Close()
 
-	var results []Result
+	var candidates []Candidate
 	for rows.Next() {
-		r := Result{Kind: KindSession, Source: SourceLocal}
-		if err := rows.Scan(&r.SessionID, &r.SessionTitle, &r.Time); err != nil {
+		c := Candidate{Part: PartTitle}
+		if err := rows.Scan(&c.SessionID, &c.SessionTitle, &c.Time); err != nil {
 			return nil, fmt.Errorf("scan title row: %w", err)
 		}
-		r.Snippet = s.highlightTitle(r.SessionTitle, terms)
-		results = append(results, r)
+		c.Text = c.SessionTitle
+		candidates = append(candidates, c)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("title rows err: %w", err)
 	}
-	return results, nil
+	return candidates, nil
 }
 
-// highlightTitle wraps the query words in a title with the same `{{` `}}`
-// markers message snippets use, so every result renders alike.
-func (s *service) highlightTitle(title string, terms []string) string {
-	if title == "" || len(terms) == 0 {
-		return title
+// searchMessages runs one indexed FTS5 pass. The message time is read from the
+// messages table so each hit carries when it was said.
+func (s *service) searchMessages(ctx context.Context, q Query, opts SearchOpts, mode matchMode, limit int) ([]Candidate, error) {
+	match := matchExpression(q.Terms, mode)
+	if match == "" {
+		return nil, nil
 	}
-	quoted := make([]string, len(terms))
-	for i, term := range terms {
-		quoted[i] = regexp.QuoteMeta(term)
-	}
-	re := regexp.MustCompile(`(?i)(` + strings.Join(quoted, "|") + `)`)
-	return re.ReplaceAllString(title, "{{$1}}")
-}
 
-// searchMessages runs the indexed FTS5 query. The message time is read from
-// the messages table so each hit carries when it was said.
-func (s *service) searchMessages(ctx context.Context, match string, opts SearchOpts) ([]Result, error) {
 	var b strings.Builder
 	b.WriteString(`
 		SELECT
@@ -231,8 +327,8 @@ func (s *service) searchMessages(ctx context.Context, match string, opts SearchO
 			COALESCE((SELECT title FROM sessions WHERE id = mf.session_id), '') AS session_title,
 			mf.message_id,
 			mf.role,
-			snippet(messages_fts, 0, '{{', '}}', '…', 48) AS snippet,
-			bm25(messages_fts) AS rank,
+			mf.part,
+			mf.content,
 			COALESCE((SELECT created_at FROM messages WHERE id = mf.message_id), 0) AS created_at
 		FROM messages_fts mf
 		WHERE messages_fts MATCH ?`)
@@ -253,8 +349,12 @@ func (s *service) searchMessages(ctx context.Context, match string, opts SearchO
 		}
 		b.WriteByte(')')
 	}
-	b.WriteString(" ORDER BY rank LIMIT ? OFFSET ?")
-	args = append(args, opts.Limit, opts.Offset)
+	if q.Since > 0 {
+		b.WriteString(" AND COALESCE((SELECT created_at FROM messages WHERE id = mf.message_id), 0) >= ?")
+		args = append(args, q.Since)
+	}
+	b.WriteString(" ORDER BY bm25(messages_fts) LIMIT ?")
+	args = append(args, limit)
 
 	rows, err := s.db.QueryContext(ctx, b.String(), args...)
 	if err != nil {
@@ -262,25 +362,42 @@ func (s *service) searchMessages(ctx context.Context, match string, opts SearchO
 	}
 	defer rows.Close()
 
-	var results []Result
+	var candidates []Candidate
 	for rows.Next() {
-		r := Result{Kind: KindMessage, Source: SourceLocal}
-		var title sql.NullString
-		if err := rows.Scan(&r.SessionID, &title, &r.MessageID, &r.Role, &r.Snippet, &r.Rank, &r.Time); err != nil {
+		c := Candidate{}
+		if err := rows.Scan(&c.SessionID, &c.SessionTitle, &c.MessageID, &c.Role, &c.Part, &c.Text, &c.Time); err != nil {
 			return nil, fmt.Errorf("scan row: %w", err)
 		}
-		r.SessionTitle = title.String
-		results = append(results, r)
+		if c.Part == "" {
+			c.Part = PartFieldForRole(c.Role)
+		}
+		candidates = append(candidates, c)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("rows err: %w", err)
 	}
-
-	return results, nil
+	return candidates, nil
 }
 
+// PartFieldForRole names the part of an indexed row that predates the part
+// column, so an old index still labels its hits sensibly.
+func PartFieldForRole(role string) string {
+	switch role {
+	case "user":
+		return PartMessage
+	case "assistant":
+		return PartAnswer
+	case "tool":
+		return PartOutput
+	}
+	return PartAnswer
+}
+
+// Index stores one message's parts in the search index. One row per part keeps
+// the hit's label exact and lets ranking weigh a sentence differently from a
+// page of tool output.
 func (s *service) Index(ctx context.Context, msg message.Message) error {
-	text := strings.TrimSpace(ExtractSearchableText(msg.Parts))
+	segments := ExtractSegments(msg.Role, msg.Parts)
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -291,15 +408,13 @@ func (s *service) Index(ctx context.Context, msg message.Message) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM messages_fts WHERE message_id = ?", msg.ID); err != nil {
 		return fmt.Errorf("remove old search index entry: %w", err)
 	}
-	if text == "" {
-		return tx.Commit()
-	}
-
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO messages_fts (message_id, session_id, role, content)
-		VALUES (?, ?, ?, ?)
-	`, msg.ID, msg.SessionID, string(msg.Role), text); err != nil {
-		return fmt.Errorf("insert search index entry: %w", err)
+	for _, segment := range segments {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO messages_fts (message_id, session_id, role, part, content)
+			VALUES (?, ?, ?, ?, ?)
+		`, msg.ID, msg.SessionID, string(msg.Role), segment.Part, segment.Text); err != nil {
+			return fmt.Errorf("insert search index entry: %w", err)
+		}
 	}
 
 	return tx.Commit()

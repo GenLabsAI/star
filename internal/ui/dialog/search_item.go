@@ -13,6 +13,10 @@ import (
 )
 
 // SearchItem wraps a search.Result to implement the list item interfaces.
+//
+// One row answers "is that the one?" without opening the session: which part
+// of it matched, the line around the match with the matched words visible, the
+// session title and when it happened.
 type SearchItem struct {
 	*list.Versioned
 	search.Result
@@ -26,10 +30,13 @@ var (
 	_ list.Focusable      = (*SearchItem)(nil)
 )
 
+// searchPartWidth is the column the part label ("your message") occupies.
+const searchPartWidth = 13
+
 // newSearchItems builds the list rows for the given results, keeping one row
-// per distinct visible result. The same text regularly ends up indexed in many
-// messages (forks, repeated tool output, retries), and dozens of rows reading
-// exactly the same are useless to pick from.
+// per distinct title and excerpt. The ranking already collapses these, but a
+// server on an older version does not, and dozens of rows reading exactly the
+// same are useless to pick from.
 func newSearchItems(sty *styles.Styles, results []search.Result) []list.FilterableItem {
 	items := make([]list.FilterableItem, 0, len(results))
 	seen := make(map[string]struct{}, len(results))
@@ -49,14 +56,15 @@ func newSearchItems(sty *styles.Styles, results []search.Result) []list.Filterab
 	return items
 }
 
-// Filter returns the filterable value.
+// Filter returns the filterable value: the words a hit is about, its part and
+// its session, so the dialog's own filter stays useful.
 func (s *SearchItem) Filter() string {
-	return s.Snippet
+	return s.Result.SessionTitle + " " + s.Result.PartLabel + " " + search.PlainSnippet(s.Result.Snippet)
 }
 
 // ID returns the unique identifier.
 func (s *SearchItem) ID() string {
-	return s.MessageID
+	return s.Result.SessionID + ":" + s.Result.MessageID + ":" + s.Result.Part
 }
 
 // sanitizeLine makes text safe to draw on a single dialog row.
@@ -81,49 +89,84 @@ func sanitizeLine(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
+// compactAgo says when a hit happened in as few columns as it can.
+//
+// A row already carries a part label and a line of context, so the session
+// title needs the rest of the width. "3d ago" answers "when" at a glance and
+// leaves room for the title that "2026-12-10 14:05" would eat.
+func compactAgo(unix int64) string {
+	d := time.Since(time.Unix(unix, 0))
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	case d < 7*24*time.Hour:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	case d < 5*7*24*time.Hour:
+		return fmt.Sprintf("%dw ago", int(d.Hours()/(24*7)))
+	default:
+		return time.Unix(unix, 0).Format("Jan 2")
+	}
+}
+
 // Render returns the string representation of the search item.
 func (s *SearchItem) Render(width int) string {
 	snippet := sanitizeLine(s.Result.Snippet)
-	info := sanitizeLine(s.Result.SessionTitle)
+	title := sanitizeLine(s.Result.SessionTitle)
+	when := ""
 	if s.Result.Time > 0 {
-		when := time.Unix(s.Result.Time, 0).Format("01-02 15:04")
-		if info != "" {
-			info = info + " · " + when
-		} else {
-			info = when
-		}
+		when = compactAgo(s.Result.Time)
 	}
 
 	style := s.t.Dialog.NormalItem
 	if s.focused {
 		style = s.t.Dialog.SelectedItem
 	}
+	labelStyle := s.t.Dialog.Sessions.InfoBlurred
+	infoStyle := s.t.Dialog.Sessions.InfoBlurred
+	if s.focused {
+		labelStyle = s.t.Dialog.Sessions.InfoFocused
+		infoStyle = s.t.Dialog.Sessions.InfoFocused
+	}
 
-	lineWidth := max(0, width-style.GetHorizontalFrameSize())
-	var infoWidth int
-	var infoText string
+	// One column is kept back so a full row never touches the border.
+	lineWidth := max(0, width-style.GetHorizontalFrameSize()-1)
 
-	if len(info) > 0 {
-		if maxInfo := lineWidth / 2; lipgloss.Width(info)+2 > maxInfo {
+	// The title gives way to the age: "when" stays readable even when the
+	// session title is long, because a truncated "1…" says nothing at all.
+	info := title
+	if maxInfo := min(lineWidth*2/5, 48); maxInfo > 2 {
+		if when != "" && info != "" {
+			budget := maxInfo - 2 - 2 - lipgloss.Width(when)
+			info = ansi.Truncate(info, max(0, budget), "…") + " · " + when
+		} else if when != "" {
+			info = when
+		} else {
 			info = ansi.Truncate(info, max(0, maxInfo-2), "…")
 		}
-		infoText = fmt.Sprintf(" %s ", info)
-		if s.focused {
-			infoText = s.t.Dialog.Sessions.InfoFocused.Render(infoText)
-		} else {
-			infoText = s.t.Dialog.Sessions.InfoBlurred.Render(infoText)
-		}
+	}
+	var infoWidth int
+	var infoText string
+	if info != "" {
+		infoText = infoStyle.Render(" " + info + " ")
 		infoWidth = lipgloss.Width(infoText)
 	}
 
+	label := fmt.Sprintf("%-*s", searchPartWidth, s.Result.PartLabel)
+	labelText := labelStyle.Render(label)
+	labelWidth := lipgloss.Width(labelText)
+
 	marked := strings.ReplaceAll(snippet, "{{", "\x1b[33m")
 	marked = strings.ReplaceAll(marked, "}}", "\x1b[39m")
-	marked = ansi.Truncate(marked, max(0, lineWidth-infoWidth), "…")
+	marked = ansi.Truncate(marked, max(0, lineWidth-infoWidth-labelWidth), "…")
 
 	markedWidth := ansi.StringWidth(marked)
-	gap := strings.Repeat(" ", max(0, lineWidth-markedWidth-infoWidth))
+	gap := strings.Repeat(" ", max(0, lineWidth-markedWidth-infoWidth-labelWidth))
 
-	return style.Render(marked + gap + infoText)
+	return style.Render(labelText + marked + gap + infoText)
 }
 
 // SetFocused sets the focus state.

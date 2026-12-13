@@ -2,25 +2,59 @@ diff --git a/packages/app/src/desktop/host.ts b/packages/app/src/desktop/host.ts
 index 619adc6..c434694 100644
 --- a/packages/app/src/desktop/host.ts
 +++ b/packages/app/src/desktop/host.ts
-@@ -266,6 +266,37 @@ export interface StarCloudSession {
+@@ -266,6 +266,70 @@ export interface StarCloudSession {
    message?: string;
  }
  
-+/** One hit from Star's own session search; the desktop main process runs it. */
++/**
++ * One hit from `star session search --json`, mapped to the words the app uses.
++ * The fields come from Star's shared result shape, so a hit reads the same here
++ * as it does in the terminal: the same ranking, the same labels, the same line.
++ */
 +export interface StarSessionHit {
++  /** Short session hash, as the terminal prints it. */
 +  id: string;
++  /** The full Star session id, for opening the session. */
 +  uuid: string;
 +  title: string;
++  /** Local time, formatted by Star, e.g. "2026-12-12 23:40". */
 +  time: string;
-+  kind: "session" | "message";
++  /** How long ago it was, in Star's own words: "2h ago". */
++  ago: string;
++  kind: string;
 +  source: string;
++  /** Which part of the session matched: message, answer, command, output. */
++  part: string;
++  /** The same part, ready to show: "your message", "agent answer". */
++  partLabel: string;
 +  role?: string;
++  /** The project the session belongs to, when the search crossed projects. */
++  project?: string;
 +  excerpt: string;
++  /** The line around the match; matched words sit between {{ and }}. */
++  snippet: string;
++  score: number;
++}
++
++/** What the cloud half of the search did; "unavailable" means it did not run. */
++export interface StarSessionCloud {
++  status: string;
++  detail: string;
++  route?: string;
 +}
 +
 +export interface StarSessionSearchResult {
 +  ok: boolean;
 +  hits: StarSessionHit[];
++  /** Distinct sessions the hits come from. */
++  sessions: number;
++  /** Every good match; hits is the page Star chose to show. */
++  total: number;
++  /** How many further matches there are. */
++  more: number;
++  /** Every word was a common word, so nothing was searched. */
++  allCommon: boolean;
++  cloud: StarSessionCloud;
 +  message?: string;
 +}
 +
@@ -36,11 +70,10 @@ index 619adc6..c434694 100644
 +  lines?: StarSessionTranscriptLine[];
 +  message?: string;
 +}
-+
  export interface DesktopHostBridge {
    platform?: string;
    deviceName?: string;
-@@ -286,6 +317,13 @@ export interface DesktopHostBridge {
+@@ -286,6 +350,13 @@ export interface DesktopHostBridge {
    menu?: DesktopMenuBridge;
    browser?: DesktopBrowserBridge;
    startStarCloudSession?: () => Promise<StarCloudSession>;
@@ -59,14 +92,14 @@ new file mode 100644
 index 0000000..942b032
 --- /dev/null
 +++ b/packages/app/src/features/star-session-search.tsx
-@@ -0,0 +1,342 @@
+@@ -0,0 +1,427 @@
 +import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 +import { Text, View } from "react-native";
 +import { StyleSheet } from "react-native-unistyles";
 +import { AdaptiveModalSheet } from "@/components/adaptive-modal-sheet";
 +import { PressHighlight } from "@/components/ui/press-highlight";
 +import { getDesktopHost } from "@/desktop/host";
-+import type { StarSessionHit, StarSessionTranscript } from "@/desktop/host";
++import type { StarSessionHit, StarSessionSearchResult, StarSessionTranscript } from "@/desktop/host";
 +import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
 +import { navigateToAgent } from "@/utils/navigate-to-agent";
 +
@@ -77,23 +110,21 @@ index 0000000..942b032
 +const STAR_SESSION_LABEL = "star.session-id";
 +const MIN_QUERY_LENGTH = 3;
 +const SEARCH_DEBOUNCE_MS = 150;
-+/**
-+ * Hits are a supplement to the History list above them, so only the newest
-+ * few are drawn; the rest are one more word away.
-+ */
-+const MAX_VISIBLE_HITS = 5;
 +
 +type SearchState =
 +  | { status: "idle" }
 +  | { status: "loading" }
 +  | { status: "error"; message: string }
-+  | { status: "ready"; hits: StarSessionHit[] };
++  | { status: "ready"; result: StarSessionSearchResult };
 +
 +/**
 + * Asks Star's own database for sessions that match the words in their messages
 + * or titles. The desktop main process runs the search; a browser build has no
 + * bridge and shows nothing. The History search above only reads session titles,
 + * so this is what finds "the session where we talked about the timeout".
++ *
++ * The first page is Star's own page: the app asks for the same eight matches
++ * the terminal shows and offers the rest, so the two lists never disagree.
 + */
 +function useStarSessionSearch(query: string): SearchState {
 +  const [state, setState] = useState<SearchState>({ status: "idle" });
@@ -124,7 +155,7 @@ index 0000000..942b032
 +              });
 +              return;
 +            }
-+            setState({ status: "ready", hits: result.hits });
++            setState({ status: "ready", result });
 +          },
 +          () => {
 +            if (!cancelled) {
@@ -203,7 +234,7 @@ index 0000000..942b032
 +      onClose={onClose}
 +      header={{
 +        title: hit?.title || "Star session",
-+        subtitle: hit ? `${hit.time} · ${hit.uuid}` : undefined,
++        subtitle: hit ? [hit.ago, hit.project].filter(Boolean).join(" · ") : undefined,
 +      }}
 +      scrollable
 +      testID="star-session-sheet"
@@ -227,7 +258,33 @@ index 0000000..942b032
 +  );
 +}
 +
-+/** One hit: time, session title, and the line around the match. */
++/**
++ * Splits a snippet on the {{ }} marks Star puts around the words that matched,
++ * so the app can draw them the way the terminal does. Text without marks comes
++ * back as one plain piece.
++ */
++function splitMarks(snippet: string): Array<{ text: string; mark: boolean }> {
++  const pieces: Array<{ text: string; mark: boolean }> = [];
++  let rest = snippet;
++  while (rest.length > 0) {
++    const open = rest.indexOf("{{");
++    const close = open === -1 ? -1 : rest.indexOf("}}", open + 2);
++    if (open === -1 || close === -1) {
++      pieces.push({ text: rest, mark: false });
++      break;
++    }
++    if (open > 0) pieces.push({ text: rest.slice(0, open), mark: false });
++    pieces.push({ text: rest.slice(open + 2, close), mark: true });
++    rest = rest.slice(close + 2);
++  }
++  return pieces;
++}
++
++/**
++ * One hit: which part of the session matched, the line around the match with
++ * the matched words marked, then the session title and when it happened. The
++ * same four things the terminal row shows, in the same order.
++ */
 +function StarSessionHitRow({
 +  hit,
 +  onOpen,
@@ -236,6 +293,8 @@ index 0000000..942b032
 +  onOpen: (hit: StarSessionHit) => void;
 +}): ReactElement {
 +  const handlePress = useCallback(() => onOpen(hit), [onOpen, hit]);
++  const pieces = useMemo(() => splitMarks(hit.snippet), [hit.snippet]);
++  const meta = [hit.project, hit.ago].filter(Boolean).join(" · ");
 +
 +  return (
 +    <PressHighlight
@@ -243,23 +302,34 @@ index 0000000..942b032
 +      onPress={handlePress}
 +      style={styles.row}
 +    >
++      <View style={styles.rowBody}>
++        <Text style={styles.rowPart}>{hit.partLabel}</Text>
++        <Text style={styles.rowExcerpt} numberOfLines={2}>
++          {pieces.map((piece, index) =>
++            piece.mark ? (
++              <Text key={index} style={styles.mark}>
++                {piece.text}
++              </Text>
++            ) : (
++              piece.text
++            ),
++          )}
++        </Text>
++      </View>
 +      <View style={styles.rowHeader}>
 +        <Text style={styles.rowTitle} numberOfLines={1}>
 +          {hit.title || "(untitled session)"}
 +        </Text>
-+        <Text style={styles.rowTime}>{hit.time}</Text>
++        {meta.length > 0 ? <Text style={styles.rowTime}>{meta}</Text> : null}
 +      </View>
-+      <Text style={styles.rowExcerpt} numberOfLines={1}>
-+        {hit.excerpt}
-+      </Text>
 +    </PressHighlight>
 +  );
 +}
 +
 +/**
-+ * The Star half of the History search. Its rows carry the time, the session
-+ * title and one line around the match, and opening one goes to the thread the
-+ * app already imported, or shows the transcript Star still holds.
++ * The Star half of the History search. Star ranks the matches and picks the
++ * page; this draws it, says how many more there are, and says plainly when
++ * nothing matches instead of padding the list with near-misses.
 + */
 +export function StarSessionResults({
 +  query,
@@ -304,29 +374,55 @@ index 0000000..942b032
 +      </View>
 +    );
 +  }
-+  if (state.hits.length === 0) {
-+    return null;
++
++  const { result } = state;
++  const cloudNote = result.cloud.status === "ok" ? "" : result.cloud.detail;
++
++  if (result.allCommon) {
++    return (
++      <View style={styles.notice} testID="star-session-search-common-words">
++        <Text style={styles.noticeText}>
++          Every word in “{query.trim()}” is a common word, so nothing was searched. Add a word that
++          carries meaning, like a name, a file or an error.
++        </Text>
++      </View>
++    );
 +  }
 +
-+  const visible = state.hits.slice(0, MAX_VISIBLE_HITS);
-+  const hidden = state.hits.length - visible.length;
++  if (result.hits.length === 0) {
++    return (
++      <View style={styles.notice} testID="star-session-search-empty">
++        <Text style={styles.noticeText}>
++          No session matches that. Try fewer words, or a word you remember.
++        </Text>
++        {cloudNote.length > 0 ? <Text style={styles.noticeText}>{cloudNote}</Text> : null}
++      </View>
++    );
++  }
 +
 +  return (
 +    <>
 +      <View style={styles.results} testID="star-session-search-results">
-+        <Text style={styles.heading}>In Star sessions</Text>
-+        {visible.map((hit) => (
++        <View style={styles.headingRow}>
++          <Text style={styles.heading}>In Star sessions</Text>
++          <Text style={styles.heading}>
++            {result.hits.length === 1 ? "1 match" : `${result.hits.length} matches`}
++            {result.more > 0 ? ` · ${result.more} more` : ""}
++          </Text>
++        </View>
++        {result.hits.map((hit) => (
 +          <StarSessionHitRow
-+            key={`${hit.uuid}-${hit.kind}-${hit.time}`}
++            key={`${hit.uuid}-${hit.part}-${hit.snippet}`}
 +            hit={hit}
 +            onOpen={openHit}
 +          />
 +        ))}
-+        {hidden > 0 ? (
++        {result.more > 0 ? (
 +          <Text style={styles.noticeText}>
-+            {hidden} more in Star. Add a word to narrow the search.
++            {result.more} more in Star. Add a word to narrow the search.
 +          </Text>
 +        ) : null}
++        {cloudNote.length > 0 ? <Text style={styles.noticeText}>{cloudNote}</Text> : null}
 +      </View>
 +      <StarSessionSheet hit={sheetHit} onClose={closeSheet} />
 +    </>
@@ -340,6 +436,12 @@ index 0000000..942b032
 +      md: theme.spacing[6],
 +    },
 +    paddingTop: theme.spacing[3],
++    gap: theme.spacing[2],
++  },
++  headingRow: {
++    flexDirection: "row",
++    alignItems: "center",
++    justifyContent: "space-between",
 +    gap: theme.spacing[2],
 +  },
 +  heading: {
@@ -358,6 +460,16 @@ index 0000000..942b032
 +    alignItems: "center",
 +    gap: theme.spacing[2],
 +  },
++  rowBody: {
++    flexDirection: "row",
++    alignItems: "flex-start",
++    gap: theme.spacing[2],
++  },
++  rowPart: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++    minWidth: 90,
++  },
 +  rowTitle: {
 +    flex: 1,
 +    color: theme.colors.foreground,
@@ -368,8 +480,13 @@ index 0000000..942b032
 +    fontSize: theme.fontSize.sm,
 +  },
 +  rowExcerpt: {
++    flex: 1,
 +    color: theme.colors.foregroundMuted,
 +    fontSize: theme.fontSize.sm,
++  },
++  mark: {
++    color: theme.colors.foreground,
++    fontWeight: "600",
 +  },
 +  notice: {
 +    paddingHorizontal: {
@@ -377,6 +494,7 @@ index 0000000..942b032
 +      md: theme.spacing[6],
 +    },
 +    paddingTop: theme.spacing[3],
++    gap: theme.spacing[1],
 +  },
 +  noticeText: {
 +    color: theme.colors.foregroundMuted,
@@ -441,29 +559,60 @@ new file mode 100644
 index 0000000..5e448d5
 --- /dev/null
 +++ b/packages/desktop/src/features/star-sessions.ts
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,247 @@
 +import { execFile } from "node:child_process";
 +
 +import { starBinary } from "./star-cloud.js";
 +
-+/** One hit from `star session search --json`. */
++/**
++ * One hit from `star session search --json`, mapped to the words the app uses.
++ * The fields come from Star's shared result shape, so a hit reads the same here
++ * as it does in the terminal: the same ranking, the same labels, the same line.
++ */
 +export interface StarSessionHit {
-+  /** Short session hash the command prints. */
++  /** Short session hash, as the terminal prints it. */
 +  id: string;
-+  /** The full Star session id. */
++  /** The full Star session id, for opening the session. */
 +  uuid: string;
 +  title: string;
 +  /** Local time, formatted by Star, e.g. "2026-12-12 23:40". */
 +  time: string;
-+  kind: "session" | "message";
++  /** How long ago it was, in Star's own words: "2h ago". */
++  ago: string;
++  kind: string;
 +  source: string;
++  /** Which part of the session matched: message, answer, command, output. */
++  part: string;
++  /** The same part, ready to show: "your message", "agent answer". */
++  partLabel: string;
 +  role?: string;
++  /** The project the session belongs to, when the search crossed projects. */
++  project?: string;
 +  excerpt: string;
++  /** The line around the match; matched words sit between {{ and }}. */
++  snippet: string;
++  score: number;
++}
++
++/** What the cloud half of the search did; "unavailable" means it did not run. */
++export interface StarSessionCloud {
++  status: string;
++  detail: string;
++  route?: string;
 +}
 +
 +export interface StarSessionSearchResult {
 +  ok: boolean;
 +  hits: StarSessionHit[];
++  /** Distinct sessions the hits come from. */
++  sessions: number;
++  /** Every good match; hits is the page Star chose to show. */
++  total: number;
++  /** How many further matches there are. */
++  more: number;
++  /** Every word was a common word, so nothing was searched. */
++  allCommon: boolean;
++  cloud: StarSessionCloud;
 +  message?: string;
 +}
 +
@@ -484,6 +633,65 @@ index 0000000..5e448d5
 +  ok: boolean;
 +  stdout: string;
 +  stderr: string;
++}
++
++/** The shape Star writes, before it is mapped to the app's names. */
++interface RawHit {
++  id?: string;
++  uuid?: string;
++  title?: string;
++  time?: string;
++  ago?: string;
++  kind?: string;
++  source?: string;
++  part?: string;
++  part_label?: string;
++  role?: string;
++  project?: string;
++  excerpt?: string;
++  snippet?: string;
++  score?: number;
++}
++
++interface RawResult {
++  hits?: RawHit[];
++  sessions?: number;
++  total?: number;
++  more?: number;
++  all_common?: boolean;
++  cloud?: { status?: string; detail?: string; route?: string };
++}
++
++/** An empty, honest result: nothing was searched and nothing matched. */
++function emptyResult(): StarSessionSearchResult {
++  return {
++    ok: true,
++    hits: [],
++    sessions: 0,
++    total: 0,
++    more: 0,
++    allCommon: false,
++    cloud: { status: "unavailable", detail: "" },
++  };
++}
++
++function toHit(raw: RawHit): StarSessionHit {
++  return {
++    id: raw.id ?? "",
++    uuid: raw.uuid ?? "",
++    title: raw.title ?? "",
++    time: raw.time ?? "",
++    ago: raw.ago ?? "",
++    kind: raw.kind ?? "",
++    source: raw.source ?? "",
++    part: raw.part ?? "",
++    partLabel: raw.part_label ?? "",
++    role: raw.role,
++    project: raw.project,
++    excerpt: raw.excerpt ?? "",
++    snippet: raw.snippet ?? "",
++    score: typeof raw.score === "number" ? raw.score : 0,
++  };
 +}
 +
 +/**
@@ -509,8 +717,10 @@ index 0000000..5e448d5
 +
 +/**
 + * Searches Star's own sessions: message text and titles, across every project
-+ * on this machine. A failure carries Star's own line, so the app shows the
-+ * reason instead of an empty list that looks like no match.
++ * on this machine. The ranking, the page size and the labels are Star's, not
++ * the app's, so this list matches what the terminal shows for the same words.
++ * A failure carries Star's own line, so the app shows the reason instead of an
++ * empty list that looks like no match.
 + */
 +export async function searchStarSessions(input: {
 +  query: string;
@@ -518,9 +728,9 @@ index 0000000..5e448d5
 +}): Promise<StarSessionSearchResult> {
 +  const query = input.query.trim();
 +  if (query.length === 0) {
-+    return { ok: true, hits: [] };
++    return emptyResult();
 +  }
-+  const args = ["session", "search", query, "--json", "--limit", "25"];
++  const args = ["session", "search", query, "--json"];
 +  if (input.allProjects) {
 +    args.push("--all");
 +  }
@@ -528,16 +738,28 @@ index 0000000..5e448d5
 +  if (!run.ok) {
 +    const message = (run.stderr || run.stdout).trim();
 +    return {
++      ...emptyResult(),
 +      ok: false,
-+      hits: [],
 +      message: message || "Star could not search its sessions.",
 +    };
 +  }
 +  try {
-+    const parsed = JSON.parse(run.stdout) as { hits?: StarSessionHit[] };
-+    return { ok: true, hits: Array.isArray(parsed.hits) ? parsed.hits : [] };
++    const parsed = JSON.parse(run.stdout) as RawResult;
++    return {
++      ok: true,
++      hits: Array.isArray(parsed.hits) ? parsed.hits.map(toHit) : [],
++      sessions: parsed.sessions ?? 0,
++      total: parsed.total ?? 0,
++      more: parsed.more ?? 0,
++      allCommon: parsed.all_common === true,
++      cloud: {
++        status: parsed.cloud?.status ?? "unavailable",
++        detail: parsed.cloud?.detail ?? "",
++        route: parsed.cloud?.route,
++      },
++    };
 +  } catch {
-+    return { ok: false, hits: [], message: "Star returned unreadable search results." };
++    return { ...emptyResult(), ok: false, message: "Star returned unreadable search results." };
 +  }
 +}
 +
