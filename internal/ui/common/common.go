@@ -173,6 +173,13 @@ func CopyToClipboard(text, successMessage string) tea.Cmd {
 // have worked, so callers can safely use the callback to discard the copied
 // state (a selection, say) without losing it on a failed copy.
 func CopyToClipboardWithCallback(text, successMessage string, callback tea.Cmd) tea.Cmd {
+	// An empty copy is not a copy: both channels erase what the user had,
+	// and the terminal treats an empty OSC 52 payload as a reset, so a
+	// blank selection would wipe the clipboard and still be reported as
+	// copied.
+	if strings.TrimSpace(text) == "" {
+		return util.ReportWarn("Nothing to copy")
+	}
 	return func() tea.Msg {
 		// The native write goes first and is verified before OSC 52 goes out,
 		// because the terminal handles OSC 52 by writing the very same
