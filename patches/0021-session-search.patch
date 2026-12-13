@@ -1,0 +1,631 @@
+diff --git a/packages/app/src/desktop/host.ts b/packages/app/src/desktop/host.ts
+index 619adc6..c434694 100644
+--- a/packages/app/src/desktop/host.ts
++++ b/packages/app/src/desktop/host.ts
+@@ -266,6 +266,37 @@ export interface StarCloudSession {
+   message?: string;
+ }
+ 
++/** One hit from Star's own session search; the desktop main process runs it. */
++export interface StarSessionHit {
++  id: string;
++  uuid: string;
++  title: string;
++  time: string;
++  kind: "session" | "message";
++  source: string;
++  role?: string;
++  excerpt: string;
++}
++
++export interface StarSessionSearchResult {
++  ok: boolean;
++  hits: StarSessionHit[];
++  message?: string;
++}
++
++export interface StarSessionTranscriptLine {
++  role: string;
++  text: string;
++}
++
++export interface StarSessionTranscript {
++  ok: boolean;
++  title?: string;
++  time?: string;
++  lines?: StarSessionTranscriptLine[];
++  message?: string;
++}
++
+ export interface DesktopHostBridge {
+   platform?: string;
+   deviceName?: string;
+@@ -286,6 +317,13 @@ export interface DesktopHostBridge {
+   menu?: DesktopMenuBridge;
+   browser?: DesktopBrowserBridge;
+   startStarCloudSession?: () => Promise<StarCloudSession>;
++  /** Ask Star's own database for message and title hits. */
++  searchStarSessions?: (input: {
++    query: string;
++    allProjects?: boolean;
++  }) => Promise<StarSessionSearchResult>;
++  /** Read one Star session read-only, for a session the app does not hold. */
++  readStarSession?: (sessionId: string) => Promise<StarSessionTranscript>;
+ }
+ 
+ declare global {
+diff --git a/packages/app/src/features/star-session-search.tsx b/packages/app/src/features/star-session-search.tsx
+new file mode 100644
+index 0000000..942b032
+--- /dev/null
++++ b/packages/app/src/features/star-session-search.tsx
+@@ -0,0 +1,342 @@
++import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
++import { Text, View } from "react-native";
++import { StyleSheet } from "react-native-unistyles";
++import { AdaptiveModalSheet } from "@/components/adaptive-modal-sheet";
++import { PressHighlight } from "@/components/ui/press-highlight";
++import { getDesktopHost } from "@/desktop/host";
++import type { StarSessionHit, StarSessionTranscript } from "@/desktop/host";
++import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
++import { navigateToAgent } from "@/utils/navigate-to-agent";
++
++/**
++ * Past Star conversations imported into the app carry their Star session id
++ * as a label, which is how a hit opens the thread the app already holds.
++ */
++const STAR_SESSION_LABEL = "star.session-id";
++const MIN_QUERY_LENGTH = 3;
++const SEARCH_DEBOUNCE_MS = 150;
++/**
++ * Hits are a supplement to the History list above them, so only the newest
++ * few are drawn; the rest are one more word away.
++ */
++const MAX_VISIBLE_HITS = 5;
++
++type SearchState =
++  | { status: "idle" }
++  | { status: "loading" }
++  | { status: "error"; message: string }
++  | { status: "ready"; hits: StarSessionHit[] };
++
++/**
++ * Asks Star's own database for sessions that match the words in their messages
++ * or titles. The desktop main process runs the search; a browser build has no
++ * bridge and shows nothing. The History search above only reads session titles,
++ * so this is what finds "the session where we talked about the timeout".
++ */
++function useStarSessionSearch(query: string): SearchState {
++  const [state, setState] = useState<SearchState>({ status: "idle" });
++  const canSearch = getDesktopHost()?.searchStarSessions !== undefined;
++
++  useEffect(() => {
++    if (!canSearch) return;
++    const search = getDesktopHost()?.searchStarSessions;
++    if (!search) return;
++    const trimmed = query.trim();
++    let cancelled = false;
++    // Every state change runs after the timer, so typing does not set state
++    // twice in one render and a short query settles instead of searching.
++    const timer = setTimeout(
++      () => {
++        if (trimmed.length < MIN_QUERY_LENGTH) {
++          setState({ status: "idle" });
++          return;
++        }
++        setState({ status: "loading" });
++        search({ query: trimmed, allProjects: true }).then(
++          (result) => {
++            if (cancelled) return;
++            if (!result.ok) {
++              setState({
++                status: "error",
++                message: result.message ?? "Star could not search its sessions.",
++              });
++              return;
++            }
++            setState({ status: "ready", hits: result.hits });
++          },
++          () => {
++            if (!cancelled) {
++              setState({ status: "error", message: "Star could not search its sessions." });
++            }
++          },
++        );
++      },
++      trimmed.length < MIN_QUERY_LENGTH ? 0 : SEARCH_DEBOUNCE_MS,
++    );
++    return () => {
++      cancelled = true;
++      clearTimeout(timer);
++    };
++  }, [query, canSearch]);
++
++  return canSearch ? state : { status: "idle" };
++}
++
++type TranscriptState =
++  | { status: "loading" }
++  | { status: "ready"; transcript: StarSessionTranscript }
++  | { status: "error"; message: string };
++
++/**
++ * A Star session the app does not hold yet opens here, read-only: Star's own
++ * database is the owner, and the terminal continues it.
++ */
++function StarSessionSheet({
++  hit,
++  onClose,
++}: {
++  hit: StarSessionHit | null;
++  onClose: () => void;
++}): ReactElement {
++  const [state, setState] = useState<TranscriptState>({ status: "loading" });
++
++  useEffect(() => {
++    if (!hit) return;
++    let cancelled = false;
++    const timer = setTimeout(() => {
++      const read = getDesktopHost()?.readStarSession;
++      if (!read) {
++        setState({ status: "error", message: "Star sessions open from Star Desktop only." });
++        return;
++      }
++      setState({ status: "loading" });
++      read(hit.uuid).then(
++        (transcript) => {
++          if (cancelled) return;
++          if (!transcript.ok) {
++            setState({
++              status: "error",
++              message: transcript.message ?? "Star could not read that session.",
++            });
++            return;
++          }
++          setState({ status: "ready", transcript });
++        },
++        (error: unknown) => {
++          if (!cancelled) setState({ status: "error", message: String(error) });
++        },
++      );
++    }, 0);
++    return () => {
++      cancelled = true;
++      clearTimeout(timer);
++    };
++  }, [hit]);
++
++  const lines = state.status === "ready" ? (state.transcript.lines ?? []) : [];
++
++  return (
++    <AdaptiveModalSheet
++      visible={hit !== null}
++      onClose={onClose}
++      header={{
++        title: hit?.title || "Star session",
++        subtitle: hit ? `${hit.time} · ${hit.uuid}` : undefined,
++      }}
++      scrollable
++      testID="star-session-sheet"
++    >
++      <View style={styles.sheetBody}>
++        {state.status === "loading" ? (
++          <Text style={styles.sheetNote}>Reading the session…</Text>
++        ) : null}
++        {state.status === "error" ? <Text style={styles.sheetNote}>{state.message}</Text> : null}
++        {state.status === "ready" && lines.length === 0 ? (
++          <Text style={styles.sheetNote}>This session has no text to show.</Text>
++        ) : null}
++        {lines.map((line, index) => (
++          <View key={`${index}-${line.role}`} style={styles.line}>
++            <Text style={styles.lineRole}>{line.role}</Text>
++            <Text style={styles.lineText}>{line.text}</Text>
++          </View>
++        ))}
++      </View>
++    </AdaptiveModalSheet>
++  );
++}
++
++/** One hit: time, session title, and the line around the match. */
++function StarSessionHitRow({
++  hit,
++  onOpen,
++}: {
++  hit: StarSessionHit;
++  onOpen: (hit: StarSessionHit) => void;
++}): ReactElement {
++  const handlePress = useCallback(() => onOpen(hit), [onOpen, hit]);
++
++  return (
++    <PressHighlight
++      testID={`star-session-hit-${hit.uuid}`}
++      onPress={handlePress}
++      style={styles.row}
++    >
++      <View style={styles.rowHeader}>
++        <Text style={styles.rowTitle} numberOfLines={1}>
++          {hit.title || "(untitled session)"}
++        </Text>
++        <Text style={styles.rowTime}>{hit.time}</Text>
++      </View>
++      <Text style={styles.rowExcerpt} numberOfLines={1}>
++        {hit.excerpt}
++      </Text>
++    </PressHighlight>
++  );
++}
++
++/**
++ * The Star half of the History search. Its rows carry the time, the session
++ * title and one line around the match, and opening one goes to the thread the
++ * app already imported, or shows the transcript Star still holds.
++ */
++export function StarSessionResults({
++  query,
++  agents,
++}: {
++  query: string;
++  agents: AggregatedAgent[];
++}): ReactElement | null {
++  const state = useStarSessionSearch(query);
++  const [sheetHit, setSheetHit] = useState<StarSessionHit | null>(null);
++
++  const agentBySession = useMemo(() => {
++    const bySession = new Map<string, AggregatedAgent>();
++    for (const agent of agents) {
++      const sessionId = agent.labels?.[STAR_SESSION_LABEL];
++      if (sessionId) bySession.set(sessionId, agent);
++    }
++    return bySession;
++  }, [agents]);
++
++  const openHit = useCallback(
++    (hit: StarSessionHit) => {
++      const agent = agentBySession.get(hit.uuid);
++      if (agent) {
++        navigateToAgent({ serverId: agent.serverId, agentId: agent.id });
++        return;
++      }
++      setSheetHit(hit);
++    },
++    [agentBySession],
++  );
++
++  const closeSheet = useCallback(() => setSheetHit(null), []);
++
++  if (state.status === "idle" || state.status === "loading") {
++    return null;
++  }
++  if (state.status === "error") {
++    return (
++      <View style={styles.notice} testID="star-session-search-error">
++        <Text style={styles.noticeText}>{state.message}</Text>
++      </View>
++    );
++  }
++  if (state.hits.length === 0) {
++    return null;
++  }
++
++  const visible = state.hits.slice(0, MAX_VISIBLE_HITS);
++  const hidden = state.hits.length - visible.length;
++
++  return (
++    <>
++      <View style={styles.results} testID="star-session-search-results">
++        <Text style={styles.heading}>In Star sessions</Text>
++        {visible.map((hit) => (
++          <StarSessionHitRow
++            key={`${hit.uuid}-${hit.kind}-${hit.time}`}
++            hit={hit}
++            onOpen={openHit}
++          />
++        ))}
++        {hidden > 0 ? (
++          <Text style={styles.noticeText}>
++            {hidden} more in Star. Add a word to narrow the search.
++          </Text>
++        ) : null}
++      </View>
++      <StarSessionSheet hit={sheetHit} onClose={closeSheet} />
++    </>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  results: {
++    paddingHorizontal: {
++      xs: theme.spacing[3],
++      md: theme.spacing[6],
++    },
++    paddingTop: theme.spacing[3],
++    gap: theme.spacing[2],
++  },
++  heading: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  row: {
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.border,
++    borderRadius: theme.borderRadius.lg,
++    padding: theme.spacing[3],
++    gap: theme.spacing[1],
++  },
++  rowHeader: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: theme.spacing[2],
++  },
++  rowTitle: {
++    flex: 1,
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.base,
++  },
++  rowTime: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  rowExcerpt: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  notice: {
++    paddingHorizontal: {
++      xs: theme.spacing[3],
++      md: theme.spacing[6],
++    },
++    paddingTop: theme.spacing[3],
++  },
++  noticeText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  sheetBody: {
++    gap: theme.spacing[4],
++    padding: theme.spacing[4],
++  },
++  sheetNote: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.base,
++  },
++  line: {
++    gap: theme.spacing[1],
++  },
++  lineRole: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  lineText: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.base,
++  },
++}));
+diff --git a/packages/app/src/screens/sessions-screen.tsx b/packages/app/src/screens/sessions-screen.tsx
+index 2c77857..a170615 100644
+--- a/packages/app/src/screens/sessions-screen.tsx
++++ b/packages/app/src/screens/sessions-screen.tsx
+@@ -15,6 +15,7 @@ import { SearchField } from "@/components/ui/search-field";
+ import { HostFilter } from "@/components/hosts/host-filter";
+ import { ALL_HOSTS_OPTION_ID } from "@/components/hosts/host-picker";
+ import { type AgentHistoryHostError, useAgentHistory } from "@/hooks/use-agent-history";
++import { StarSessionResults } from "@/features/star-session-search";
+ import { useDebouncedValue } from "@/hooks/use-debounced-value";
+ import { useImportSession } from "@/hooks/use-import-session";
+ import { useHosts } from "@/runtime/host-runtime";
+@@ -178,6 +179,8 @@ function SessionsScreenContent() {
+         </View>
+       ) : null}
+       {hostErrors.length > 0 ? <SessionHostErrorsBanner errors={hostErrors} t={t} /> : null}
++      {/* The Star half of the search: message text, not only titles. */}
++      <StarSessionResults query={search} agents={agents} />
+       {isInitialLoad ? (
+         <View style={styles.loadingContainer}>
+           <LoadingSpinner size="large" color={theme.colors.foregroundMuted} />
+diff --git a/packages/desktop/src/features/star-cloud.ts b/packages/desktop/src/features/star-cloud.ts
+index 9abb88b..815ee1f 100644
+--- a/packages/desktop/src/features/star-cloud.ts
++++ b/packages/desktop/src/features/star-cloud.ts
+@@ -14,7 +14,7 @@ export interface StarCloudSessionResult {
+  * The installed Star launcher: the managed layout puts it in `~/bin`, and PATH
+  * covers a portable install. Paseo never guesses another provider's binary.
+  */
+-function starBinary(): string {
++export function starBinary(): string {
+   const name = process.platform === "win32" ? "star.exe" : "star";
+   const managed = join(homedir(), "bin", name);
+   return existsSync(managed) ? managed : "star";
+diff --git a/packages/desktop/src/features/star-sessions.ts b/packages/desktop/src/features/star-sessions.ts
+new file mode 100644
+index 0000000..5e448d5
+--- /dev/null
++++ b/packages/desktop/src/features/star-sessions.ts
+@@ -0,0 +1,143 @@
++import { execFile } from "node:child_process";
++
++import { starBinary } from "./star-cloud.js";
++
++/** One hit from `star session search --json`. */
++export interface StarSessionHit {
++  /** Short session hash the command prints. */
++  id: string;
++  /** The full Star session id. */
++  uuid: string;
++  title: string;
++  /** Local time, formatted by Star, e.g. "2026-12-12 23:40". */
++  time: string;
++  kind: "session" | "message";
++  source: string;
++  role?: string;
++  excerpt: string;
++}
++
++export interface StarSessionSearchResult {
++  ok: boolean;
++  hits: StarSessionHit[];
++  message?: string;
++}
++
++export interface StarSessionTranscriptLine {
++  role: string;
++  text: string;
++}
++
++export interface StarSessionTranscript {
++  ok: boolean;
++  title?: string;
++  time?: string;
++  lines?: StarSessionTranscriptLine[];
++  message?: string;
++}
++
++interface RunResult {
++  ok: boolean;
++  stdout: string;
++  stderr: string;
++}
++
++/**
++ * Runs the installed Star CLI and collects its output. The renderer never
++ * spawns a process; only the desktop main process can find the binary.
++ */
++function runStar(args: string[], timeoutMs: number): Promise<RunResult> {
++  return new Promise((resolve) => {
++    execFile(
++      starBinary(),
++      args,
++      { timeout: timeoutMs, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
++      (error, stdout, stderr) => {
++        resolve({
++          ok: !error,
++          stdout: stdout ?? "",
++          stderr: (stderr ?? "") + (error && !stderr ? error.message : ""),
++        });
++      },
++    );
++  });
++}
++
++/**
++ * Searches Star's own sessions: message text and titles, across every project
++ * on this machine. A failure carries Star's own line, so the app shows the
++ * reason instead of an empty list that looks like no match.
++ */
++export async function searchStarSessions(input: {
++  query: string;
++  allProjects?: boolean;
++}): Promise<StarSessionSearchResult> {
++  const query = input.query.trim();
++  if (query.length === 0) {
++    return { ok: true, hits: [] };
++  }
++  const args = ["session", "search", query, "--json", "--limit", "25"];
++  if (input.allProjects) {
++    args.push("--all");
++  }
++  const run = await runStar(args, 20_000);
++  if (!run.ok) {
++    const message = (run.stderr || run.stdout).trim();
++    return {
++      ok: false,
++      hits: [],
++      message: message || "Star could not search its sessions.",
++    };
++  }
++  try {
++    const parsed = JSON.parse(run.stdout) as { hits?: StarSessionHit[] };
++    return { ok: true, hits: Array.isArray(parsed.hits) ? parsed.hits : [] };
++  } catch {
++    return { ok: false, hits: [], message: "Star returned unreadable search results." };
++  }
++}
++
++/**
++ * Reads one Star session's transcript, read-only, for a session the app does
++ * not hold as a thread. Opening it here never continues it: the terminal owns
++ * that session.
++ */
++export async function readStarSession(sessionId: string): Promise<StarSessionTranscript> {
++  if (sessionId.trim().length === 0) {
++    return { ok: false, message: "Star returned no session." };
++  }
++  const run = await runStar(["session", "show", sessionId, "--json"], 20_000);
++  if (!run.ok) {
++    const message = (run.stderr || run.stdout).trim();
++    return { ok: false, message: message || "Star could not read that session." };
++  }
++  try {
++    const parsed = JSON.parse(run.stdout) as {
++      meta?: { title?: string; created?: string };
++      messages?: Array<{
++        role?: string;
++        parts?: Array<{ type?: string; text?: string }>;
++      }>;
++    };
++    const lines: StarSessionTranscriptLine[] = [];
++    for (const message of parsed.messages ?? []) {
++      const text = (message.parts ?? [])
++        .filter((part) => part.type === "text" && typeof part.text === "string")
++        .map((part) => part.text)
++        .join("\n")
++        .trim();
++      if (text.length === 0) {
++        continue;
++      }
++      lines.push({ role: message.role ?? "message", text });
++    }
++    return {
++      ok: true,
++      title: parsed.meta?.title ?? "",
++      time: parsed.meta?.created ?? "",
++      lines,
++    };
++  } catch {
++    return { ok: false, message: "Star returned an unreadable session." };
++  }
++}
+diff --git a/packages/desktop/src/main.ts b/packages/desktop/src/main.ts
+index 3155b14..8483307 100644
+--- a/packages/desktop/src/main.ts
++++ b/packages/desktop/src/main.ts
+@@ -10,6 +10,7 @@ log.initialize({ spyRendererConsole: true });
+ import { inheritLoginShellEnv } from "./login-shell-env.js";
+ 
+ import { startStarCloudSession } from "./features/star-cloud.js";
++import { readStarSession, searchStarSessions } from "./features/star-sessions.js";
+ import { createBrowserProfileCatalog } from "./features/browser-profile-catalog.js";
+ import path from "node:path";
+ import { randomBytes, randomUUID } from "node:crypto";
+@@ -440,6 +441,15 @@ if (PASEO_DEBUG) {
+ // The renderer pulls the pending path on mount via IPC — this avoids
+ // a race where the push event arrives before React registers its listener.
+ ipcMain.handle("paseo:star-cloud-session", () => startStarCloudSession());
++// Star's own sessions: the History search asks Star for message hits, and a
++// hit the app does not hold opens its transcript read-only.
++ipcMain.handle(
++  "paseo:star-session-search",
++  (_event, input: { query: string; allProjects?: boolean }) => searchStarSessions(input),
++);
++ipcMain.handle("paseo:star-session-read", (_event, sessionId: string) =>
++  readStarSession(sessionId),
++);
+ 
+ ipcMain.handle("paseo:get-pending-open-project", (event) => {
+   const webContentsId = event.sender.id;
+diff --git a/packages/desktop/src/preload.ts b/packages/desktop/src/preload.ts
+index fa93908..b9edadf 100644
+--- a/packages/desktop/src/preload.ts
++++ b/packages/desktop/src/preload.ts
+@@ -50,6 +50,11 @@ contextBridge.exposeInMainWorld("paseoDesktop", {
+   // Star's cloud session: the renderer never spawns a process itself, and the
+   // desktop main process is the only place that can find the Star CLI.
+   startStarCloudSession: () => ipcRenderer.invoke("paseo:star-cloud-session"),
++  // Star's session search runs in the main process, which is the only place
++  // that can find the Star CLI.
++  searchStarSessions: (input: { query: string; allProjects?: boolean }) =>
++    ipcRenderer.invoke("paseo:star-session-search", input),
++  readStarSession: (sessionId: string) => ipcRenderer.invoke("paseo:star-session-read", sessionId),
+   getPendingOpenProject: () =>
+     ipcRenderer.invoke("paseo:get-pending-open-project") as Promise<string | null>,
+   agentNavigation: {
