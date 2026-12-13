@@ -66,7 +66,8 @@ import (
 	"charm.land/fantasy/providers/openaicompat"
 	"charm.land/fantasy/providers/openrouter"
 	"charm.land/fantasy/providers/vercel"
-	openaisdk "github.com/charmbracelet/openai-go/option"
+	openaisdk "github.com/charmbracelet/openai-go"
+	openaioption "github.com/charmbracelet/openai-go/option"
 	"github.com/qjebbs/go-jsons"
 )
 
@@ -1562,10 +1563,37 @@ func (t stripAPIKeyTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	return base.RoundTrip(clone)
 }
 
+// streamUsageKey holds the last usage a stream reported. A gateway can
+// send text after the usage chunk, and that chunk carries no usage; the
+// parked value keeps the real counts instead of zero.
+const streamUsageKey = "star:last-stream-usage"
+
+// keepStreamUsage reads streamed usage like fantasy's default parser, but
+// keeps the counts an earlier chunk reported. A streamed reply asks for
+// usage with stream_options.include_usage, and the gateway sends that usage
+// after finish_reason; text can follow it, and that later chunk has no
+// usage. The default parser replaces the counts with zero on every chunk,
+// so the turn would price at zero. Reading continues to [DONE], so the
+// trailing text is kept too.
+func keepStreamUsage(chunk openaisdk.ChatCompletionChunk, ctx map[string]any, metadata fantasy.ProviderMetadata) (fantasy.Usage, fantasy.ProviderMetadata) {
+	if chunk.Usage.TotalTokens > 0 {
+		usage, meta := openai.DefaultStreamUsageFunc(chunk, ctx, metadata)
+		ctx[streamUsageKey] = usage
+		return usage, meta
+	}
+	if last, ok := ctx[streamUsageKey].(fantasy.Usage); ok {
+		return last, metadata
+	}
+	return fantasy.Usage{}, metadata
+}
+
 func (c *coordinator) buildOpenaiProvider(baseURL, apiKey string, headers map[string]string, token *oauth.Token, wireType catwalk.Type) (fantasy.Provider, error) {
 	opts := []openai.Option{
 		openai.WithAPIKey(apiKey),
 		openai.WithUseResponsesAPI(),
+		openai.WithLanguageModelOptions(
+			openai.WithLanguageModelStreamUsageFunc(keepStreamUsage),
+		),
 		// Whether a model speaks the Responses API comes from catwalk's
 		// model type, not from a model ID heuristic.
 		openai.WithResponsesAPIFunc(func(string) bool {
@@ -1641,6 +1669,9 @@ func (c *coordinator) buildOpenaiCompatProvider(baseURL, apiKey string, headers 
 	opts := []openaicompat.Option{
 		openaicompat.WithBaseURL(baseURL),
 		openaicompat.WithAPIKey(apiKey),
+		openaicompat.WithLanguageModelOptions(
+			openai.WithLanguageModelStreamUsageFunc(keepStreamUsage),
+		),
 	}
 
 	// Set HTTP client based on provider and debug mode.
@@ -1691,7 +1722,7 @@ func (c *coordinator) buildOpenaiCompatProvider(baseURL, apiKey string, headers 
 	}
 
 	for extraKey, extraValue := range extraBody {
-		opts = append(opts, openaicompat.WithSDKOptions(openaisdk.WithJSONSet(extraKey, extraValue)))
+		opts = append(opts, openaicompat.WithSDKOptions(openaioption.WithJSONSet(extraKey, extraValue)))
 	}
 
 	return openaicompat.New(opts...)

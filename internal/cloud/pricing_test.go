@@ -59,6 +59,52 @@ func TestUsageReadsOpenAIStyleCacheDetails(t *testing.T) {
 	}, usage)
 }
 
+// TestCloudPriceOfProductionTurn prices the usage a real production cloud
+// turn returned: {"stopReason":"end_turn","usage":{"inputTokens":1431,
+// "outputTokens":7,"totalTokens":1438}}. It is a recorded reply, not a
+// fresh cloud turn.
+func TestCloudPriceOfProductionTurn(t *testing.T) {
+	t.Parallel()
+
+	var result map[string]any
+	require.NoError(t, json.Unmarshal([]byte(`{"stopReason":"end_turn","usage":{"inputTokens":1431,"outputTokens":7,"totalTokens":1438}}`), &result))
+	usage := usageFromResult(result)
+	pricing := Pricing{Input: 0.2, Output: 1.0, CacheRead: 0.05}
+	cost := pricing.Cost(usage)
+
+	t.Logf("recorded cloud turn: input=%d output=%d cost=$%.7f", usage.InputTokens, usage.OutputTokens, cost)
+	require.InDelta(t, 0.0002932, cost, 1e-12)
+}
+
+// TestCostPricesCachedReadsOnce prices the real production reply shape: a
+// cached read is not part of inputTokens, so it is counted once, at the
+// cache-read rate, the way usageCost prices a local turn.
+func TestCostPricesCachedReadsOnce(t *testing.T) {
+	t.Parallel()
+
+	usage := usageFromResult(map[string]any{
+		"stopReason": "end_turn",
+		"usage": map[string]any{
+			"inputTokens":      float64(1431),
+			"outputTokens":     float64(7),
+			"totalTokens":      float64(1438),
+			"cachedReadTokens": float64(1000),
+		},
+	})
+	require.Equal(t, Usage{InputTokens: 1431, OutputTokens: 7, CacheReadTokens: 1000}, usage)
+
+	// The gateway's published Deca 2.6 Mini prices, per million tokens.
+	pricing := Pricing{Input: 0.2, Output: 1.0, CacheRead: 0.05}
+	// 1431 × 0.20/1M + 7 × 1.00/1M + 1000 × 0.05/1M.
+	require.InDelta(t, 0.0003432, pricing.Cost(usage), 1e-12)
+
+	// Without the cache bucket the same reply prices lower; the cache read
+	// must add its own tokens exactly once.
+	replyOnly := Usage{InputTokens: 1431, OutputTokens: 7}
+	require.InDelta(t, 0.0002932, pricing.Cost(replyOnly), 1e-12)
+	require.Greater(t, pricing.Cost(usage), pricing.Cost(replyOnly))
+}
+
 // TestCostPricesEveryBucket keeps the cloud sum equal to the local one: the
 // same tokens and prices must give the same dollars as usageCost in
 // internal/agent/agent.go.
