@@ -427,14 +427,21 @@ func newAgentDrivenTerminalUI(t *testing.T) (*UI, *shell.InteractiveSession) {
 
 func newTerminalUIOfKind(t *testing.T, agentDriven bool, chatSessionID string) (*UI, *shell.InteractiveSession) {
 	t.Helper()
+	return newTerminalUIWithCommand(t, agentDriven, chatSessionID, "sh -c 'printf attached; sleep 30'")
+}
+
+// newTerminalUIWithCommand is [newTerminalUIOfKind] with a chosen command, for
+// tests that need the process to react to what reaches it.
+func newTerminalUIWithCommand(t *testing.T, agentDriven bool, chatSessionID, command string) (*UI, *shell.InteractiveSession) {
+	t.Helper()
 
 	u, _ := newTerminalTestUI(t)
-	session := newAgentSession(t, "sh -c 'printf attached; sleep 30'")
+	session := newAgentSession(t, command)
 	_, cmd := u.Update(pubsubEventTerminalRequest(terminal.Request{
 		ID:          "req-" + t.Name(),
 		ToolCallID:  "call-" + t.Name(),
 		SessionID:   chatSessionID,
-		Command:     "sh -c 'printf attached; sleep 30'",
+		Command:     command,
 		AgentDriven: agentDriven,
 		Session:     session,
 	}))
