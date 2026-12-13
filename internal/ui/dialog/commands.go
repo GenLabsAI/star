@@ -611,23 +611,16 @@ func (c *Commands) defaultCommands() []*CommandItem {
 	commands = append(commands, NewCommandItem(c.com.Styles, "select_notifications", notificationLabel, "", ActionOpenDialog{DialogID: NotificationsID}))
 
 	currentMode := c.com.Workspace.PermissionMode()
-	if currentMode != permission.ModeYolo && currentMode != permission.ModeYeehaw {
-		commands = append(commands, NewCommandItem(c.com.Styles, "yolo", "Set Mode: Yolo", "ctrl+y", ActionToggleYoloMode{}))
-	}
 	if currentMode != permission.ModeYeehaw {
 		commands = append(commands, NewCommandItem(c.com.Styles, "yeehaw", "Set Mode: Yeehaw", "", ActionSetModeYeehaw{}))
 	}
 	if currentMode != permission.ModePlan {
 		commands = append(commands, NewCommandItem(c.com.Styles, "plan", "Set Mode: Plan", "", ActionSetModePlan{}))
 	}
-	if currentMode != permission.ModeNormal {
-		commands = append(commands, NewCommandItem(c.com.Styles, "normal", "Set Mode: Normal", "", ActionSetModeNormal{}))
-	}
 
 	commands = append(
 		commands,
 		NewCommandItem(c.com.Styles, "switch_mode", "Switch Mode", "alt+m", ActionOpenDialog{DialogID: ModeMenuID}),
-		NewCommandItem(c.com.Styles, "toggle_yolo", "Toggle Yolo Mode", "ctrl+y", ActionToggleYoloMode{}),
 		NewCommandItem(c.com.Styles, "toggle_sysadmin", "Toggle Sysadmin Mode", "", ActionToggleSysadminMode{}),
 		NewCommandItem(c.com.Styles, "toggle_help", "Toggle Help", "ctrl+g", ActionToggleHelp{}),
 		NewCommandItem(c.com.Styles, "init", "Initialize Project", "", ActionInitializeProject{}),

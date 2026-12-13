@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/crush/internal/memory"
-	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/stretchr/testify/require"
 )
 
@@ -81,7 +80,6 @@ func TestFinishedTurnIsCapturedWithoutAsking(t *testing.T) {
 	t.Cleanup(provider.Close)
 
 	app := newRunTestApp(t, provider.URL)
-	app.Permissions.SetMode(permission.ModeYolo)
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	require.NoError(t, app.InitCoderAgent(ctx))

@@ -79,7 +79,6 @@ func PaletteFields() []PaletteField {
 		{"diff_delete_fg", func(p Palette) string { return p.DiffDeleteFg }, func(p *Palette, v string) { p.DiffDeleteFg = v }},
 		{"diff_delete_code_bg", func(p Palette) string { return p.DiffDeleteCodeBg }, func(p *Palette, v string) { p.DiffDeleteCodeBg = v }},
 		{"diff_delete_gutter_bg", func(p Palette) string { return p.DiffDeleteGutterBg }, func(p *Palette, v string) { p.DiffDeleteGutterBg = v }},
-		{"yolo", func(p Palette) string { return p.Yolo }, func(p *Palette, v string) { p.Yolo = v }},
 		{"plan", func(p Palette) string { return p.Plan }, func(p *Palette, v string) { p.Plan = v }},
 		{"yeehaw", func(p Palette) string { return p.Yeehaw }, func(p *Palette, v string) { p.Yeehaw = v }},
 		{"plan_more_subtle", func(p Palette) string { return p.PlanMoreSubtle }, func(p *Palette, v string) { p.PlanMoreSubtle = v }},
@@ -149,7 +148,6 @@ type Palette struct {
 	DiffDeleteCodeBg   string `json:"diff_delete_code_bg,omitempty"`
 	DiffDeleteGutterBg string `json:"diff_delete_gutter_bg,omitempty"`
 
-	Yolo           string `json:"yolo,omitempty"`
 	Plan           string `json:"plan,omitempty"`
 	PlanMoreSubtle string `json:"plan_more_subtle,omitempty"`
 	Yeehaw         string `json:"yeehaw,omitempty"`
@@ -223,7 +221,6 @@ func PaletteFromOpts(o quickStyleOpts) Palette {
 		DiffDeleteCodeBg:   colorToHex(o.diffDeleteCodeBg),
 		DiffDeleteGutterBg: colorToHex(o.diffDeleteGutterBg),
 
-		Yolo:           colorToHex(o.yolo),
 		Yeehaw:         colorToHex(o.yeehaw),
 		Plan:           colorToHex(o.plan),
 		PlanMoreSubtle: colorToHex(o.planMoreSubtle),
@@ -296,7 +293,6 @@ func (p Palette) ToQuickStyleOpts(base quickStyleOpts) quickStyleOpts {
 		diffDeleteCodeBg:   resolveColor(p.DiffDeleteCodeBg, base.diffDeleteCodeBg),
 		diffDeleteGutterBg: resolveColor(p.DiffDeleteGutterBg, base.diffDeleteGutterBg),
 
-		yolo:           resolveColor(p.Yolo, base.yolo),
 		yeehaw:         resolveColor(p.Yeehaw, base.yeehaw),
 		plan:           resolveColor(p.Plan, base.plan),
 		planMoreSubtle: resolveColor(p.PlanMoreSubtle, base.planMoreSubtle),

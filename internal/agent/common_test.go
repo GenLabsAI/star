@@ -90,10 +90,7 @@ func testEnv(t *testing.T) fakeEnv {
 	messages := message.NewService(q)
 	memory := ledger.NewService(q)
 
-	permissions := permission.NewPermissionService(workingDir, false, []string{}, false, nil)
-	// Auto-approve every tool call so headless test/record runs never block
-	// on a permission prompt.
-	permissions.SetPermissionMode(permission.PermissionModeSysadmin)
+	permissions := permission.NewPermissionService(workingDir, []string{})
 	history := history.NewService(q, conn)
 	filetrackerService := filetracker.NewService(q, workingDir)
 	lspClients := csync.NewMap[string, *lsp.Client]()

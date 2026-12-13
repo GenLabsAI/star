@@ -126,12 +126,11 @@ the input, or still deny/halt with a reason:
 if omitted. Unknown higher versions are still parsed; the field exists so the
 envelope can evolve without a compatibility shim.
 
-`decision: "allow"` is **affirmative**: it pre-approves the tool call and
-bypasses the permission prompt entirely. Silence (no `decision`, or
-`decision: null`) means "no opinion" — the tool still goes through the
-normal permission flow. Use `"allow"` when you want to auto-approve; omit it
-when you only want to inject context or rewrite input without also vouching
-for the call.
+`decision: "allow"` is **affirmative**: it marks the tool call allowed, so the
+`PermissionRequest` hook does not run. Silence (no `decision`, or `decision:
+null`) means "no opinion" — the call still goes through the
+`PermissionRequest` hook. Use `"allow"` when you want to vouch for the call;
+omit it when you only want to inject context or rewrite input.
 
 `updated_input` is a shallow-merge patch. Keys you include overwrite matching
 keys in `tool_input`; keys you don't include are preserved. If the model called

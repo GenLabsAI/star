@@ -68,9 +68,11 @@ func (c *errorCoordinator) DiscardSummarize(context.Context, string, string) err
 func (c *errorCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
 	return agent.Model{}, nil
 }
+
 func (c *errorCoordinator) SetSessionModels(context.Context, string, map[config.SelectedModelType]config.SelectedModel) error {
 	return nil
 }
+
 func (c *errorCoordinator) SetSessionModel(context.Context, string, config.SelectedModel) error {
 	return nil
 }

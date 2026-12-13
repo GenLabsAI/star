@@ -54,6 +54,7 @@ func (s *stubCoordinator) AddNote(string, string)            {}
 func (s *stubCoordinator) ListSettledMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
 	return nil, nil
 }
+
 func (s *stubCoordinator) SummarizePreview(context.Context, string, string) (compaction.Preview, error) {
 	return compaction.Preview{}, nil
 }

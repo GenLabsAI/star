@@ -7,13 +7,13 @@ package model
 // round-trip, and the Update goroutine is the render loop — blocking it
 // freezes typing. The UI therefore never probes the workspace synchronously
 // from Update or View. (The constructor is the one carve-out: New seeds the
-// yolo and ready/model caches synchronously so the first frame has values to
+// mode and ready/model caches synchronously so the first frame has values to
 // render; Init then refreshes them off-thread.)
 //
 //   - Reads (isAgentBusy, permModeCached, promptQueue, selectedLargeModel,
 //     lspInfo) always return the memoized value, stale or not.
 //   - State edges (message created, agent finished/errored, prompt
-//     submitted, cancel, session switch, yolo toggle, model change, LSP
+//     submitted, cancel, session switch, mode change, model change, LSP
 //     events) invalidate or write through the caches and dispatch an
 //     off-thread refresh cmd.
 //   - A TTL backstop at the end of Update re-dispatches a refresh whenever
@@ -105,7 +105,6 @@ type busyStateMsg struct {
 	gen       uint64
 	ready     bool
 	agentBusy bool
-	yolo      bool
 	mode      permission.Mode
 	// forSession is the session sessionBusy was probed for.
 	forSession string
@@ -206,7 +205,6 @@ func (m *UI) dispatchBusyRefresh() tea.Cmd {
 			}
 			st.backgroundJobs = ws.AgentRunningBackgroundJobs(sessionID)
 		}
-		st.yolo = ws.PermissionSessionSkipRequests(sessionID)
 		st.mode = ws.PermissionSessionMode(sessionID)
 		return st
 	}
@@ -259,10 +257,8 @@ func (m *UI) applyBusyState(msg busyStateMsg) []tea.Cmd {
 		return nil
 	}
 	prevBusy := m.isAgentBusy()
-	prevYolo := m.yoloModeCached()
 	prevMode := m.modeCache.val
 	m.agentBusyCache.set(msg.agentBusy)
-	m.yoloCache.set(msg.yolo)
 	m.modeCache.set(msg.mode)
 	m.agentReady = msg.ready
 	// Follow the provider of the model in view, as on a session switch.
@@ -271,7 +267,7 @@ func (m *UI) applyBusyState(msg busyStateMsg) []tea.Cmd {
 	}
 	m.agentModel = msg.model
 	modeChanged := m.followMainAgent(msg.model.Agent)
-	if prevYolo != msg.yolo || prevMode != msg.mode || modeChanged {
+	if prevMode != msg.mode || modeChanged {
 		// A remote/async toggle changed the permission or input mode:
 		// update the editor prompt function so the prompt icon/style tracks
 		// the new mode. The cache is written above and the placeholder is
@@ -428,68 +424,23 @@ func (m *UI) staleWorkspaceRefreshCmds() []tea.Cmd {
 	return cmds
 }
 
-// toggleYoloMode flips permission auto-approval and writes the new value
-// through the yolo cache (no re-probe needed) and the editor prompt. Shared
-// by the direct keybinding and the commands-dialog action so both stay
-// write-through. Returns the new mode.
+// setPermissionMode writes a named mode through the workspace and the cache
+// (no re-probe needed) and updates the editor prompt. An empty mode returns
+// to the plain behaviour.
 func (m *UI) setPermissionMode(mode permission.Mode) {
 	sessionID := m.currentSessionID()
 	m.com.Workspace.PermissionSetSessionMode(sessionID, mode)
 	m.com.Workspace.PermissionSetMode(mode)
 	m.modeCache.set(mode)
-	yolo := mode == permission.ModeYolo
-	m.yoloCache.set(yolo)
 	m.busyFetchGen++
 	m.setEditorPrompt(mode)
-}
-
-func (m *UI) toggleYoloMode() bool {
-	sessionID := m.currentSessionID()
-	yolo := !m.com.Workspace.PermissionSessionSkipRequests(sessionID)
-	m.com.Workspace.PermissionSetSessionSkipRequests(sessionID, yolo)
-	m.yoloCache.set(yolo)
-
-	var mode permission.Mode = permission.ModeNormal
-	if yolo {
-		mode = permission.ModeYolo
-	}
-	m.com.Workspace.PermissionSetSessionMode(sessionID, mode)
-	m.com.Workspace.PermissionSetMode(mode)
-	m.modeCache.set(mode)
-
-	// Supersede any in-flight busy/yolo probe: its result carries the old
-	// generation and would otherwise overwrite the value we just wrote.
-	// Bump the generation (rather than invalidateBusyCaches, which would
-	// clear the fresh value) so applyBusyState's guard discards and
-	// re-dispatches the stale probe.
-	m.busyFetchGen++
-	m.setEditorPrompt(mode)
-	// Any explicit toggle hands YOLO ownership back to the user; the
-	// Shift+Tab cycle re-claims it right after its own call.
-	m.cycleYolo = false
-	return yolo
-}
-
-// yoloModeCached reports the memoized skip-requests flag.
-func (m *UI) yoloModeCached() bool {
-	return m.yoloCache.val
 }
 
 // permModeCached reports the memoized permission mode. Toggles write
 // through the cache; the Update-tail backstop keeps it bounded-stale
-// otherwise.
+// otherwise. An empty value is the plain behaviour.
 func (m *UI) permModeCached() permission.Mode {
-	if m.modeCache.val == "" {
-		return permission.ModeNormal
-	}
 	return m.modeCache.val
-}
-
-// yoloActive reports whether the memoized permission mode skips permission
-// prompts. Sysadmin skips them too, differing from yolo only in dropping the
-// exec-time block list, which the input-mode cycle has no stake in.
-func (m *UI) yoloActive() bool {
-	return m.permModeCached().SkipsPrompts()
 }
 
 // setYeehawMode enables or disables yeehaw mode for the current session.
@@ -503,18 +454,11 @@ func (m *UI) setYeehawMode(enable bool) tea.Cmd {
 		return nil
 	}
 	if enable {
-		// Yeehaw = skip permission requests + autonomous loop. Set both so
-		// the session behaves like a --yeehaw launch.
-		m.com.Workspace.PermissionSetSessionSkipRequests(sessionID, true)
-		// The skip flag is workspace-wide, as it is for a --yeehaw launch;
-		// the mode below stays session-scoped.
-		m.com.Workspace.PermissionSetSkipRequests(true)
 		// The mode is written for this session only. Writing it globally
 		// would make every other session fall back to yeehaw, handing them
 		// autopilot and a horse they never asked for.
 		m.com.Workspace.PermissionSetSessionMode(sessionID, permission.ModeYeehaw)
 		m.modeCache.set(permission.ModeYeehaw)
-		m.yoloCache.set(true)
 		m.busyFetchGen++
 		m.yeehawActive = true
 		m.rememberYeehaw(sessionID, true)
@@ -531,10 +475,8 @@ func (m *UI) setYeehawMode(enable bool) tea.Cmd {
 		m.yeehawHorseTick = 0
 		return m.armYeehawHorse()
 	} else {
-		m.com.Workspace.PermissionSetSessionMode(sessionID, permission.ModeNormal)
-		m.com.Workspace.PermissionSetSkipRequests(false)
-		m.modeCache.set(permission.ModeNormal)
-		m.yoloCache.set(false)
+		m.com.Workspace.PermissionSetSessionMode(sessionID, "")
+		m.modeCache.set("")
 		m.busyFetchGen++
 		m.yeehawActive = false
 		m.rememberYeehaw(sessionID, false)
@@ -542,7 +484,7 @@ func (m *UI) setYeehawMode(enable bool) tea.Cmd {
 		m.yeehawFadeFrames = 0
 		m.yeehawHorseGen++
 		m.yeehawHorseTick = 0
-		m.setEditorPrompt(permission.ModeNormal)
+		m.setEditorPrompt("")
 		m.focus = uiFocusEditor
 		m.invalidateFrame()
 		m.updateLayoutAndSize()
@@ -631,7 +573,7 @@ func (m *UI) setYeehawPresentation(want bool) tea.Cmd {
 	m.yeehawFadeFrames = 0
 	m.yeehawHorseGen++
 	m.yeehawHorseTick = 0
-	m.setEditorPrompt(permission.ModeNormal)
+	m.setEditorPrompt("")
 	m.focus = uiFocusEditor
 	m.invalidateFrame()
 	m.updateLayoutAndSize()

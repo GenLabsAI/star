@@ -48,17 +48,15 @@ type Status struct {
 	// the turn or wait behind it. It sits where the badge does.
 	submitHint string
 
-	// inputMode, yolo and yeehaw drive the mode badge shown before the help
-	// hints. Yeehaw is a distinct badge from YOLO so an unattended yeehaw
-	// run is visually obvious when you return, and the upstream three-mode
-	// protocol is tracked alongside for sysadmin.
+	// inputMode, yeehaw and permMode drive the mode badge shown before the
+	// help hints. Server mode sets nothing: the plain behaviour has no
+	// badge, because it is not a mode you enter or leave.
 	inputMode uiInputMode
-	yolo      bool
 	yeehaw    bool
 	cloud     bool
 	permMode  permission.Mode
-	// modeMenu is set where the badge opens the mode menu, so it shows in
-	// normal mode too; modeMenuOpen is set while that menu is open.
+	// modeMenu is set where a badge opens the mode menu; modeMenuOpen is
+	// set while that menu is open.
 	modeMenu, modeMenuOpen bool
 	// badgeArea is where the last Draw put a mode badge that opens the
 	// mode menu, or empty when it drew none or a message covered it.
@@ -126,7 +124,6 @@ func (s *Status) Dismiss(key string) {
 func (s *Status) SetMode(mode uiInputMode, permMode permission.Mode) {
 	s.inputMode = mode
 	s.permMode = permMode
-	s.yolo = permMode == permission.ModeYolo && !s.yeehaw
 	s.yeehaw = permMode == permission.ModeYeehaw
 }
 
@@ -143,7 +140,7 @@ func (s *Status) SetCloudMode(cloud bool) {
 }
 
 // SetYeehaw sets the yeehaw state used for the mode badge. It is orthogonal
-// to the input mode and YOLO state.
+// to the input mode and the other named modes.
 func (s *Status) SetYeehaw(yeehaw bool) {
 	s.yeehaw = yeehaw
 }
@@ -161,17 +158,14 @@ func (s *Status) ModeBadgeContains(x, y int) bool {
 	return image.Pt(x, y).In(s.badgeArea)
 }
 
-// modeBadge renders the badge for the current mode. The default coding mode
-// has none, unless the badge opens the mode menu.
+// modeBadge renders the badge for the current mode. The plain behaviour has
+// none: there is no permission mode to announce.
 func (s *Status) modeBadge() string {
 	t := s.com.Styles
-	// Mirror the editor prompt precedence: planning wins over YOLO, which
-	// can be carried into plan mode. Yeehaw is its own badge so an
-	// unattended run is visually obvious when you return.
-	// Cloud mode composes with every other badge: a yolo cloud run shows
-	// both, so the remote-execution state is never hidden by the
-	// autonomy state. The badge opens the mode menu where it is offered,
-	// so it shows in normal mode too.
+	// Mirror the editor prompt precedence: planning wins over the
+	// permission mode, which can be carried into plan mode.
+	// Cloud mode composes with every other badge, so the
+	// remote-execution state is never hidden by a named mode.
 	cloud := ""
 	if s.cloud {
 		cloud = t.Status.ModeBadgeCloud.String()
@@ -181,12 +175,8 @@ func (s *Status) modeBadge() string {
 		return s.renderBadge(t.Status.ModeBadgePlan) + cloud
 	case s.yeehaw || s.permMode == permission.ModeYeehaw:
 		return s.renderBadge(t.Status.ModeBadgeYeehaw) + cloud
-	case s.yolo || s.permMode == permission.ModeYolo:
-		return s.renderBadge(t.Status.ModeBadgeYolo) + cloud
 	case s.permMode == permission.ModeSysadmin:
 		return s.renderBadge(t.Status.ModeBadgeSysadmin) + cloud
-	case s.modeMenu:
-		return s.renderBadge(t.Status.ModeBadgeNormal) + cloud
 	}
 	return cloud
 }
@@ -280,8 +270,6 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 	switch s.msg.Type {
 	case util.InfoTypePlan:
 		indStyle, msgStyle, modeBanner = t.Status.ModeBannerPlanBadge, t.Status.ModeBannerPlan, true
-	case util.InfoTypeYolo:
-		indStyle, msgStyle, modeBanner = t.Status.ModeBannerYoloBadge, t.Status.ModeBannerYolo, true
 	case util.InfoTypeSysadmin:
 		indStyle, msgStyle, modeBanner = t.Status.ModeBannerSysadminBadge, t.Status.ModeBannerSysadmin, true
 	case util.InfoTypeCode:

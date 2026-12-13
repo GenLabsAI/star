@@ -612,14 +612,6 @@ func (w *ClientWorkspace) PermissionDeny(perm permission.PermissionRequest) bool
 	return resolved
 }
 
-func (w *ClientWorkspace) PermissionSkipRequests() bool {
-	return w.PermissionSessionSkipRequests("")
-}
-
-func (w *ClientWorkspace) PermissionSetSkipRequests(skip bool) {
-	w.PermissionSetSessionSkipRequests("", skip)
-}
-
 func (w *ClientWorkspace) PermissionMode() permission.Mode {
 	return w.PermissionSessionMode("")
 }
@@ -628,22 +620,10 @@ func (w *ClientWorkspace) PermissionSetMode(mode permission.Mode) {
 	w.PermissionSetSessionMode("", mode)
 }
 
-func (w *ClientWorkspace) PermissionSessionSkipRequests(sessionID string) bool {
-	skip, err := w.client.GetPermissionsSkipRequests(context.Background(), w.workspaceID(), sessionID)
-	if err != nil {
-		return false
-	}
-	return skip
-}
-
-func (w *ClientWorkspace) PermissionSetSessionSkipRequests(sessionID string, skip bool) {
-	_ = w.client.SetPermissionsSkipRequests(context.Background(), w.workspaceID(), sessionID, skip)
-}
-
 func (w *ClientWorkspace) PermissionSessionMode(sessionID string) permission.Mode {
 	mode, err := w.client.GetPermissionsMode(context.Background(), w.workspaceID(), sessionID)
-	if err != nil || mode == "" {
-		return permission.ModeNormal
+	if err != nil {
+		return ""
 	}
 	return permission.Mode(mode)
 }
@@ -1472,7 +1452,6 @@ func (w *ClientWorkspace) recreateArgs() proto.Workspace {
 		Path:           ws.Path,
 		DataDir:        ws.DataDir,
 		Debug:          ws.Debug,
-		YOLO:           ws.YOLO,
 		Yeehaw:         ws.Yeehaw,
 		PermissionMode: ws.PermissionMode,
 		Channels:       ws.Channels,

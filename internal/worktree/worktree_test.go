@@ -13,7 +13,7 @@ func initRepo(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	run := func(args ...string) {
-		cmd := exec.Command("git", args...)
+		cmd := exec.CommandContext(t.Context(), "git", args...)
 		cmd.Dir = root
 		out, err := cmd.CombinedOutput()
 		require.NoError(t, err, "git %v: %s", args, out)
@@ -60,7 +60,7 @@ func TestManagerCreateWithBranchAndCleanup(t *testing.T) {
 	require.NoError(t, err)
 	require.DirExists(t, path)
 
-	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
+	cmd := exec.CommandContext(t.Context(), "git", "rev-parse", "--abbrev-ref", "HEAD")
 	cmd.Dir = path
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err)

@@ -88,9 +88,10 @@ func UnsupportedMediaResponse(modelName string) fantasy.ToolResponse {
 	return fantasy.NewTextErrorResponse(fmt.Sprintf("This model (%s) does not support image data.", modelName))
 }
 
-// NewPermissionDeniedResponse returns a tool response indicating the user
-// denied permission, with StopTurn set so the agent loop does not retry.
-// It accepts both argument styles used in this tree: a context is read for a
+// NewPermissionDeniedResponse returns a tool response that tells the model
+// the call was refused. The turn carries on: a refusal is information for
+// the model, which then picks another way, not the end of the run. It
+// accepts both argument styles used in this tree: a context is read for a
 // hook denial reason, and any other argument is attached as metadata.
 func NewPermissionDeniedResponse(args ...any) fantasy.ToolResponse {
 	msg := "User denied permission"
@@ -106,7 +107,6 @@ func NewPermissionDeniedResponse(args ...any) fantasy.ToolResponse {
 		}
 	}
 	resp := fantasy.NewTextErrorResponse(msg)
-	resp.StopTurn = true
 	if metadata != nil {
 		resp = fantasy.WithResponseMetadata(resp, metadata)
 	}
@@ -132,7 +132,7 @@ func withToolOutcome(resp fantasy.ToolResponse, outcome message.ToolResultOutcom
 func NewPlanModeDeniedResponse() fantasy.ToolResponse {
 	// Do not set StopTurn = true. In Plan Mode, the agent is expected to
 	// continue reading and planning even if a destructive command is blocked.
-	return fantasy.NewTextErrorResponse("Action denied: Crush is in Plan Mode (read-only). To execute this command, ask the user to switch to Normal or Yolo mode.")
+	return fantasy.NewTextErrorResponse("Action denied: Star is in Plan Mode (read-only). Ask the user to leave plan mode to run this command.")
 }
 
 // ghAvailable indicates whether the `gh` CLI is available on PATH.

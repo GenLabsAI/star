@@ -539,21 +539,10 @@ func (b *Backend) CreateWorkspace(args proto.Workspace) (*Workspace, proto.Works
 			// The client did not ask for a mode: start in the configured one.
 			o.PermissionMode = cfg.Config().Options.DefaultPermissionMode()
 		}
-		switch o.PermissionMode {
-		case permission.PermissionModeYolo:
-			o.PermissionModeName = permission.ModeYolo
-		case permission.PermissionModeSysadmin:
-			o.PermissionModeName = permission.ModeSysadmin
-		}
-		o.SkipPermissionRequests = args.YOLO || args.Yeehaw || o.PermissionMode.SkipsPrompts()
 		if args.Yeehaw {
-			o.PermissionMode = permission.PermissionModeYolo
-			o.PermissionModeName = permission.ModeYeehaw
-			o.YeehawMode = true
-		} else if args.YOLO {
-			o.PermissionMode = permission.PermissionModeYolo
-			o.PermissionModeName = permission.ModeYolo
+			o.PermissionMode = permission.ModeYeehaw
 		}
+		o.YeehawMode = o.PermissionMode == permission.ModeYeehaw
 	})
 
 	if err := createDotCrushDir(cfg.Config().Options.DataDirectory); err != nil {
@@ -1486,7 +1475,6 @@ func workspaceToProto(ws *Workspace) proto.Workspace {
 	out := proto.Workspace{
 		ID:       ws.ID,
 		Path:     ws.Path,
-		YOLO:     ws.Cfg.Overrides().SkipPermissionRequests || ws.Cfg.Overrides().PermissionModeName == permission.ModeYolo || ws.Cfg.Overrides().PermissionModeName == permission.ModeYeehaw,
 		Yeehaw:   ws.Cfg.Overrides().YeehawMode,
 		Channels: ws.Cfg.Overrides().EnabledChannels,
 		DataDir:  cfg.Options.DataDirectory,
@@ -1496,7 +1484,7 @@ func workspaceToProto(ws *Workspace) proto.Workspace {
 		Version:  version.Version,
 		// The permission service is the source of truth for the mode once
 		// the workspace exists.
-		PermissionMode: proto.PermissionModeToProto(ws.Permissions.PermissionMode()),
+		PermissionMode: proto.PermissionModeToProto(ws.Permissions.GetMode()),
 		ShouldOnboard:  ws.Cfg.ShouldOnboard(),
 	}
 	if ws.Skills != nil {
