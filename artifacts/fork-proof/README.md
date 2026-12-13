@@ -54,6 +54,24 @@ Two recordings, each a fresh process with a fresh workspace and its own
 the fork's request to the model really did include the question and the
 answer from the original, and not just what the screen shows.
 
+## The desktop call and `star run --fork`
+
+`acp_fork.py` drives the real `star acp` server over stdio the way Star
+Desktop does, and then runs `star run --fork`. Its log is `acp-fork.json`:
+
+- `initialize` advertises `sessionCapabilities: {"fork": {}}`;
+- `session/fork` answers with a new session id;
+- `session/load` of the copy replays the same question and answer, and
+  `session/load` of the source shows the source unchanged;
+- `star run --fork <id> "..."` answers approach B in the copy and prints
+  `forked session <id>`;
+- the session list then holds `Fork of Checkout retries` twice and
+  `Checkout retries` once.
+
+The Go ACP library in `go.mod` (v0.6.3) has no fork method, so the call is
+answered by `internal/acp/fork_bridge.go`. This run is the check that the
+bridge answers it on the real binary.
+
 ## Speed
 
 `Session.Fork` copies rows in one SQLite transaction. Measured on this

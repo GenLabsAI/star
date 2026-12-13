@@ -1,0 +1,94 @@
+[
+  {
+    "kind": "star-run-first",
+    "at": "01:36:30",
+    "code": 0,
+    "answer": "Approach A: keep the retry loop and add a backoff.",
+    "stderr": ""
+  },
+  {
+    "kind": "session-created",
+    "at": "01:36:30",
+    "uuid": "86c23c85-f0df-4d90-bb81-7ece8ae95470",
+    "title": "Checkout retries"
+  },
+  {
+    "kind": "initialize",
+    "at": "01:36:30",
+    "capability_fork": true,
+    "capabilities": {
+      "loadSession": true,
+      "mcpCapabilities": {},
+      "promptCapabilities": {
+        "embeddedContext": true
+      },
+      "sessionCapabilities": {
+        "fork": {}
+      }
+    }
+  },
+  {
+    "kind": "session-fork",
+    "at": "01:36:30",
+    "request": {
+      "id": 2,
+      "jsonrpc": "2.0",
+      "result": {
+        "sessionId": "41930e23-ea68-4650-afe0-3cf039898b6f"
+      }
+    },
+    "new_session": "41930e23-ea68-4650-afe0-3cf039898b6f"
+  },
+  {
+    "kind": "session-load",
+    "at": "01:36:31",
+    "copy_updates": 3,
+    "copy_has_question": true,
+    "copy_has_answer_a": true,
+    "copy_text": "\n\nwhich retry approach should we take for the checkout flow Approach A: keep the retry loop and add a backoff.",
+    "source_updates": 3,
+    "source_has_question": true,
+    "source_text": "\n\nwhich retry approach should we take for the checkout flow Approach A: keep the retry loop and add a backoff.",
+    "first_copy_update": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "41930e23-ea68-4650-afe0-3cf039898b6f",
+        "update": {
+          "availableCommands": [
+            {
+              "description": "Summarize the current session and create a new one with the summary",
+              "name": "summarize"
+            }
+          ],
+          "sessionUpdate": "available_commands_update"
+        }
+      }
+    }
+  },
+  {
+    "kind": "star-run-fork",
+    "at": "01:36:41",
+    "code": 0,
+    "answer": "Approach B: use idempotency keys on the charge.",
+    "stderr": "forked session 5ec9ca66-15e2-496b-b375-6a7b204389f0"
+  },
+  {
+    "kind": "sessions-after",
+    "at": "01:36:41",
+    "sessions": [
+      {
+        "uuid": "5ec9ca66-15e2-496b-b375-6a7b204389f0",
+        "title": "Fork of Checkout retries"
+      },
+      {
+        "uuid": "41930e23-ea68-4650-afe0-3cf039898b6f",
+        "title": "Fork of Checkout retries"
+      },
+      {
+        "uuid": "86c23c85-f0df-4d90-bb81-7ece8ae95470",
+        "title": "Checkout retries"
+      }
+    ]
+  }
+]

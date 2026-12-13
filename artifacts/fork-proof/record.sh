@@ -62,7 +62,8 @@ JSON
 
 make_workspace "$run/ws"
 make_workspace "$run/ws-cloud"
-mkdir -p "$run/home" "$run/home-cloud"
+make_workspace "$run/ws-acp"
+mkdir -p "$run/home" "$run/home-cloud" "$run/home-acp"
 
 go build -o "$repo/bin/star" ./main.go
 
@@ -82,5 +83,12 @@ PROOF_FONTS="$repo/.prooftools/fonts" "$python" "$here/render_cast.py" \
   "$here/frames/fork.cast" "$here/frames" --scan --set fork
 PROOF_FONTS="$repo/.prooftools/fonts" "$python" "$here/render_cast.py" \
   "$here/frames/cloud.cast" "$here/frames" --scan --set cloud
+
+# The desktop's call and `star run --fork`, both against the real binary.
+PATH="$PATH" HOME="$run/home-acp" TERM=dumb \
+  CRUSH_GLOBAL_CONFIG="$run/home-acp/.config/crush" \
+  CRUSH_GLOBAL_DATA="$run/home-acp/.local/share/crush" \
+  "$python" "$here/acp_fork.py" "$repo/bin/star" "$run/ws-acp" \
+  "$here/acp-fork.json"
 
 echo "done"
