@@ -14,10 +14,15 @@
 // A fork with no named point stops at the end of the last turn, which is
 // the newest user or assistant message the user can see.
 //
-// A fork is refused while the conversation is running, while it runs on the
-// cloud, when it does not exist, and when it has no message to fork at.
-// Every platform refuses with the same sentence, so a rule learned in the
-// terminal reads the same in Star Desktop.
+// A conversation that ran on the cloud forks the same way as a local one:
+// the copy holds the same history and its later turns run on this machine,
+// because a cloud turn belongs to one remote run and a copy cannot join it.
+// That is why no platform treats a cloud conversation as a special case.
+//
+// A fork is refused while the conversation is running, when it does not
+// exist, and when it has no message to fork at. Every platform refuses with
+// the same sentence, so a rule learned in the terminal reads the same in
+// Star Desktop.
 package fork
 
 import (
@@ -41,8 +46,6 @@ const (
 	Unknown Kind = iota
 	// Running means the conversation still has a turn in flight.
 	Running
-	// Cloud means the conversation runs on the cloud.
-	Cloud
 	// NoHistory means the conversation has no message a fork can stop at.
 	NoHistory
 	// Point means the named message is not a fork point of the conversation.
@@ -59,12 +62,10 @@ type Refusal struct {
 	Detail string
 }
 
-// The shared refusals. A platform that can see a case the shared fork cannot
-// (the terminal alone knows whether a conversation runs on the cloud)
-// refuses with the same value, so the sentence stays the same.
+// The shared refusals. Every platform answers with the same value, so the
+// sentence stays the same.
 var (
 	ErrRunning   = Refusal{Kind: Running}
-	ErrCloud     = Refusal{Kind: Cloud}
 	ErrNoHistory = Refusal{Kind: NoHistory}
 	ErrPoint     = Refusal{Kind: Point}
 )
@@ -84,8 +85,6 @@ func (r Refusal) Error() string {
 		return fmt.Sprintf("Conversation %q was not found.", r.Detail)
 	case Running:
 		return "Cannot fork this conversation while it is running. Wait for it to finish, then try again."
-	case Cloud:
-		return "Cannot fork a conversation that runs on the cloud. Turn cloud mode off, then fork it."
 	case NoHistory:
 		return "Cannot fork this conversation: it has no messages to fork at yet."
 	case Point:
@@ -119,7 +118,7 @@ func AsRefusal(err error) (Refusal, bool) {
 		return refusal, true
 	}
 	text := err.Error()
-	for _, known := range []Refusal{ErrRunning, ErrCloud, ErrNoHistory, ErrPoint} {
+	for _, known := range []Refusal{ErrRunning, ErrNoHistory, ErrPoint} {
 		if strings.Contains(text, known.Error()) {
 			return known, true
 		}

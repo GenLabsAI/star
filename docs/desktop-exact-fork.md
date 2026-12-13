@@ -16,8 +16,13 @@ providers that can do it, Star itself included.
 - The new conversation has the same history as the original, up to and
   including one message: the fork point. With no named point, the fork stops
   at the end of the last turn, which is the newest user or assistant message.
-- The copy continues on its own.
+- The copy continues on its own, on this machine.
 - The original is not touched.
+
+A conversation that ran on the cloud forks the same way: the copy holds the
+same history and its later turns run here. A cloud turn belongs to one remote
+run and a copy cannot join it, so no platform keeps cloud mode on a copy and
+none refuses a cloud conversation either.
 
 ## Where the entry points meet
 
@@ -41,7 +46,6 @@ entry point:
 | --- | --- |
 | still running | Cannot fork this conversation while it is running. Wait for it to finish, then try again. |
 | no longer exists | Conversation "<id>" was not found. |
-| runs on the cloud | Cannot fork a conversation that runs on the cloud. Turn cloud mode off, then fork it. |
 | no history | Cannot fork this conversation: it has no messages to fork at yet. |
 | not a fork point | Cannot fork from that message: it is not a message of this conversation. |
 
@@ -54,12 +58,12 @@ Star Desktop shows what the terminal shows.
 - **Fork in new workspace** in Star Desktop is still the summarised draft. The
   copy has to live in the new checkout, and this patch does not import a fork
   into a newly provisioned workspace. Only **Fork in new tab** is exact.
-- Cloud mode lives in the terminal's client, so only the terminal can tell
-  that a conversation runs on the cloud and refuse it. `star run` and Star
-  Desktop never run a cloud turn, so they never meet that case.
 - Providers that cannot fork (Claude, Codex without a fork call, and so on)
   keep the summarised draft. The daemon answers `unsupported` and the app
   falls back.
+- Only the terminal tracks cloud mode, so only the terminal's report can say
+  that a copy of a cloud conversation runs on this machine. The copy itself
+  is the same on every platform.
 
 ## What was checked
 
@@ -68,8 +72,8 @@ Star Desktop shows what the terminal shows.
 - `internal/acp` tests: the bridge answers `session/fork`, refuses with the
   shared sentence at `-32602`, and copies a real conversation up to the last
   turn.
-- `internal/ui/model` tests: the Fork button and the dialog fork; a cloud
-  conversation is refused in the shared words.
+- `internal/ui/model` tests: the Fork button and the dialog fork, also for a
+  cloud conversation, which makes the same local copy.
 - `star run --fork` and `star acp` were run against the real binary and a
   local fake provider; `artifacts/fork-proof/` holds the transcripts.
 - The Star Desktop app itself was **not** built or run: this machine has no

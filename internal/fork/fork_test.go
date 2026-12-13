@@ -266,7 +266,6 @@ func TestRefusalSentences(t *testing.T) {
 		{Refusal{Kind: Unknown}, "A conversation is needed to fork."},
 		{NotFound("abc"), `Conversation "abc" was not found.`},
 		{ErrRunning, "Cannot fork this conversation while it is running. Wait for it to finish, then try again."},
-		{ErrCloud, "Cannot fork a conversation that runs on the cloud. Turn cloud mode off, then fork it."},
 		{ErrNoHistory, "Cannot fork this conversation: it has no messages to fork at yet."},
 		{ErrPoint, "Cannot fork from that message: it is not a message of this conversation."},
 	}

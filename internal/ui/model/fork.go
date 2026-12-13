@@ -67,16 +67,11 @@ func forkPointsFromMessages(msgs []message.Message) []dialog.ForkPoint {
 // switch to it. The copy runs off the Update goroutine.
 //
 // The workspace runs the shared fork, so the copy carries the same history
-// and the refusals read as the sentences Star Desktop and `star run --fork`
-// show. The one thing only the terminal knows is whether the conversation
-// runs on the cloud, so it refuses that here, in the same words.
+// and a refusal reads as the sentence Star Desktop and `star run --fork`
+// show. A conversation that ran on the cloud forks the same way: the copy
+// holds the history and its later turns run here, which the report says.
 func (m *UI) forkSession(sessionID, messageID string) tea.Cmd {
-	// Read on the Update goroutine: cloud mode lives in a map the UI writes.
-	cloud := m.cloudModeFor(sessionID)
 	return func() tea.Msg {
-		if cloud {
-			return util.ReportError(fork.ErrCloud)()
-		}
 		forked, err := m.com.Workspace.ForkSession(context.Background(), sessionID, messageID)
 		if err != nil {
 			return util.ReportError(errors.New(fork.Message(err)))()
@@ -85,10 +80,10 @@ func (m *UI) forkSession(sessionID, messageID string) tea.Cmd {
 	}
 }
 
-// forkReport is what the terminal says after a fork. The copy runs on this
-// machine and keeps working on its own, like the one `star run --fork` and
-// Star Desktop make.
-const forkReport = "Forked conversation"
+// forkReport is what the terminal says after a fork. It names where the copy
+// runs, because a copy of a cloud conversation keeps the history but not the
+// cloud: `star run --fork` and Star Desktop make the same local copy.
+const forkReport = "Forked conversation — the copy runs on this machine"
 
 // forkPreview collapses whitespace and truncates a message so the dialog shows
 // a readable preamble instead of a wall of markdown.

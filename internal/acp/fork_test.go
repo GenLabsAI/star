@@ -134,11 +134,6 @@ func TestForkBridgeRefusesInTheSharedWords(t *testing.T) {
 			message: "Cannot fork this conversation while it is running. Wait for it to finish, then try again.",
 		},
 		{
-			name:    "the conversation runs on the cloud",
-			err:     fork.ErrCloud,
-			message: "Cannot fork a conversation that runs on the cloud. Turn cloud mode off, then fork it.",
-		},
-		{
 			name:    "the conversation has no history",
 			err:     fork.ErrNoHistory,
 			message: "Cannot fork this conversation: it has no messages to fork at yet.",
