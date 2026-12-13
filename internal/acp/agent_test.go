@@ -34,7 +34,7 @@ func TestAuthenticate_AcceptsTheHistoricalLocalMethod(t *testing.T) {
 func TestNewSession_NeedsNoAuthentication(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	resp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
+	resp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: t.TempDir()})
 	require.NoError(t, err)
 	require.NotEmpty(t, resp.SessionId)
 	require.NotNil(t, resp.Modes)
@@ -57,7 +57,7 @@ func TestLoadSession_NeedsNoAuthentication(t *testing.T) {
 
 	resp, err := agent.LoadSession(t.Context(), acp.LoadSessionRequest{
 		SessionId: acp.SessionId(sess.ID),
-		Cwd:       "/tmp",
+		Cwd:       t.TempDir(),
 	})
 	require.NoError(t, err)
 	require.NotNil(t, resp.Modes)
@@ -76,7 +76,7 @@ func TestLoadSession_RequiresAbsoluteCwd(t *testing.T) {
 func TestSetSessionMode_ValidatesAndSwitches(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	sessResp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
+	sessResp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: t.TempDir()})
 	require.NoError(t, err)
 
 	_, err = agent.SetSessionMode(t.Context(), acp.SetSessionModeRequest{
@@ -92,7 +92,7 @@ func TestSetSessionMode_ValidatesAndSwitches(t *testing.T) {
 func TestSetSessionMode_RejectsUnsupportedMode(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	sessResp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
+	sessResp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: t.TempDir()})
 	require.NoError(t, err)
 
 	_, err = agent.SetSessionMode(t.Context(), acp.SetSessionModeRequest{
@@ -184,7 +184,7 @@ func TestAuthenticate_RejectsEmptyMethodId(t *testing.T) {
 func TestShutdown_StopsSinks(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	_, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
+	_, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: t.TempDir()})
 	require.NoError(t, err)
 
 	require.Equal(t, 1, agent.sinks.Len())
