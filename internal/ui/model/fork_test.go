@@ -4,9 +4,11 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/ui/chat"
 	"github.com/charmbracelet/crush/internal/ui/dialog"
+	"github.com/charmbracelet/crush/internal/ui/util"
 	"github.com/stretchr/testify/require"
 )
 
@@ -109,23 +111,23 @@ func TestForkPointsFromMessagesNewestFirst(t *testing.T) {
 	require.Equal(t, "old question with whitespace", points[2].Preview)
 }
 
-func TestForkKeepsTheSourceMode(t *testing.T) {
+// TestForkOfACloudConversationIsRefused covers the one case only the
+// terminal can see. It refuses in the shared words, and nothing is copied.
+func TestForkOfACloudConversationIsRefused(t *testing.T) {
 	u := NewScreenshotUI(t)
-
-	// A cloud conversation forks into a cloud one, so the copy keeps working
-	// on the cloud instead of silently running on this machine.
 	u.setCloudMode("sess-cloud", true)
-	u.Update(forkCreatedMsg{sourceSessionID: "sess-cloud", sessionID: "forked-cloud"})
-	require.True(t, u.cloudModeFor("forked-cloud"), "a cloud fork must stay on the cloud")
 
-	// A local conversation forks into a local one.
+	msg, ok := u.forkSession("sess-cloud", "")().(util.InfoMsg)
+	require.True(t, ok, "a refusal is reported, not a new conversation")
+	require.Equal(t, util.InfoTypeError, msg.Type)
+	require.Equal(t, fork.ErrCloud.Error(), msg.Msg)
+
+	// A local conversation is forked, and the report says where it runs.
 	u.setCloudMode("sess-local", false)
-	u.Update(forkCreatedMsg{sourceSessionID: "sess-local", sessionID: "forked-local"})
-	require.False(t, u.cloudModeFor("forked-local"), "a local fork must stay local")
-
-	// The reports name where each fork runs.
-	require.Contains(t, forkReport(true), "cloud")
-	require.NotContains(t, forkReport(false), "cloud")
+	created, ok := u.forkSession("sess-local", "66666666-6666-4666-8666-666666666666")().(forkCreatedMsg)
+	require.True(t, ok)
+	require.Equal(t, "forked-session", created.sessionID)
+	require.NotContains(t, forkReport, "cloud")
 }
 
 func TestForkDialogForksSelectedPoint(t *testing.T) {

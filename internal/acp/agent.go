@@ -22,6 +22,7 @@ import (
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/csync"
 	"github.com/charmbracelet/crush/internal/filepathext"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/version"
 	"github.com/coder/acp-go-sdk"
@@ -219,35 +220,18 @@ func (a *Agent) LoadSession(ctx context.Context, params acp.LoadSessionRequest) 
 	}, nil
 }
 
-// ForkSession copies a session's transcript into a new session and returns
-// the copy's id. The source session is not changed. It is the work behind
-// the ACP `session/fork` call (see fork_bridge.go), and it uses the same
-// message copy as the terminal's fork.
+// ForkSession copies a session into a new session and returns the copy's
+// id. It is the work behind the ACP `session/fork` call (see
+// fork_bridge.go), and it runs the same fork as the terminal's Fork key and
+// `star run --fork`, so Desktop makes the same copy and refuses in the same
+// words (see internal/fork).
 func (a *Agent) ForkSession(ctx context.Context, sourceSessionID string) (string, error) {
-	if _, err := a.app.Sessions.Get(ctx, sourceSessionID); err != nil {
-		return "", acp.NewInvalidParams(fmt.Sprintf("unknown session %q", sourceSessionID))
-	}
-
-	// Settle in-flight state so the copy reads the transcript the client
-	// sees, not a partial one.
+	stores := fork.New(a.app.Sessions, a.app.Messages)
 	if coord := a.app.AgentCoordinator; coord != nil {
-		if _, err := coord.ListSettledMessages(ctx, sourceSessionID); err != nil {
-			return "", err
-		}
-	}
-	if err := a.app.Messages.FlushAll(ctx); err != nil {
-		return "", err
+		stores = stores.WithMonitor(coord)
 	}
 
-	msgs, err := a.app.Messages.List(ctx, sourceSessionID)
-	if err != nil {
-		return "", err
-	}
-	if len(msgs) == 0 {
-		return "", acp.NewInvalidParams(fmt.Sprintf("session %q has no messages to fork", sourceSessionID))
-	}
-
-	forked, err := a.app.Sessions.Fork(ctx, sourceSessionID, msgs[len(msgs)-1].ID, "")
+	forked, err := fork.Thread(ctx, stores, sourceSessionID, "")
 	if err != nil {
 		return "", err
 	}

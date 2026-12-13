@@ -2,9 +2,11 @@ package model
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/ui/dialog"
 	"github.com/charmbracelet/crush/internal/ui/util"
@@ -18,11 +20,8 @@ type forkPointsLoadedMsg struct {
 }
 
 // forkCreatedMsg reports that a fork session was created and should be loaded.
-// sourceSessionID is the conversation it was copied from, so the fork can
-// start with the same mode (local or cloud) as its source.
 type forkCreatedMsg struct {
-	sourceSessionID string
-	sessionID       string
+	sessionID string
 }
 
 // forkPreviewLimit bounds the snippet shown per message in the fork dialog.
@@ -40,21 +39,17 @@ func (m *UI) loadForkPoints(sessionID string) tea.Cmd {
 	}
 }
 
-// forkPointsFromMessages builds the newest-first list of fork points. Only
-// visible user and assistant text is offered; tool results and hidden
-// messages belong to the turn around them and are copied with it.
+// forkPointsFromMessages builds the newest-first list of fork points. Only a
+// message the shared fork also accepts as a point is offered, so the dialog
+// cannot name a point the fork then refuses.
 func forkPointsFromMessages(msgs []message.Message) []dialog.ForkPoint {
 	points := make([]dialog.ForkPoint, 0, len(msgs))
 	for i := len(msgs) - 1; i >= 0; i-- {
 		msg := msgs[i]
-		if msg.Role != message.User && msg.Role != message.Assistant {
+		if !fork.IsPoint(msg) {
 			continue
 		}
-		content := msg.Content()
-		if content.Hidden {
-			continue
-		}
-		preview := forkPreview(content.Text)
+		preview := forkPreview(msg.Content().Text)
 		if preview == "" {
 			continue
 		}
@@ -70,25 +65,30 @@ func forkPointsFromMessages(msgs []message.Message) []dialog.ForkPoint {
 
 // forkSession creates the forked session and reports its ID so Update can
 // switch to it. The copy runs off the Update goroutine.
+//
+// The workspace runs the shared fork, so the copy carries the same history
+// and the refusals read as the sentences Star Desktop and `star run --fork`
+// show. The one thing only the terminal knows is whether the conversation
+// runs on the cloud, so it refuses that here, in the same words.
 func (m *UI) forkSession(sessionID, messageID string) tea.Cmd {
+	// Read on the Update goroutine: cloud mode lives in a map the UI writes.
+	cloud := m.cloudModeFor(sessionID)
 	return func() tea.Msg {
+		if cloud {
+			return util.ReportError(fork.ErrCloud)()
+		}
 		forked, err := m.com.Workspace.ForkSession(context.Background(), sessionID, messageID)
 		if err != nil {
-			return util.ReportError(err)()
+			return util.ReportError(errors.New(fork.Message(err)))()
 		}
-		return forkCreatedMsg{sourceSessionID: sessionID, sessionID: forked.ID}
+		return forkCreatedMsg{sessionID: forked.ID}
 	}
 }
 
-// forkReport says where the fork's prompts will run. A fork of a cloud
-// conversation keeps running on the cloud; it never drops to local work
-// without telling the user.
-func forkReport(cloud bool) string {
-	if cloud {
-		return "Forked conversation — the fork runs on the cloud like the original."
-	}
-	return "Forked conversation"
-}
+// forkReport is what the terminal says after a fork. The copy runs on this
+// machine and keeps working on its own, like the one `star run --fork` and
+// Star Desktop make.
+const forkReport = "Forked conversation"
 
 // forkPreview collapses whitespace and truncates a message so the dialog shows
 // a readable preamble instead of a wall of markdown.

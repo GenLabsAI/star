@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/crush/internal/backend"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/session"
@@ -472,11 +473,8 @@ func (c *controllerV1) handlePostWorkspaceSessionFork(w http.ResponseWriter, r *
 		jsonError(w, http.StatusBadRequest, "failed to decode request")
 		return
 	}
-	if req.MessageID == "" {
-		jsonError(w, http.StatusBadRequest, "message_id is required")
-		return
-	}
-
+	// An empty message_id means the end of the last turn, the same fork
+	// point `star run --fork` and Star Desktop use.
 	sess, err := c.backend.ForkSession(r.Context(), id, sid, req.MessageID)
 	if err != nil {
 		c.handleError(w, r, err)
@@ -1109,8 +1107,13 @@ func (c *controllerV1) handleGetWorkspacePermissionsMode(w http.ResponseWriter, 
 // errors, so context.Canceled gets no special case and would fall through
 // to the default 500 like any other unexpected error.
 func (c *controllerV1) handleError(w http.ResponseWriter, r *http.Request, err error) {
+	var refusal fork.Refusal
 	status := http.StatusInternalServerError
 	switch {
+	case errors.As(err, &refusal):
+		// The sentence is already written for the user; give it the status
+		// that says which kind of refusal it is.
+		status = refusal.HTTPStatus()
 	case errors.Is(err, backend.ErrWorkspaceNotFound):
 		status = http.StatusNotFound
 	case errors.Is(err, backend.ErrLSPClientNotFound):

@@ -1,0 +1,18 @@
+# Star Desktop's ACP calls, run against the real `star acp` server (2026-12-13)
+#
+# These are the calls Star Desktop makes for Fork in new tab: initialize,
+# session/new, session/prompt, session/fork, then session/load to replay the copy.
+
+initialize: agentCapabilities.sessionCapabilities = {"fork": {}}
+session/new (empty) -> 7ddaaeb7-4b67-46d3-af38-121f8fe9dc05
+session/fork of the empty conversation -> {"code": -32602, "message": "Cannot fork this conversation: it has no messages to fork at yet."}
+
+session/new -> 67cb1903-e14f-4a67-bb46-f1d443ca4c8c
+session/prompt -> stopReason end_turn
+session/fork -> {"sessionId": "784d7184-c4d9-4c4d-ac03-385318ac447b"}
+
+session/load of the fork replayed these session/update notifications:
+  user_message_chunk | Trace the retry path in the consumer.
+  agent_message_chunk | I traced the retry: the consumer re-enqueues it.
+
+session/fork of a conversation that no longer exists -> {"code": -32602, "message": "Conversation \"no-such-session\" was not found."}

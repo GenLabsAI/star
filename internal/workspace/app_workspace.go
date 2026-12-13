@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/gitutil"
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/lsp"
@@ -63,18 +64,15 @@ func (w *AppWorkspace) CreateSession(ctx context.Context, title string) (session
 	return w.app.CreateSession(ctx, title)
 }
 
+// ForkSession copies a session up to upToMessageID into a new session in
+// this workspace. An empty upToMessageID means the end of the last turn, the
+// same point Star Desktop and `star run --fork` use (see internal/fork).
 func (w *AppWorkspace) ForkSession(ctx context.Context, sessionID, upToMessageID string) (session.Session, error) {
-	// Settle any in-flight state before copying: the fork reads the persisted
-	// transcript, and a streaming turn may still be buffered in memory.
-	if w.app.AgentCoordinator != nil {
-		if _, err := w.app.AgentCoordinator.ListSettledMessages(ctx, sessionID); err != nil {
-			return session.Session{}, err
-		}
+	stores := fork.New(w.app.Sessions, w.app.Messages)
+	if coord := w.app.AgentCoordinator; coord != nil {
+		stores = stores.WithMonitor(coord)
 	}
-	if err := w.app.Messages.FlushAll(ctx); err != nil {
-		return session.Session{}, err
-	}
-	return w.app.Sessions.Fork(ctx, sessionID, upToMessageID, "")
+	return fork.Thread(ctx, stores, sessionID, upToMessageID)
 }
 
 func (w *AppWorkspace) GetSession(ctx context.Context, sessionID string) (session.Session, error) {

@@ -42,6 +42,7 @@ import (
 	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/event"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/fsext"
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/home"
@@ -1928,7 +1929,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break
 		}
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before forking..."))
+			cmds = append(cmds, util.ReportWarn(fork.ErrRunning.Error()))
 			break
 		}
 		cmds = append(cmds, m.forkSession(m.session.ID, msg.MessageID))
@@ -1937,17 +1938,13 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break
 		}
 		if len(msg.points) == 0 {
-			cmds = append(cmds, util.ReportWarn("No messages to fork from yet."))
+			cmds = append(cmds, util.ReportWarn(fork.ErrNoHistory.Error()))
 			break
 		}
 		m.dialog.CloseDialog(dialog.CommandsID)
 		m.dialog.OpenDialog(dialog.NewForkFrom(m.com, msg.points))
 	case forkCreatedMsg:
-		// A fork starts where its source was: a cloud conversation keeps
-		// cloud mode instead of quietly moving to this machine.
-		cloud := m.cloudModeFor(msg.sourceSessionID)
-		m.setCloudMode(msg.sessionID, cloud)
-		cmds = append(cmds, util.ReportInfo(forkReport(cloud)))
+		cmds = append(cmds, util.ReportInfo(forkReport))
 		if cmd := m.loadSession(msg.sessionID); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
@@ -3228,14 +3225,14 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 
 	case dialog.ActionForkFrom:
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before forking..."))
+			cmds = append(cmds, util.ReportWarn(fork.ErrRunning.Error()))
 			break
 		}
 		m.dialog.CloseDialog(dialog.CommandsID)
 		cmds = append(cmds, m.loadForkPoints(msg.SessionID))
 	case dialog.ActionForkSession:
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before forking..."))
+			cmds = append(cmds, util.ReportWarn(fork.ErrRunning.Error()))
 			break
 		}
 		if m.session == nil {

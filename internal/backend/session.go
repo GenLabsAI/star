@@ -6,6 +6,7 @@ import (
 	"github.com/charmbracelet/crush/internal/agent"
 	mcptools "github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/proto"
@@ -22,25 +23,21 @@ func (b *Backend) CreateSession(ctx context.Context, workspaceID, title string) 
 	return ws.CreateSession(ctx, title)
 }
 
-// ForkSession copies a session's transcript up to messageID into a new
-// session in the same workspace.
+// ForkSession copies a session up to messageID into a new session in the
+// same workspace. An empty messageID means the end of the last turn. It is
+// the same fork the terminal's Fork key, `star run --fork` and Star Desktop
+// make (see internal/fork).
 func (b *Backend) ForkSession(ctx context.Context, workspaceID, sessionID, messageID string) (session.Session, error) {
 	ws, err := b.GetWorkspace(workspaceID)
 	if err != nil {
 		return session.Session{}, err
 	}
 
-	// Settle in-flight state so the copy reads the same transcript the
-	// attached client sees.
-	if ws.AgentCoordinator != nil {
-		if _, err := ws.AgentCoordinator.ListSettledMessages(ctx, sessionID); err != nil {
-			return session.Session{}, err
-		}
+	stores := fork.New(ws.Sessions, ws.Messages)
+	if coord := ws.Coordinator(); coord != nil {
+		stores = stores.WithMonitor(coord)
 	}
-	if err := ws.Messages.FlushAll(ctx); err != nil {
-		return session.Session{}, err
-	}
-	return ws.Sessions.Fork(ctx, sessionID, messageID, "")
+	return fork.Thread(ctx, stores, sessionID, messageID)
 }
 
 // GetSession retrieves a session by workspace and session ID.

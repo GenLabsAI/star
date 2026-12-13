@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/stretchr/testify/require"
 )
@@ -45,6 +46,13 @@ func (f *fakeForker) ForkSession(_ context.Context, sourceSessionID string) (str
 	return "forked-session", nil
 }
 
+type forkErrorJSON struct {
+	Error struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
 func waitForLine(t *testing.T, out *syncBuffer, needle string) string {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -59,6 +67,13 @@ func waitForLine(t *testing.T, out *syncBuffer, needle string) string {
 	}
 	require.Failf(t, "line never appeared", "wanted %q in %q", needle, out.String())
 	return ""
+}
+
+func decodeForkError(t *testing.T, line string) forkErrorJSON {
+	t.Helper()
+	var out forkErrorJSON
+	require.NoError(t, json.Unmarshal([]byte(line), &out))
+	return out
 }
 
 func TestForkBridgeAnswersSessionFork(t *testing.T) {
@@ -87,6 +102,8 @@ func TestForkBridgeRejectsAForkWithoutASession(t *testing.T) {
 	require.Empty(t, forker.source, "a request without a session must not fork anything")
 }
 
+// TestForkBridgeReportsAForkError keeps an internal failure a failure: the
+// client is told the fork broke, not that the user asked for something wrong.
 func TestForkBridgeReportsAForkError(t *testing.T) {
 	forker := &fakeForker{err: context.DeadlineExceeded}
 	out := &syncBuffer{}
@@ -96,7 +113,57 @@ func TestForkBridgeReportsAForkError(t *testing.T) {
 	require.True(t, bridge.handleFork([]byte(request)))
 
 	line := waitForLine(t, out, `"id":9`)
-	require.Contains(t, line, `-32603`)
+	got := decodeForkError(t, line)
+	require.Equal(t, -32603, got.Error.Code)
+	require.Contains(t, got.Error.Message, "Failed to fork the conversation:")
+}
+
+// TestForkBridgeRefusesInTheSharedWords is the Desktop entry point's table:
+// every refusal Star Desktop can receive reads exactly as the terminal's
+// notice and `star run --fork`'s error do, because all three get it from
+// internal/fork.
+func TestForkBridgeRefusesInTheSharedWords(t *testing.T) {
+	cases := []struct {
+		name    string
+		err     error
+		message string
+	}{
+		{
+			name:    "the conversation is still running",
+			err:     fork.ErrRunning,
+			message: "Cannot fork this conversation while it is running. Wait for it to finish, then try again.",
+		},
+		{
+			name:    "the conversation runs on the cloud",
+			err:     fork.ErrCloud,
+			message: "Cannot fork a conversation that runs on the cloud. Turn cloud mode off, then fork it.",
+		},
+		{
+			name:    "the conversation has no history",
+			err:     fork.ErrNoHistory,
+			message: "Cannot fork this conversation: it has no messages to fork at yet.",
+		},
+		{
+			name:    "the conversation no longer exists",
+			err:     fork.NotFound("gone"),
+			message: `Conversation "gone" was not found.`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := &syncBuffer{}
+			bridge := newForkBridge(&fakeForker{err: tc.err}, out)
+
+			request := `{"jsonrpc":"2.0","id":11,"method":"session/fork","params":{"sessionId":"source"}}`
+			require.True(t, bridge.handleFork([]byte(request)))
+
+			got := decodeForkError(t, waitForLine(t, out, `"id":11`))
+			require.Equal(t, -32602, got.Error.Code,
+				"a refusal is the user's answer, not an internal failure")
+			require.Equal(t, tc.message, got.Error.Message)
+			require.Equal(t, tc.err.Error(), got.Error.Message)
+		})
+	}
 }
 
 func TestForkBridgeForwardsOtherMessages(t *testing.T) {
@@ -145,6 +212,9 @@ func TestForkBridgeAdvertisesTheForkCapability(t *testing.T) {
 	require.Equal(t, other+"\n", out2.String())
 }
 
+// TestForkSessionCopiesTheThread runs the Desktop path against a real store
+// and checks the shared promise: same history up to the end of the last
+// turn, its own ids and title, and a source that has not changed.
 func TestForkSessionCopiesTheThread(t *testing.T) {
 	agent, application := setupAgentTestEnv(t)
 
@@ -178,6 +248,19 @@ func TestForkSessionCopiesTheThread(t *testing.T) {
 	original, err := application.Messages.List(t.Context(), source.ID)
 	require.NoError(t, err)
 	require.Len(t, original, 2, "the source must be untouched")
+
+	// The copy continues on its own.
+	_, err = application.Messages.Create(t.Context(), forkedID, message.CreateMessageParams{
+		Role:  message.User,
+		Parts: []message.ContentPart{message.TextContent{Text: "try the other approach"}},
+	})
+	require.NoError(t, err)
+	after, err := application.Messages.List(t.Context(), forkedID)
+	require.NoError(t, err)
+	require.Len(t, after, 3)
+	afterSource, err := application.Messages.List(t.Context(), source.ID)
+	require.NoError(t, err)
+	require.Len(t, afterSource, 2, "the source keeps its own history")
 }
 
 func TestForkSessionRejectsAnUnknownSession(t *testing.T) {
@@ -185,5 +268,16 @@ func TestForkSessionRejectsAnUnknownSession(t *testing.T) {
 
 	_, err := agent.ForkSession(t.Context(), "no-such-session")
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "unknown session")
+	require.Equal(t, `Conversation "no-such-session" was not found.`, err.Error())
+}
+
+func TestForkSessionRejectsASessionWithNoHistory(t *testing.T) {
+	agent, application := setupAgentTestEnv(t)
+
+	source, err := application.Sessions.Create(t.Context(), "Empty")
+	require.NoError(t, err)
+
+	_, err = agent.ForkSession(t.Context(), source.ID)
+	require.Error(t, err)
+	require.Equal(t, fork.ErrNoHistory.Error(), err.Error())
 }

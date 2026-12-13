@@ -1,64 +1,81 @@
-# Desktop exact fork (patch 0019)
+# Forking a conversation (patch 0019)
+
+One description, one implementation: `internal/fork`. The terminal's Fork
+button and Fork From... menu, `star run --fork`, and Star Desktop's Fork
+action (through the ACP `session/fork` call) all call it, so they copy the
+same history and refuse in the same words.
 
 Star Desktop is the pinned Paseo app (`6d9c2f71`, v0.20.2) plus the patches in
 `patches/`. Upstream's **Fork** action copies a *summary* of the chat into a new
-draft. This patch makes it copy the conversation exactly for providers that can
-do it — Star itself.
+draft; `0019-exact-fork.patch` makes it copy the conversation exactly for
+providers that can do it, Star itself included.
 
-## What the patch changes
+## What a fork does
 
-| File | Change |
+- It makes a new conversation from an existing one.
+- The new conversation has the same history as the original, up to and
+  including one message: the fork point. With no named point, the fork stops
+  at the end of the last turn, which is the newest user or assistant message.
+- The copy continues on its own.
+- The original is not touched.
+
+## Where the entry points meet
+
+| Entry point | Path |
 | --- | --- |
-| `packages/server/src/server/agent/providers/acp-agent.ts` | `ACPAgentSession.forkSession(cwd)` calls the ACP `session/fork` method when the agent advertises `sessionCapabilities.fork`, and returns the new provider session id. |
-| `packages/server/src/server/agent/agent-sdk-types.ts` | `AgentSession` gets an optional `forkSession?(cwd)`. Providers without it keep their old behaviour. |
-| `packages/protocol/src/messages.ts` | New `agent.fork_exact.request` / `agent.fork_exact.response` messages, and a host feature flag `features.agentExactFork`. |
-| `packages/server/src/server/authorization/operation-permissions.ts` | The two new messages need `workspace.write`. |
-| `packages/server/src/server/session.ts` | `handleAgentExactForkRequest`: fork the provider session, import the copy as a new agent in the same workspace, and answer with that agent. A provider with no `forkSession` answers `unsupported: true`; that is not an error. |
-| `packages/client/src/daemon-client-core.ts` | `forkAgentExactly(agentId)` sends the request and returns `{agentId, agent, unsupported}`. |
-| `packages/server/src/server/websocket-server.ts` | Advertises `agentExactFork: true`. |
-| `packages/app/src/hooks/use-fork-agent.ts` | When the feature is on and the user picks **Fork in new tab**, it asks for the exact copy and opens the new agent. If the daemon answers `unsupported`, it keeps today's summarised draft. |
+| Terminal: Fork button, `/fork`, Fork From... | `UI.forkSession` → `Workspace.ForkSession` → `fork.Thread` |
+| `star run --fork <session> "<prompt>"` | `forkSessionInWorkspace` → the same workspace method, or `forkSessionWithClient` → `POST /workspaces/{ws}/sessions/{id}/fork` → `Backend.ForkSession` → `fork.Thread` |
+| Star Desktop: Fork in new tab | `use-fork-agent.ts` → `agent.fork_exact.request` → `session/fork` → `Agent.ForkSession` → `fork.Thread`, then `importProviderSession` (`session/load`) replays the copy into the new tab |
 
-## What it depends on
+`star run --fork` and Star Desktop name no fork point, so both fork at the end
+of the last turn. A named point comes only from the terminal's Fork button or
+Fork From... list, and the list offers exactly the messages the shared fork
+accepts (`fork.IsPoint`).
 
-- **Star's ACP agent must answer `session/fork`** and advertise
-  `agentCapabilities.sessionCapabilities.fork`. This branch adds both. The
-  Go ACP library pinned in `go.mod` (v0.6.3) has no fork method, and the
-  versions that do also replace session model selection, so the fork call is
-  answered by a small bridge in `internal/acp/fork_bridge.go`: it answers
-  `session/fork`, adds the capability to the initialize response, and passes
-  every other message through untouched. Without the capability the daemon
-  keeps the summarised draft, so an older Star still works.
-- The desktop's ACP library (`@agentclientprotocol/sdk` 0.17.1, already in
-  v0.20.2) has `unstable_forkSession`, so no dependency bump is needed.
+## Refusals
 
-## What is exact and what is not
+Each refusal is one sentence, written in `internal/fork` and used by every
+entry point:
 
-- **Fork in new tab**: an exact copy. The new agent's timeline is replayed from
-  Star's own copied session (`session/load`), so it has the same messages, the
-  same tool calls and its own title.
-- **Fork in new workspace**: still the summarised draft. The copy has to live in
-  the new checkout, and the draft path is what sets that up. Making this exact
-  needs the daemon to import the fork into a newly provisioned workspace; it is
-  not part of this patch.
-- Providers that cannot fork (Claude, Codex without a fork call, and so on) keep
-  the summarised draft. The terminal's exact fork and the desktop's exact fork
-  are the same Star session copy, so both look the same.
+| Case | Sentence |
+| --- | --- |
+| still running | Cannot fork this conversation while it is running. Wait for it to finish, then try again. |
+| no longer exists | Conversation "<id>" was not found. |
+| runs on the cloud | Cannot fork a conversation that runs on the cloud. Turn cloud mode off, then fork it. |
+| no history | Cannot fork this conversation: it has no messages to fork at yet. |
+| not a fork point | Cannot fork from that message: it is not a message of this conversation. |
 
-## Not verified here
+The daemon answers a refusal with 404 / 409 / 422 and the same sentence in the
+body. The ACP bridge answers a refusal with `-32602` and the same sentence, so
+Star Desktop shows what the terminal shows.
 
-The desktop app was **not** built and **not** run: this machine has no
-`node_modules` for the Paseo monorepo and the Electron build is not part of this
-work. The patch was checked only as follows:
+## Still different
 
-- all 19 patches apply in order to a clean `6d9c2f71` checkout with
-  `git apply`, no fuzz;
-- the eight changed TypeScript files parse without syntax errors
-  (`tsc --noEmit --noResolve`).
+- **Fork in new workspace** in Star Desktop is still the summarised draft. The
+  copy has to live in the new checkout, and this patch does not import a fork
+  into a newly provisioned workspace. Only **Fork in new tab** is exact.
+- Cloud mode lives in the terminal's client, so only the terminal can tell
+  that a conversation runs on the cloud and refuse it. `star run` and Star
+  Desktop never run a cloud turn, so they never meet that case.
+- Providers that cannot fork (Claude, Codex without a fork call, and so on)
+  keep the summarised draft. The daemon answers `unsupported` and the app
+  falls back.
 
-Type errors from unresolved imports cannot be judged this way, so the first real
-build may still need small fixes. The wiring follows the existing import path
-(`import_agent_request` → `importProviderSession` → `session/load`), which is the
-same path the Import Session sheet uses today.
+## What was checked
+
+- `internal/fork` table tests: every refusal sentence, the default point, a
+  named point, and a refusal that never copies.
+- `internal/acp` tests: the bridge answers `session/fork`, refuses with the
+  shared sentence at `-32602`, and copies a real conversation up to the last
+  turn.
+- `internal/ui/model` tests: the Fork button and the dialog fork; a cloud
+  conversation is refused in the shared words.
+- `star run --fork` and `star acp` were run against the real binary and a
+  local fake provider; `artifacts/fork-proof/` holds the transcripts.
+- The Star Desktop app itself was **not** built or run: this machine has no
+  display server (no Xvfb) and no Electron build of the Paseo tree. The
+  Desktop path is covered by the `star acp` transcript (the real `session/fork`
+  and `session/load` calls the app makes) and by the `internal/acp` tests.
 
 ## Apply
 

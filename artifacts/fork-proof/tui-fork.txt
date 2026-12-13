@@ -1,0 +1,143 @@
+# Terminal fork, real `star` in a pty (140x45), local fake provider (2026-12-13)
+#
+# Keys sent: prompt + enter, ctrl+p, 'fork', enter (Fork From...), enter (fork the newest point).
+# The screen capture is the real Bubble Tea output; the last frame still holds a few
+# rows the emulator did not repaint on the left edge.
+
+=== screen: commands_fork ===
+                                                                                                                                            
+ │ Trace the retry path in the consumer.                                                                    ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   I traced the retry: the consumer re-enqueues it.                                                         de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   ◇ Fake 1 via Fake in 0s • 22:11 ──────────────────────────────────────────────────────────────────────   ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+                                                                                                            I traced the retry: the         
+                                                                                                            consumer re-enqueues it.        
+                                   ╭────────────────────────────────────────────────────────────────────╮                                   
+                                   │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │   /tmp/forkproof/project          
+                                   │                                                                    │                                   
+                                   │ > fork                                                             │   ◇ Fake 1 via Fake               
+                                   │                                                                    │     0% (20) $0.00                 
+                                   │ Fork From...                                                       │                                   
+                                   │                                                                    │   Modified Files ──────────────   
+                                   │                                                                    │                                   
+                                   │                                                                    │   None                            
+                                   │                                                                    │                                   
+                                   │                                                                    │   LSPs ────────────────────────   
+                                   │                                                                    │                                   
+                                   │                                                                    │   None                            
+                                   │                                                                    │                                   
+                                   │                                                                    │   MCPs ────────────────────────   
+                                   │                                                                    │                                   
+                                   │                                                                    │   None                            
+                                   │                                                                    │                                   
+                                   │                                                                    │   Skills ──────────────────────   
+                                   │                                                                    │                                   
+                                   │ enter confirm • esc exit • ↑/↓ choose                              │   ● crush-config                  
+                                   ╰────────────────────────────────────────────────────────────────────╯   ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Ready!                                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …
+
+=== screen: fork_dialog ===
+                                                                                                                                            
+ │ Trace the retry path in the consumer.                                                                    ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   I traced the retry: the consumer re-enqueues it.                                                         de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   ◇ Fake 1 via Fake in 0s • 22:11 ──────────────────────────────────────────────────────────────────────   ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+                                                                                                            I traced the retry: the         
+                                                                                                            consumer re-enqueues it.        
+                                   ╭────────────────────────────────────────────────────────────────────╮                                   
+                                   │ Fork From... ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ 2 messages  │   /tmp/forkproof/project          
+                                   │ Assistant  I traced the retry: the consumer re-enqueues i… latest  │                                   
+                                   │ You  Trace the retry path in the consumer.                         │   ◇ Fake 1 via Fake               
+                                   │                                                                    │     0% (20) $0.00                 
+                                   │                                                                    │                                   
+                                   │                                                                    │   Modified Files ──────────────   
+                                   │                                                                    │                                   
+                                   │                                                                    │   None                            
+                                   │                                                                    │                                   
+                                   │                                                                    │   LSPs ────────────────────────   
+                                   │                                                                    │                                   
+                                   │                                                                    │   None                            
+                                   │                                                                    │                                   
+                                   │                                                                    │   MCPs ────────────────────────   
+                                   │                                                                    │                                   
+                                   │                                                                    │   None                            
+                                   │                                                                    │                                   
+                                   │                                                                    │   Skills ──────────────────────   
+                                   │                                                                    │                                   
+                                   │ ↑↓ choose • enter fork • esc exit                                  │   ● crush-config                  
+                                   ╰────────────────────────────────────────────────────────────────────╯   ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Ready!                                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …
+
+=== screen: forked ===
+                                                                                                                                            
+ │ Trace the retry path in the consumer.                                                                    ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   I traced the retry: the consumer re-enqueues it.                                                         de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   ◇ Fake 1 via Fake • 22:11 ────────────────────────────────────────────────────────────────────────────   ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+                                                                                                            Fork of I traced the retry:     
+                                                                                                            the consumer re-enqueues it.    
+                                                                                                                                            
+                                                                                                            /tmp/forkproof/project          
+                                                                                                                                            
+                                                                                                            ◇ Fake 1 via Fake               
+                                                                                                              0% (0) $0.00                  
+                                                                                                                                            
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Ready!                                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ OKAY!  Forked conversation

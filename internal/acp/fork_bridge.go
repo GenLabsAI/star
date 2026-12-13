@@ -5,11 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
 	"sync"
+
+	"github.com/charmbracelet/crush/internal/fork"
 )
 
 // The ACP library pinned by go.mod (acp-go-sdk v0.6.3) has no method for
@@ -124,8 +125,15 @@ func (b *forkBridge) answerFork(id json.RawMessage, params json.RawMessage) {
 
 	forked, err := b.forker.ForkSession(context.Background(), p.SessionID)
 	if err != nil {
+		// A refusal is the user's answer and reads as the sentence the
+		// terminal and `star run --fork` use. Anything else is ours to
+		// report as a failure.
+		if refusal, ok := fork.AsRefusal(err); ok {
+			b.writeError(id, -32602, refusal.Error())
+			return
+		}
 		slog.Error("Failed to fork an ACP session", "session_id", p.SessionID, "error", err)
-		b.writeError(id, -32603, fmt.Sprintf("failed to fork the session: %s", err))
+		b.writeError(id, -32603, fork.Message(err))
 		return
 	}
 
