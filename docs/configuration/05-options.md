@@ -47,8 +47,8 @@ String Keys:
   coreutils string                 core utilities used by shell commands:
                                    turtle, system, auto, or off (default
                                    turtle)
-  default-mode string              mode Crush starts in: normal, yolo,
-                                   sysadmin, or plan (default normal)
+  default-mode string              named mode Crush starts in: plan,
+                                   sysadmin, or yeehaw (default: none)
   attribution-trailer-style string attribution trailer: none, co-authored-by,
                                    or assisted-by
 
@@ -212,15 +212,13 @@ being read.
 
 #### `option default-mode`
 
-Select the mode Crush starts in.
+Select the named mode Crush starts in. With no value, Star starts in the plain
+behaviour: it never asks for permission, and dangerous commands stay blocked.
 
-- `normal` (default): ask before running anything that needs permission.
-- `yolo`: skip permission prompts; dangerous commands stay blocked. Same as
-  `-y`.
-- `sysadmin`: skip permission prompts and allow dangerous commands too.
-  Same as `-yy` or `--sysadmin`.
 - `plan`: start with the planning agent. New sessions start in plan mode
   too.
+- `sysadmin`: block nothing. Same as `-yy` or `--sysadmin`.
+- `yeehaw`: run unattended until the task is done. Same as `--yeehaw`.
 
 <code-group>
 
@@ -236,11 +234,10 @@ option default-mode plan
 
 </code-group>
 
-The `-y`, `-yy`, and `--sysadmin` flags take precedence over the configured
-mode, and `--normal` brings back permission prompts for one launch when the
-configured mode is `yolo` or `sysadmin`. The configured mode only shapes
-interactive sessions: `crush run` always codes, and skips the dangerous
-command block list only when `-yy` or `--sysadmin` is given. In client/server
+The `-yy`, `--sysadmin`, and `--yeehaw` flags take precedence over the
+configured mode. The old `-y`, `--yolo`, and `--normal` flags no longer select
+a mode: each prints a sentence that says the mode is gone. The configured mode
+only shapes interactive sessions: `crush run` always codes. In client/server
 mode a project the server already has open keeps the mode it is running in.
 To change which commands count as dangerous, see
 [Permissions](/configuration/permissions#shell-commands).

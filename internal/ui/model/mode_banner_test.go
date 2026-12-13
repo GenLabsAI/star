@@ -32,10 +32,10 @@ func TestPermissionModeBannersMatchTheCycle(t *testing.T) {
 		msg  string
 	}{
 		{"sysadmin", permission.ModeSysadmin, util.InfoTypeSysadmin, sysadminModeBannerMsg},
-		{"yolo", permission.ModeYolo, util.InfoTypeYolo, yoloModeBannerMsg},
+		{"yeehaw", permission.ModeYeehaw, util.InfoTypeInfo, "Permission mode: yeehaw"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ws := &countingWorkspace{ready: true, permMode: permission.ModeNormal}
+			ws := &countingWorkspace{ready: true}
 			info := infoMsgFrom(t, newBusyUI(ws), tc.mode)
 
 			require.Equal(t, tc.want, info.Type, "the palette must raise the same banner as the cycle")
@@ -45,20 +45,20 @@ func TestPermissionModeBannersMatchTheCycle(t *testing.T) {
 }
 
 // TestLeavingAPermissionModeIsOrdinaryNews keeps the badge for the state
-// worth flagging. Dropping back to normal is not a warning and must not
+// worth flagging. Dropping back to plain coding is not a warning and must not
 // borrow the banner of the mode being left.
 func TestLeavingAPermissionModeIsOrdinaryNews(t *testing.T) {
 	pinTTLs(t)
 
 	for _, mode := range []permission.Mode{
 		permission.ModeSysadmin,
-		permission.ModeYolo,
+		permission.ModeYeehaw,
 	} {
 		ws := &countingWorkspace{ready: true, permMode: mode}
 		info := infoMsgFrom(t, newBusyUI(ws), mode)
 
 		require.Equal(t, util.InfoTypeInfo, info.Type, "leaving %v is not a banner", mode)
-		require.Contains(t, info.Msg, "normal", "the message names where the toggle landed")
+		require.Contains(t, info.Msg, "plain", "the message names where the toggle landed")
 	}
 }
 

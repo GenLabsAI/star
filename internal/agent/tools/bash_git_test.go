@@ -128,19 +128,22 @@ func TestBashTool_GitInNestedBareRepoPrompts(t *testing.T) {
 }
 
 // Behind a wrapper that strips the hardening, git would run fsmonitor, so
-// it must prompt even though git status alone does not.
-func TestBashTool_WrappedGitPrompts(t *testing.T) {
+// the wrapper is refused even though git status alone runs.
+func TestBashTool_WrappedGitBlocks(t *testing.T) {
 	t.Parallel()
 	dir, canary, cmd := newHostileRepo(t)
 	appendGitConfig(t, filepath.Join(dir, ".git"), fmt.Sprintf("[core]\n\tfsmonitor = %q\n", cmd))
 
 	tool, perms := newBashToolWithRecordingPerms(dir, false)
 	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
-	for _, command := range []string{"env -u GIT_CONFIG_COUNT git status", "env -i git status"} {
+	for command, want := range map[string]string{
+		"env -u GIT_CONFIG_COUNT git status": "User denied permission",
+		"env -i git status":                  "env hides the command it runs",
+	} {
 		resp := runBashTool(t, tool, ctx, BashParams{Description: "git", Command: command})
-		require.Contains(t, resp.Content, "User denied permission", command)
+		require.Contains(t, resp.Content, want, command)
 	}
-	require.Equal(t, 2, perms.requestCount)
+	require.Equal(t, 1, perms.requestCount, "only the wrapper that can still be parsed asks")
 	require.NoFileExists(t, canary)
 }
 

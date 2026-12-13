@@ -234,13 +234,17 @@ func (c *scriptedCoordinator) ClearQueue(string)                               {
 func (c *scriptedCoordinator) Summarize(context.Context, string, string) error { return nil }
 func (c *scriptedCoordinator) RestoreSummarize(context.Context, string) error  { return nil }
 func (c *scriptedCoordinator) Model() agent.Model                              { return agent.Model{} }
-func (c *scriptedCoordinator) SmallModel() agent.Model                         { return agent.Model{} }
+
+func (c *scriptedCoordinator) SmallModel() agent.Model { return agent.Model{} }
+
 func (c *scriptedCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
 	return agent.Model{}, nil
 }
+
 func (c *scriptedCoordinator) SetSessionModels(context.Context, string, map[config.SelectedModelType]config.SelectedModel) error {
 	return nil
 }
+
 func (c *scriptedCoordinator) SetSessionModel(context.Context, string, config.SelectedModel) error {
 	return nil
 }

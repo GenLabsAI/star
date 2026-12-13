@@ -627,11 +627,7 @@ type UI struct {
 	// mode). Reads never probe; refreshes happen off-thread (see
 	// workspace_cache.go).
 	agentBusyCache    ttlCache
-	yoloCache         ttlCache
 	busyFetchInFlight bool
-	// cycleYolo records whether the Shift+Tab cycle owns YOLO, so an
-	// explicit toggle can hand ownership back to the user.
-	cycleYolo bool
 	// agentReady / agentModel memoize the coordinator readiness and
 	// selected model (AgentIsReady/AgentModel are synchronous HTTP GETs in
 	// client/server mode, and modelInfo renders them every frame). Seeded
@@ -2439,8 +2435,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.summarizingNote == "" && !m.bangMode && m.mode != uiInputModePlan {
 			switch m.permModeCached() {
-			case permission.ModeYolo:
-				m.textarea.Placeholder = "Go crazy"
 			case permission.ModeSysadmin:
 				m.textarea.Placeholder = "Sysadmin mode!"
 			}
@@ -3266,17 +3260,6 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		cmds = append(cmds, m.forkSession(m.session.ID, msg.MessageID))
 
 	// Command dialog messages.
-	case dialog.ActionToggleYoloMode:
-		if m.mode == uiInputModePlan {
-			// Same as Ctrl+Y in plan mode: YOLO only exists as YOLO
-			// coding, so activating it leaves plan mode.
-			if cmd := m.switchPlanToYolo(); cmd != nil {
-				cmds = append(cmds, cmd)
-			}
-		} else {
-			cmds = append(cmds, m.toggleModeAndReport(permission.ModeYolo))
-		}
-		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionSetModeYeehaw:
 		if m.yeehawActive {
 			// Toggle off: return to normal coding mode.
@@ -4327,21 +4310,6 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				return true
 			}
 			cmds = append(cmds, tea.Suspend)
-			return true
-		case key.Matches(msg, m.keyMap.ToggleYolo):
-			if m.mode == uiInputModePlan {
-				// YOLO has no meaning while planning; activating it
-				// switches straight to YOLO coding.
-				if cmd := m.switchPlanToYolo(); cmd != nil {
-					cmds = append(cmds, cmd)
-				}
-				return true
-			}
-			if m.toggleMode(permission.ModeYolo) {
-				cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg}))
-			} else {
-				cmds = append(cmds, util.ReportInfo("Yolo mode disabled"))
-			}
 			return true
 		case key.Matches(msg, m.keyMap.ModeMenu) && m.modeMenuAvailable():
 			m.openModeMenu(false)
@@ -5454,7 +5422,6 @@ func (m *UI) FullHelp() [][]key.Binding {
 			commands,
 			k.Models,
 			k.Sessions,
-			k.ToggleYolo,
 		)
 		if hasSession {
 			mainBinds = append(mainBinds, k.Chat.NewSession, k.Chat.EndFollow)
@@ -5541,7 +5508,6 @@ func (m *UI) FullHelp() [][]key.Binding {
 					commands,
 					k.Models,
 					k.Sessions,
-					k.ToggleYolo,
 				},
 			)
 			editorBinds := []key.Binding{
@@ -6212,21 +6178,10 @@ func editorFileMsg(path string) tea.Msg {
 	}
 }
 
-// setYolo turns YOLO on or off. Turning it off goes all the way back to
-// normal, so a sysadmin session that declines YOLO really does get its
-// prompts back rather than landing one rung down.
-func (m *UI) setYolo(on bool) {
-	mode := permission.ModeNormal
-	if on {
-		mode = permission.ModeYolo
-	}
-	m.setPermissionMode(mode)
-}
-
-// toggleMode flips the permission mode between target and Normal. It reports
-// whether target is now the active mode.
+// toggleMode flips the named permission mode between target and none. It
+// reports whether target is now the active mode.
 func (m *UI) toggleMode(target permission.Mode) (enabled bool) {
-	mode := permission.ModeNormal
+	var mode permission.Mode
 	if m.com.Workspace.PermissionMode() != target {
 		mode = target
 		enabled = true
@@ -6240,33 +6195,24 @@ func permissionModeName(mode permission.Mode) string {
 	switch mode {
 	case permission.ModePlan:
 		return "plan"
-	case permission.ModeYolo:
-		return "yolo"
 	case permission.ModeYeehaw:
 		return "yeehaw"
 	case permission.ModeSysadmin:
 		return "sysadmin"
 	default:
-		return "normal"
+		return "plain"
 	}
 }
 
-// toggleModeAndReport flips the permission mode and announces where it
-// landed. Reaching a mode from the command palette shows the same badge
-// banner as reaching it from the Shift+Tab cycle, so one mode does not
-// announce itself two different ways depending on the road in. Dropping
-// back to normal is ordinary news and reads as such: it names the mode
-// rather than saying "disabled", which is a lie when the toggle landed
-// somewhere rather than switching something off.
+// toggleModeAndReport flips the named mode and announces where it landed.
+// Turning it off returns to the plain behaviour, which is ordinary news.
 func (m *UI) toggleModeAndReport(target permission.Mode) tea.Cmd {
 	if !m.toggleMode(target) {
-		return util.ReportInfo("Permission mode: " + permissionModeName(permission.ModeNormal))
+		return util.ReportInfo("Mode off: back to plain coding")
 	}
 	switch target {
 	case permission.ModeSysadmin:
 		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeSysadmin, Msg: sysadminModeBannerMsg})
-	case permission.ModeYolo:
-		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg})
 	default:
 		return util.ReportInfo("Permission mode: " + permissionModeName(target))
 	}
@@ -6288,8 +6234,6 @@ func (m *UI) setEditorPrompt(mode permission.Mode) {
 		m.textarea.SetPromptFunc(4, m.yeehawPromptFunc)
 	case permission.ModeSysadmin:
 		m.textarea.SetPromptFunc(4, m.sysadminPromptFunc)
-	case permission.ModeYolo:
-		m.textarea.SetPromptFunc(4, m.yoloPromptFunc)
 	default:
 		m.textarea.SetPromptFunc(4, m.normalPromptFunc)
 	}
@@ -6329,30 +6273,13 @@ func (m *UI) normalPromptFunc(info textarea.PromptInfo) string {
 
 // planPromptFunc marks planning with a badge beside the editor.
 
-// yoloPromptFunc returns the yolo mode editor prompt style with warning icon
-// and colored dots.
-func (m *UI) yoloPromptFunc(info textarea.PromptInfo) string {
-	t := m.com.Styles
-	if info.LineNumber == 0 {
-		if info.Focused {
-			return t.Editor.PromptYoloIconFocused.Render()
-		} else {
-			return t.Editor.PromptYoloIconBlurred.Render()
-		}
-	}
-	if info.Focused {
-		return t.Editor.PromptYoloDotsFocused.Render()
-	}
-	return t.Editor.PromptYoloDotsBlurred.Render()
-}
-
 // yeehawPromptFunc returns a faint, non-distracting prompt for the retired
 // editor while the agent runs unattended. The horse lane rendered by
 // yeehawHorseView occupies the editor region instead.
 func (m *UI) yeehawPromptFunc(info textarea.PromptInfo) string {
 	t := m.com.Styles
 	if info.LineNumber == 0 {
-		return t.Editor.PromptYoloIconBlurred.Render()
+		return t.Editor.PromptYeehawIconBlurred.Render()
 	}
 	return ""
 }
@@ -6373,51 +6300,24 @@ func (m *UI) bangPromptFunc(info textarea.PromptInfo) string {
 	return t.Editor.PromptBangDotsBlurred.Render()
 }
 
-// toggleInputMode advances the Shift+Tab cycle (code -> plan -> YOLO -> code),
-// reading the position off the current state. Sysadmin is palette-only.
+// toggleInputMode flips between code and plan. The named permission modes
+// are picked from the mode menu, not from this cycle.
 func (m *UI) toggleInputMode() tea.Cmd {
 	if m.isAgentBusy() || m.modeSwitching {
 		return util.ReportWarn("Agent is busy, please wait before switching input mode...")
 	}
 	if m.mode == uiInputModePlan {
-		// Second step: plan -> YOLO coding. A permissive mode carried into
-		// plan keeps its rung rather than being knocked down to plain YOLO.
-		if !m.yoloActive() {
-			m.setYolo(true)
-		}
 		return m.setInputMode(uiInputModeCode)
-	}
-	if m.yoloActive() {
-		// Third step: YOLO, or a palette-chosen sysadmin, back to code.
-		m.setYolo(false)
-		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeCode, Msg: codeModeBannerMsg})
 	}
 	return m.setInputMode(uiInputModePlan)
 }
 
-// switchPlanToYolo handles activating YOLO while in plan mode: YOLO is a
-// coding concern, so instead of a "plan + yolo" state the UI switches
-// straight to the coder with YOLO enabled. Activation is idempotent — YOLO
-// carried into plan mode stays on, and the user ends up in full YOLO mode
-// either way.
-func (m *UI) switchPlanToYolo() tea.Cmd {
-	if m.isAgentBusy() || m.modeSwitching {
-		return util.ReportWarn("Agent is busy, please wait before switching input mode...")
-	}
-	// Idempotent by design: a sysadmin session carried into plan mode keeps
-	// its mode rather than being knocked down to plain YOLO.
-	if !m.yoloActive() {
-		m.setYolo(true)
-	}
-	return m.setInputMode(uiInputModeCode)
-}
-
 // Mode banner copy shown in the status bar after switching modes.
 const (
-	planModeBannerMsg     = "Plan with Crush before generating any code."
-	yoloModeBannerMsg     = "System level commands stay blocked. The rest run unprompted."
+	planModeBannerMsg     = "Plan with Star before generating any code."
 	sysadminModeBannerMsg = "All commands are unblocked. Use wisely."
-	codeModeBannerMsg     = "Back to coding. Tools that need permission ask first."
+	yeehawModeBannerMsg   = "Yeehaw mode: the agent runs unattended until the task is done."
+	codeModeBannerMsg     = "Back to coding."
 )
 
 // modeBanner announces the mode the UI just landed in.
@@ -6427,8 +6327,8 @@ func modeBanner(mode uiInputMode, perm permission.Mode) tea.Cmd {
 		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypePlan, Msg: planModeBannerMsg})
 	case perm == permission.ModeSysadmin:
 		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeSysadmin, Msg: sysadminModeBannerMsg})
-	case perm == permission.ModeYolo:
-		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg})
+	case perm == permission.ModeYeehaw:
+		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeInfo, Msg: yeehawModeBannerMsg})
 	default:
 		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeCode, Msg: codeModeBannerMsg})
 	}
@@ -6441,9 +6341,9 @@ func (m *UI) setInputMode(target uiInputMode) tea.Cmd {
 	}
 
 	// The permission mode is orthogonal to the input mode, so report it
-	// alongside the mode instead of treating a YOLO-enabled coder as plain
+	// alongside the mode instead of treating a named-mode coder as plain
 	// "code".
-	perm := permission.ModeNormal
+	var perm permission.Mode
 	if target == uiInputModeCode {
 		perm = m.permModeCached()
 	}
@@ -6482,7 +6382,7 @@ func (m *UI) applyModeSwitch(msg modeSwitchedMsg) []tea.Cmd {
 	// Carry the permission mode across the agent switch: the mode is
 	// orthogonal to the input mode, but the workspace has to agree with the
 	// editor prompt the switch is about to show. Entering plan mode keeps
-	// the permission mode, so a YOLO coder comes back to YOLO.
+	// the permission mode, so a sysadmin coder comes back to sysadmin.
 	if msg.mode == uiInputModeCode {
 		m.setPermissionMode(msg.perm)
 	}
@@ -6496,8 +6396,8 @@ func (m *UI) applyModeSwitch(msg modeSwitchedMsg) []tea.Cmd {
 		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypePlan, Msg: planModeBannerMsg}))
 	case msg.perm == permission.ModeSysadmin:
 		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeSysadmin, Msg: sysadminModeBannerMsg}))
-	case msg.perm == permission.ModeYolo:
-		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg}))
+	case msg.perm == permission.ModeYeehaw:
+		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeInfo, Msg: yeehawModeBannerMsg}))
 	default:
 		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeCode, Msg: codeModeBannerMsg}))
 	}
@@ -6883,7 +6783,7 @@ func (m *UI) renderEditorView(width int) string {
 			if m.yeehawFadeFrames > yeehawFadeFrames/2 {
 				return m.yeehawFadeContent
 			}
-			return m.com.Styles.Editor.PromptYoloIconBlurred.Render(m.yeehawFadeContent)
+			return m.com.Styles.Editor.PromptYeehawIconBlurred.Render(m.yeehawFadeContent)
 		}
 		return m.yeehawHorseView(width)
 	}
@@ -6902,7 +6802,7 @@ func (m *UI) renderEditorView(width int) string {
 // horse, and is the whole lane on terminals too narrow for the horse.
 func (m *UI) yeehawPlaceholderView(width int) string {
 	t := m.com.Styles
-	label := t.Editor.PromptYoloIconBlurred.Render("\u25b6 yeehaw")
+	label := t.Editor.PromptYeehawIconBlurred.Render("\u25b6 yeehaw")
 	if width > lipgloss.Width(label) {
 		pad := (width - lipgloss.Width(label)) / 2
 		label = strings.Repeat(" ", pad) + label
@@ -8343,12 +8243,7 @@ func (m *UI) setPlanReadyPending(sessionID string) {
 // by pressing enter on an empty editor while still in plan mode.
 func (m *UI) openPlanHandoff() {
 	inline := dialog.NewPlanHandoffInline(m.com)
-	inline.OnConfirm = func(yolo bool) tea.Cmd {
-		// The handoff asks a yes/no question about YOLO, so answer it
-		// literally: declining drops the session back to normal.
-		if m.yoloActive() != yolo {
-			m.setYolo(yolo)
-		}
+	inline.OnConfirm = func() tea.Cmd {
 		m.setPlanReadyPending("")
 		sessionID := m.session.ID
 		cmd := m.setInputMode(uiInputModeCode)

@@ -226,7 +226,7 @@ func (t terminalTool) start(ctx context.Context, params TerminalParams, blocked 
 // no further checks.
 func (t terminalTool) input(ctx context.Context, params TerminalParams, blocked []string) (fantasy.ToolResponse, error) {
 	// A shell running in the session executes typed lines with no
-	// deny-list of its own, so check them here, before any prompt: yolo
+	// deny-list of its own, so check them here: yolo
 	// mode would approve them without asking.
 	if err := checkTypedLines(params.Text, blockFuncs(blocked)); err != nil {
 		return fantasy.NewTextErrorResponse(fmt.Sprintf(

@@ -67,6 +67,6 @@ func NewCoordinator(
 		Config:      cfg,
 		Sessions:    sessions,
 		Messages:    messages,
-		Permissions: permission.NewPermissionService(workingDir, false, nil),
+		Permissions: permission.NewPermissionService(workingDir, nil),
 	})
 }

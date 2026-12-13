@@ -66,13 +66,17 @@ func (c *blockingCoordinator) AddNote(string, string)                           
 func (c *blockingCoordinator) Summarize(context.Context, string, string) error   { return nil }
 func (c *blockingCoordinator) RestoreSummarize(context.Context, string) error    { return nil }
 func (c *blockingCoordinator) Model() agent.Model                                { return agent.Model{} }
-func (c *blockingCoordinator) SmallModel() agent.Model                           { return agent.Model{} }
+
+func (c *blockingCoordinator) SmallModel() agent.Model { return agent.Model{} }
+
 func (c *blockingCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
 	return agent.Model{}, nil
 }
+
 func (c *blockingCoordinator) SetSessionModels(context.Context, string, map[config.SelectedModelType]config.SelectedModel) error {
 	return nil
 }
+
 func (c *blockingCoordinator) SetSessionModel(context.Context, string, config.SelectedModel) error {
 	return nil
 }

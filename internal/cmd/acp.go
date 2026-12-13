@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/charmbracelet/crush/internal/acp"
 	"github.com/charmbracelet/crush/internal/event"
@@ -34,6 +35,17 @@ streaming updates about agent activity.`,
 		}
 
 		appInstance := appWs.App()
+
+		// ACP is a live agent surface: without a coder agent every prompt
+		// fails with "agent is not configured", even when a provider is set
+		// up. Start it here, the way the TUI and `run` do. A desktop client
+		// cannot answer the interactive question tool, so build the headless
+		// coordinator.
+		if appWs.Config().IsConfigured() {
+			if err := appWs.InitCoderAgentNonInteractive(cmd.Context()); err != nil {
+				slog.Error("Failed to initialize coder agent", "error", err)
+			}
+		}
 
 		if shouldEnableMetrics(appInstance.Config()) {
 			event.Init()

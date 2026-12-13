@@ -50,10 +50,9 @@ func (m *UI) openModeMenu(pressed bool) {
 // defaultModes pairs each mode with the default_mode option that starts
 // Crush in it.
 var defaultModes = map[dialog.Mode]config.DefaultMode{
-	dialog.ModeNormal:   config.DefaultModeNormal,
 	dialog.ModePlan:     config.DefaultModePlan,
-	dialog.ModeYolo:     config.DefaultModeYolo,
 	dialog.ModeSysadmin: config.DefaultModeSysadmin,
+	dialog.ModeYeehaw:   config.DefaultModeYeehaw,
 }
 
 // defaultMode is the mode Crush starts in, which the mode menu tags.
@@ -65,7 +64,7 @@ func (m *UI) defaultMode() dialog.Mode {
 			}
 		}
 	}
-	return dialog.ModeNormal
+	return dialog.ModeNone
 }
 
 // setDefaultMode makes mode the one Crush starts in, saved to the global
@@ -97,7 +96,7 @@ func (m *UI) handleModeMenuKey(msg tea.KeyPressMsg) bool {
 	case key.Matches(msg, m.keyMap.ModeMenu):
 		m.dialog.CloseDialog(dialog.ModeMenuID)
 		return true
-	case key.Matches(msg, m.keyMap.ShiftTab, m.keyMap.ToggleYolo):
+	case key.Matches(msg, m.keyMap.ShiftTab):
 		m.dialog.CloseDialog(dialog.ModeMenuID)
 	}
 	return false
@@ -112,10 +111,10 @@ func (m *UI) currentMode() dialog.Mode {
 	switch m.permModeCached() {
 	case permission.ModeSysadmin:
 		return dialog.ModeSysadmin
-	case permission.ModeYolo:
-		return dialog.ModeYolo
+	case permission.ModeYeehaw:
+		return dialog.ModeYeehaw
 	}
-	return dialog.ModeNormal
+	return dialog.ModeNone
 }
 
 // selectMode switches to the mode picked in the mode menu. Plan keeps the
@@ -124,6 +123,15 @@ func (m *UI) currentMode() dialog.Mode {
 // agents, so only that waits for the agent to finish.
 func (m *UI) selectMode(target dialog.Mode) tea.Cmd {
 	if target == m.currentMode() {
+		// Picking the active mode turns it off, so the menu can take a
+		// person back to plain coding without a fourth "default" entry.
+		switch target {
+		case dialog.ModePlan:
+			return m.setInputMode(uiInputModeCode)
+		case dialog.ModeSysadmin, dialog.ModeYeehaw:
+			m.setPermissionMode("")
+			return modeBanner(uiInputModeCode, "")
+		}
 		return nil
 	}
 	if m.modeSwitching {
@@ -146,10 +154,10 @@ func (m *UI) selectMode(target dialog.Mode) tea.Cmd {
 // modePermission is the permission mode a coding mode runs with.
 func modePermission(mode dialog.Mode) permission.Mode {
 	switch mode {
-	case dialog.ModeYolo:
-		return permission.ModeYolo
+	case dialog.ModeYeehaw:
+		return permission.ModeYeehaw
 	case dialog.ModeSysadmin:
 		return permission.ModeSysadmin
 	}
-	return permission.ModeNormal
+	return ""
 }

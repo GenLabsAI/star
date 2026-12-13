@@ -185,11 +185,8 @@ type Styles struct {
 		PromptPlanDotsFocused lipgloss.Style
 		PromptPlanDotsBlurred lipgloss.Style
 
-		// YOLO mode prompt.
-		PromptYoloIconFocused lipgloss.Style
-		PromptYoloIconBlurred lipgloss.Style
-		PromptYoloDotsFocused lipgloss.Style
-		PromptYoloDotsBlurred lipgloss.Style
+		// The faint prompt yeehaw mode leaves behind.
+		PromptYeehawIconBlurred lipgloss.Style
 
 		// Bang mode prompt (" ! " icon + ":::" dots, Turtle color).
 		PromptBangIconFocused lipgloss.Style
@@ -637,7 +634,7 @@ type Styles struct {
 			// the color of the mode's badge.
 			NormalAccent   color.Color
 			PlanAccent     color.Color
-			YoloAccent     color.Color
+			YeehawAccent   color.Color
 			SysadminAccent color.Color
 		}
 
@@ -697,9 +694,8 @@ type Styles struct {
 
 		// Mode badges shown before the help hints. The normal badge only
 		// shows where the badge opens the mode menu.
-		ModeBadgeNormal   lipgloss.Style
+		ModeBadgeCode     lipgloss.Style
 		ModeBadgePlan     lipgloss.Style
-		ModeBadgeYolo     lipgloss.Style
 		ModeBadgeYeehaw   lipgloss.Style
 		ModeBadgeCloud    lipgloss.Style
 		ModeBadgeSysadmin lipgloss.Style
@@ -707,8 +703,6 @@ type Styles struct {
 		// Full-width banners shown when switching modes.
 		ModeBannerPlan          lipgloss.Style
 		ModeBannerPlanBadge     lipgloss.Style
-		ModeBannerYolo          lipgloss.Style
-		ModeBannerYoloBadge     lipgloss.Style
 		ModeBannerSysadmin      lipgloss.Style
 		ModeBannerSysadminBadge lipgloss.Style
 		ModeBannerCode          lipgloss.Style

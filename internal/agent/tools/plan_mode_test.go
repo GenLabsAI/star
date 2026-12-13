@@ -20,7 +20,7 @@ func runPlanModeTool(t *testing.T, tool fantasy.AgentTool, ctx context.Context) 
 func TestPlanModeTools(t *testing.T) {
 	t.Parallel()
 
-	permissions := permission.NewPermissionService(t.TempDir(), false, nil)
+	permissions := permission.NewPermissionService(t.TempDir(), nil)
 	ctx := context.WithValue(context.Background(), SessionIDContextKey, "sess-1")
 
 	response, err := runPlanModeTool(t, NewEnterPlanModeTool(permissions), ctx)
@@ -31,13 +31,13 @@ func TestPlanModeTools(t *testing.T) {
 	response, err = runPlanModeTool(t, NewExitPlanModeTool(permissions), ctx)
 	require.NoError(t, err)
 	require.False(t, response.IsError)
-	require.Equal(t, permission.ModeNormal, permissions.SessionMode("sess-1"))
+	require.Equal(t, permission.Mode(""), permissions.SessionMode("sess-1"))
 }
 
 func TestPlanModeToolsRequireSession(t *testing.T) {
 	t.Parallel()
 
-	permissions := permission.NewPermissionService(t.TempDir(), false, nil)
+	permissions := permission.NewPermissionService(t.TempDir(), nil)
 	_, err := runPlanModeTool(t, NewEnterPlanModeTool(permissions), context.Background())
 	require.ErrorContains(t, err, "session ID is required")
 }

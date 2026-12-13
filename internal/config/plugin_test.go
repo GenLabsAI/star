@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/crush/internal/config"
@@ -231,6 +232,15 @@ func isolateConfig(t *testing.T) string {
 		"AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "AWS_CONTAINER_CREDENTIALS_FULL_URI",
 	} {
 		t.Setenv(key, "")
+	}
+	// A provider credential in the developer's shell registers a built-in
+	// provider and changes the default selection, so the isolation has to
+	// clear those too. Only the plugin under test may contribute.
+	for _, kv := range os.Environ() {
+		key, _, _ := strings.Cut(kv, "=")
+		if strings.HasSuffix(key, "_API_KEY") || strings.HasSuffix(key, "_TOKEN") {
+			t.Setenv(key, "")
+		}
 	}
 	require.NoError(t, os.MkdirAll(filepath.Join(isolated, ".config", "crush"), 0o755))
 	return isolated

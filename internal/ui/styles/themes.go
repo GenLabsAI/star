@@ -86,7 +86,6 @@ func charmtoneOpts() quickStyleOpts {
 		success:           tone.Julep,
 		successMoreSubtle: tone.Bok,
 		successMostSubtle: tone.Guac,
-		yolo:              tone.Zest,
 		plan:              tone.Charple,
 		planMoreSubtle:    tone.Hazy,
 		yeehaw:            tone.Paprika,
@@ -212,7 +211,6 @@ func gruvboxDarkOpts() quickStyleOpts {
 		successMoreSubtle: lipgloss.Color("#b8bb26"), // green bright
 		successMostSubtle: lipgloss.Color("#8ec07c"), // aqua bright
 
-		yolo:           lipgloss.Color("#fabd2f"), // yellow bright
 		plan:           lipgloss.Color("#d3869b"), // purple
 		planMoreSubtle: lipgloss.Color("#665c54"), // bg3
 		yeehaw:         lipgloss.Color("#ff5555"), // red
@@ -296,7 +294,6 @@ func rosePineOpts() quickStyleOpts {
 		successMoreSubtle: lipgloss.Color("#4c6e84"),
 		successMostSubtle: lipgloss.Color("#485f72"),
 
-		yolo:           lipgloss.Color("#f6c177"), // gold
 		plan:           lipgloss.Color("#c4a7e7"), // iris
 		planMoreSubtle: lipgloss.Color("#3f3d4c"),
 
@@ -369,7 +366,6 @@ func rosePineMoonOpts() quickStyleOpts {
 		successMoreSubtle: lipgloss.Color("#467490"),
 		successMostSubtle: lipgloss.Color("#516d86"),
 
-		yolo:           lipgloss.Color("#f6c177"), // gold
 		plan:           lipgloss.Color("#c4a7e7"), // iris
 		planMoreSubtle: lipgloss.Color("#47455a"),
 
@@ -447,7 +443,6 @@ func rosePineDawnOpts() quickStyleOpts {
 		successMoreSubtle: lipgloss.Color("#56949f"), // foam
 		successMostSubtle: lipgloss.Color("#56949f"), // foam
 
-		yolo:           lipgloss.Color("#ea9d34"), // gold
 		plan:           lipgloss.Color("#907aa9"), // iris
 		planMoreSubtle: lipgloss.Color("#cecacd"), // highlight_high
 
@@ -522,7 +517,6 @@ func keanuOpts() quickStyleOpts {
 		successMoreSubtle: lipgloss.Color("#00c443"), // mid green
 		successMostSubtle: lipgloss.Color("#009637"), // dark green
 
-		yolo:           lipgloss.Color("#c8ff4d"), // electric lime
 		plan:           lipgloss.Color("#4dffb8"), // bright teal-green
 		planMoreSubtle: lipgloss.Color("#0d332b"), // deep teal
 		yeehaw:         lipgloss.Color("#ff5555"), // red
@@ -619,14 +613,7 @@ func rosePineDawnOverrides(s Styles) Styles {
 		Background(lipgloss.Color("#a7856d"))
 	s.Tool.WarnTag = s.Tool.WarnTag.Background(gold)
 
-	// The YOLO badge keeps the muted ink on its gold fill, and the banner
-	// body behind it takes the brighter gold so the two don't blend.
-	yoloBadge := s.Status.ModeBadgeYolo.Foreground(ink)
-	s.Status.ModeBadgeYolo = yoloBadge
-	s.Status.ModeBannerYoloBadge = yoloBadge
-	s.Status.ModeBannerYolo = s.Status.ModeBannerYolo.Foreground(ink).
-		Background(lipgloss.Color("#f6c177"))
-	s.Editor.PromptYoloIconFocused = s.Editor.PromptYoloIconFocused.Foreground(ink)
+	s.Editor.PromptYeehawIconBlurred = s.Editor.PromptYeehawIconBlurred.Foreground(ink)
 
 	// Tool call names pop in foam, bold so they still lead the muted
 	// params and descriptions around them.
@@ -694,7 +681,6 @@ func kittOpts() quickStyleOpts {
 		successMoreSubtle: lipgloss.Color("#37b879"), // mid green
 		successMostSubtle: lipgloss.Color("#2e8558"), // deep green
 
-		yolo:           lipgloss.Color("#df932b"), // dark amber
 		plan:           lipgloss.Color("#6ee5a4"), // mint green
 		planMoreSubtle: lipgloss.Color("#19402b"), // forest green
 
@@ -746,8 +732,8 @@ func kittOverrides(s Styles) Styles {
 	s.FilePicker.Selected = s.FilePicker.Selected.Foreground(ink)
 
 	// The plan prompt and badge are filled with primary by default, which
-	// would make Plan, YOLO and Sysadmin all read as scanner red. Light
-	// Plan mode in green instead, so YOLO stays amber and Sysadmin red.
+	// would make Plan, Yeehaw and Sysadmin all read as scanner red. Light
+	// Plan mode in green instead, so Yeehaw stays amber and Sysadmin red.
 	// The banner badge is a copy made inside quickStyle, so re-copy it.
 	planGreen := kittOpts().plan
 	s.Editor.PromptPlanIconFocused = s.Editor.PromptPlanIconFocused.Foreground(ink).Background(planGreen)

@@ -1,13 +1,15 @@
 ---
 title: Allowing Tools
 summary: Decide which tools run silently, which need approval, and which stay completely hidden.
-description: Configure Crush permissions with allow, deny, safe, block, and unblock commands, understand read-only Bash safeguards, disable built-in and MCP tools, and assess --yolo carefully.
-tags: Allowing Tools, permissions allow, permissions deny, permissions safe, --yolo
+description: Configure Crush permissions with allow, deny, safe, block, and unblock commands, understand read-only Bash safeguards, disable built-in and MCP tools, and use permission hooks to refuse a call.
+tags: Allowing Tools, permissions allow, permissions deny, permissions safe, permission hooks
 ---
 
-By default, Crush will ask you for permission before running tool calls. If
-you'd like, you can allow tools to be executed without prompting you for
-permissions. Use this with care.
+Star never asks for permission before running a tool call. Every run works the
+same way. A permission hook is the only way to refuse a call: see
+[Hooks](/integrations/hooks). The allow list below still marks tools that run
+without a permission request hook, so you can leave a hook and still let the
+safe tools through.
 
 <code-group>
 
@@ -26,11 +28,11 @@ permissions allow view ls grep edit mcp_context7_get-library-doc
 </code-group>
 
 The `bash` tool additionally runs a small set of read-only commands (`ls`,
-`pwd`, `git status`, `git log`, …) without prompting. Crush parses the command
-to decide, so it applies only when the whole command is provably inert: a
+`pwd`, `git status`, `git log`, …) as they are. Crush parses the command to
+decide, so it applies only when the whole command is provably inert: a
 redirection, a variable assignment, a command substitution, a pipeline, or an
-argument that mutates state (`git branch -D`, `git remote set-url`) all fall
-back to the normal permission prompt.
+argument that mutates state (`git branch -D`, `git remote set-url`) still goes
+through the permission hook.
 
 ### Disabling Built-In Tools
 
@@ -66,8 +68,8 @@ matched exactly: `"go build"` covers `go build` and nothing more, so
 arguments so it stays one entry.
 
 Crush also keeps a built-in list of dangerous commands, such as `curl`, `ssh`,
-`sudo`, and package managers. A dangerous command always asks in normal mode,
-with a warning, and is refused outright in `yolo` mode. `permissions block`
+`sudo`, and package managers. A dangerous command is refused, and the agent is
+told why. Sysadmin and yeehaw mode skip this block list. `permissions block`
 adds commands to that list, and `permissions unblock` removes them, built-in
 ones included.
 
@@ -93,8 +95,13 @@ permissions unblock curl
 
 Adding the same value twice has no effect.
 
-### You only live once
+### Refusing a call
 
-You can also skip all permission prompts completely by running Crush with the
-`--yolo` flag. Be very, very careful with this feature.
+Write a `PermissionRequest` or `PreToolUse` hook that returns `decision:
+"deny"`. Star tells the agent the call was refused and the run carries on, so
+the agent can try another way. Nothing else stops a tool call. See
+[Hooks](/integrations/hooks) for the event fields and examples.
+
+The old `-y`, `--yolo`, and `--normal` flags no longer select a mode. Each one
+prints a sentence that says the mode is gone and then starts the run normally.
 
