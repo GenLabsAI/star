@@ -2,7 +2,6 @@ package backend
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 
@@ -173,69 +172,6 @@ func TestRootSessionID(t *testing.T) {
 // client switching into a session with a pending permission request
 // re-receives the request on the workspace event stream, while
 // switching to an unrelated session delivers nothing.
-func TestSetCurrentSession_RepublishesPendingPermission(t *testing.T) {
-	t.Parallel()
-	b, ws, a := newPromptsTestBackend(t)
-	ctx := context.Background()
-
-	events, err := b.SubscribeEvents(ctx, ws.ID)
-	require.NoError(t, err)
-
-	reqCtx, cancelReq := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		_, _ = a.Permissions.Request(reqCtx, permission.CreatePermissionRequest{
-			SessionID:  "s-1",
-			ToolCallID: "tc-1",
-			ToolName:   "bash",
-			Action:     "execute",
-			Path:       ws.Path,
-		})
-	}()
-	defer func() { cancelReq(); <-done }()
-
-	var active permission.PermissionRequest
-	require.Eventually(t, func() bool {
-		pending := a.Permissions.ActiveRequests()
-		if len(pending) == 0 {
-			return false
-		}
-		active = pending[0]
-		return true
-	}, 10*time.Second, 5*time.Millisecond, "request must be pending")
-	require.Equal(t, "tc-1", active.ToolCallID)
-
-	// Absorb the original publish, then attach a client.
-	drainQuiet(events, 300*time.Millisecond)
-
-	cid := uuid.New().String()
-	require.NoError(t, b.AttachClient(ws.ID, cid))
-
-	// Switching to an unrelated session must not re-publish.
-	require.NoError(t, b.SetCurrentSession(ctx, ws.ID, cid, "s-2"))
-	select {
-	case ev := <-events:
-		t.Fatalf("unexpected event for unrelated session: %v", ev)
-	case <-time.After(200 * time.Millisecond):
-	}
-
-	// Switching to the owning session must re-publish the request.
-	require.NoError(t, b.SetCurrentSession(ctx, ws.ID, cid, "s-1"))
-	select {
-	case ev := <-events:
-		reqEv, ok := ev.Payload.(pubsub.Event[permission.PermissionRequest])
-		require.True(t, ok, "expected permission request event, got %T", ev.Payload)
-		require.Equal(t, "s-1", reqEv.Payload.SessionID)
-		require.Equal(t, "tc-1", reqEv.Payload.ToolCallID)
-		require.Equal(t, active.ID, reqEv.Payload.ID, "same pending request")
-	case <-time.After(10 * time.Second):
-		t.Fatal("expected re-published permission request")
-	}
-}
-
-// TestSetCurrentSession_RepublishesPendingQuestion verifies the same
-// re-delivery for a pending question batch.
 func TestSetCurrentSession_RepublishesPendingQuestion(t *testing.T) {
 	t.Parallel()
 	b, ws, a := newPromptsTestBackend(t)
@@ -279,10 +215,13 @@ func TestSetCurrentSession_RepublishesPendingQuestion(t *testing.T) {
 	}
 }
 
-// TestCreateWorkspace_PermissionPromptsWaitPerTopLevelSession guards
-// against one unanswered permission prompt blocking every other session's;
-// a sub-agent's prompt must still wait for its parent session's.
-func TestCreateWorkspace_PermissionPromptsWaitPerTopLevelSession(t *testing.T) {
+// TestCreateWorkspace_DefaultModeDoesNotPrompt guards the default mode: a
+// workspace created without a mode asked for lets a permission-checked call
+// through without showing a prompt, for a top-level session and for a
+// sub-agent's session alike. It replaces
+// TestCreateWorkspace_PermissionPromptsWaitPerTopLevelSession, which guarded
+// the order of prompts that no longer appear by default.
+func TestCreateWorkspace_DefaultModeDoesNotPrompt(t *testing.T) {
 	xdgIsolated(t)
 	b := New(context.Background(), nil, func() {})
 	b.SetCreateGrace(2 * time.Second)
@@ -291,8 +230,7 @@ func TestCreateWorkspace_PermissionPromptsWaitPerTopLevelSession(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(t.Context())
-	var wg sync.WaitGroup
-	t.Cleanup(func() { cancel(); wg.Wait() })
+	t.Cleanup(cancel)
 	top, err := ws.Sessions.Create(ctx, "top")
 	require.NoError(t, err)
 	child, err := ws.Sessions.CreateTaskSession(ctx, "child-1", top.ID, "child")
@@ -301,37 +239,19 @@ func TestCreateWorkspace_PermissionPromptsWaitPerTopLevelSession(t *testing.T) {
 	require.NoError(t, err)
 
 	requests := ws.Permissions.Subscribe(ctx)
-	request := func(sessionID string) {
-		wg.Go(func() {
-			_, _ = ws.Permissions.Request(ctx, permission.CreatePermissionRequest{
-				SessionID: sessionID, ToolCallID: "tc-" + sessionID,
-				ToolName: "bash", Action: "execute", Path: ws.Path,
-			})
+
+	for _, sessionID := range []string{top.ID, child.ID, other.ID} {
+		ok, err := ws.Permissions.Request(ctx, permission.CreatePermissionRequest{
+			SessionID: sessionID, ToolCallID: "tc-" + sessionID,
+			ToolName: "bash", Action: "execute", Path: ws.Path,
 		})
-	}
-	next := func(wait time.Duration) (permission.PermissionRequest, bool) {
-		select {
-		case ev := <-requests:
-			return ev.Payload, true
-		case <-time.After(wait):
-			return permission.PermissionRequest{}, false
-		}
+		require.NoError(t, err)
+		require.True(t, ok, "the default mode must let the call through")
 	}
 
-	request(top.ID)
-	reqTop, ok := next(10 * time.Second)
-	require.True(t, ok)
-	require.Equal(t, top.ID, reqTop.SessionID)
-	request(child.ID)
-	request(other.ID)
-	reqOther, ok := next(10 * time.Second)
-	require.True(t, ok, "another session's prompt waited for an unanswered one")
-	require.Equal(t, other.ID, reqOther.SessionID, "a sub-agent's prompt must wait for its parent's")
-	_, ok = next(200 * time.Millisecond)
-	require.False(t, ok, "a sub-agent's prompt must wait for its parent's")
-
-	require.True(t, ws.Permissions.Grant(reqTop))
-	reqChild, ok := next(10 * time.Second)
-	require.True(t, ok)
-	require.Equal(t, child.ID, reqChild.SessionID)
+	select {
+	case ev := <-requests:
+		t.Fatalf("the default mode must not ask, got %T", ev.Payload)
+	case <-time.After(200 * time.Millisecond):
+	}
 }

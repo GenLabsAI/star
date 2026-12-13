@@ -35,7 +35,7 @@ func TestCancelAgentExitsYeehawMode(t *testing.T) {
 	require.Equal(t, 1, ws.cancelCalls, "second esc must cancel the agent")
 	require.False(t, m.yeehawActive, "canceling an unattended run must restore the editor")
 	require.Equal(t, uiFocusEditor, m.focus, "focus must return to the editor")
-	require.False(t, m.yoloModeCached(), "exiting yeehaw must disarm skip-requests")
+	require.Empty(t, m.permModeCached(), "exiting yeehaw must drop the named mode")
 
 	// Idle: work already finished, horse still lapping — esc just exits.
 	ws, m = newYeehawUI(false)

@@ -227,7 +227,7 @@ A path with no rule stops the run.
 - why: Star owns this package. Upstream changes the config and coordinator API
   it calls.
 - how: take upstream's API (`UpdateOverrides`, `SessionModel(ctx, id)`,
-  `Summarize` with a model) and keep Star's yeehaw and YOLO fields.
+  `Summarize` with a model) and keep Star's yeehaw and named-mode fields.
 
 ### internal/proto/proto.go
 

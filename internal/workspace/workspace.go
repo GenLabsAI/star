@@ -235,12 +235,8 @@ type Workspace interface {
 	PermissionGrant(perm permission.PermissionRequest) bool
 	PermissionGrantPersistent(perm permission.PermissionRequest) bool
 	PermissionDeny(perm permission.PermissionRequest) bool
-	PermissionSkipRequests() bool
-	PermissionSetSkipRequests(skip bool)
 	PermissionMode() permission.Mode
 	PermissionSetMode(mode permission.Mode)
-	PermissionSessionSkipRequests(sessionID string) bool
-	PermissionSetSessionSkipRequests(sessionID string, skip bool)
 	PermissionSessionMode(sessionID string) permission.Mode
 	PermissionSetSessionMode(sessionID string, mode permission.Mode)
 

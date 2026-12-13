@@ -176,7 +176,9 @@ func (c *recordingCoordinator) ListSettledMessages(ctx context.Context, sessionI
 func (c *recordingCoordinator) Summarize(context.Context, string, string) error { return nil }
 func (c *recordingCoordinator) RestoreSummarize(context.Context, string) error  { return nil }
 func (c *recordingCoordinator) Model() agent.Model                              { return agent.Model{} }
-func (c *recordingCoordinator) SmallModel() agent.Model                         { return agent.Model{} }
+
+func (c *recordingCoordinator) SmallModel() agent.Model { return agent.Model{} }
+
 func (c *recordingCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
 	return agent.Model{}, nil
 }

@@ -11,7 +11,6 @@ package cloud
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"os/exec"
 	"path/filepath"
@@ -262,4 +261,4 @@ func (r Repo) Summary() string {
 	return strings.Join(parts, " ")
 }
 
-func (r Repo) String() string { return fmt.Sprintf("%s", r.Summary()) }
+func (r Repo) String() string { return r.Summary() }

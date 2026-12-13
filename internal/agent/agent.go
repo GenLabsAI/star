@@ -1616,10 +1616,9 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			}}
 		} else {
 			// The yeehaw autopilot asked to stop (TERMINATE_YEEHAW_LOOP) or
-			// the loop detector fired. Revert the session to normal so the
-			// UI badge and editor recover when the user returns to finished
-			// work.
-			a.permissions.SetSessionMode(call.SessionID, permission.ModeNormal)
+			// the loop detector fired. Drop the named mode so the UI badge
+			// and editor recover when the user returns to finished work.
+			a.permissions.SetSessionMode(call.SessionID, "")
 		}
 	}
 	if len(queuedMessages) == 0 {
@@ -1759,14 +1758,14 @@ func buildYeehawTranscript(msgs []message.Message) string {
 				b.WriteString("\n\n")
 			}
 			for _, tc := range m.ToolCalls() {
-				b.WriteString(fmt.Sprintf("[Tool Call: %s]\n", tc.Name))
+				fmt.Fprintf(&b, "[Tool Call: %s]\n", tc.Name)
 				// don't truncate tool inputs to give the autopilot visibility
 				input := tc.Input
-				b.WriteString(fmt.Sprintf("Input: %s\n\n", input))
+				fmt.Fprintf(&b, "Input: %s\n\n", input)
 			}
 		case message.Tool:
 			for _, tr := range m.ToolResults() {
-				b.WriteString(fmt.Sprintf("[Tool Result: %s]\n", tr.Name))
+				fmt.Fprintf(&b, "[Tool Result: %s]\n", tr.Name)
 				out := tr.Content
 				// truncate tool outputs to 1000 chars - we want to see exit codes and match counts but not whole files
 				if len(out) > 1000 {

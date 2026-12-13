@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "main.rs gained a startup core update, an --auto-update flag and a desktop result flush; no splash, screen or handoff code moved",
+  "note": "lint: drop a redundant break in launcherScreenWriter; no change to the bytes read or written",
   "files": {
     "internal/cmd/splash.go": "5df7d69e6d8f4179ec3273a09989ef3b551424752b82f37ce38d7a83ef2ee149",
     "internal/cmd/splash_alt_test.go": "eab56af18915e24dd1551758b9a2d77127ea5ba9320e766067f6ddd996b868a6",
@@ -9,7 +9,7 @@
     "internal/cmd/splash_launch.go": "92028421f5b6c1de09107f59ca2bb3be0060ebc45990519efc6c519d7e1b3495",
     "internal/cmd/splash_launch_test.go": "ede179cff5bac557f4ba2dac8c346ffdb6a7f756c6d540f6cba677d86b527234",
     "internal/cmd/splash_parity_test.go": "735f8fa314d808fbb767913850d6c052bd92af41b6b10bd6f9a062a15a64d1ff",
-    "internal/cmd/splash_screen.go": "ff569d993e667e00e2a0a8f8260e06167e2ef0ed6beb8d7541492119b8e4c585",
+    "internal/cmd/splash_screen.go": "4dfacd3ecfd63d4c6884de095d051f6e4625bf54676bdd2035bcad1e72636928",
     "internal/cmd/splash_screen_test.go": "48367afc62fe2fea072e5db3889b8256de1ba28775e67cf700e057134a0f39bd",
     "internal/splashguard/splashguard.go": "5e23ef1721b4e5ed728462b879e34906a2e09ea678b10daa223946ee9f5ba84e",
     "internal/splashguard/splashguard_test.go": "21e6d063a6fbe3d0602ec068b5adad3e8efc59d2ed89da612291e9c0e6205980",

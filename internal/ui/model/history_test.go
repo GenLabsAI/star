@@ -18,7 +18,7 @@ func (historyWorkspace) Config() *config.Config {
 }
 
 func (historyWorkspace) PermissionMode() permission.Mode {
-	return permission.ModeNormal
+	return ""
 }
 
 func TestHistoryBangCommandStripsPrefixWhileAlreadyInBangMode(t *testing.T) {

@@ -38,7 +38,10 @@ func TestWritePaseoProviderCreatesFreshConfig(t *testing.T) {
 
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "a new config is private")
+	// Windows has no POSIX mode bits: it reports 0666 for a writable file.
+	if runtime.GOOS != "windows" {
+		require.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "a new config is private")
+	}
 }
 
 func TestWritePaseoProviderKeepsEverythingElse(t *testing.T) {
@@ -79,7 +82,9 @@ func TestWritePaseoProviderKeepsEverythingElse(t *testing.T) {
 
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0o640), info.Mode().Perm(), "an existing config keeps its mode")
+	if runtime.GOOS != "windows" {
+		require.Equal(t, os.FileMode(0o640), info.Mode().Perm(), "an existing config keeps its mode")
+	}
 }
 
 func TestWritePaseoProviderIsIdempotent(t *testing.T) {

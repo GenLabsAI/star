@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -31,9 +32,9 @@ func policyRequest(handler http.Handler, method, path, body string, headers map[
 	}
 	var req *http.Request
 	if reader != nil {
-		req = httptest.NewRequest(method, path, reader)
+		req = httptest.NewRequestWithContext(context.Background(), method, path, reader)
 	} else {
-		req = httptest.NewRequest(method, path, nil)
+		req = httptest.NewRequestWithContext(context.Background(), method, path, nil)
 	}
 	for name, value := range headers {
 		req.Header.Set(name, value)

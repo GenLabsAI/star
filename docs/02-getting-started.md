@@ -42,23 +42,17 @@ Let's design a small CLI in Go with lipgloss that has some neat facts
 on pigeons and then renders a random one whenever the CLI is ran
 ```
 
-### The permission popup
+### Permission
 
-What you'll notice pretty quickly is the permission popup. By default, Crush
-asks for your permission before running tool calls — file writes, edits, and
-most commands need your consent first. Switch between the options with the
-arrow keys, approve for the session or just once, or deny. (Impatient? See
-[Permissions](/configuration/permissions) for auto-approving the safe
-stuff.)
+Star never stops to ask before running a tool call. A tool call runs unless a
+permission hook refuses it. See [Permissions](/configuration/permissions) to
+write a hook, or to allow and block specific tools and commands.
 
-The `bash` tool additionally runs a small set of read-only commands (`ls`,
-`pwd`, `git status`, `git log`, …) without prompting. Crush parses the command
-to decide, so it applies only when the whole command is provably inert: a
-redirection, a variable assignment, a command substitution, a pipeline, or an
-argument that mutates state (`git branch -D`, `git remote set-url`) all fall
-back to the normal permission prompt.
-
-![Permission popup](/img/crush/permissions.png)
+The `bash` tool blocks a small set of dangerous commands (`curl`, `ssh`,
+`sudo`, …) without asking. Star parses the command to decide, so the block
+applies only when the whole command is provably dangerous: a wrapper, a
+pipeline, or an argument that changes state still names the command and is
+refused. Sysadmin and yeehaw mode skip the block list.
 
 ### Queue it up
 

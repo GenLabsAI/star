@@ -197,7 +197,7 @@ type Hit struct {
 
 // Search ranks entries in one scope, or in both when scope is empty.
 func (s *Stores) Search(query string, scope Scope, limit int) ([]Hit, error) {
-	scopes := []Scope{ScopeRepo}
+	var scopes []Scope
 	if scope == "" {
 		scopes = []Scope{ScopeRepo, ScopeGlobal}
 	} else {
