@@ -42,6 +42,7 @@ func TestEnterWorktreeTool(t *testing.T) {
 	t.Parallel()
 
 	t.Run("success", func(t *testing.T) {
+		t.Parallel()
 		mgr := &mockWorktreeManager{}
 		tool := NewEnterWorktreeTool(mgr)
 		ctx := context.WithValue(context.Background(), SessionIDContextKey, "sess-1")
@@ -64,6 +65,7 @@ func TestEnterWorktreeTool(t *testing.T) {
 	})
 
 	t.Run("missing session id", func(t *testing.T) {
+		t.Parallel()
 		mgr := &mockWorktreeManager{}
 		tool := NewEnterWorktreeTool(mgr)
 
@@ -77,6 +79,7 @@ func TestEnterWorktreeTool(t *testing.T) {
 	})
 
 	t.Run("manager error", func(t *testing.T) {
+		t.Parallel()
 		mgr := &mockWorktreeManager{err: fmt.Errorf("boom")}
 		tool := NewEnterWorktreeTool(mgr)
 		ctx := context.WithValue(context.Background(), SessionIDContextKey, "sess-1")
@@ -97,6 +100,7 @@ func TestExitWorktreeTool(t *testing.T) {
 	t.Parallel()
 
 	t.Run("success", func(t *testing.T) {
+		t.Parallel()
 		mgr := &mockWorktreeManager{}
 		tool := NewExitWorktreeTool(mgr)
 		ctx := context.WithValue(context.Background(), SessionIDContextKey, "sess-1")

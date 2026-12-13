@@ -94,7 +94,7 @@ func TestNewSearchItemsCollapsesIdenticalRows(t *testing.T) {
 	items := newSearchItems(&sty, results)
 
 	require.Len(t, items, 3)
-	require.Equal(t, "m1", items[0].(*SearchItem).Result.MessageID)
-	require.Equal(t, "m2", items[1].(*SearchItem).Result.MessageID)
-	require.Equal(t, "m4", items[2].(*SearchItem).Result.MessageID)
+	require.Equal(t, "m1", items[0].(*SearchItem).MessageID)
+	require.Equal(t, "m2", items[1].(*SearchItem).MessageID)
+	require.Equal(t, "m4", items[2].(*SearchItem).MessageID)
 }

@@ -1754,14 +1754,14 @@ func buildYeehawTranscript(msgs []message.Message) string {
 				b.WriteString("\n\n")
 			}
 			for _, tc := range m.ToolCalls() {
-				b.WriteString(fmt.Sprintf("[Tool Call: %s]\n", tc.Name))
+				fmt.Fprintf(&b, "[Tool Call: %s]\n", tc.Name)
 				// don't truncate tool inputs to give the autopilot visibility
 				input := tc.Input
-				b.WriteString(fmt.Sprintf("Input: %s\n\n", input))
+				fmt.Fprintf(&b, "Input: %s\n\n", input)
 			}
 		case message.Tool:
 			for _, tr := range m.ToolResults() {
-				b.WriteString(fmt.Sprintf("[Tool Result: %s]\n", tr.Name))
+				fmt.Fprintf(&b, "[Tool Result: %s]\n", tr.Name)
 				out := tr.Content
 				// truncate tool outputs to 1000 chars - we want to see exit codes and match counts but not whole files
 				if len(out) > 1000 {

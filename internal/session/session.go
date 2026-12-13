@@ -192,6 +192,7 @@ func (s *service) Fork(ctx context.Context, sourceSessionID, upToMessageID, titl
 	if err != nil {
 		return Session{}, fmt.Errorf("reading source messages: %w", err)
 	}
+	defer rows.Close()
 	var stored []storedMessage
 	cutoff := -1
 	for rows.Next() {
@@ -201,7 +202,6 @@ func (s *service) Fork(ctx context.Context, sourceSessionID, upToMessageID, titl
 			&m.prismModelID, &m.prismName, &m.prismHyper, &m.prismDollar,
 			&m.finishedAt,
 		); err != nil {
-			rows.Close()
 			return Session{}, fmt.Errorf("reading source messages: %w", err)
 		}
 		if m.id == upToMessageID {
@@ -210,9 +210,10 @@ func (s *service) Fork(ctx context.Context, sourceSessionID, upToMessageID, titl
 		stored = append(stored, m)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return Session{}, fmt.Errorf("reading source messages: %w", err)
 	}
+	// Release the read cursor before the inserts below; the deferred close
+	// still covers every earlier return.
 	rows.Close()
 	if cutoff < 0 {
 		return Session{}, fmt.Errorf("message %q not found in session %s", upToMessageID, sourceSessionID)

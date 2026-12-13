@@ -23,6 +23,8 @@ func denyingHook() *hooks.Runner {
 // An allow-listed tool skips the permission hook; any other tool runs the
 // hook, which can refuse it.
 func TestPermissionService_AllowedCommands(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name         string
 		allowedTools []string
