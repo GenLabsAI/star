@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/app"
 	"github.com/charmbracelet/crush/internal/db"
+	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/session"
@@ -211,5 +212,46 @@ func TestSetCurrentSession_RepublishesPendingQuestion(t *testing.T) {
 		require.Equal(t, "s-1", reqEv.Payload.SessionID)
 	case <-time.After(10 * time.Second):
 		t.Fatal("expected re-published question request")
+	}
+}
+
+// TestCreateWorkspace_DefaultModeDoesNotPrompt guards the default mode: a
+// workspace created without a mode asked for lets a permission-checked call
+// through without showing a prompt, for a top-level session and for a
+// sub-agent's session alike. It replaces
+// TestCreateWorkspace_PermissionPromptsWaitPerTopLevelSession, which guarded
+// the order of prompts that no longer appear by default.
+func TestCreateWorkspace_DefaultModeDoesNotPrompt(t *testing.T) {
+	xdgIsolated(t)
+	b := New(context.Background(), nil, func() {})
+	b.SetCreateGrace(2 * time.Second)
+	t.Cleanup(func() { drainBackend(t, b) })
+	ws, _, err := b.CreateWorkspace(protoWS(t.TempDir(), t.TempDir(), uuid.New().String()))
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	top, err := ws.Sessions.Create(ctx, "top")
+	require.NoError(t, err)
+	child, err := ws.Sessions.CreateTaskSession(ctx, "child-1", top.ID, "child")
+	require.NoError(t, err)
+	other, err := ws.Sessions.Create(ctx, "other")
+	require.NoError(t, err)
+
+	requests := ws.Permissions.Subscribe(ctx)
+
+	for _, sessionID := range []string{top.ID, child.ID, other.ID} {
+		ok, err := ws.Permissions.Request(ctx, permission.CreatePermissionRequest{
+			SessionID: sessionID, ToolCallID: "tc-" + sessionID,
+			ToolName: "bash", Action: "execute", Path: ws.Path,
+		})
+		require.NoError(t, err)
+		require.True(t, ok, "the default mode must let the call through")
+	}
+
+	select {
+	case ev := <-requests:
+		t.Fatalf("the default mode must not ask, got %T", ev.Payload)
+	case <-time.After(200 * time.Millisecond):
 	}
 }

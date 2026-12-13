@@ -111,6 +111,7 @@ func init() {
 		loginCmd,
 		acpCmd,
 		paseoCmd,
+		cloudCmd,
 		sessionCmd,
 		wakeupCmd,
 	)

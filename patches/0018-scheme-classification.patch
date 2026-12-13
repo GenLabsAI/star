@@ -1,0 +1,35 @@
+diff --git a/packages/protocol/src/link-classification.ts b/packages/protocol/src/link-classification.ts
+index 24a21a1..8cf28bb 100644
+--- a/packages/protocol/src/link-classification.ts
++++ b/packages/protocol/src/link-classification.ts
+@@ -1,5 +1,5 @@
+ import {
+-  PASEO_LINK_SCHEME,
++  STAR_LINK_SCHEME,
+   parseInternalLink,
+   type PaseoInternalLinkTarget,
+ } from "./internal-link.js";
+@@ -56,7 +56,7 @@ export function normalizePersistedExternalProtocol(raw: string): string | null {
+     return null;
+   }
+   if (
+-    trimmed === PASEO_LINK_SCHEME ||
++    trimmed === STAR_LINK_SCHEME ||
+     ALWAYS_ALLOWED_WEB_PROTOCOLS.has(trimmed) ||
+     HARD_BLOCKED_EXTERNAL_PROTOCOLS.has(trimmed)
+   ) {
+@@ -86,12 +86,12 @@ export function classifyLink(rawUrl: unknown): LinkClassification {
+     return { kind: "block", protocol: null, reason: "invalid" };
+   }
+ 
+-  if (protocol === PASEO_LINK_SCHEME) {
++  if (protocol === STAR_LINK_SCHEME) {
+     const target = parseInternalLink(rawUrl);
+     if (target) {
+       return { kind: "internal", url: parsed.href, target };
+     }
+-    return { kind: "block", protocol: PASEO_LINK_SCHEME, reason: "unroutable-internal" };
++    return { kind: "block", protocol: STAR_LINK_SCHEME, reason: "unroutable-internal" };
+   }
+ 
+   if (ALWAYS_ALLOWED_WEB_PROTOCOLS.has(protocol)) {

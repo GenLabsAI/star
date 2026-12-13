@@ -751,30 +751,41 @@ func xdgIsolated(t *testing.T) {
 }
 
 // TestFirstWinsMismatch_LogsOnFlagDifferences verifies that the
-// debug mismatch line is emitted when any of PermissionMode, Debug, DataDir,
-// or Env differs between the first and second CreateWorkspace at
-// the same path, and that the existing workspace's Debug flag is
-// not overwritten.
+// debug mismatch line is emitted when Debug, DataDir, Env or a permission
+// mode other than the default differs between the first and second
+// CreateWorkspace at the same path, and that the existing workspace's Debug
+// flag is not overwritten. Star starts in the plain behaviour, so asking for a
+// named mode is a difference.
 func TestFirstWinsMismatch_LogsOnFlagDifferences(t *testing.T) {
 	tests := []struct {
-		name   string
-		mutate func(*proto.Workspace)
+		name     string
+		mutate   func(*proto.Workspace)
+		mismatch bool
 	}{
 		{
-			name:   "yeehaw",
-			mutate: func(p *proto.Workspace) { p.PermissionMode = proto.WorkspacePermissionModeYeehaw },
+			name:     "yeehaw",
+			mutate:   func(p *proto.Workspace) { p.PermissionMode = proto.WorkspacePermissionModeYeehaw },
+			mismatch: true,
 		},
 		{
-			name:   "debug",
-			mutate: func(p *proto.Workspace) { p.Debug = true },
+			name:     "sysadmin",
+			mutate:   func(p *proto.Workspace) { p.PermissionMode = proto.WorkspacePermissionModeSysadmin },
+			mismatch: true,
 		},
 		{
-			name:   "datadir",
-			mutate: func(p *proto.Workspace) { p.DataDir = "" },
+			name:     "debug",
+			mutate:   func(p *proto.Workspace) { p.Debug = true },
+			mismatch: true,
 		},
 		{
-			name:   "env",
-			mutate: func(p *proto.Workspace) { p.Env = []string{"NEW=val"} },
+			name:     "datadir",
+			mutate:   func(p *proto.Workspace) { p.DataDir = "" },
+			mismatch: true,
+		},
+		{
+			name:     "env",
+			mutate:   func(p *proto.Workspace) { p.Env = []string{"NEW=val"} },
+			mismatch: true,
 		},
 	}
 
@@ -802,11 +813,19 @@ func TestFirstWinsMismatch_LogsOnFlagDifferences(t *testing.T) {
 			_, _, err = b.CreateWorkspace(argsB)
 			require.NoError(t, err)
 
-			require.Contains(
-				t, buf.String(),
-				"Workspace flag mismatch on duplicate create",
-				"expected debug log for mismatching %s", tc.name,
-			)
+			if tc.mismatch {
+				require.Contains(
+					t, buf.String(),
+					"Workspace flag mismatch on duplicate create",
+					"expected debug log for mismatching %s", tc.name,
+				)
+			} else {
+				require.NotContains(
+					t, buf.String(),
+					"Workspace flag mismatch on duplicate create",
+					"%s is the mode the workspace already runs in", tc.name,
+				)
+			}
 			require.NotContains(t, buf.String(), "hunter2", "env values must not be logged")
 			require.NotContains(t, buf.String(), "NEW=val", "env values must not be logged")
 			// Existing workspace's PermissionMode and Debug must not change.

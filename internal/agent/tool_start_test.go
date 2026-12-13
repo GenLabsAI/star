@@ -25,4 +25,3 @@ func TestReportToolStartsBeforeRun(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"start c1", "run"}, events)
 }
-

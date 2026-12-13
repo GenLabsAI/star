@@ -1,0 +1,60 @@
+diff --git a/packages/app/app.config.js b/packages/app/app.config.js
+index 6312f37..bc1fdda 100644
+--- a/packages/app/app.config.js
++++ b/packages/app/app.config.js
+@@ -72,7 +72,7 @@ function resolveSecretFile(params) {
+ 
+ const variants = {
+   production: {
+-    name: "Paseo",
++    name: "Star Desktop",
+     packageId: "sh.paseo",
+     googleServicesFile: resolveSecretFile({
+       envKey: "GOOGLE_SERVICES_FILE_PROD",
+@@ -84,7 +84,7 @@ const variants = {
+     }),
+   },
+   development: {
+-    name: "Paseo Debug",
++    name: "Star Desktop Debug",
+     packageId: "sh.paseo.debug",
+     googleServicesFile: resolveSecretFile({
+       envKey: "GOOGLE_SERVICES_FILE_DEBUG",
+diff --git a/packages/server/src/server/agent/provider-registry.ts b/packages/server/src/server/agent/provider-registry.ts
+index 0f91ff8..7bc84c3 100644
+--- a/packages/server/src/server/agent/provider-registry.ts
++++ b/packages/server/src/server/agent/provider-registry.ts
+@@ -923,7 +923,11 @@ function addDerivedProviders(
+           {
+             id: providerId,
+             label: override.label ?? providerId,
+-            description: override.description ?? "Custom ACP provider",
++            description:
++              override.description ??
++              (providerId === "star"
++                ? "Star — the agent that ships with this app"
++                : "Custom ACP provider"),
+             defaultModeId: null,
+             modes: [],
+           },
+@@ -1053,11 +1057,16 @@ export function buildProviderRegistry(
+     openCodeBridge: options?.openCodeBridge,
+   });
+ 
++  // Star is the product's own agent, so it leads every list and every model
++  // picker: a new session uses it without the user choosing. Other providers
++  // keep their order below it.
++  const entries = [...resolvedProviders.entries()].sort(([left], [right]) => {
++    if (left === "star") return -1;
++    if (right === "star") return 1;
++    return 0;
++  });
+   return Object.fromEntries(
+-    [...resolvedProviders.entries()].map(([provider, resolved]) => [
+-      provider,
+-      createRegistryEntry(logger, provider, resolved),
+-    ]),
++    entries.map(([provider, resolved]) => [provider, createRegistryEntry(logger, provider, resolved)]),
+   ) as Record<AgentProvider, ProviderDefinition>;
+ }
+ 

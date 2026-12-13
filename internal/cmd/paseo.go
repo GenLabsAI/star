@@ -1,20 +1,25 @@
 package cmd
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
+	"time"
 
+	"github.com/charmbracelet/crush/internal/projects"
 	"github.com/spf13/cobra"
 )
 
-// paseoProviderID is the provider key Star takes in Paseo's config.
+// paseoProviderID is the provider key Star takes in Star Desktop's config.
 const paseoProviderID = "star"
 
 var (
@@ -24,41 +29,46 @@ var (
 )
 
 var paseoCmd = &cobra.Command{
-	Use:   "paseo",
-	Short: "Register Star as an ACP provider in Paseo",
-	Long: `Register Star as an agent provider in Paseo.
+	Use:   "desktop",
+	Short: "Register Star as an ACP provider in Star Desktop",
+	Long: `Register Star as an agent provider in Star Desktop.
 
-Paseo is the desktop app and the web UI it serves, and it drives every agent
+Star Desktop is the app and the web UI it serves, and it drives every agent
 over the Agent Client Protocol. Star speaks ACP over stdio already, so it
-needs no adapter: both Paseo clients list Star once the provider is in the
-daemon's config, which this writes into $PASEO_HOME/config.json (default
+needs no adapter: both Star Desktop clients list Star once the provider is in
+the daemon's config, which this writes into $PASEO_HOME/config.json (default
 ~/.paseo/config.json). Every other key there is left alone.
+
+The config home keeps the Paseo name on purpose. It holds the user's existing
+sessions and settings, so renaming it would move their state. Star Desktop
+ships with the relay off: a fresh config gets daemon.relay.enabled = false,
+and a value the user chose is never overwritten.
 
 You do not need to run this yourself: the launcher wires Star in on every
 launch, before it touches the network, so a fresh install lists Star the
-first time Paseo opens. The entry names the launcher by its absolute path,
-so Star never has to be on Paseo's PATH and another star binary on PATH
-cannot win. Run this again only to repair Paseo's config by hand or to wire a
-Paseo home the launcher does not manage: it is idempotent.
+first time Star Desktop opens. The entry names the launcher by its absolute
+path, so Star never has to be on the app's PATH and another star binary on
+PATH cannot win. Run this again only to repair the config by hand or to wire a
+home the launcher does not manage: it is idempotent.
 
-Star asks for no authentication: Paseo spawns it as a local process, so a
-new session goes straight to a prompt.`,
+Star asks for no authentication: Star Desktop spawns it as a local process,
+so a new session goes straight to a prompt.`,
 	Example: `
-# Wire Star into Paseo
-star paseo
+# Wire Star into Star Desktop
+star desktop
 
 # Show the entry Star adds, without writing anything
-star paseo --print
+star desktop --print
 
 # Check whether Star is wired, for scripts
-star paseo --check
+star desktop --check
 `,
 	Args: cobra.NoArgs,
 	RunE: runPaseo,
 }
 
 func init() {
-	paseoCmd.Flags().StringVar(&paseoHomeDir, "home", "", "Paseo home directory (default $PASEO_HOME or ~/.paseo)")
+	paseoCmd.Flags().StringVar(&paseoHomeDir, "home", "", "Star Desktop home directory (default $PASEO_HOME or ~/.paseo)")
 	paseoCmd.Flags().BoolVar(&paseoCheck, "check", false, "Exit non-zero unless Star is already wired")
 	paseoCmd.Flags().BoolVar(&paseoPrint, "print", false, "Print the entry Star adds without writing anything")
 	paseoCmd.MarkFlagsMutuallyExclusive("check", "print")
@@ -87,7 +97,7 @@ func runPaseo(cmd *cobra.Command, _ []string) error {
 			return err
 		}
 		if !wired {
-			return fmt.Errorf("Star is not wired into %s: run `star paseo`", path)
+			return fmt.Errorf("Star is not wired into %s: run `star desktop`", path)
 		}
 		fmt.Fprintf(out, "Star is wired into %s\n", path)
 		return nil
@@ -101,6 +111,13 @@ func runPaseo(cmd *cobra.Command, _ []string) error {
 		fmt.Fprintf(out, "Star is wired into %s\n", path)
 	} else {
 		fmt.Fprintf(out, "Star was already wired into %s\n", path)
+	}
+	// A fresh desktop opens on the user's projects, not on a setup wizard, so
+	// the first entry into Paseo's project registry comes from Star's own list.
+	if seeded, err := seedPaseoProjects(home); err != nil {
+		slog.Warn("Could not seed Star projects into Paseo", "error", err)
+	} else if seeded > 0 {
+		fmt.Fprintf(out, "Added %d Star project(s) to Star Desktop\n", seeded)
 	}
 	return nil
 }
@@ -223,6 +240,9 @@ func paseoEntry() map[string]any {
 		"agents": map[string]any{
 			"providers": map[string]any{paseoProviderID: paseoProvider()},
 		},
+		"daemon": map[string]any{
+			"relay": map[string]any{"enabled": false},
+		},
 	}
 }
 
@@ -310,6 +330,25 @@ func paseoWired(path string) (bool, error) {
 	return paseoBare(desired) && paseoExistingLauncher(existing) != "", nil
 }
 
+// ensurePaseoRelayOff writes daemon.relay.enabled = false when the config has
+// no relay choice yet. A value the user already chose is left alone, so a
+// deliberate enable is never undone.
+func ensurePaseoRelayOff(config map[string]any) (bool, error) {
+	daemon, err := paseoObject(config, "daemon")
+	if err != nil {
+		return false, err
+	}
+	relay, err := paseoObject(daemon, "relay")
+	if err != nil {
+		return false, err
+	}
+	if _, ok := relay["enabled"]; ok {
+		return false, nil
+	}
+	relay["enabled"] = false
+	return true, nil
+}
+
 // writePaseoProvider merges the Star provider into the config at path and
 // reports whether the file changed. The write is atomic (a temporary file in
 // the same directory, then a rename), so an interrupted run never leaves Paseo
@@ -325,18 +364,28 @@ func writePaseoProvider(path string) (bool, error) {
 	}
 	existing := providers[paseoProviderID]
 	desired := paseoProvider()
-	if reflect.DeepEqual(existing, any(desired)) {
+	changed := false
+	if !reflect.DeepEqual(existing, any(desired)) {
+		// A bare `star` name is all a core without launcher information can
+		// offer, and Star Desktop resolves it through its own PATH. Replacing
+		// an entry that already names a real file with that name would turn a
+		// working spawn into "Failed to spawn agent" just because Star ran from
+		// a checkout, so the existing entry stays.
+		if paseoBare(desired) && paseoExistingLauncher(existing) != "" {
+			// Keep the working entry.
+		} else {
+			providers[paseoProviderID] = desired
+			changed = true
+		}
+	}
+	relayChanged, err := ensurePaseoRelayOff(config)
+	if err != nil {
+		return false, err
+	}
+	changed = changed || relayChanged
+	if !changed {
 		return false, nil
 	}
-	// A bare `star` name is all a core without launcher information can
-	// offer, and Paseo resolves it through its own PATH. Replacing an entry
-	// that already names a real file with that name would turn a working
-	// spawn into "Failed to spawn agent" just because Star ran from a
-	// checkout, so the existing entry stays.
-	if paseoBare(desired) && paseoExistingLauncher(existing) != "" {
-		return false, nil
-	}
-	providers[paseoProviderID] = desired
 	if !existed {
 		// Paseo stamps this into a config it creates itself.
 		config["version"] = 1
@@ -376,4 +425,134 @@ func writePaseoProvider(path string) (bool, error) {
 		return false, fmt.Errorf("could not write %s: %v", path, err)
 	}
 	return true, nil
+}
+
+// paseoProject is one entry of Paseo's project registry. The desktop app lists
+// these as the user's projects, so a Star project is already there on the first
+// open instead of being asked for by a setup wizard.
+type paseoProject struct {
+	ProjectID          string  `json:"projectId"`
+	RootPath           string  `json:"rootPath"`
+	Kind               string  `json:"kind"`
+	DisplayName        string  `json:"displayName"`
+	ProjectKey         *string `json:"projectKey"`
+	CustomName         *string `json:"customName"`
+	CustomIconRevision *string `json:"customIconRevision"`
+	CreatedAt          string  `json:"createdAt"`
+	UpdatedAt          string  `json:"updatedAt"`
+	ArchivedAt         *string `json:"archivedAt"`
+}
+
+// paseoWorkspace is the workspace Paseo opens for a project. One local checkout
+// per project is enough to list it and start a session in it.
+type paseoWorkspace struct {
+	WorkspaceID               string         `json:"workspaceId"`
+	ProjectID                 string         `json:"projectId"`
+	Cwd                       string         `json:"cwd"`
+	Kind                      string         `json:"kind"`
+	DisplayName               string         `json:"displayName"`
+	Title                     *string        `json:"title"`
+	Branch                    *string        `json:"branch"`
+	WorktreeRoot              *string        `json:"worktreeRoot"`
+	BaseBranch                *string        `json:"baseBranch"`
+	IsPaseoOwnedWorktree      bool           `json:"isPaseoOwnedWorktree"`
+	MainRepoRoot              *string        `json:"mainRepoRoot"`
+	CreatedAt                 string         `json:"createdAt"`
+	UpdatedAt                 string         `json:"updatedAt"`
+	ArchivedAt                *string        `json:"archivedAt"`
+	AutoArchivedChangeRequest *string        `json:"autoArchivedChangeRequestUrl"`
+	PinnedAt                  *string        `json:"pinnedAt"`
+	Labels                    []string       `json:"labels"`
+	Metadata                  map[string]any `json:"metadata"`
+	Background                bool           `json:"background"`
+}
+
+// seedPaseoProjects gives a fresh Paseo home the Star projects this machine
+// already knows, so the first open shows them. It writes only when Paseo has no
+// project registry yet: an existing list belongs to the user and is never
+// rewritten.
+func seedPaseoProjects(home string) (int, error) {
+	projectsPath := filepath.Join(home, "projects", "projects.json")
+	workspacesPath := filepath.Join(home, "projects", "workspaces.json")
+	for _, path := range []string{projectsPath, workspacesPath} {
+		if _, err := os.Stat(path); err == nil {
+			return 0, nil
+		} else if !os.IsNotExist(err) {
+			return 0, err
+		}
+	}
+
+	list, err := projects.Load()
+	if err != nil {
+		return 0, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	seen := map[string]bool{}
+	var projectRecords []paseoProject
+	var workspaceRecords []paseoWorkspace
+	for _, project := range list.Projects {
+		root := project.Path
+		if root == "" || seen[root] {
+			continue
+		}
+		if info, err := os.Stat(root); err != nil || !info.IsDir() {
+			continue
+		}
+		seen[root] = true
+		kind := "non_git"
+		workspaceKind := "directory"
+		if info, err := os.Stat(filepath.Join(root, ".git")); err == nil && info != nil {
+			kind = "git"
+			workspaceKind = "local_checkout"
+		}
+		name := filepath.Base(filepath.Clean(root))
+		projectID := "prj_" + paseoID(root)
+		projectRecords = append(projectRecords, paseoProject{
+			ProjectID:   projectID,
+			RootPath:    root,
+			Kind:        kind,
+			DisplayName: name,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		})
+		workspaceRecords = append(workspaceRecords, paseoWorkspace{
+			WorkspaceID: "wks_" + paseoID(root+"#workspace"),
+			ProjectID:   projectID,
+			Cwd:         root,
+			Kind:        workspaceKind,
+			DisplayName: name,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+			Labels:      []string{},
+			Metadata:    map[string]any{},
+		})
+	}
+	if len(projectRecords) == 0 {
+		return 0, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(projectsPath), 0o755); err != nil {
+		return 0, err
+	}
+	projectsBody, err := json.MarshalIndent(projectRecords, "", "  ")
+	if err != nil {
+		return 0, err
+	}
+	workspacesBody, err := json.MarshalIndent(workspaceRecords, "", "  ")
+	if err != nil {
+		return 0, err
+	}
+	if err := os.WriteFile(projectsPath, append(projectsBody, '\n'), 0o644); err != nil {
+		return 0, err
+	}
+	if err := os.WriteFile(workspacesPath, append(workspacesBody, '\n'), 0o644); err != nil {
+		return 0, err
+	}
+	return len(projectRecords), nil
+}
+
+// paseoID derives a stable 16-hex-character id from a path, the shape Paseo's
+// own ids use.
+func paseoID(seed string) string {
+	sum := sha256.Sum256([]byte(seed))
+	return hex.EncodeToString(sum[:8])
 }

@@ -80,16 +80,16 @@ type KeyMap struct {
 	}
 
 	// Global key maps
-	Quit       key.Binding
-	Help       key.Binding
-	Commands   key.Binding
-	Models     key.Binding
-	Suspend    key.Binding
-	Sessions   key.Binding
-	Tab        key.Binding
+	Quit     key.Binding
+	Help     key.Binding
+	Commands key.Binding
+	Models   key.Binding
+	Suspend  key.Binding
+	Sessions key.Binding
+	Tab      key.Binding
 
-	ShiftTab   key.Binding
-	ModeMenu   key.Binding
+	ShiftTab key.Binding
+	ModeMenu key.Binding
 }
 
 func DefaultKeyMap() KeyMap {

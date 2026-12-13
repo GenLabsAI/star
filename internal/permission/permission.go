@@ -228,16 +228,16 @@ type pendingRequest struct {
 type permissionService struct {
 	*pubsub.Broker[PermissionRequest]
 
-	notificationBroker    *pubsub.Broker[PermissionNotification]
-	modeBroker            *pubsub.Broker[ModeChangedEvent]
-	permissionHookRunner  *hooks.Runner
-	workingDir            string
-	sessionPermissions    *csync.Map[PermissionKey, bool]
-	pendingRequests       *csync.Map[string, pendingRequest]
-	sessionModes          *csync.Map[string, Mode]
-	mode                  atomic.Value // holds Mode
-	allowedTools          []string
-	observer              PromptObserver
+	notificationBroker   *pubsub.Broker[PermissionNotification]
+	modeBroker           *pubsub.Broker[ModeChangedEvent]
+	permissionHookRunner *hooks.Runner
+	workingDir           string
+	sessionPermissions   *csync.Map[PermissionKey, bool]
+	pendingRequests      *csync.Map[string, pendingRequest]
+	sessionModes         *csync.Map[string, Mode]
+	mode                 atomic.Value // holds Mode
+	allowedTools         []string
+	observer             PromptObserver
 
 	// Requests are processed one at a time per scope (see SessionScope).
 	// activeRequests holds the request each scope is showing, by ID.
@@ -344,6 +344,8 @@ func (s *permissionService) Request(ctx context.Context, opts CreatePermissionRe
 		return true, nil
 	}
 
+	// Permission hooks run in every mode. A hook that denies refuses the
+	// call, and the model is told so and carries on.
 	if s.permissionHookRunner != nil {
 		inputBytes, err := json.Marshal(opts)
 		if err == nil {

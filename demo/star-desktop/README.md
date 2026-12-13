@@ -25,7 +25,7 @@ whose PATH does not carry the install directory. A checkout with no launcher
 beside it falls back to `star`, which then has to be on PATH.
 
 - `internal/acp/` — Star's ACP server (`star acp`).
-- `clients/paseo-star/` — the wiring and what it does.
+- `clients/star-desktop/` — the wiring and what it does.
 
 ## Run
 
@@ -35,10 +35,10 @@ npm install -g @getpaseo/cli
 go build -o /tmp/star-acp . && export STAR_BIN=/tmp/star-acp
 
 # 2. Daemon + web UI on http://localhost:6767/
-cd demo/paseo-star && ./run.sh
+cd demo/star-desktop && ./run.sh
 ```
 
-`PASEO_HOME` defaults to `demo/paseo-star/.paseo`, so the demo never touches
+`PASEO_HOME` defaults to `demo/star-desktop/.paseo`, so the demo never touches
 your real `~/.paseo`. `PORT` (default 6767) and `PASEO_LISTEN` (default
 `127.0.0.1:<port>`) move it.
 
@@ -69,7 +69,7 @@ proxy settings that keep the WebSocket upgrade and `X-Forwarded-Proto` intact.
 Checked with the released Linux launcher, installed outside `~/bin` and not on
 PATH, against a scratch `PASEO_HOME`:
 
-- `star paseo` wrote `"command": ["/tmp/rel/star-linux-amd64/star", "acp"]`:
+- `star desktop` wrote `"command": ["/tmp/rel/star-linux-amd64/star", "acp"]`:
   an absolute path, so Paseo never needs PATH or a setup step.
 - `paseo provider ls` listed `star  Star  available  Enabled  default  Ask, Code`
   next to Paseo's own providers, and `paseo provider diagnostic star` reported

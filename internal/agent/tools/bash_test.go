@@ -688,7 +688,7 @@ func TestBlockedCommandMessage(t *testing.T) {
 	}{
 		{"curl x", []string{"curl is a dangerous command", "`permissions unblock curl`"}, "permissions safe"},
 		{"curl x; wget y", []string{"curl, wget are dangerous commands", "`permissions unblock curl wget`"}, "permissions safe"},
-		{"npm install -g x", []string{"npm is a dangerous command", "use sysadmin mode to allow it."}, "permissions"},
+		{"npm install -g x", []string{"npm is a dangerous command", "switch to sysadmin mode to allow it"}, "permissions"},
 		{"nice -5 ls", []string{"nice hides the command it runs", "run the command without the wrapper"}, "permissions"},
 		// A wrapper that is opaque only for its path works by bare name.
 		{"/usr/bin/env git status", []string{"env hides the command it runs", "call the wrapper by its bare name"}, "without the wrapper"},

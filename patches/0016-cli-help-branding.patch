@@ -1,0 +1,141 @@
+diff --git a/packages/cli/src/cli.ts b/packages/cli/src/cli.ts
+index abbbe87..db402cb 100644
+--- a/packages/cli/src/cli.ts
++++ b/packages/cli/src/cli.ts
+@@ -52,7 +52,7 @@ const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
+   {
+     name: "import",
+     args: ["<id>"],
+-    description: "Import an existing provider session as a Paseo agent",
++    description: "Import an existing provider session as an agent",
+     load: async () => {
+       const { addImportOptions, runImportCommand } = await import("./commands/agent/import.js");
+       return addJsonAndDaemonHostOptions(addImportOptions(new Command("import"))).action(
+@@ -63,12 +63,12 @@ const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
+   {
+     name: "clone",
+     args: ["<repo>"],
+-    description: "Clone a GitHub repo and register it as a Paseo workspace",
++    description: "Clone a GitHub repo and register it as a workspace",
+     load: async () => {
+       const { runCloneCommand } = await import("./commands/clone.js");
+       return addJsonAndDaemonHostOptions(
+         new Command("clone")
+-          .description("Clone a GitHub repo and register it as a Paseo workspace")
++          .description("Clone a GitHub repo and register it as a workspace")
+           .argument("<repo>", "GitHub repo in owner/repo format or a full git remote URL")
+           .requiredOption(
+             "--dir <path>",
+@@ -176,6 +176,7 @@ const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
+     name: "onboard",
+     args: [],
+     description: "Run first-time setup, start daemon, and print pairing instructions",
++    hidden: true,
+     load: async () => (await import("./commands/onboard.js")).onboardCommand(),
+   },
+   {
+@@ -212,6 +213,7 @@ const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
+     name: "pair",
+     args: [],
+     description: "Print the daemon pairing QR code and link",
++    hidden: true,
+     load: async () => (await import("./commands/daemon/pair.js")).pairCommand(),
+   },
+   {
+@@ -223,13 +225,14 @@ const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
+   {
+     name: "daemon",
+     args: [],
+-    description: "Manage the Paseo daemon",
++    description: "Manage the Star Desktop daemon",
+     load: async () => (await import("./commands/daemon/index.js")).createDaemonCommand(),
+   },
+   {
+     name: "hub",
+     args: [],
+     description: "Manage Paseo Hub",
++    hidden: true,
+     load: async () => (await import("./commands/hub/index.js")).createHubCommand(),
+   },
+   {
+@@ -303,7 +306,7 @@ const COMMAND_MANIFEST: readonly CommandManifestEntry[] = [
+   {
+     name: "worktree",
+     args: [],
+-    description: "Manage Paseo-managed git worktrees",
++    description: "Manage Star Desktop-managed git worktrees",
+     hidden: true,
+     load: async () => (await import("./commands/worktree/index.js")).createWorktreeCommand(),
+   },
+@@ -318,7 +321,7 @@ function createRootProgram(): Command {
+ 
+   program
+     .name("stard")
+-    .description("Paseo CLI - control your AI coding agents from the command line")
++    .description("Star Desktop CLI - control your AI coding agents from the command line")
+     .version(VERSION, "-v, --version", "output the version number")
+     // Global output options
+     .option("-o, --format <format>", "output format: table, json, yaml", "table")
+diff --git a/packages/cli/src/commands/clone.ts b/packages/cli/src/commands/clone.ts
+index ac82312..6151f68 100644
+--- a/packages/cli/src/commands/clone.ts
++++ b/packages/cli/src/commands/clone.ts
+@@ -52,7 +52,7 @@ export async function runCloneCommand(
+     throw cmdError(
+       "UNSUPPORTED_BY_HOST",
+       "This daemon does not support cloning GitHub repos.",
+-      "Update the host to a newer Paseo version.",
++      "Update the host to a newer Star Desktop version.",
+     );
+   }
+ 
+diff --git a/packages/cli/src/commands/daemon/index.ts b/packages/cli/src/commands/daemon/index.ts
+index e6c87f4..454d24e 100644
+--- a/packages/cli/src/commands/daemon/index.ts
++++ b/packages/cli/src/commands/daemon/index.ts
+@@ -11,7 +11,7 @@ import { withOutput } from "../../output/index.js";
+ import { addJsonOption, addLocalDaemonOptions } from "../../utils/command-options.js";
+ 
+ export function createDaemonCommand(): Command {
+-  const daemon = new Command("daemon").description("Manage the Paseo daemon");
++  const daemon = new Command("daemon").description("Manage the Star Desktop daemon");
+   for (const command of [
+     startCommand(),
+     daemonRunCommand(),
+diff --git a/packages/cli/src/commands/script/shared.ts b/packages/cli/src/commands/script/shared.ts
+index 29acfed..22ed7dd 100644
+--- a/packages/cli/src/commands/script/shared.ts
++++ b/packages/cli/src/commands/script/shared.ts
+@@ -69,8 +69,8 @@ export async function resolveWorkspaceScriptWorkspaceId(
+   if (match) return match;
+   throw {
+     code: "WORKSPACE_NOT_FOUND",
+-    message: `No Paseo workspace found for ${cwd}`,
+-    details: "Open the directory in Paseo first, or pass --workspace <workspace-id>.",
++    message: `No Star Desktop workspace found for ${cwd}`,
++    details: "Open the directory in Star Desktop first, or pass --workspace <workspace-id>.",
+   } satisfies CommandError;
+ }
+ 
+diff --git a/packages/cli/src/output/index.ts b/packages/cli/src/output/index.ts
+index 0d195ff..f9673c6 100644
+--- a/packages/cli/src/output/index.ts
++++ b/packages/cli/src/output/index.ts
+@@ -1,5 +1,5 @@
+ /**
+- * Output abstraction layer for the Paseo CLI.
++ * Output abstraction layer for the Star Desktop CLI.
+  *
+  * This module provides structured output rendering with support for multiple formats:
+  * - table: Human-readable aligned tables (default)
+diff --git a/packages/cli/src/output/types.ts b/packages/cli/src/output/types.ts
+index ff2bd3e..53962c7 100644
+--- a/packages/cli/src/output/types.ts
++++ b/packages/cli/src/output/types.ts
+@@ -1,5 +1,5 @@
+ /**
+- * Output format types for the Paseo CLI.
++ * Output format types for the Star Desktop CLI.
+  *
+  * This module defines the structured data types used by the output abstraction layer.
+  * Commands return CommandResult<T> which contains both data and rendering metadata.

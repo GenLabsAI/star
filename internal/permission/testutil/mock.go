@@ -25,7 +25,6 @@ func (m *MockPermissionService) GrantPersistent(req permission.PermissionRequest
 	return true
 }
 
-
 func (m *MockPermissionService) SetMode(mode permission.Mode) {}
 
 func (m *MockPermissionService) GetMode() permission.Mode { return "" }

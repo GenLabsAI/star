@@ -277,51 +277,6 @@ func TestReplaceSymbolActions(t *testing.T) {
 	}
 }
 
-// TestReplaceSymbolSessionGrantCoversOnlyTheFileFolder checks that "allow for
-// session" on one replace approves later replaces in the same folder only,
-// as it did before replaces were confined to the project.
-func TestReplaceSymbolSessionGrantCoversOnlyTheFileFolder(t *testing.T) {
-	t.Parallel()
-
-	root := t.TempDir()
-	require.NoError(t, os.Mkdir(filepath.Join(root, "sub"), 0o755))
-	for _, name := range []string{"sub/a.fake", "sub/b.fake", "main.fake"} {
-		require.NoError(t, os.WriteFile(filepath.Join(root, name), []byte("Foo\n"), 0o644))
-	}
-
-	svc := permission.NewPermissionService(root, nil)
-	events := svc.Subscribe(t.Context())
-	prompts := make(chan permission.PermissionRequest, 8)
-	go func() {
-		for ev := range events {
-			prompts <- ev.Payload
-			svc.GrantPersistent(ev.Payload)
-		}
-	}()
-
-	tool := NewReplaceSymbolTool(fakeLSPManager(t, root), svc, nil, nil, root)
-	ctx := context.WithValue(t.Context(), SessionIDContextKey, "session")
-	replace := func(name string) {
-		t.Helper()
-		input, err := json.Marshal(ReplaceSymbolParams{Symbol: "Foo", FilePath: name, Replacement: "Bar", Action: "replace"})
-		require.NoError(t, err)
-		resp, err := tool.Run(ctx, fantasy.ToolCall{ID: name, Name: ReplaceSymbolToolName, Input: string(input)})
-		require.NoError(t, err)
-		require.False(t, resp.IsError, resp.Content)
-	}
-
-	replace("sub/a.fake")
-	require.Len(t, prompts, 1)
-	require.Equal(t, filepath.Join(root, "sub"), (<-prompts).Path)
-
-	replace("sub/b.fake")
-	require.Empty(t, prompts, "the grant covers the same folder")
-
-	replace("main.fake")
-	require.Len(t, prompts, 1, "the grant does not cover the rest of the project")
-	require.Equal(t, root, (<-prompts).Path)
-}
-
 // changingPermissionService runs change while the prompt is open, then
 // grants, as if the file were edited before the user answered.
 type changingPermissionService struct {

@@ -173,8 +173,9 @@ or notifying; do the heavy work elsewhere.
 
 ### What each control field does
 
-- **`decision: "allow"`** — pre-approves the tool call, skips the permission
-  prompt. `"deny"` blocks it; the model sees the error and may retry.
+- **`decision: "allow"`** — marks the tool call allowed, so the
+  `PermissionRequest` hook does not run. `"deny"` blocks it; the model sees
+  the error and may retry.
 - **`halt: true`** — ends the entire turn. For `PreCompact`, blocks compaction
   instead.
 - **`updated_input`** — for `PreToolUse`: shallow-merge patch against tool

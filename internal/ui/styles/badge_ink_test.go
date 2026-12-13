@@ -69,11 +69,11 @@ var badgeInkExceptions = map[string]map[string]string{
 		"Status.UpdateMessage":  "#e0def4",
 	},
 	"rose-pine-dawn": {
-		"Status.WarnIndicator":         "#575279",
-		"Status.WarnMessage":           "#575279",
-		"Status.SuccessMessage":        "#575279",
-		"Status.InfoMessage":           "#575279",
-		"Status.UpdateMessage":         "#575279",
+		"Status.WarnIndicator":           "#575279",
+		"Status.WarnMessage":             "#575279",
+		"Status.SuccessMessage":          "#575279",
+		"Status.InfoMessage":             "#575279",
+		"Status.UpdateMessage":           "#575279",
 		"Editor.PromptYeehawIconBlurred": "#575279",
 	},
 }
