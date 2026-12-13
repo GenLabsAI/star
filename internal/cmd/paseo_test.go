@@ -31,7 +31,8 @@ func TestWritePaseoProviderCreatesFreshConfig(t *testing.T) {
 			},
 		},
 		"daemon": map[string]any{
-			"relay": map[string]any{"enabled": false},
+			"terminalProfiles": []any{paseoTerminalProfile()},
+			"relay":            map[string]any{"enabled": false},
 		},
 		"version": float64(1),
 	}, config)
@@ -72,7 +73,12 @@ func TestWritePaseoProviderKeepsEverythingElse(t *testing.T) {
 	var config map[string]any
 	require.NoError(t, json.Unmarshal(body, &config))
 
-	require.Equal(t, map[string]any{"listen": "127.0.0.1:6767", "password": "keep-me", "relay": map[string]any{"enabled": false}}, config["daemon"])
+	require.Equal(t, map[string]any{
+		"listen":           "127.0.0.1:6767",
+		"password":         "keep-me",
+		"terminalProfiles": []any{paseoTerminalProfile()},
+		"relay":            map[string]any{"enabled": false},
+	}, config["daemon"])
 	require.Equal(t, true, config["features"].(map[string]any)["webUi"].(map[string]any)["enabled"])
 	agents := config["agents"].(map[string]any)
 	require.Equal(t, "my-agent", agents["default"])
@@ -143,6 +149,32 @@ func TestWritePaseoProviderRejectsBrokenConfig(t *testing.T) {
 			require.Equal(t, original, string(body), "the config is left alone")
 		})
 	}
+}
+
+func TestWritePaseoProviderKeepsOtherTerminalProfiles(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.json")
+	original := `{
+  "version": 1,
+  "daemon": {"terminalProfiles": [{"id": "shell", "name": "Shell", "command": "bash"}, {"id": "star-cloud", "name": "Old", "command": "star", "args": ["old"]}]}
+}
+`
+	require.NoError(t, os.WriteFile(path, []byte(original), 0o600))
+
+	changed, err := writePaseoProvider(path)
+	require.NoError(t, err)
+	require.True(t, changed)
+
+	body, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var config map[string]any
+	require.NoError(t, json.Unmarshal(body, &config))
+	profiles := config["daemon"].(map[string]any)["terminalProfiles"].([]any)
+	require.Equal(t, []any{
+		map[string]any{"id": "shell", "name": "Shell", "command": "bash"},
+		paseoTerminalProfile(),
+	}, profiles, "another shell stays, the stale Star entry is replaced, ours is written once")
 }
 
 func TestPaseoEntryMatchesProvider(t *testing.T) {
@@ -220,15 +252,20 @@ func TestWritePaseoProviderKeepsAWorkingAbsoluteEntry(t *testing.T) {
 
 	changed, err := writePaseoProvider(path)
 	require.NoError(t, err)
-	require.True(t, changed, "the relay-off default is added")
+	require.True(t, changed, "the cloud terminal profile and the relay default are added")
 	wired, err := paseoWired(path)
 	require.NoError(t, err)
 	require.True(t, wired, "the kept entry counts as wired")
 
 	body, err := os.ReadFile(path)
 	require.NoError(t, err)
-	require.Contains(t, string(body), string(quoted),
-		"a bare name never replaces a working path")
+	var config map[string]any
+	require.NoError(t, json.Unmarshal(body, &config))
+	providers := config["agents"].(map[string]any)["providers"].(map[string]any)
+	var originalConfig map[string]any
+	require.NoError(t, json.Unmarshal([]byte(original), &originalConfig))
+	wantProvider := originalConfig["agents"].(map[string]any)["providers"].(map[string]any)["star"]
+	require.Equal(t, wantProvider, providers["star"], "a bare name never replaces a working path")
 	require.Contains(t, string(body), `"relay": {`)
 }
 
