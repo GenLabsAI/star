@@ -27,7 +27,9 @@ import time
 import pyte
 
 # The dialog is wide: one row shows the part, the snippet and the session.
-COLS, ROWS = 130, 40
+# STAR_PROOF_COLS and STAR_PROOF_ROWS resize it, so a row can be checked at
+# a narrow terminal, a normal one and the wide one the owner uses.
+COLS, ROWS = int(os.environ.get("STAR_PROOF_COLS", 130)), int(os.environ.get("STAR_PROOF_ROWS", 40))
 CLI_COLS, CLI_ROWS = 100, 12
 
 SETTLE = 0.9
@@ -161,7 +163,7 @@ def clear_query(rec, length):
 
 
 def record_tui(star, project, home, cast_path):
-    rec = Recorder([star], tui_env(home), project, cast_path)
+    rec = Recorder([star], tui_env(home), project, cast_path, COLS, ROWS)
     try:
         # The first run of a fresh project asks to initialize it; the search
         # proof does not need that, so decline.

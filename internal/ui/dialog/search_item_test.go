@@ -78,6 +78,58 @@ func TestSearchItemRenderStaysOnOneLine(t *testing.T) {
 	}
 }
 
+// TestSearchItemColumnsLineUp guards the row layout: the same columns on every
+// row, a clear gap after the label, the highlight across the whole row, and
+// the age ending at the row's right edge.
+func TestSearchItemColumnsLineUp(t *testing.T) {
+	t.Parallel()
+
+	sty := styles.CharmtonePantera()
+	const width = 108
+
+	results := []search.Result{
+		{PartLabel: "your message", Snippet: "the {{migration}} happy path", SessionTitle: "Migrating the billing schema", Time: 1000},
+		{PartLabel: "agent answer", Snippet: "re-inserts the {{migration}} row", SessionTitle: "Migrating the billing schema", Time: 1000},
+		{PartLabel: "tool output", Snippet: "{{migrations}} applied", SessionTitle: "Deploy checklist for Friday", Time: 1000},
+	}
+
+	snippetStarts := make([]int, 0, len(results))
+	for _, result := range results {
+		item := &SearchItem{Versioned: list.NewVersioned(), Result: result, t: &sty, cache: make(map[int]string)}
+		line := ansi.Strip(item.Render(width))
+
+		require.Equal(t, width, ansi.StringWidth(line), "row must fill the dialog's content width")
+		require.True(t, strings.HasSuffix(line, " "), "row must keep its closing inset")
+		require.Contains(t, line, result.PartLabel+"  ", "label must be followed by a clear gap")
+
+		label := strings.Index(line, result.PartLabel)
+		require.GreaterOrEqual(t, label, 0)
+		start := label + ansi.StringWidth(result.PartLabel) + searchLabelGap
+		require.Less(t, start, len(line))
+		for strings.HasPrefix(line[start:], " ") {
+			start++
+		}
+		snippetStarts = append(snippetStarts, start)
+
+		require.True(t, strings.HasSuffix(strings.TrimSuffix(line, " "), compactAgo(result.Time)),
+			"age must end at the dialog's edge")
+	}
+	for _, start := range snippetStarts[1:] {
+		require.Equal(t, snippetStarts[0], start, "every snippet must start in the same column")
+	}
+
+	// The selected row keeps the same columns, only highlighted, and its
+	// marker has a column of its own.
+	plain := &SearchItem{Versioned: list.NewVersioned(), Result: results[0], t: &sty, cache: make(map[int]string)}
+	sel := &SearchItem{Versioned: list.NewVersioned(), Result: results[0], t: &sty, cache: make(map[int]string)}
+	sel.SetFocused(true)
+	plainLine := ansi.Strip(plain.Render(width))
+	selLine := ansi.Strip(sel.Render(width))
+	require.Equal(t, width, ansi.StringWidth(selLine))
+	require.Equal(t, plainLine[:1]+">"+plainLine[2:], selLine,
+		"selecting a row must change the marker only")
+}
+
 // TestNewSearchItemsCollapsesIdenticalRows guards that results whose rows
 // would read exactly the same are listed once instead of dozens of times.
 func TestNewSearchItemsCollapsesIdenticalRows(t *testing.T) {

@@ -19,6 +19,26 @@ paints that recording with `render.py`. Nothing is drawn by hand.
 | `frames/tui-deploy.png` | "deploy": message, answer and command from one session, title and age on each row |
 | `frames/narrowing.gif` | typing "migration happy path" and watching the list narrow |
 
+## Rows before and after the spacing fix
+
+The same archive and the same query ("migration") in a real terminal, at 80, 120
+and 160 columns. `before-*` is the branch before the fix, `after-*` is now.
+
+| file | what it shows |
+| --- | --- |
+| `frames/before-80.png`, `frames/after-80.png` | a narrow terminal: the label runs into the snippet, the note wraps and a scrollbar steals a column |
+| `frames/before-120.png`, `frames/after-120.png` | a normal terminal: rows touching, the highlight short of the dialog's edge |
+| `frames/before-160.png`, `frames/after-160.png` | the wide terminal: the same, the dialog at its maximum width |
+
+Regenerate one with
+
+```sh
+STAR_PROOF_COLS=120 STAR_PROOF_ROWS=40 python3 artifacts/session-search-proof/cast.py \
+  tui <star-binary> <project> <home> /tmp/tui.cast
+python3 artifacts/session-search-proof/dialog_stills.py /tmp/tui.cast out.png \
+  --query migration --require "your message,agent answer"
+```
+
 Star Desktop is not in this repository (it patches the Paseo app), so its window
 was not built or seen here. The desktop half is covered by
 `internal/cmd/session_search_desktop_test.go`, which reads the patch and fails

@@ -123,6 +123,9 @@ func NewSearch(com *common.Common) (*SearchDialog, error) {
 	s.help = helpModel
 
 	s.list = list.NewFilterableList()
+	// One blank line between rows, so three hits read as three rows and not
+	// as one block of text.
+	s.list.SetGap(1)
 	s.list.Focus()
 
 	s.input = textinput.New()
@@ -375,17 +378,26 @@ func (s *SearchDialog) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	inputView := t.Dialog.InputPrompt.Render(s.input.View())
 	rc.AddPart(inputView)
 
+	// These lines carry the item style's side padding, so they are measured
+	// inside it; a line cut to the whole width would wrap its last word onto
+	// a second row and push the list down.
+	textWidth := max(0, innerWidth-t.Dialog.NormalItem.GetHorizontalFrameSize())
 	if s.errText != "" {
-		rc.AddPart(t.Dialog.NormalItem.Render(s.errText))
+		rc.AddPart(t.Dialog.NormalItem.Render(ansi.Truncate(s.errText, textWidth, "…")))
 	}
 	if s.noticeText != "" {
-		rc.AddPart(t.Dialog.NormalItem.Render(ansi.Truncate(s.noticeText, innerWidth, "…")))
+		rc.AddPart(t.Dialog.NormalItem.Render(ansi.Truncate(s.noticeText, textWidth, "…")))
 	}
 
 	// The filters, the hidden matches and what the search does not cover sit
 	// directly above the list, so they are visible even when the list is empty.
 	if s.noteText != "" {
-		rc.AddPart(t.Dialog.NormalItem.Render(ansi.Truncate(s.noteText, innerWidth, "…")))
+		rc.AddPart(t.Dialog.NormalItem.Render(ansi.Truncate(s.noteText, textWidth, "…")))
+	}
+
+	// A blank line keeps the note from sitting on the first row's shoulders.
+	if s.errText != "" || s.noticeText != "" || s.noteText != "" {
+		rc.AddPart(" ")
 	}
 
 	bodyView := t.Dialog.List.Height(s.list.Height()).Render(s.list.Render())
