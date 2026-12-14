@@ -435,7 +435,6 @@ func TestNeedsReindexAfterTheIndexIsEmptied(t *testing.T) {
 }
 
 func TestExtractSegmentsKeepsPartsApart(t *testing.T) {
-
 	segments := ExtractSegments(message.Assistant, []message.ContentPart{
 		message.TextContent{Text: "answer text"},
 		message.TextContent{Text: "hidden text", Hidden: true},

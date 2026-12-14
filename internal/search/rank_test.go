@@ -336,7 +336,7 @@ func TestWordStrength(t *testing.T) {
 	require.Equal(t, 0.8, wordStrength("migration", "migrations"), "plural typed")
 	require.Equal(t, 0.7, wordStrength("migrating", "migration"), "same stem")
 	require.Equal(t, 0.7, wordStrength("deploment", "deployment"), "a letter left out")
-	require.Equal(t, 0.6, wordStrength("deplyoment", "deployment"), "one swapped letter")
+	require.Equal(t, 0.6, wordStrength("deplyoment", "deployment"), "one swapped letter") //nolint:misspell
 	require.Equal(t, 0.0, wordStrength("checkout", "websocket"))
 	require.Equal(t, 0.0, wordStrength("checklist", "checkout"), "a different word, not a typo")
 	require.Equal(t, 0.0, wordStrength("ab", "migration"))

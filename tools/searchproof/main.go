@@ -200,11 +200,11 @@ func main() {
 
 	ctx := context.Background()
 	if err := os.MkdirAll(*dataDir, 0o755); err != nil {
-		fail("create data directory: %v", err)
+		failf("create data directory: %v", err)
 	}
 	conn, err := db.Connect(ctx, *dataDir)
 	if err != nil {
-		fail("connect: %v", err)
+		failf("connect: %v", err)
 	}
 	defer conn.Close()
 
@@ -216,7 +216,7 @@ func main() {
 
 	svc := search.NewService(conn, message.NewService(db.New(conn)))
 	if _, err := conn.ExecContext(ctx, "DELETE FROM messages_fts"); err != nil {
-		fail("clear index: %v", err)
+		failf("clear index: %v", err)
 	}
 
 	messages := 0
@@ -229,13 +229,13 @@ func main() {
 			}
 		}
 		if err := insertSession(ctx, conn, session.id, session.title, updated); err != nil {
-			fail("insert session %s: %v", session.id, err)
+			failf("insert session %s: %v", session.id, err)
 		}
 		for i, msg := range session.messages {
 			at := now.Add(-msg.age)
 			id := fmt.Sprintf("%s-m%d", session.id, i)
 			if err := insertMessage(ctx, conn, id, session.id, msg.role, msg.parts, at); err != nil {
-				fail("insert message %s: %v", id, err)
+				failf("insert message %s: %v", id, err)
 			}
 			if err := svc.Index(ctx, message.Message{
 				ID:        id,
@@ -243,7 +243,7 @@ func main() {
 				Role:      msg.role,
 				Parts:     msg.parts,
 			}); err != nil {
-				fail("index message %s: %v", id, err)
+				failf("index message %s: %v", id, err)
 			}
 			messages++
 		}
@@ -274,7 +274,7 @@ func insertMessage(ctx context.Context, conn *sql.DB, id, sessionID string, role
 	return err
 }
 
-func fail(format string, args ...any) {
+func failf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 	os.Exit(1)
 }
