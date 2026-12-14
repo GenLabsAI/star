@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/search"
@@ -170,36 +171,85 @@ func markedPieces(snippet string) []searchPiece {
 	return pieces
 }
 
-// renderSnippet draws a snippet in exactly width cells: the matched words
-// stand out, the rest keeps the row's colour, and the background is painted
-// per piece so the selected row's highlight has no seams in it.
-func renderSnippet(snippet string, width int, row, mark lipgloss.Style) string {
-	if width <= 0 {
-		return ""
+// snippetCursor walks a marked snippet piece by piece, so a long one can be
+// drawn across more than one row without losing its marks.
+type snippetCursor struct {
+	pieces []searchPiece
+}
+
+// remaining returns how many cells of snippet are still undrawn.
+func (c *snippetCursor) remaining() int {
+	total := 0
+	for _, piece := range c.pieces {
+		total += ansi.StringWidth(piece.text)
 	}
-	var b strings.Builder
-	left := width
-	for _, piece := range markedPieces(snippet) {
-		if left <= 0 {
-			break
-		}
-		text := piece.text
-		if ansi.StringWidth(text) > left {
-			text = ansi.Truncate(text, left, "…")
-			left = 0
-		} else {
-			left -= ansi.StringWidth(text)
+	return total
+}
+
+// draw writes up to width cells of snippet into b and returns how many cells
+// it used. A piece that does not fit is cut, and the rest of it stays at the
+// front of the cursor for the next row.
+func (c *snippetCursor) draw(b *strings.Builder, width int, row, mark lipgloss.Style) int {
+	used := 0
+	for width-used > 0 && len(c.pieces) > 0 {
+		piece := c.pieces[0]
+		if piece.text == "" {
+			c.pieces = c.pieces[1:]
+			continue
 		}
 		style := row
 		if piece.mark {
 			style = mark
 		}
-		b.WriteString(style.Render(text))
+		if w := ansi.StringWidth(piece.text); w <= width-used {
+			b.WriteString(style.Render(piece.text))
+			used += w
+			c.pieces = c.pieces[1:]
+			continue
+		}
+		cut := ansi.Truncate(piece.text, width-used, "")
+		b.WriteString(style.Render(cut))
+		spent := ansi.StringWidth(cut)
+		used += spent
+		if spent == 0 {
+			// A wide rune that does not fit in the last cell; leave it for
+			// the row below rather than draw half of it.
+			break
+		}
+		c.pieces[0].text = string([]rune(piece.text)[utf8.RuneCountInString(cut):])
 	}
-	if left > 0 {
-		b.WriteString(row.Render(strings.Repeat(" ", left)))
+	return used
+}
+
+// renderSnippetLines draws a snippet across count rows of exactly width cells:
+// the matched words stand out, the rest keeps the row's colour, and the
+// background is painted per piece so the selected row's highlight has no seams
+// in it. Only the last row gets an ellipsis when the snippet is longer.
+func renderSnippetLines(snippet string, width, count int, row, mark lipgloss.Style) []string {
+	if width <= 0 || count <= 0 {
+		return nil
 	}
-	return b.String()
+	cursor := &snippetCursor{pieces: markedPieces(snippet)}
+	lines := make([]string, 0, count)
+	for i := range count {
+		budget := width
+		ellipsis := ""
+		if i == count-1 && cursor.remaining() > width {
+			budget = width - 1
+			ellipsis = "…"
+		}
+		var b strings.Builder
+		used := cursor.draw(&b, budget, row, mark)
+		if ellipsis != "" {
+			b.WriteString(row.Render(ellipsis))
+			used++
+		}
+		if used < width {
+			b.WriteString(row.Render(strings.Repeat(" ", width-used)))
+		}
+		lines = append(lines, b.String())
+	}
+	return lines
 }
 
 // Render returns the string representation of the search item.
@@ -207,6 +257,10 @@ func renderSnippet(snippet string, width int, row, mark lipgloss.Style) string {
 // The columns are: a marker, the part label, the snippet, the session title
 // and the age. Each one starts where the row above it starts, and the age ends
 // at the dialog's edge, so a list of rows reads as a table.
+//
+// The selected row is two lines tall: the snippet keeps going under its own
+// column, so the highlight is one band with a longer preview in it. The title
+// and the age stay on the first line.
 func (s *SearchItem) Render(width int) string {
 	if width <= 2*searchInset {
 		return ""
@@ -273,13 +327,24 @@ func (s *SearchItem) Render(width int) string {
 	label := ansi.Truncate(s.PartLabel, searchPartWidth, "…")
 	label += strings.Repeat(" ", max(0, searchPartWidth-ansi.StringWidth(label)))
 
+	// The selected row carries the snippet on two lines, so the reader sees
+	// more of the message before opening it. A row with no snippet column
+	// left stays one line rather than grow a blank band.
+	lineCount := 1
+	if s.focused && snippetWidth > 0 {
+		lineCount = 2
+	}
+	snippetLines := renderSnippetLines(snippet, snippetWidth, lineCount, rowStyle, markStyle)
+
 	var b strings.Builder
 	b.WriteString(pad(searchInset))
 	b.WriteString(rowStyle.Render(marker))
 	b.WriteString(pad(1))
 	b.WriteString(labelStyle.Inherit(rowStyle).Render(label))
 	b.WriteString(pad(searchLabelGap))
-	b.WriteString(renderSnippet(snippet, snippetWidth, rowStyle, markStyle))
+	if len(snippetLines) > 0 {
+		b.WriteString(snippetLines[0])
+	}
 	if titleWidth > 0 {
 		b.WriteString(pad(2))
 		shown := ansi.Truncate(title, titleWidth, "…")
@@ -296,12 +361,34 @@ func (s *SearchItem) Render(width int) string {
 
 	// A very narrow dialog can still ask for more columns than it has; cut
 	// the row rather than let it wrap.
-	return ansi.Truncate(b.String(), width, "")
+	row := ansi.Truncate(b.String(), width, "")
+	if len(snippetLines) < 2 {
+		return row
+	}
+
+	// The second line keeps the columns: the same inset, the same blank
+	// marker and label columns, the snippet under the first line's snippet,
+	// and the title and age columns left clear. Both lines are one band, so
+	// the highlight covers the pair without a seam between them.
+	var next strings.Builder
+	next.WriteString(pad(searchInset))
+	next.WriteString(pad(prefix))
+	next.WriteString(snippetLines[1])
+	next.WriteString(pad(right + searchInset))
+	return row + "\n" + ansi.Truncate(next.String(), width, "")
 }
 
 // SetFocused sets the focus state.
+//
+// Selecting a row restyles it and makes it two lines tall, so the version is
+// bumped and the list drops its cached render. Without that the row would keep
+// the height and the colours it had before the user moved to it.
 func (s *SearchItem) SetFocused(v bool) {
+	if s.focused == v {
+		return
+	}
 	s.focused = v
+	s.Bump()
 }
 
 // Finished implements list.Item.

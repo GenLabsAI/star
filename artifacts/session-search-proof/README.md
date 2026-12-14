@@ -30,6 +30,11 @@ and 160 columns. `before-*` is the branch before the fix, `after-*` is now.
 | `frames/before-120.png`, `frames/after-120.png` | a normal terminal: rows touching, the highlight short of the dialog's edge |
 | `frames/before-160.png`, `frames/after-160.png` | the wide terminal: the same, the dialog at its maximum width |
 
+The selected row in the `after-*` pictures is two lines tall: the snippet keeps
+going under its own column, the title and the age stay on the first line, and
+the highlight covers both lines as one band. Every other row is one line. The
+columns do not move when the selection moves.
+
 Regenerate one with
 
 ```sh
@@ -39,10 +44,12 @@ python3 artifacts/session-search-proof/dialog_stills.py /tmp/tui.cast out.png \
   --query migration --require "your message,agent answer"
 ```
 
-Star Desktop is not in this repository (it patches the Paseo app), so its window
-was not built or seen here. The desktop half is covered by
-`internal/cmd/session_search_desktop_test.go`, which reads the patch and fails
-when its TypeScript types drift from the JSON the command writes.
+Star Desktop is not in this repository (it patches the Paseo app). Its search
+panel was captured from the web UI the daemon serves, in a browser, with a
+stubbed desktop bridge; see `desktop/README.md` and `desktop/frames/`. The
+desktop half is also covered by `internal/cmd/session_search_desktop_test.go`,
+which reads the patch and fails when its TypeScript types drift from the JSON
+the command writes.
 
 ## Before and after
 
