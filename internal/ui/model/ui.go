@@ -8979,7 +8979,7 @@ func (m *UI) disableDockerMCP() tea.Msg {
 
 // renderLogo renders the Crush logo with the given styles and dimensions.
 func renderLogo(t *styles.Styles, compact, hyper bool, width int) string {
-	displayVersion := strings.Replace(version.Version, "v", " ", 1)
+	displayVersion := logoVersionText(version.Version)
 	return logo.Render(t.Logo.GradCanvas, displayVersion, compact, logo.Opts{
 		FieldColor:   t.Logo.FieldColor,
 		TitleColorA:  t.Logo.TitleColorA,
@@ -8989,6 +8989,16 @@ func renderLogo(t *styles.Styles, compact, hyper bool, width int) string {
 		Width:        width,
 		Hyper:        hyper,
 	})
+}
+
+// logoVersionText formats the build version for the wordmark's meta row. The
+// row glues the version straight onto the closing diagonals, so the version
+// gets one leading space as a separator. Only a leading "v" is dropped from
+// the version itself: a source build reports "devel", and replacing every
+// "v" with a space printed "de el" in the middle of the STAR wordmark on
+// every frame.
+func logoVersionText(v string) string {
+	return " " + strings.TrimPrefix(v, "v")
 }
 
 // markDispatchRunning puts the dispatch item for this label back into its

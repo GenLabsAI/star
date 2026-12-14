@@ -1,0 +1,45 @@
+
+ ▌ Please write the plan file                                                                      Fork  ┃  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                         ┃  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   × Ran 1 command · 1 failed (double-click to expand)                                                   ┃   devel ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                         ┃  ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+   × Ran 1 command · 1 failed (double-click to expand)                                                   ┃  ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                         ┃  ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+   ✓ Read 1 file (double-click to expand)                                                                ┃  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                         ┃
+   ✓ Searched the codebase (double-click to expand)                                                      ┃  Saved. Here's the plan I
+                                                                                                         ┃  encoded:  * **Repo-based:**
+   × Ran 1 command · 1 failed (double-click to expand)                                                   ┃
+                                                                                                         ┃  master
+   × Ran 1 command · 1 failed (double-click to expand)                                                   ┃  /tmp/proj
+                                                                                                         ┃
+   ✓ Write /tmp/proj/lift_experiment_prompt.md                                                           ┃  ◇ Deca 2.6 Mini via deca
+                                                                                                         ┃    ~3% (6.3K) $0.00
+       1   # The "lift" experiment prompt                                                                ┃
+       2                                                                                                 ┃  Modified Files ──────────────
+       3   Give this to any AI coding agent with shell + Python. It builds a                             ┃
+       4   cheap, auto-graded version of the FrontierSWE notebook-compression                            ┃  lift_experiment_prompt.md +12
+       5   task and runs the 3-cell comparison (inkling solo, deepseek solo,                             ┃
+       6   alternating) to test whether two LLMs taking turns beats both                                 ┃  LSPs ────────────────────────
+       7   solos.                                                                                        ┃
+       8                                                                                                 ┃  None
+       9   ---                                                                                           ┃
+      10                                                                                                 ┃  MCPs ────────────────────────
+       … (2 lines hidden) [click or space to expand]                                                     ┃
+                                                                                                         ┃  None
+   Saved. Here's the plan I encoded:                                                                     ┃
+                                                                                                         ┃  Skills ──────────────────────
+   • Repo-based: clone  frontier-swe-v2  and run the  notebook-compression  task with the exact 2**u-1   │
+   curve and round-trip rules from the repo's  compute_reward.py  /  verify.py .                         │  ● crush-config
+   • No Docker (since we're on Windows): the agent simulates the  /app  workspace and runs the scorer    │  ● crush-hooks
+   locally as a stand-in.                                                                                │  ● jq
+   • 2 cells (per your instructions):                                                                    │
+     1.  agnes_solo  -- Agnes alone, up to 8 improvement rounds.
+
+
+  #  Sysadmin mode!
+ :::
+ :::
+
+  ▼ SYSADMIN MODE   tab focus editor • shift+tab mode • ctrl+p commands • ctrl+l models …
+

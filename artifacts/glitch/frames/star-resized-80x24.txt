@@ -1,0 +1,24 @@
+
+  ╱╱╱ STAR ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ master /tmp/proj • ~3% • ctrl+d open
+
+
+   • Repo-based: clone  frontier-swe-v2  and run the  notebook-compression
+   task with the exact 2**u-1 curve and round-trip rules from the repo's
+    compute_reward.py  /  verify.py .
+   • No Docker (since we're on Windows): the agent simulates the  /app
+   workspace and runs the scorer locally as a stand-in.
+   • 2 cells (per your instructions):
+     1.  agnes_solo  -- Agnes alone, up to 8 improvement rounds.
+     2.  alternating  -- Inklings-Agnes, 6 rounds, with undo rights.
+   • Inkling solo is borrowed, not re-run -- it cites the leaderboard's
+   notebook-compression mean (0.421, runs 0).
+
+   ◇ Deca 2.6 Mini via deca in 0s • 23:23 ───────────────────────────────────
+
+
+   > CTRL_L
+ :::
+ :::
+
+ tab focus chat • shift+tab mode • ctrl+p commands • ctrl+l models …
+
