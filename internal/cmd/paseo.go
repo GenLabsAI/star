@@ -408,7 +408,7 @@ func paseoWired(path string) (bool, error) {
 	}
 	existing := providers[paseoProviderID]
 	desired := paseoProvider()
-	if !reflect.DeepEqual(existing, any(desired)) && !(paseoBare(desired) && paseoExistingLauncher(existing) != "") {
+	if !reflect.DeepEqual(existing, any(desired)) && (!paseoBare(desired) || paseoExistingLauncher(existing) == "") {
 		return false, nil
 	}
 	return paseoTerminalProfileWired(config), nil
@@ -454,7 +454,7 @@ func writePaseoProvider(path string) (bool, error) {
 	// that already names a real file with that name would turn a working
 	// spawn into "Failed to spawn agent" just because Star ran from a
 	// checkout, so the existing entry stays.
-	if !reflect.DeepEqual(existing, any(desired)) && !(paseoBare(desired) && paseoExistingLauncher(existing) != "") {
+	if !reflect.DeepEqual(existing, any(desired)) && (!paseoBare(desired) || paseoExistingLauncher(existing) == "") {
 		providers[paseoProviderID] = desired
 		changed = true
 	}
