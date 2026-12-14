@@ -334,6 +334,9 @@ jobs:
           } > "$status"
           cat "$status"
           cat "$status" >> "$GITHUB_STEP_SUMMARY"
+          # The download step may have found nothing at all; the status file is
+          # still written, so a release can name every platform that failed.
+          mkdir -p desktop-assets
           cp "$status" desktop-assets/
       - name: Upload the status file
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
