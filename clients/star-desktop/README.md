@@ -109,9 +109,20 @@ without one, prompts come back with "agent is not configured".
 
 ## Releases
 
-Nothing here is built by this repo's pipeline: installers come from Paseo's
-own releases, and the Star side is only the config entry the launcher writes
-and `star desktop` repairs.
+This repo's release pipeline builds Star Desktop on every push to `main`, from
+the pinned upstream tree plus `patches/`, and attaches the installers to the
+same release as the launcher and core:
+
+- `Star-Desktop-Setup-<version>-x64.exe` and `-arm64.exe` (Windows NSIS)
+- `Star-Desktop-<version>-arm64.dmg` and `-x64.dmg` (macOS)
+- `Star-Desktop-<version>-x86_64.AppImage` and `-amd64.deb` (Linux)
+
+Every asset is listed in the release's `checksums.txt`. The launcher downloads
+the one for its platform and version, checks the hash, and installs it
+silently. The installers are unsigned for now, so Windows can show a SmartScreen
+publisher warning and macOS needs a right-click Open the first time. A platform
+whose build failed is named in `Star-Desktop-<version>-build-status.txt` on the
+release instead of being dropped silently.
 
 ## Troubleshooting
 

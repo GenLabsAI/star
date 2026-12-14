@@ -59,7 +59,7 @@ Still needed before a release:
 - Icon binaries (`icon.icns`, `icon.ico`, the PNGs): regenerate with
   `node assets/brand/build-app-icons.mjs`. The desktop build script runs it.
 - The placeholder star mark: our designers must approve or replace it.
-- A release CI job for the Electron app in `GenLabsAI/star`.
+- Signing and notarising: the release pipeline builds the installers unsigned.
 - A cloud host transport: `star cloud session` holds a real cloud session, but
   the app cannot attach a session as a host until the account API returns a host
   endpoint or Star runs a daemon in the cloud.

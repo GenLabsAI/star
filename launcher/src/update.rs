@@ -40,6 +40,13 @@ const KEEP_VERSIONS: usize = 2;
 const AUTO_UPDATE_FILE: &str = "auto-update";
 /// Environment override for the same setting, for a shell profile or a wrapper.
 pub const AUTO_UPDATE_ENV: &str = "STAR_NO_AUTO_UPDATE";
+/// Environment override for the release manifest: a path or a `file://` URL to
+/// a GitHub release JSON document. It lets the whole download path run against
+/// a hand-made manifest, with no release published.
+pub const RELEASE_MANIFEST_ENV: &str = "STAR_RELEASE_MANIFEST";
+/// The per-release list of sha256 hashes. Every downloaded asset is checked
+/// against it before it is used.
+const CHECKSUMS_NAME: &str = "checksums.txt";
 
 /// The user's home directory, best effort.
 pub(crate) fn home_dir() -> PathBuf {
@@ -207,9 +214,11 @@ where
     Err(last)
 }
 
-struct Release {
+pub(crate) struct Release {
     version: String,
+    asset_name: String,
     asset_url: String,
+    checksums_url: Option<String>,
 }
 
 /// Find an asset URL in the release JSON without pulling in a full JSON parser.
@@ -250,28 +259,163 @@ fn asset_url_from_release(body: &str, wanted: &str) -> Option<String> {
     None
 }
 
-/// Fetch the latest release and its platform asset. The version comes from the
-/// asset URL (`/releases/download/<tag>/<asset>`), so we do not need a JSON
-/// parser just to learn the tag.
-fn fetch_release() -> Result<Release, String> {
-    let body: String = retry(|| {
+/// The release manifest: the latest GitHub release, or a local file named by
+/// `STAR_RELEASE_MANIFEST`.
+///
+/// A local manifest makes the install path provable without cutting a release:
+/// it is the same document GitHub serves from `/releases/latest`.
+pub(crate) fn release_json() -> Result<String, String> {
+    if let Some(manifest) = std::env::var_os(RELEASE_MANIFEST_ENV).filter(|value| !value.is_empty())
+    {
+        let manifest = manifest.to_string_lossy().to_string();
+        return download_text(&manifest)
+            .map_err(|error| format!("could not read the release manifest: {error}"));
+    }
+    retry(|| {
         let resp = request(GITHUB_RELEASE_LATEST)?;
         resp.into_body()
             .read_to_string()
             .map_err(|e| format!("could not read release metadata: {e}"))
-    })?;
+    })
+}
+
+/// The local path behind a URL, when there is one. A manifest and its assets
+/// may be plain paths or `file://` URLs, so the download path is exercised
+/// without a server.
+fn local_path(url: &str) -> Option<PathBuf> {
+    if let Some(rest) = url.strip_prefix("file://") {
+        return Some(PathBuf::from(rest));
+    }
+    if url.contains("://") {
+        return None;
+    }
+    Some(PathBuf::from(url))
+}
+
+fn download_text(url: &str) -> Result<String, String> {
+    match local_path(url) {
+        Some(path) => fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display())),
+        None => retry(|| {
+            let resp = request(url)?;
+            resp.into_body()
+                .read_to_string()
+                .map_err(|e| format!("could not read {url}: {e}"))
+        }),
+    }
+}
+
+/// The release tag, read from the manifest's `tag_name` field.
+pub(crate) fn tag_from_release(body: &str) -> Option<String> {
+    value_after_key(body, "tag_name")
+}
+
+/// The URL of a named asset in a release manifest.
+pub(crate) fn asset_url_of(body: &str, name: &str) -> Option<String> {
+    asset_url_from_release(body, name)
+}
+
+/// Read one top-level string field from the release JSON.
+///
+/// The document is parsed without a full JSON parser, the same way the asset
+/// list is: find the key, consume its colon and read the quoted value.
+fn value_after_key(body: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\"");
+    let start = body.find(&needle)? + needle.len();
+    let rest = body[start..].trim_start().strip_prefix(':')?.trim_start();
+    let rest = rest.strip_prefix('"')?;
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
+}
+
+/// Fetch the latest release, its platform asset and its checksum list. The
+/// version comes from `tag_name`, so a local manifest whose download URLs are
+/// local files still reports the right version.
+fn fetch_release() -> Result<Release, String> {
+    let body = release_json()?;
 
     let wanted = asset_name();
     let asset_url = asset_url_from_release(&body, wanted)
         .ok_or_else(|| format!("release has no {wanted} asset for this platform"))?;
-    let version = version_from_asset_url(&asset_url)
+    let version = tag_from_release(&body)
+        .filter(|tag| safe_version(tag))
+        .or_else(|| version_from_asset_url(&asset_url))
         .ok_or_else(|| format!("could not determine the release version from {asset_url}"))?;
     if !safe_version(&version) {
         return Err(format!(
             "release version is not safe to use as a directory: {version}"
         ));
     }
-    Ok(Release { version, asset_url })
+    Ok(Release {
+        version,
+        asset_name: wanted.to_string(),
+        asset_url,
+        checksums_url: asset_url_from_release(&body, CHECKSUMS_NAME),
+    })
+}
+
+/// The sha256 a `checksums.txt` records for one asset name.
+///
+/// `sha256sum` writes `<hash>  <name>`; a binary-mode line writes
+/// `<hash> *<name>`. A line with a path keeps only the file name, so the same
+/// list works whichever folder it was made in.
+pub(crate) fn expected_sha256(checksums: &str, name: &str) -> Option<String> {
+    for line in checksums.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let mut parts = line.splitn(2, char::is_whitespace);
+        let hash = parts.next()?;
+        let file = parts.next()?.trim().trim_start_matches('*');
+        let file = file.rsplit(['/', '\\']).next().unwrap_or(file);
+        if file == name && hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Some(hash.to_ascii_lowercase());
+        }
+    }
+    None
+}
+
+/// The lowercase sha256 of `bytes`.
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
+/// Check a downloaded asset against the release's `checksums.txt`.
+///
+/// A missing entry is an error: an unchecked download is never used. The same
+/// check protects the core and the desktop installer.
+pub(crate) fn verify_bytes(name: &str, bytes: &[u8], checksums: &str) -> Result<(), String> {
+    let expected = expected_sha256(checksums, name)
+        .ok_or_else(|| format!("checksums.txt has no entry for {name}"))?;
+    let actual = sha256_hex(bytes);
+    if actual != expected {
+        return Err(format!(
+            "checksum mismatch for {name}: expected {expected}, got {actual}"
+        ));
+    }
+    Ok(())
+}
+
+/// The release's checksum list. No list, no install.
+pub(crate) fn checksums_text(url: Option<&str>) -> Result<String, String> {
+    let url = url.ok_or_else(|| {
+        format!("the release has no {CHECKSUMS_NAME} to verify the download against")
+    })?;
+    download_text(url)
+}
+
+/// Download the core archive and verify it before it can be installed.
+fn fetch_verified_archive(release: &Release) -> Result<Vec<u8>, String> {
+    let checksums = checksums_text(release.checksums_url.as_deref())?;
+    let archive = download(&release.asset_url)?;
+    verify_bytes(&release.asset_name, &archive, &checksums)?;
+    Ok(archive)
 }
 
 fn version_from_asset_url(url: &str) -> Option<String> {
@@ -284,8 +428,11 @@ fn version_from_asset_url(url: &str) -> Option<String> {
     }
 }
 
-/// Download bytes from a URL.
+/// Download bytes from a URL, or read them from a local path.
 pub(crate) fn download(url: &str) -> Result<Vec<u8>, String> {
+    if let Some(path) = local_path(url) {
+        return fs::read(&path).map_err(|e| format!("could not read {}: {e}", path.display()));
+    }
     retry(|| {
         let resp = agent(CALL_TIMEOUT)
             .get(url)
@@ -484,7 +631,7 @@ pub fn auto_update_core(install_dir: &Path) -> CoreUpdate {
         };
     }
 
-    let installed = download(&release.asset_url)
+    let installed = fetch_verified_archive(&release)
         .and_then(|archive| install_archive(install_dir, &release.version, &archive, false));
     match installed {
         Ok(_) => CoreUpdate::Updated {
@@ -516,7 +663,7 @@ pub fn perform_update(install_dir: &Path) -> Result<PathBuf, String> {
     }
 
     eprintln!("Downloading update...");
-    let archive = download(&release.asset_url)?;
+    let archive = fetch_verified_archive(&release)?;
     install_archive(install_dir, &release.version, &archive, true)
 }
 
@@ -870,6 +1017,65 @@ mod tests {
         set_auto_update(&install, false).expect("turn auto-update off");
         assert_eq!(auto_update_core(&install), CoreUpdate::Off);
         let _ = fs::remove_dir_all(install);
+    }
+
+    #[test]
+    fn a_local_manifest_names_its_version_and_assets() {
+        // A hand-made manifest points at local files, so it cannot carry a
+        // version in the URL. `tag_name` is the version either way.
+        let body = r#"{
+            "tag_name": "v0.1.999",
+            "assets": [
+                {"name": "checksums.txt", "browser_download_url": "file:///tmp/x/checksums.txt"},
+                {"name": "star-linux-amd64.tar.gz", "browser_download_url": "file:///tmp/x/star-linux-amd64.tar.gz"}
+            ]
+        }"#;
+        assert_eq!(tag_from_release(body).as_deref(), Some("v0.1.999"));
+        assert_eq!(
+            asset_url_of(body, "star-linux-amd64.tar.gz").as_deref(),
+            Some("file:///tmp/x/star-linux-amd64.tar.gz")
+        );
+        assert_eq!(asset_url_of(body, "Star-Desktop-Setup-0.1.999-x64.exe"), None);
+    }
+
+    #[test]
+    fn checksums_are_parsed_and_enforced() {
+        let checksums = "\n  0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  star-linux-amd64.tar.gz\n\n";
+        assert_eq!(
+            expected_sha256(checksums, "star-linux-amd64.tar.gz").as_deref(),
+            Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+        );
+
+        // A binary-mode line and a path-prefixed line name the same file.
+        let binary = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef *dist/Star-Desktop-0.1.9-x64.exe";
+        assert_eq!(
+            expected_sha256(binary, "Star-Desktop-0.1.9-x64.exe").as_deref(),
+            Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+        );
+
+        // Right bytes pass, wrong bytes fail, and an unlisted asset never
+        // passes: a download is not used without its hash.
+        let bytes = b"the core";
+        let hash = sha256_hex(bytes);
+        let good = format!("{hash}  star-linux-amd64.tar.gz\n");
+        assert!(verify_bytes("star-linux-amd64.tar.gz", bytes, &good).is_ok());
+        let bad = format!("{}  star-linux-amd64.tar.gz\n", sha256_hex(b"other"));
+        let error = verify_bytes("star-linux-amd64.tar.gz", bytes, &bad).unwrap_err();
+        assert!(error.contains("checksum mismatch"), "{error}");
+        let error = verify_bytes("star-windows-amd64.zip", bytes, &good).unwrap_err();
+        assert!(error.contains("no entry"), "{error}");
+    }
+
+    #[test]
+    fn a_local_path_downloads_like_a_url() {
+        let dir = temp_dir("local-download");
+        let file = dir.join("star-linux-amd64.tar.gz");
+        fs::write(&file, b"archive bytes").expect("write asset");
+
+        assert_eq!(download(&file.to_string_lossy()).expect("read path"), b"archive bytes");
+        let url = format!("file://{}", file.to_string_lossy());
+        assert_eq!(download(&url).expect("read file url"), b"archive bytes");
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

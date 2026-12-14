@@ -310,7 +310,8 @@ fn run_core(coord: &Coord) -> i32 {
     // falling back to 80 columns and drawing everything in the left strip.
     let (columns, lines) = platform::console_size();
 
-    let mut child = match Command::new(&core)
+    let mut command = Command::new(&core);
+    command
         .args(&args)
         .env("STAR_LAUNCHER_HANDSHAKE", "1")
         .env("STAR_LAUNCHER_PID", handshake.env_pid())
@@ -326,9 +327,21 @@ fn run_core(coord: &Coord) -> i32 {
         .env("LINES", lines.to_string())
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .spawn()
-    {
+        .stderr(Stdio::inherit());
+
+    // The launcher ignores Ctrl+C so it outlives the core and can print the
+    // queued one-line results. The core must not inherit that: it is the
+    // program the keypress is for, so it gets the default handlers back.
+    #[cfg(unix)]
+    unsafe {
+        use std::os::unix::process::CommandExt;
+        command.pre_exec(|| {
+            platform::reset_interrupts();
+            Ok(())
+        });
+    }
+
+    let mut child = match command.spawn() {
         Ok(c) => c,
         Err(e) => {
             // Nothing was taken for a launch that never showed a splash.
@@ -481,6 +494,10 @@ fn ensure_core(coord: &Coord, pid: u32) {
 }
 
 fn main() {
+    // Ctrl+C is the core's to handle. The launcher only survives it so the
+    // queued desktop result can be printed once the core is gone.
+    platform::ignore_interrupts();
+
     // The auto-update setting is answered by the launcher itself, before a
     // splash could take the screen and swallow the answer.
     let args: Vec<String> = std::env::args().skip(1).collect();

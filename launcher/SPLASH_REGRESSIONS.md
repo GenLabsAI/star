@@ -501,6 +501,39 @@ contain exactly one `?1049h` - at the start, from the launcher - and no
 and repaint (`\x1b[H\x1b[2J` followed by every row), and the settled screen
 must equal a directly launched core's at the same size.
 
+## 10. The one-line result after the TUI exits is lost
+
+### Symptoms
+
+The launcher queues one plain line for the user ("Star Desktop installed", or
+why it could not be updated) and prints it after the core exits. Pressing
+Ctrl+C to quit the TUI printed nothing: the line was written to
+`~/bin/desktop.log` and never reached the screen.
+
+### Cause
+
+Ctrl+C goes to the whole foreground process group, so the launcher received it
+too. It had no handler, so the default action killed it at the same moment the
+core began its shutdown, before `flush_desktop_messages` could run.
+
+### Fix
+
+The launcher ignores Ctrl+C and Ctrl+\ for itself (`platform::ignore_interrupts`,
+`SetConsoleCtrlHandler` on Windows) and gives the child the default handlers
+back through `pre_exec` on Unix. The core still owns the keypress and decides
+when to quit; the launcher only outlives it long enough to print the queued
+line. Nothing about the splash, the handoff bytes or the alternate screen
+changes.
+
+### Regression checks
+
+```sh
+cd launcher && cargo test --release
+```
+
+In a pty, start the launcher, send Ctrl+C, and check that the core prints its
+goodbye and the launcher then prints its queued line before exiting.
+
 ## When a splash report arrives
 
 - Ask which binary is installed, not just which core version is printed.

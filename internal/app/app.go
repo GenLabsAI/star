@@ -805,7 +805,15 @@ func (app *App) setupEvents() {
 	app.subscribe(ctx, "tool-progress", app.toolProgress.Subscribe)
 	// Keep looking for a new release so the TUI can offer the update for as
 	// long as one is outstanding, not just for the first seconds of a run.
-	app.serviceEventsWG.Go(func() { app.pollForUpdates(ctx) })
+	//
+	// A core the launcher started does not check: the launcher installs the
+	// core and Star Desktop from the release before this core starts, checks
+	// every download against the release's checksums.txt, and reports what it
+	// did. A second, unchecked updater would race it and could replace a
+	// verified install with an unverified one.
+	if !launcherManaged() {
+		app.serviceEventsWG.Go(func() { app.pollForUpdates(ctx) })
+	}
 	if app.Skills != nil {
 		setupSubscriber(ctx, app.serviceEventsWG, "skills", app.Skills.SubscribeEvents, app.events)
 	}
@@ -1213,6 +1221,20 @@ func (app *App) Shutdown() {
 		}
 	}
 	wg.Wait()
+}
+
+// launcherManaged reports whether the Star launcher started this core.
+//
+// The launcher stamps its own path into $STAR_LAUNCHER_PATH for every core it
+// starts, so a set path that names a real file means the launcher owns
+// installs and updates.
+func launcherManaged() bool {
+	path := os.Getenv("STAR_LAUNCHER_PATH")
+	if path == "" {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }
 
 // checkForUpdates downloads a new release in the background. The running core

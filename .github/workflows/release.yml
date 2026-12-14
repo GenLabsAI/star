@@ -1,9 +1,23 @@
 name: release
 
+# One release per push to main, so every tag carries everything a user needs:
+# the launcher, the core, and the Star Desktop installers. A manual run can
+# build the same assets without publishing them, which keeps a tag/release out
+# of the picture while the flow is checked.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build, for example v0.1.222 (default: the next patch)"
+        required: false
+        type: string
+      publish:
+        description: "Create the tag and the GitHub release. Off keeps the built assets as workflow artifacts."
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -12,31 +26,58 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  # The pinned upstream tree that the patch set turns into Star Desktop.
+  # Keep in sync with patches/README.md.
+  UPSTREAM_REPO: https://github.com/getpaseo/paseo.git
+  UPSTREAM_TAG: v0.20.2
+  UPSTREAM_COMMIT: 6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6
+
 jobs:
   version:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.bump.outputs.version }}
+      publish: ${{ steps.bump.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Compute next version
+      - name: Compute the release version
         id: bump
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          latest=$(git tag --list 'v0.1.*' --sort=-v:refname | head -n1)
-          if [ -z "$latest" ]; then
-            next="v0.1.0"
+          if [ -n "$INPUT_VERSION" ]; then
+            if ! printf '%s' "$INPUT_VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::version must look like v0.1.222"
+              exit 1
+            fi
+            next="$INPUT_VERSION"
           else
-            base=${latest#v}
-            major=$(echo "$base" | cut -d. -f1)
-            minor=$(echo "$base" | cut -d. -f2)
-            patch=$(echo "$base" | cut -d. -f3)
-            next="v${major}.${minor}.$((patch + 1))"
+            latest=$(git tag --list 'v0.1.*' --sort=-v:refname | head -n1)
+            if [ -z "$latest" ]; then
+              next="v0.1.0"
+            else
+              base=${latest#v}
+              major=$(echo "$base" | cut -d. -f1)
+              minor=$(echo "$base" | cut -d. -f2)
+              patch=$(echo "$base" | cut -d. -f3)
+              next="v${major}.${minor}.$((patch + 1))"
+            fi
+          fi
+          # A manual run may build everything and publish nothing, so the
+          # assets can be checked without cutting a release.
+          publish=true
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_PUBLISH" != "true" ]; then
+            publish=false
           fi
           echo "version=$next" >> "$GITHUB_OUTPUT"
-          echo "Next version: $next"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Release version: $next (publish: $publish)"
 
   build:
     needs: version
@@ -136,9 +177,180 @@ jobs:
             dist/star-${{ matrix.goos }}-${{ matrix.goarch }}.bin
           if-no-files-found: error
 
-  release:
-    needs: [version, build]
+  # Star Desktop: the pinned upstream tree plus our patch set, packaged by
+  # electron-builder. A leg that cannot build does not stop the release; its
+  # result is written into a status file that the release attaches, so a
+  # missing platform is always named instead of silently dropped.
+  desktop:
+    needs: version
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            targets: --win nsis --x64 --arm64
+          - os: macos-latest
+            platform: macos
+            targets: --mac dmg --x64 --arm64
+          - os: ubuntu-latest
+            platform: linux
+            targets: --linux AppImage deb --x64
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      # Unsigned on purpose: no certificate or notary identity is configured.
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Fetch the pinned upstream tree and apply our patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$UPSTREAM_TAG" "$UPSTREAM_REPO" upstream
+          cd upstream
+          git checkout "$UPSTREAM_COMMIT"
+          for patch in ../patches/00*.patch; do
+            echo "applying $(basename "$patch")"
+            git apply "$patch"
+          done
+          git status --short | head -n 60
+      - name: Install the upstream dependencies
+        shell: bash
+        working-directory: upstream
+        run: npm ci --no-audit --no-fund
+      - name: Build the daemon and the web UI
+        shell: bash
+        working-directory: upstream
+        run: |
+          npm run build:server
+          npm run build:daemon-web-ui
+      - name: Package Star Desktop
+        shell: bash
+        working-directory: upstream/packages/desktop
+        # `--mac notarize=false`: no Apple identity is configured, so notarising
+        # is skipped rather than failing the build. Windows needs no override:
+        # electron-builder skips signing when no certificate is present.
+        run: |
+          set -euo pipefail
+          node ../../assets/brand/build-app-icons.mjs
+          npm run build:main
+          npx electron-builder --config electron-builder.yml --publish never \
+            --config.mac.notarize=false ${{ matrix.targets }}
+      - name: Name the installers for the updater
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${VERSION#v}"
+          release_dir=upstream/packages/desktop/release
+          mkdir -p dist
+          shopt -s nullglob nocaseglob
+          case "${{ matrix.platform }}" in
+            windows)
+              for file in "$release_dir"/Star-Desktop-Setup-*-x64.exe; do
+                cp "$file" "dist/Star-Desktop-Setup-$version-x64.exe"
+              done
+              for file in "$release_dir"/Star-Desktop-Setup-*-arm64.exe; do
+                cp "$file" "dist/Star-Desktop-Setup-$version-arm64.exe"
+              done
+              ;;
+            macos)
+              for file in "$release_dir"/Star-Desktop-*-arm64.dmg; do
+                cp "$file" "dist/Star-Desktop-$version-arm64.dmg"
+              done
+              for file in "$release_dir"/Star-Desktop-*-x64.dmg; do
+                cp "$file" "dist/Star-Desktop-$version-x64.dmg"
+              done
+              ;;
+            linux)
+              for file in "$release_dir"/*.AppImage; do
+                cp "$file" "dist/Star-Desktop-$version-x86_64.AppImage"
+              done
+              for file in "$release_dir"/*.deb; do
+                cp "$file" "dist/Star-Desktop-$version-amd64.deb"
+              done
+              ;;
+          esac
+          echo "Star Desktop installers for ${{ matrix.platform }}:"
+          ls -l dist
+          if [ -z "$(ls -A dist)" ]; then
+            echo "::error::the ${{ matrix.platform }} desktop build produced no installer"
+            exit 1
+          fi
+      - name: Upload the installers
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: warn
+
+  desktop-status:
+    needs: [version, desktop]
+    if: always() && needs.version.result == 'success'
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Collect what the desktop legs produced
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: desktop-*
+          path: desktop-assets
+          merge-multiple: true
+      - name: Write the per-platform status file
+        run: |
+          set -euo pipefail
+          version="${VERSION#v}"
+          status="Star-Desktop-$version-build-status.txt"
+          {
+            echo "Star Desktop $version - what this release carries"
+            echo
+            for platform in windows macos linux; do
+              case "$platform" in
+                windows) globs="desktop-assets/Star-Desktop-Setup-*-x64.exe desktop-assets/Star-Desktop-Setup-*-arm64.exe" ;;
+                macos) globs="desktop-assets/*.dmg" ;;
+                linux) globs="desktop-assets/*.AppImage desktop-assets/*.deb" ;;
+              esac
+              found=""
+              for file in $globs; do
+                if [ -f "$file" ]; then found="$found $(basename "$file")"; fi
+              done
+              if [ -n "$found" ]; then
+                echo "- ${platform}: built -${found}"
+              else
+                echo "- ${platform}: NOT BUILT. The desktop build job for this platform failed; the Actions log for it has the reason."
+              fi
+            done
+            echo
+            echo "Unsigned: every Star Desktop installer here has no code signature. Windows can show a SmartScreen publisher warning; macOS needs a right-click Open the first time."
+          } > "$status"
+          cat "$status"
+          cat "$status" >> "$GITHUB_STEP_SUMMARY"
+          cp "$status" desktop-assets/
+      - name: Upload the status file
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-status
+          path: desktop-assets/Star-Desktop-*-build-status.txt
+          if-no-files-found: error
+
+  release:
+    needs: [version, build, desktop, desktop-status]
+    if: >-
+      needs.version.outputs.publish == 'true' &&
+      needs.build.result == 'success' &&
+      needs.desktop-status.result == 'success'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,18 +359,47 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Tag and publish release
+      - name: Checksums and notes
+        run: |
+          set -euo pipefail
+          cd dist
+          # Every file that ships is hashed, including the Star Desktop
+          # installers, so the launcher can verify what it downloads.
+          find . -maxdepth 1 -type f ! -name checksums.txt -printf '%P\n' | sort | xargs -r sha256sum > checksums.txt
+          cd ..
+          status=$(ls dist/Star-Desktop-*-build-status.txt | head -n1)
+          {
+            echo "## Star Desktop"
+            echo
+            echo "This release carries the Star Desktop installers beside the Star launcher and core. \`star\` installs and updates both by itself."
+            echo
+            cat "$status"
+            echo
+            echo "**Unsigned:** every asset in this release is unsigned. Windows may show a SmartScreen publisher warning. Signing and notarising are not configured yet."
+            echo
+            echo "## What changed"
+          } > notes.md
+          echo "Release assets:" | tee -a "$GITHUB_STEP_SUMMARY"
+          ls -l dist | tee -a "$GITHUB_STEP_SUMMARY"
+          cat dist/checksums.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Tag and publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          cd dist
-          # Checksum the release files, not the bundle directories that
-          # share the star- prefix. -type f skips any directory so a stray
-          # folder can never make sha256sum fail with "Is a directory".
-          find . -maxdepth 1 -type f -name 'star-*' -exec sha256sum {} + > checksums.txt
-          cd ..
-          git tag "$VERSION"
-          git push origin "$VERSION"
-          gh release create "$VERSION" dist/* --generate-notes --title "$VERSION"
-
+          set -euo pipefail
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            echo "Tag $VERSION already exists; reusing it."
+          else
+            git tag "$VERSION"
+            git push origin "$VERSION"
+          fi
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "Release $VERSION already exists; replacing its assets."
+            gh release upload "$VERSION" dist/* --clobber
+            gh release view "$VERSION" --json body -q .body > generated.md
+          else
+            gh release create "$VERSION" dist/* --generate-notes --title "$VERSION"
+            gh release view "$VERSION" --json body -q .body > generated.md
+          fi
+          { cat notes.md; echo; cat generated.md; } > full.md
+          gh release edit "$VERSION" --notes-file full.md

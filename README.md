@@ -9,13 +9,19 @@ The launcher prints a gold breathing-star splash on the alt screen, hands the te
 
 ## Quick start
 
-1. Get `star` / `star.exe` and `star-core` / `star-core.exe` for your platform (see Releases below).
-2. Put them in `~/bin` (`%USERPROFILE%\bin` on Windows). The launcher runs the core from there and keeps downloaded versions in `~/bin/versions`.
-3. Run `star` / `star.exe`. It shows the splash, then starts the core and hands over the terminal.
+1. Download `star.exe` (Windows) or `star` (macOS, Linux) from the latest release.
+2. Put it in a folder on your `PATH`: `%USERPROFILE%\bin` on Windows, `~/bin` on macOS and Linux.
+3. Run `star`. It downloads the core and Star Desktop for your platform, then starts the TUI.
+
+That is the only file a user downloads. The launcher keeps the core in `~/bin/versions/<version>/star-core` and Star Desktop in its per-user app folder, and records the version of each.
 
 ## Updating
 
-Every `star` launch checks for a newer release and, when there is one, installs `star-core` before starting it. The install goes into a versioned directory under `bin/` and only then moves the `current` pointer, so a session that is already running keeps the binary it started from and the next launch uses the new one. The same startup pass also brings the Paseo desktop app to its latest release, so the terminal agent and the desktop app do not drift apart. Each result is one line on the terminal: what was installed, or what failed and why.
+Every `star` launch asks the latest release for the core and Star Desktop versions, then downloads whatever is missing or older: the core first, then Star Desktop. Each download is checked against the release's `checksums.txt` before it is used, and lands in a temporary file that is swapped in, so a broken download never leaves half an app behind.
+
+The core install goes into a versioned directory under `bin/` and only then moves the `current` pointer, so a session that is already running keeps the binary it started from and the next launch uses the new one. Star Desktop is installed silently per user, with one Start Menu entry called Star Desktop.
+
+Nothing blocks the terminal. A failed desktop download still starts the TUI, and the launcher prints one plain line about what could not be updated when the TUI exits. The core does not run its own update check when the launcher started it: the launcher is the one updater, and it verifies what it installs.
 
 The launcher does not replace itself. When a release includes launcher changes (the splash handoff is one), download `star` / `star.exe` from the release archive and replace the current launcher with it.
 

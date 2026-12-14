@@ -54,9 +54,8 @@ const LEGACY_MARKER_FILE: &str = "desktop-version";
 /// Silent setup log, next to the marker. Never printed to the terminal.
 const LOG_FILE: &str = "desktop.log";
 /// Star Desktop installers are released in this repository, next to the
-/// launcher and core they belong to.
-const DESKTOP_RELEASE_LATEST: &str =
-    "https://api.github.com/repos/GenLabsAI/star/releases/latest";
+/// launcher and core they belong to. The release manifest is read through
+/// `update::release_json`, which also accepts a local file for testing.
 const APP_NAME: &str = "Star Desktop";
 /// The name of the app this one replaces.
 const LEGACY_APP_NAME: &str = "Paseo";
@@ -185,7 +184,8 @@ fn ensure_desktop(install_dir: &Path) -> Result<Option<Change>, String> {
     // With auto-update off, a present app is left exactly as it is, but a
     // missing one is still installed: first-time setup is not an update.
     if !update::auto_update_disabled(install_dir) || !present {
-        let (tag, asset_name, asset_url) = latest_desktop_asset()?;
+        let asset = latest_desktop_asset()?;
+        let tag = asset.tag.clone();
         let installed = marker_version(install_dir);
         if installed.as_deref() != Some(tag.as_str()) || !present {
             log_line(install_dir, &format!("setting up Star Desktop {tag}"));
@@ -196,7 +196,7 @@ fn ensure_desktop(install_dir: &Path) -> Result<Option<Change>, String> {
             // Held across the install so an exit mid-install is reported
             // rather than passed off as "nothing to do".
             let _installing = Installing::begin();
-            install_asset(install_dir, &asset_name, &asset_url)?;
+            install_asset(install_dir, &asset)?;
             write_marker(install_dir, &tag)?;
             remove_legacy_leftovers(install_dir);
             log_line(install_dir, &format!("Star Desktop {tag} is ready"));
@@ -216,17 +216,33 @@ fn ensure_desktop(install_dir: &Path) -> Result<Option<Change>, String> {
     Ok(change)
 }
 
+/// One desktop installer found in the latest release.
+struct DesktopAsset {
+    /// The release tag, also the desktop version the marker records.
+    tag: String,
+    /// The asset file name, used to look up its sha256.
+    name: String,
+    /// Where the installer is downloaded from.
+    url: String,
+    /// Where the release's checksum list is downloaded from, if it has one.
+    checksums_url: Option<String>,
+}
+
 /// Find the best desktop installer asset in the latest Star Desktop release.
-/// Returns `(tag, asset name, download url)`.
-fn latest_desktop_asset() -> Result<(String, String, String), String> {
-    let body: String = update::retry(|| {
-        let resp = update::request(DESKTOP_RELEASE_LATEST)?;
-        resp.into_body()
-            .read_to_string()
-            .map_err(|e| format!("could not read release metadata: {e}"))
-    })?;
-    pick_asset(&body, asset_suffixes()).ok_or_else(|| {
+///
+/// The launcher and the desktop app come from the same release, so the same
+/// manifest answers "what is the core version" and "what is the desktop
+/// version": one tag.
+fn latest_desktop_asset() -> Result<DesktopAsset, String> {
+    let body = update::release_json()?;
+    let (tag, name, url) = pick_asset(&body, asset_suffixes()).ok_or_else(|| {
         "latest release has no desktop installer asset for this platform".to_string()
+    })?;
+    Ok(DesktopAsset {
+        tag,
+        name,
+        url,
+        checksums_url: update::asset_url_of(&body, "checksums.txt"),
     })
 }
 
@@ -303,6 +319,7 @@ fn pick_asset_for_arch(
     suffixes: &[&str],
     arch: &[&str],
 ) -> Option<(String, String, String)> {
+    let tag_name = update::tag_from_release(body);
     let mut found: Vec<(String, String)> = Vec::new();
     for block in body.split("\"name\"").skip(1) {
         let Some(rest) = block.trim_start().strip_prefix(':') else {
@@ -334,10 +351,14 @@ fn pick_asset_for_arch(
         if let Some((name, url)) = found.iter().find(|(name, _)| {
             name.to_lowercase().ends_with(suffix) && name_matches_arch(name, arch)
         }) {
-            let rest = url.split_once("/download/")?.1;
-            let tag = rest.split('/').next()?;
-            if update::safe_version(tag) {
-                return Some((tag.to_string(), name.clone(), url.clone()));
+            // A manifest made for a local test carries local download URLs, so
+            // the tag comes from `tag_name`; the URL is only a fallback.
+            let tag = tag_name.clone().or_else(|| {
+                let rest = url.split_once("/download/")?.1;
+                Some(rest.split('/').next()?.to_string())
+            })?;
+            if update::safe_version(&tag) {
+                return Some((tag, name.clone(), url.clone()));
             }
         }
     }
@@ -512,12 +533,19 @@ fn any_star_app() -> bool {
     false
 }
 
-/// Download the asset and install it with no prompts and no elevation.
-fn install_asset(install_dir: &Path, asset_name: &str, asset_url: &str) -> Result<(), String> {
-    let bytes = update::download(asset_url)?;
+/// Download the asset, check it against the release's `checksums.txt`, and
+/// install it with no prompts and no elevation.
+///
+/// A download that does not match the published hash never reaches the
+/// installer, so a cut-off or corrupted transfer cannot leave a broken app.
+fn install_asset(install_dir: &Path, asset: &DesktopAsset) -> Result<(), String> {
+    let checksums = update::checksums_text(asset.checksums_url.as_deref())?;
+    let bytes = update::download(&asset.url)?;
     if bytes.is_empty() {
         return Err("desktop download returned no data".to_string());
     }
+    update::verify_bytes(&asset.name, &bytes, &checksums)?;
+    let asset_name = asset.name.as_str();
     let lowered = asset_name.to_lowercase();
     #[cfg(target_os = "windows")]
     {
@@ -633,7 +661,10 @@ fn ensure_windows_shortcut() -> Result<(), String> {
         .map(PathBuf::from)
         .ok_or_else(|| "could not locate the app-data directory".to_string())?;
     let link = start_menu_link_in(&appdata);
-    if link.is_file() {
+    // The installer may leave its own flat `Star Desktop.lnk` beside the
+    // folder this launcher uses. Either one is the single entry the user
+    // should see, so a present one is left alone rather than duplicated.
+    if link.is_file() || flat_start_menu_link_in(&appdata).is_file() {
         return Ok(());
     }
     let dir = find_desktop_dir()
@@ -652,13 +683,25 @@ fn ensure_windows_shortcut() -> Result<(), String> {
 /// Compiled out of non-Windows builds except under test.
 #[cfg(any(target_os = "windows", test))]
 fn start_menu_link_in(appdata: &Path) -> PathBuf {
+    start_menu_programs_in(appdata)
+        .join(APP_NAME)
+        .join(format!("{APP_NAME}.lnk"))
+}
+
+/// The flat link electron-builder's NSIS installer writes, if it wrote one.
+/// Compiled out of non-Windows builds except under test.
+#[cfg(any(target_os = "windows", test))]
+fn flat_start_menu_link_in(appdata: &Path) -> PathBuf {
+    start_menu_programs_in(appdata).join(format!("{APP_NAME}.lnk"))
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn start_menu_programs_in(appdata: &Path) -> PathBuf {
     appdata
         .join("Microsoft")
         .join("Windows")
         .join("Start Menu")
         .join("Programs")
-        .join(APP_NAME)
-        .join(format!("{APP_NAME}.lnk"))
 }
 
 /// Pick the executable a shortcut should point at: `<App>.exe` when it is
@@ -866,15 +909,25 @@ fn install_dmg(dmg_bytes: &[u8]) -> Result<(), String> {
 
 /// AppImage: save it executable into the install dir and register a menu
 /// entry. Nothing here needs privileges.
+///
+/// The verified download lands in a temporary file first and is renamed over
+/// the old one, so an interrupted write never leaves a half-written app in
+/// place of a working one.
 #[cfg(target_os = "linux")]
 fn install_appimage(install_dir: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     fs::create_dir_all(install_dir)
         .map_err(|e| format!("could not create install directory: {e}"))?;
     let dest = install_dir.join("star-desktop.AppImage");
-    fs::write(&dest, bytes).map_err(|e| format!("could not save the desktop app: {e}"))?;
-    fs::set_permissions(&dest, fs::Permissions::from_mode(0o755))
+    let staging = install_dir.join(format!(".star-desktop.AppImage.tmp-{}", std::process::id()));
+    fs::write(&staging, bytes).map_err(|e| format!("could not save the desktop app: {e}"))?;
+    fs::set_permissions(&staging, fs::Permissions::from_mode(0o755))
         .map_err(|e| format!("could not make the desktop app executable: {e}"))?;
+    if fs::rename(&staging, &dest).is_err() {
+        let _ = fs::remove_file(&dest);
+        fs::rename(&staging, &dest)
+            .map_err(|e| format!("could not activate the desktop app: {e}"))?;
+    };
     // Best effort: show up in app menus. A missing entry never fails setup.
     let apps_dir = update::home_dir().join(".local/share/applications");
     if fs::create_dir_all(&apps_dir).is_ok() {
@@ -1282,6 +1335,22 @@ mod tests {
                 .join("Start Menu")
                 .join("Programs")
                 .join("Star Desktop")
+                .join("Star Desktop.lnk")
+        );
+    }
+
+    #[test]
+    fn the_installers_flat_shortcut_is_recognised() {
+        // NSIS writes `Programs\Star Desktop.lnk`; the launcher writes
+        // `Programs\Star Desktop\Star Desktop.lnk`. Both are one entry named
+        // Star Desktop, so a present one must stop a second from appearing.
+        let base = Path::new("AppData");
+        assert_eq!(
+            flat_start_menu_link_in(base),
+            base.join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
                 .join("Star Desktop.lnk")
         );
     }
