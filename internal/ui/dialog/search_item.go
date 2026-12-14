@@ -84,12 +84,12 @@ func newSearchItems(sty *styles.Styles, results []search.Result) []list.Filterab
 // Filter returns the filterable value: the words a hit is about, its part and
 // its session, so the dialog's own filter stays useful.
 func (s *SearchItem) Filter() string {
-	return s.Result.SessionTitle + " " + s.Result.PartLabel + " " + search.PlainSnippet(s.Result.Snippet)
+	return s.SessionTitle + " " + s.PartLabel + " " + search.PlainSnippet(s.Snippet)
 }
 
 // ID returns the unique identifier.
 func (s *SearchItem) ID() string {
-	return s.Result.SessionID + ":" + s.Result.MessageID + ":" + s.Result.Part
+	return s.SessionID + ":" + s.MessageID + ":" + s.Part
 }
 
 // sanitizeLine makes text safe to draw on a single dialog row.
@@ -212,11 +212,11 @@ func (s *SearchItem) Render(width int) string {
 		return ""
 	}
 
-	snippet := sanitizeLine(s.Result.Snippet)
-	title := sanitizeLine(s.Result.SessionTitle)
+	snippet := sanitizeLine(s.Snippet)
+	title := sanitizeLine(s.SessionTitle)
 	when := ""
-	if s.Result.Time > 0 {
-		when = compactAgo(s.Result.Time)
+	if s.Time > 0 {
+		when = compactAgo(s.Time)
 	}
 
 	// No side padding: the row owns its whole band, so the highlight is one
@@ -270,7 +270,7 @@ func (s *SearchItem) Render(width int) string {
 		}
 		return rowStyle.Render(strings.Repeat(" ", n))
 	}
-	label := ansi.Truncate(s.Result.PartLabel, searchPartWidth, "…")
+	label := ansi.Truncate(s.PartLabel, searchPartWidth, "…")
 	label += strings.Repeat(" ", max(0, searchPartWidth-ansi.StringWidth(label)))
 
 	var b strings.Builder

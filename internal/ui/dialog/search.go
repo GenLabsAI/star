@@ -341,7 +341,7 @@ func searchFilterNote(q search.Query) string {
 	if q.Since > 0 {
 		parts = append(parts, "since "+search.SinceValue(q.Since))
 	}
-	if len(q.Sources) > 0 && !(len(q.Sources) == 1 && q.Sources[0] == search.SourceLocal) {
+	if len(q.Sources) > 0 && (len(q.Sources) != 1 || q.Sources[0] != search.SourceLocal) {
 		parts = append(parts, "source "+strings.Join(q.Sources, ","))
 	}
 	if q.Project != "" {
