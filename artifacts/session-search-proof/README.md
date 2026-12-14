@@ -26,7 +26,7 @@ and 160 columns. `before-*` is the branch before the fix, `after-*` is now.
 
 | file | what it shows |
 | --- | --- |
-| `frames/before-80.png`, `frames/after-80.png` | a narrow terminal: the label runs into the snippet, the note wraps and a scrollbar steals a column |
+| `frames/before-80.png`, `frames/after-80.png` | a narrow terminal: the label runs into the snippet and the note wraps onto a second line; after, one clean column grid and the note on one line |
 | `frames/before-120.png`, `frames/after-120.png` | a normal terminal: rows touching, the highlight short of the dialog's edge |
 | `frames/before-160.png`, `frames/after-160.png` | the wide terminal: the same, the dialog at its maximum width |
 

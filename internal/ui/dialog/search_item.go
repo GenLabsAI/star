@@ -258,7 +258,9 @@ func (s *SearchItem) Render(width int) string {
 		right = 1 + ageWidth
 	}
 	if titleWidth > 0 {
-		right += titleWidth + 1
+		// Two cells after the snippet, so a cut snippet ends clearly before
+		// the title starts rather than on top of it.
+		right += titleWidth + 2
 	}
 	snippetWidth := max(0, bandWidth-prefix-right)
 
@@ -279,7 +281,7 @@ func (s *SearchItem) Render(width int) string {
 	b.WriteString(pad(searchLabelGap))
 	b.WriteString(renderSnippet(snippet, snippetWidth, rowStyle, markStyle))
 	if titleWidth > 0 {
-		b.WriteString(pad(1))
+		b.WriteString(pad(2))
 		shown := ansi.Truncate(title, titleWidth, "…")
 		b.WriteString(titleStyle.Render(shown))
 		b.WriteString(pad(titleWidth - ansi.StringWidth(shown)))
