@@ -46,6 +46,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0018-scheme-classification.patch` | Link classification uses `STAR_LINK_SCHEME` everywhere |
 | `0019-linux-launcher-executable-name.patch` | The Linux launcher wrapper takes the packaged executable name instead of the hardcoded `Paseo`, so the AppImage and deb build after the rename |
 | `0020-web-ui-build-without-a-shell.patch` | The daemon web UI build runs the npm CLI through node, so it also works on Windows, where `npm` is `npm.cmd` and a shell-less spawn cannot start it |
+| `0021-web-export-two-workers.patch` | The web export uses two Metro workers, so the bundler fits in a 7 GB macOS runner instead of running its worker out of memory |
 
 
 ## Kept on purpose
