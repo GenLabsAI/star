@@ -1,0 +1,29 @@
+diff --git a/packages/desktop/scripts/after-pack.js b/packages/desktop/scripts/after-pack.js
+--- a/packages/desktop/scripts/after-pack.js
++++ b/packages/desktop/scripts/after-pack.js
+@@ -118,7 +118,7 @@
+   pruneNativeModules(context.appOutDir, platform, arch);
+ 
+   if (platform === "linux") {
+-    installLinuxLauncher(context.appOutDir);
++    installLinuxLauncher(context.appOutDir, context.packager.appInfo.productFilename);
+   }
+ 
+   if (platform === "linux" || platform === "win32") {
+
+diff --git a/packages/desktop/scripts/linux-sandbox/index.js b/packages/desktop/scripts/linux-sandbox/index.js
+--- a/packages/desktop/scripts/linux-sandbox/index.js
++++ b/packages/desktop/scripts/linux-sandbox/index.js
+@@ -2,8 +2,10 @@
+ const path = require("node:path");
+ 
+ // Keep one pre-Chromium entrypoint for AppRun, desktop entries, updates, and tarballs.
+-exports.installLinuxLauncher = function installLinuxLauncher(appOutDir) {
+-  const launcher = path.join(appOutDir, "Paseo");
++// The executable is named by productName/executableName, so the name is passed
++// in rather than hardcoded: a renamed product must still get its wrapper.
++exports.installLinuxLauncher = function installLinuxLauncher(appOutDir, executableName) {
++  const launcher = path.join(appOutDir, executableName);
+   if (!fs.existsSync(`${launcher}.bin`)) {
+     fs.renameSync(launcher, `${launcher}.bin`);
+   }

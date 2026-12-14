@@ -44,6 +44,8 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0016-cli-help-branding.patch` | `stard --help` says Star Desktop CLI; onboarding, pairing and hub commands hidden from help |
 | `0017-empty-state-wording.patch` | Empty workspace cards say Setup Star and Open a Star session |
 | `0018-scheme-classification.patch` | Link classification uses `STAR_LINK_SCHEME` everywhere |
+| `0019-linux-launcher-executable-name.patch` | The Linux launcher wrapper takes the packaged executable name instead of the hardcoded `Paseo`, so the AppImage and deb build after the rename |
+| `0020-web-ui-build-without-a-shell.patch` | The daemon web UI build runs the npm CLI through node, so it also works on Windows, where `npm` is `npm.cmd` and a shell-less spawn cannot start it |
 
 
 ## Kept on purpose

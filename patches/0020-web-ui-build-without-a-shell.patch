@@ -1,0 +1,20 @@
+diff --git a/scripts/build-daemon-web-ui.mjs b/scripts/build-daemon-web-ui.mjs
+--- a/scripts/build-daemon-web-ui.mjs
++++ b/scripts/build-daemon-web-ui.mjs
+@@ -32,9 +32,15 @@
+   });
+ }
+ 
++// `npm` is a shell script on Unix and `npm.cmd` on Windows, which a
++// shell-less spawn cannot start. Run the npm CLI through node instead.
++const NPM = process.env.npm_execpath
++  ? [process.execPath, process.env.npm_execpath]
++  : ["npm"];
++
+ async function exportBrowserWebApp() {
+   console.log("Exporting browser web app...");
+-  await run("npm", ["run", "build:web", "--workspace=@getpaseo/app"], {
++  await run(NPM[0], [...NPM.slice(1), "run", "build:web", "--workspace=@getpaseo/app"], {
+     cwd: REPO_ROOT,
+   });
+ }
