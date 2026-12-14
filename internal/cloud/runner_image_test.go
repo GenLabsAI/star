@@ -51,12 +51,12 @@ func TestCloudToolImageLandsOnTheToolResult(t *testing.T) {
 		writeRelayFrame(t, conn, map[string]any{"type": "acp_ready", "seq": 1, "epoch": "e1"})
 		for {
 			msg := readRelayFrame(t, conn)
-			switch {
-			case msg["method"] == "initialize":
+			switch msg["method"] {
+			case "initialize":
 				writeRelayFrame(t, conn, map[string]any{"jsonrpc": "2.0", "id": 1, "seq": 2, "epoch": "e1", "result": map[string]any{"protocolVersion": 1}})
-			case msg["method"] == "session/new":
+			case "session/new":
 				writeRelayFrame(t, conn, map[string]any{"jsonrpc": "2.0", "id": 2, "seq": 3, "epoch": "e1", "result": map[string]any{"sessionId": "s"}})
-			case msg["method"] == "session/prompt":
+			case "session/prompt":
 				writeRelayFrame(t, conn, toolFrame(4, map[string]any{
 					"sessionUpdate": "tool_call",
 					"toolCallId":    "call_1",
