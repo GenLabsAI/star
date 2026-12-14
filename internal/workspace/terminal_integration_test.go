@@ -11,7 +11,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/fantasy"
 	"github.com/charmbracelet/crush/internal/agent/tools"
-	"github.com/charmbracelet/crush/internal/client"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/pubsub"
@@ -52,7 +51,17 @@ func TestClientWorkspace_RunsAgentTerminals(t *testing.T) {
 	ctx := t.Context()
 
 	cwd := t.TempDir()
-	c := rt.newClient(t, cwd)
+	// Two clients join the workspace. The TUI must sort after the editor,
+	// so a server that ignored the terminal-host flag would pick the
+	// editor and the test would catch it. The higher client ID becomes
+	// the TUI, so the ordering the test depends on always holds.
+	first := rt.newClient(t, cwd)
+	second := rt.newClient(t, cwd)
+	c, editor := first, second
+	if first.ClientID() < second.ClientID() {
+		c, editor = second, first
+	}
+	require.Greater(t, c.ClientID(), editor.ClientID())
 	wsProto, err := c.CreateWorkspace(ctx, proto.Workspace{Path: cwd, DataDir: t.TempDir()})
 	require.NoError(t, err)
 
@@ -72,14 +81,6 @@ func TestClientWorkspace_RunsAgentTerminals(t *testing.T) {
 
 	// The editor plugin: an API client of the same workspace that follows
 	// the TUI's session but knows nothing about terminals.
-	var editor *client.Client
-	for range 64 {
-		editor = rt.newClient(t, cwd)
-		if editor.ClientID() < c.ClientID() {
-			break
-		}
-	}
-	require.Less(t, editor.ClientID(), c.ClientID())
 	_, err = editor.CreateWorkspace(ctx, proto.Workspace{Path: cwd, DataDir: wsProto.DataDir})
 	require.NoError(t, err)
 	_, err = editor.SubscribeEvents(ctx, wsProto.ID)
