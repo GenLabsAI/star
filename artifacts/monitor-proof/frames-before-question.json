@@ -1,0 +1,6 @@
+[
+  {
+    "name": "question",
+    "required": ["Star is monitoring a command", "Which port is it on?", "It listens on :3000"]
+  }
+]

@@ -1,0 +1,7 @@
+[
+  {
+    "name": "line",
+    "required": ["Star is monitoring a command", "Running", "Watching job"],
+    "forbidden": ["Running for", "Hide"]
+  }
+]
