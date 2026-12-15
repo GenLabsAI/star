@@ -1,0 +1,57 @@
+caption: Cloud terminal opened through the palette: real cloud shell prompt
+size: 200x54 cells
+
+ CLOUD   Terminal on star54-tui2-work    run 6e103524-9889-4a80-b7b9-2472adaac0ea
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+runner@runnervm5g69j:~$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ctrl+] close · alt+r reconnect

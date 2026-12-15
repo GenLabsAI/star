@@ -1,0 +1,57 @@
+caption: Typed hostname, pwd and uname inside the TUI cloud terminal
+size: 200x54 cells
+
+ CLOUD   Terminal on star54-tui2-work    run 6e103524-9889-4a80-b7b9-2472adaac0ea
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+runner@runnervm5g69j:~$ hostname; pwd; uname -srm
+runnervm5g69j
+/home/runner
+Linux 7.0.0-1020-azure x86_64
+runner@runnervm5g69j:~$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ctrl+] close · alt+r reconnect

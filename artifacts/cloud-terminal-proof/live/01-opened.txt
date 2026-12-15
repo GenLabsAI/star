@@ -1,0 +1,57 @@
+caption: Merged star cloud-terminal open against api.genlabs.dev: real cloud shell prompt
+size: 200x54 cells
+
+Star cloud machine. Commands here run on the cloud, not on this computer.
+Start-up takes about a minute. Type exit to close.
+
+runner@runnervm5g69j:~$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

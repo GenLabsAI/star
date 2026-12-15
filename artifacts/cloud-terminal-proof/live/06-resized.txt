@@ -1,0 +1,43 @@
+caption: Pane resized to 150x40: stty size in the cloud shell reports 40 150
+size: 150x40 cells
+
+runner@runnervm5g69j:~$
+
+
+
+
+
+
+
+
+
+
+
+
+
+runner@runnervm5g69j:~$ stty size; echo M54-RESIZE
+40 150
+M54-RESIZE
+runner@runnervm5g69j:~$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

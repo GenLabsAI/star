@@ -1,0 +1,20 @@
+frames: 7
+cells: 200x54
+render: 1700x1000
+api: https://api.genlabs.dev
+auth: DECA_API_KEY from env (test token; value not logged)
+run id: 1892729c-c69b-4782-a607-75e9849ac9fb
+elapsed seconds: 82.5
+- opened: Merged star cloud-terminal open against api.genlabs.dev: real cloud shell prompt
+- identity: Typed hostname, pwd and uname: the cloud machine answers
+- marker: Typed echo LIVE-54-OK: output came back from the cloud shell
+- running: A 6 second command is running in the cloud shell; the session stays up
+- survived: After 6 seconds the cloud shell returned STILL-ALIVE-6S
+- resized: Pane resized to 150x40: stty size in the cloud shell reports 40 150
+- closed: Shell exited; the bridge closed the cloud terminal session
+
+GET /deca/v1/runs/1892729c-c69b-4782-a607-75e9849ac9fb/terminals -> 200
+{"terminals":[{"close_reason":"","closed_at":null,"opened_at":"2026-12-15T16:01:34.046754+00:00","run_id":"1892729c-c69b-4782-a607-75e9849ac9fb","session_id":"1d03793d-a797-44a2-8b54-19689f4287d6","user_email":"opencode@genlabs-managed-account.com"}]}
+Later GET /deca/v1/runs/1892729c-c69b-4782-a607-75e9849ac9fb/terminals -> 200
+{"terminals":[{"close_reason":"closed","closed_at":"2026-12-15T16:02:45.004439+00:00","opened_at":"2026-12-15T16:01:34.046754+00:00","run_id":"1892729c-c69b-4782-a607-75e9849ac9fb","session_id":"1d03793d-a797-44a2-8b54-19689f4287d6","user_email":"opencode@genlabs-managed-account.com"}]}
+

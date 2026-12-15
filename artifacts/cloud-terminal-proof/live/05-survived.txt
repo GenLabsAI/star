@@ -1,0 +1,57 @@
+caption: After 6 seconds the cloud shell returned STILL-ALIVE-6S
+size: 200x54 cells
+
+Star cloud machine. Commands here run on the cloud, not on this computer.
+Start-up takes about a minute. Type exit to close.
+
+runner@runnervm5g69j:~$ hostname; pwd; uname -srm; echo M54-IDENTITY
+runnervm5g69j
+/home/runner
+Linux 7.0.0-1020-azure x86_64
+M54-IDENTITY
+runner@runnervm5g69j:~$ echo LIVE-54-OK; echo M54-MARKER
+LIVE-54-OK
+M54-MARKER
+runner@runnervm5g69j:~$ sleep 6; echo STILL-ALIVE-6S; echo M54-SURVIVE
+STILL-ALIVE-6S
+M54-SURVIVE
+runner@runnervm5g69j:~$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
