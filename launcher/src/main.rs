@@ -49,6 +49,28 @@ const VALUE_FLAGS: &[&str] = &[
     "--channels",
 ];
 
+/// Reports whether args run the ACP server, which Star Desktop spawns as its
+/// provider. It is long-lived like the TUI, but it must answer `initialize`
+/// without waiting for a download.
+fn is_acp_invocation(args: &[String]) -> bool {
+    let mut value_follows = false;
+    for arg in args {
+        if value_follows {
+            value_follows = false;
+            continue;
+        }
+        if VALUE_FLAGS.contains(&arg.as_str()) {
+            value_follows = true;
+            continue;
+        }
+        if arg.starts_with('-') {
+            continue;
+        }
+        return arg == "acp";
+    }
+    false
+}
+
 /// Reports whether args ask the core for output instead of the TUI.
 fn is_one_shot(args: &[String]) -> bool {
     let mut value_follows = false;
@@ -74,7 +96,7 @@ fn is_one_shot(args: &[String]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_one_shot;
+    use super::{is_acp_invocation, is_one_shot};
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|arg| arg.to_string()).collect()
@@ -98,6 +120,18 @@ mod tests {
         assert!(is_one_shot(&args(&["--cwd", "/tmp", "models"])));
         // A mistyped command must print its error where the user can read it.
         assert!(is_one_shot(&args(&["bogus"])));
+    }
+
+    #[test]
+    fn only_the_acp_command_updates_the_core_in_the_background() {
+        assert!(is_acp_invocation(&args(&["acp"])));
+        assert!(is_acp_invocation(&args(&["-c", "/tmp", "acp"])));
+        // A value that happens to be `acp` is not the command, and other
+        // one-shot commands stay without a network pass.
+        assert!(!is_acp_invocation(&args(&["-s", "acp"])));
+        assert!(!is_acp_invocation(&args(&["--version"])));
+        assert!(!is_acp_invocation(&args(&["dirs"])));
+        assert!(!is_acp_invocation(&args(&[])));
     }
 }
 
@@ -207,6 +241,22 @@ fn auto_update_command(args: &[String]) -> Option<i32> {
 /// and every other window keeps the file it started from. The next start uses
 /// the new version. Nothing happens when another instance already holds the
 /// install lock, or when the user turned auto-update off.
+fn core_update_message(outcome: update::CoreUpdate) -> Option<String> {
+    match outcome {
+        update::CoreUpdate::Updated {
+            from: Some(from),
+            to,
+        } => Some(format!("Star core updated to {to} (was {from}).")),
+        update::CoreUpdate::Updated { from: None, to } => {
+            Some(format!("Star core updated to {to}."))
+        }
+        update::CoreUpdate::Failed(reason) => Some(format!(
+            "Star core update failed: {reason}. Continuing on the installed version."
+        )),
+        update::CoreUpdate::Current | update::CoreUpdate::Off => None,
+    }
+}
+
 fn auto_update_core(coord: &Coord, pid: u32) {
     if !coord.acquire_install_lock(pid) {
         return;
@@ -214,16 +264,27 @@ fn auto_update_core(coord: &Coord, pid: u32) {
     let outcome = update::auto_update_core(&update::install_dir());
     coord.release_install_lock();
 
-    match outcome {
-        update::CoreUpdate::Updated { from, to } => match from {
-            Some(from) => eprintln!("  Star core updated to {to} (was {from})."),
-            None => eprintln!("  Star core updated to {to}."),
-        },
-        update::CoreUpdate::Failed(reason) => {
-            eprintln!("  Star core update failed: {reason}. Continuing on the installed version.");
-        }
-        update::CoreUpdate::Current | update::CoreUpdate::Off => {}
+    if let Some(message) = core_update_message(outcome) {
+        eprintln!("  {message}");
     }
+}
+
+/// Update the core without holding up start. Used for the long-lived ACP
+/// server, whose client cannot wait for a download before `initialize`. The
+/// current window keeps running its core; the next launch uses the new one.
+fn auto_update_core_in_background(root: std::path::PathBuf, pid: u32) {
+    thread::spawn(move || {
+        let coord = Coord::at(root);
+        if !coord.acquire_install_lock(pid) {
+            return;
+        }
+        let install_dir = update::install_dir();
+        let outcome = update::auto_update_core(&install_dir);
+        coord.release_install_lock();
+        if let Some(message) = core_update_message(outcome) {
+            desktop::report_core_result(&install_dir, message);
+        }
+    });
 }
 
 fn run_core(coord: &Coord) -> i32 {
@@ -527,6 +588,8 @@ fn main() {
     // `star --version`) is scripted and must not wait on a download.
     if !is_one_shot(&args) {
         auto_update_core(&coord, pid);
+    } else if is_acp_invocation(&args) {
+        auto_update_core_in_background(coord.root().to_path_buf(), pid);
     }
 
     // Desktop installs in the background while the core boots. It never

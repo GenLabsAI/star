@@ -120,6 +120,12 @@ fn report(install_dir: &Path, message: String) {
     }
 }
 
+/// Queue a background core result through the same path as the desktop
+/// results, so it is logged and shown once the core exits.
+pub fn report_core_result(install_dir: &Path, message: String) {
+    report(install_dir, message);
+}
+
 /// What the ensure did to the desktop app, for the one-line report.
 enum Change {
     /// There was no app and now there is one.
