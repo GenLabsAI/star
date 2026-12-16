@@ -56,9 +56,10 @@ jobs:
             HEAD:refs/heads/upstream/sync
 
       - name: Open or update the pull request
+        id: pr
         if: success()
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           existing="$(gh pr list --head upstream/sync --base main --state open --json number --jq '.[0].number // empty')"
           # A run with nothing new exits before it writes a report; keep the
@@ -73,16 +74,24 @@ jobs:
               gh pr edit "$existing" --title "chore: sync upstream charmbracelet/crush" --body "$body"
             fi
             echo "Updated pull request #$existing"
-          else
+            echo "number=$existing" >> "$GITHUB_OUTPUT"
+          elif [ -n "$body" ]; then
             gh pr create --base main --head upstream/sync \
               --title "chore: sync upstream charmbracelet/crush" \
               --body "$body"
+            number="$(gh pr view upstream/sync --json number --jq .number)"
+            echo "number=$number" >> "$GITHUB_OUTPUT"
+          else
+            # A no-op run has nothing to push and no pull request to open or
+            # update. Finish successfully instead of creating an empty PR.
+            echo "Nothing new to sync and no open pull request; nothing to do."
+            echo "number=" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Mark the pull request ready
-        if: success()
+        if: success() && steps.pr.outputs.number != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           pr="$(gh pr list --head upstream/sync --base main --state open --json number --jq '.[0].number // empty')"
           if [ -z "$pr" ]; then
@@ -102,9 +111,9 @@ jobs:
           fi
 
       - name: Merge into main and wait for the tag
-        if: success()
+        if: success() && steps.pr.outputs.number != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
           pr="$(gh pr list --head upstream/sync --base main --state open --json number --jq '.[0].number // empty')"
@@ -154,7 +163,7 @@ jobs:
             gh pr comment "$existing" --body-file .sync-report.md
           fi
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Upload the log
         if: always()
