@@ -100,60 +100,57 @@ func streamMonitorOutput(bgShell *shell.BackgroundShell, sessionID string, start
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 
-	for {
-		select {
-		case <-ticker.C:
-			stdout, stderr, done, exitErr := bgShell.GetOutput()
-			combined := stdout
-			if stderr != "" {
-				if combined != "" && !strings.HasSuffix(combined, "\n") {
-					combined += "\n"
-				}
-				combined += stderr
+	for range ticker.C {
+		stdout, stderr, done, exitErr := bgShell.GetOutput()
+		combined := stdout
+		if stderr != "" {
+			if combined != "" && !strings.HasSuffix(combined, "\n") {
+				combined += "\n"
 			}
-			output := tail(combined, monitorOutputTail)
-
-			// Report progress at a readable rate; the toast recomputes the
-			// elapsed time itself, so output is all that changes.
-			if output != lastReported && (done || time.Since(lastReportAt) >= reportInterval) {
-				monitors.Publish(pubsub.UpdatedEvent, pubsub.MonitorEvent{
-					SessionID: sessionID,
-					MonitorID: bgShell.ID,
-					Started:   started,
-					Output:    output,
-				})
-				lastReported = output
-				lastReportAt = time.Now()
-			}
-
-			// Stop polling when the process exited.
-			if !done {
-				continue
-			}
-
-			status := ""
-			if exitErr != nil {
-				status = exitErr.Error()
-			}
-			monitors.Publish(pubsub.UpdatedEvent, pubsub.MonitorEvent{
-				SessionID:  sessionID,
-				MonitorID:  bgShell.ID,
-				Started:    started,
-				Done:       true,
-				ExitStatus: status,
-				Output:     output,
-			})
-
-			// One hidden wakeup carries the result: the model sees it, the
-			// transcript does not show it in the user's voice.
-			wakeups.Publish(pubsub.UpdatedEvent, pubsub.WakeupEvent{
-				SessionID: sessionID,
-				Reason:    fmt.Sprintf("Monitor %s exited", bgShell.ID),
-				Prompt:    exitPrompt(bgShell.ID, bgShell.Command, status, output),
-				Hidden:    true,
-			})
-			return
+			combined += stderr
 		}
+		output := tail(combined, monitorOutputTail)
+
+		// Report progress at a readable rate; the toast recomputes the
+		// elapsed time itself, so output is all that changes.
+		if output != lastReported && (done || time.Since(lastReportAt) >= reportInterval) {
+			monitors.Publish(pubsub.UpdatedEvent, pubsub.MonitorEvent{
+				SessionID: sessionID,
+				MonitorID: bgShell.ID,
+				Started:   started,
+				Output:    output,
+			})
+			lastReported = output
+			lastReportAt = time.Now()
+		}
+
+		// Stop polling when the process exited.
+		if !done {
+			continue
+		}
+
+		status := ""
+		if exitErr != nil {
+			status = exitErr.Error()
+		}
+		monitors.Publish(pubsub.UpdatedEvent, pubsub.MonitorEvent{
+			SessionID:  sessionID,
+			MonitorID:  bgShell.ID,
+			Started:    started,
+			Done:       true,
+			ExitStatus: status,
+			Output:     output,
+		})
+
+		// One hidden wakeup carries the result: the model sees it, the
+		// transcript does not show it in the user's voice.
+		wakeups.Publish(pubsub.UpdatedEvent, pubsub.WakeupEvent{
+			SessionID: sessionID,
+			Reason:    fmt.Sprintf("Monitor %s exited", bgShell.ID),
+			Prompt:    exitPrompt(bgShell.ID, bgShell.Command, status, output),
+			Hidden:    true,
+		})
+		return
 	}
 }
 

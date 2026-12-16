@@ -47,13 +47,15 @@ func (s *stubCoordinator) IsBusy() bool        { return false }
 func (s *stubCoordinator) IsSessionBusy(id string) bool {
 	return s.busy[id]
 }
-func (s *stubCoordinator) QueuedPrompts(string) int          { return 0 }
-func (s *stubCoordinator) QueuedPromptsList(string) []string { return nil }
-func (s *stubCoordinator) ClearQueue(string)                 {}
-func (s *stubCoordinator) AddNote(string, string)            {}
+func (s *stubCoordinator) QueuedPrompts(string) int                      { return 0 }
+func (s *stubCoordinator) QueuedPromptsList(string) []string             { return nil }
+func (s *stubCoordinator) ClearQueue(string)                             {}
+func (s *stubCoordinator) RemoveQueuedPrompt(string, int) (string, bool) { return "", false }
+func (s *stubCoordinator) AddNote(string, string)                        {}
 func (s *stubCoordinator) ListSettledMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
 	return nil, nil
 }
+
 func (s *stubCoordinator) SummarizePreview(context.Context, string, string) (compaction.Preview, error) {
 	return compaction.Preview{}, nil
 }

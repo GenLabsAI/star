@@ -856,6 +856,24 @@ func (c *controllerV1) handlePostWorkspaceAgentSessionPromptClear(w http.Respons
 	w.WriteHeader(http.StatusOK)
 }
 
+// handlePostWorkspaceAgentSessionPromptRemove removes one queued prompt by
+// the position the user sees and returns its text.
+func (c *controllerV1) handlePostWorkspaceAgentSessionPromptRemove(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	sid := r.PathValue("sid")
+	var req proto.QueuedPromptRemoveRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, http.StatusBadRequest, "failed to decode request")
+		return
+	}
+	prompt, err := c.backend.RemoveQueued(id, sid, req.Index)
+	if err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	jsonEncode(w, proto.QueuedPromptRemoveResponse{Prompt: prompt})
+}
+
 // handlePostWorkspaceAgentSessionNote keeps a note for the session's next prompt.
 func (c *controllerV1) handlePostWorkspaceAgentSessionNote(w http.ResponseWriter, r *http.Request) {
 	var note proto.SessionNote
@@ -1006,18 +1024,6 @@ func (c *controllerV1) handlePostWorkspacePermissionsGrant(w http.ResponseWriter
 	jsonEncode(w, proto.PermissionGrantResponse{Resolved: resolved})
 }
 
-// handlePostWorkspaceSessionAutoApprove auto-approves every permission
-// request a session raises.
-func (c *controllerV1) handlePostWorkspaceSessionAutoApprove(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	sid := r.PathValue("sid")
-	if err := c.backend.AutoApproveSession(id, sid); err != nil {
-		c.handleError(w, r, err)
-		return
-	}
-	w.WriteHeader(http.StatusOK)
-}
-
 // handlePostWorkspaceQuestionsAnswer submits answers for a batch question.
 func (c *controllerV1) handlePostWorkspaceQuestionsAnswer(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -1069,34 +1075,27 @@ func (c *controllerV1) handlePostWorkspacePermissionsMode(w http.ResponseWriter,
 		return
 	}
 
-	if req.Mode != "" {
-		if err := c.backend.SetPermissionsMode(id, req.SessionID, permission.Mode(req.Mode)); err != nil {
-			c.handleError(w, r, err)
-		}
+	switch req.Mode {
+	case "", proto.WorkspacePermissionModePlan, proto.WorkspacePermissionModeSysadmin, proto.WorkspacePermissionModeYeehaw:
+	default:
+		jsonError(w, http.StatusBadRequest, "unknown permission mode")
 		return
 	}
-
-	if err := c.backend.SetPermissionsSkip(id, req.SessionID, req.Skip); err != nil {
+	if err := c.backend.SetPermissionsMode(id, req.SessionID, permission.Mode(req.Mode)); err != nil {
 		c.handleError(w, r, err)
-		return
 	}
 }
 
-// handleGetWorkspacePermissionsSkip returns whether permission prompts are skipped.
-func (c *controllerV1) handleGetWorkspacePermissionsSkip(w http.ResponseWriter, r *http.Request) {
+// handleGetWorkspacePermissionsMode returns the named mode in use.
+func (c *controllerV1) handleGetWorkspacePermissionsMode(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	sessionID := r.URL.Query().Get("session_id")
-	skip, err := c.backend.GetPermissionsSkip(id, sessionID)
-	if err != nil {
-		c.handleError(w, r, err)
-		return
-	}
 	mode, err := c.backend.GetPermissionsMode(id, sessionID)
 	if err != nil {
 		c.handleError(w, r, err)
 		return
 	}
-	jsonEncode(w, proto.PermissionSkipRequest{Skip: skip, Mode: string(mode)})
+	jsonEncode(w, proto.PermissionSetModeRequest{SessionID: sessionID, Mode: proto.PermissionModeToProto(mode)})
 }
 
 // handleError maps backend errors to HTTP status codes and writes the

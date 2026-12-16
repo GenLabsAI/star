@@ -1,0 +1,538 @@
+diff --git a/packages/app/src/agent-skills/index.tsx b/packages/app/src/agent-skills/index.tsx
+index 1de0802..0a3b9d5 100644
+--- a/packages/app/src/agent-skills/index.tsx
++++ b/packages/app/src/agent-skills/index.tsx
+@@ -23,7 +23,7 @@ const OP_KIND_ORDER: Record<AgentSkillOperation["kind"], number> = {
+   delete: 2,
+ };
+ const ThemedSettings = withUnistyles(Settings2);
+-const SKILLS_DOCS_URL = "https://paseo.sh/docs/skills";
++const SKILLS_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
+ const mutedMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
+ 
+ function formatUpdateMessage(ops: readonly AgentSkillOperation[], t: TFunction): string {
+diff --git a/packages/app/src/changelog/internal/changelog-sheet.tsx b/packages/app/src/changelog/internal/changelog-sheet.tsx
+index b9837b6..ff68be0 100644
+--- a/packages/app/src/changelog/internal/changelog-sheet.tsx
++++ b/packages/app/src/changelog/internal/changelog-sheet.tsx
+@@ -26,7 +26,7 @@ import {
+   type ChangelogSection,
+ } from "./parse-changelog";
+ 
+-const WEBSITE_CHANGELOG_URL = "https://paseo.sh/changelog";
++const WEBSITE_CHANGELOG_URL = "https://github.com/GenLabsAI/star/releases";
+ 
+ const ThemedGift = withUnistyles(Gift);
+ const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
+diff --git a/packages/app/src/components/welcome-screen.tsx b/packages/app/src/components/welcome-screen.tsx
+index 73761ee..8b11f13 100644
+--- a/packages/app/src/components/welcome-screen.tsx
++++ b/packages/app/src/components/welcome-screen.tsx
+@@ -177,7 +177,7 @@ export function WelcomeScreen() {
+   }, [router]);
+ 
+   const handleOpenPaseoSite = useCallback(() => {
+-    void openExternalUrl("https://paseo.sh");
++    void openExternalUrl("https://github.com/GenLabsAI/star");
+   }, []);
+ 
+   const handleOpenSettings = useCallback(() => {
+@@ -267,7 +267,7 @@ export function WelcomeScreen() {
+             <Text style={styles.subtitle}>{t("onboarding.subtitle")}</Text>
+             {isNative ? (
+               <Pressable style={styles.setupLink} onPress={handleOpenPaseoSite}>
+-                <Text style={styles.setupLinkText}>paseo.sh</Text>
++                <Text style={styles.setupLinkText}>github.com/GenLabsAI/star</Text>
+                 <ExternalLink size={14} color={theme.colors.accent} />
+               </Pressable>
+             ) : null}
+diff --git a/packages/app/src/desktop/components/desktop-updates-section.tsx b/packages/app/src/desktop/components/desktop-updates-section.tsx
+index b5a754b..7e8ee91 100644
+--- a/packages/app/src/desktop/components/desktop-updates-section.tsx
++++ b/packages/app/src/desktop/components/desktop-updates-section.tsx
+@@ -484,7 +484,7 @@ export function LocalDaemonSection() {
+   );
+ }
+ 
+-const ADVANCED_DAEMON_SETTINGS_URL = "https://paseo.sh/docs/configuration";
++const ADVANCED_DAEMON_SETTINGS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
+ 
+ const styles = StyleSheet.create((theme) => ({
+   actionGroup: {
+diff --git a/packages/app/src/desktop/components/integrations-section.tsx b/packages/app/src/desktop/components/integrations-section.tsx
+index 9d97c64..4edf4d3 100644
+--- a/packages/app/src/desktop/components/integrations-section.tsx
++++ b/packages/app/src/desktop/components/integrations-section.tsx
+@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
+ import { useCliInstall } from "@/desktop/hooks/use-install-status";
+ import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings";
+ 
+-const CLI_DOCS_URL = "https://paseo.sh/docs/cli";
++const CLI_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
+ 
+ export function IntegrationsSection() {
+   const { t } = useTranslation();
+diff --git a/packages/app/src/desktop/updates/rosetta-callout-source.tsx b/packages/app/src/desktop/updates/rosetta-callout-source.tsx
+index 43b2a46..1de1697 100644
+--- a/packages/app/src/desktop/updates/rosetta-callout-source.tsx
++++ b/packages/app/src/desktop/updates/rosetta-callout-source.tsx
+@@ -11,7 +11,7 @@ import {
+ import { useStableEvent } from "@/hooks/use-stable-event";
+ import { openExternalUrl } from "@/utils/open-external-url";
+ 
+-const FALLBACK_DOWNLOAD_URL = "https://paseo.sh/download";
++const FALLBACK_DOWNLOAD_URL = "https://github.com/GenLabsAI/star/releases";
+ 
+ function RosettaCalloutDescription({ t }: { t: ReturnType<typeof useTranslation>["t"] }) {
+   return (
+diff --git a/packages/app/src/devices/connected-devices-view.tsx b/packages/app/src/devices/connected-devices-view.tsx
+index 6183656..054f18e 100644
+--- a/packages/app/src/devices/connected-devices-view.tsx
++++ b/packages/app/src/devices/connected-devices-view.tsx
+@@ -30,7 +30,7 @@ import {
+ import { formatConnectedDuration, summarizePermissions } from "./scope-summary";
+ import { DaemonPasswordSheet } from "./daemon-password-sheet";
+ 
+-const UPDATES_DOCS_URL = "https://paseo.sh/docs/updates";
++const UPDATES_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
+ const RELATIVE_TIME_REFRESH_MS = 60_000;
+ 
+ type StatusDotTone = "online" | "warning" | "error" | "offline";
+diff --git a/packages/app/src/devices/pair-device-section.tsx b/packages/app/src/devices/pair-device-section.tsx
+index c75b656..d70246f 100644
+--- a/packages/app/src/devices/pair-device-section.tsx
++++ b/packages/app/src/devices/pair-device-section.tsx
+@@ -25,8 +25,8 @@ import type { Theme } from "@/styles/theme";
+ import { FormTextInput } from "@/components/ui/form-field";
+ import type { EditingTextInputHandle } from "@/components/ui/text-input";
+ 
+-const RELAY_DOCS_URL = "https://paseo.sh/docs/security";
+-export const CONNECTIVITY_DOCS_URL = "https://paseo.sh/docs/connectivity";
++const RELAY_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++export const CONNECTIVITY_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
+ const TAILSCALE_DOCS_URL = `${CONNECTIVITY_DOCS_URL}#tailscale`;
+ const FLEX_ONE_STYLE = { flex: 1 } as const;
+ const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
+diff --git a/packages/app/src/devices/tailscale-row.tsx b/packages/app/src/devices/tailscale-row.tsx
+index 0cd2f06..e1d3b41 100644
+--- a/packages/app/src/devices/tailscale-row.tsx
++++ b/packages/app/src/devices/tailscale-row.tsx
+@@ -22,7 +22,7 @@ import { copyToClipboard } from "@/utils/copy-to-clipboard";
+ import { describeTailscale } from "./tailscale-hint";
+ import { resolveTailscaleControlState } from "./tailscale-state";
+ 
+-const UPDATES_DOCS_URL = "https://paseo.sh/docs/updates";
++const UPDATES_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
+ const TAILSCALE_DOWNLOAD_URL = "https://tailscale.com/download";
+ // A product name, the same in every language.
+ const LABEL = "Tailscale";
+diff --git a/packages/app/src/feature-flags.ts b/packages/app/src/feature-flags.ts
+index 65c4c10..2c58ffe 100644
+--- a/packages/app/src/feature-flags.ts
++++ b/packages/app/src/feature-flags.ts
+@@ -13,12 +13,23 @@ export interface FeatureFlags {
+   claudeTheme: boolean;
+   /** Terminal profiles that launch a terminal program instead of an ACP agent. */
+   terminalProfiles: boolean;
++  /**
++   * The Settings > Account area. Off because Star Desktop has no account
++   * record: the app and the daemon store no signed-in user, and the only
++   * account in the product is Star's GenLabs one, whose session file holds a
++   * session id but no display name, email or avatar. Those three fields must
++   * come from the GenLabs account API, GET /deca/v1/profile on
++   * https://api.genlabs.dev, read with the session `star login` saves and
++   * passed to the app by a desktop bridge that does not exist yet.
++   */
++  account: boolean;
+ }
+ 
+ export const SHOW_FEATURES: FeatureFlags = {
+   tailscale: false,
+   claudeTheme: false,
+   terminalProfiles: false,
++  account: false,
+ };
+ 
+ /** The terminal profiles a user may start. Empty when the profiles are hidden. */
+diff --git a/packages/app/src/i18n/resources/ar.ts b/packages/app/src/i18n/resources/ar.ts
+index 5ee4d4b..b8515b3 100644
+--- a/packages/app/src/i18n/resources/ar.ts
++++ b/packages/app/src/i18n/resources/ar.ts
+@@ -2731,6 +2731,13 @@ export const ar: TranslationResources = {
+       app: "هذا الجهاز",
+       host: "Host",
+     },
++    account: {
++      title: "Account",
++      signedOut: "Not signed in",
++      signedOutHint: "Star Desktop has no account connection yet.",
++      missing:
++        "The app cannot read the GenLabs profile for your Star sign-in, so it has no name, email or avatar to show.",
++    },
+     hostPicker: {
+       switchHost: "تبديل المضيف",
+       local: "محلي",
+diff --git a/packages/app/src/i18n/resources/en.ts b/packages/app/src/i18n/resources/en.ts
+index 385ee14..05f1ff7 100644
+--- a/packages/app/src/i18n/resources/en.ts
++++ b/packages/app/src/i18n/resources/en.ts
+@@ -2727,6 +2727,13 @@ export const en = {
+       app: "This device",
+       host: "Host",
+     },
++    account: {
++      title: "Account",
++      signedOut: "Not signed in",
++      signedOutHint: "Star Desktop has no account connection yet.",
++      missing:
++        "The app cannot read the GenLabs profile for your Star sign-in, so it has no name, email or avatar to show.",
++    },
+     hostPicker: {
+       switchHost: "Switch host",
+       local: "Local",
+diff --git a/packages/app/src/i18n/resources/es.ts b/packages/app/src/i18n/resources/es.ts
+index b858ea5..ea418e5 100644
+--- a/packages/app/src/i18n/resources/es.ts
++++ b/packages/app/src/i18n/resources/es.ts
+@@ -2755,6 +2755,13 @@ export const es: TranslationResources = {
+       app: "Este dispositivo",
+       host: "Host",
+     },
++    account: {
++      title: "Account",
++      signedOut: "Not signed in",
++      signedOutHint: "Star Desktop has no account connection yet.",
++      missing:
++        "The app cannot read the GenLabs profile for your Star sign-in, so it has no name, email or avatar to show.",
++    },
+     hostPicker: {
+       switchHost: "Cambiar de anfitrión",
+       local: "Local",
+diff --git a/packages/app/src/i18n/resources/fr.ts b/packages/app/src/i18n/resources/fr.ts
+index 62dd669..ae571de 100644
+--- a/packages/app/src/i18n/resources/fr.ts
++++ b/packages/app/src/i18n/resources/fr.ts
+@@ -2754,6 +2754,13 @@ export const fr: TranslationResources = {
+       app: "Cet appareil",
+       host: "Hôte",
+     },
++    account: {
++      title: "Account",
++      signedOut: "Not signed in",
++      signedOutHint: "Star Desktop has no account connection yet.",
++      missing:
++        "The app cannot read the GenLabs profile for your Star sign-in, so it has no name, email or avatar to show.",
++    },
+     hostPicker: {
+       switchHost: "Changer d’hôte",
+       local: "Local",
+diff --git a/packages/app/src/i18n/resources/ja.ts b/packages/app/src/i18n/resources/ja.ts
+index a0992de..484a293 100644
+--- a/packages/app/src/i18n/resources/ja.ts
++++ b/packages/app/src/i18n/resources/ja.ts
+@@ -2723,6 +2723,13 @@ export const ja: TranslationResources = {
+       app: "このデバイス",
+       host: "ホスト",
+     },
++    account: {
++      title: "Account",
++      signedOut: "Not signed in",
++      signedOutHint: "Star Desktop has no account connection yet.",
++      missing:
++        "The app cannot read the GenLabs profile for your Star sign-in, so it has no name, email or avatar to show.",
++    },
+     hostPicker: {
+       switchHost: "ホストを切り替え",
+       local: "ローカル",
+diff --git a/packages/app/src/i18n/resources/ko.ts b/packages/app/src/i18n/resources/ko.ts
+index e6e79c6..a1290d7 100644
+--- a/packages/app/src/i18n/resources/ko.ts
++++ b/packages/app/src/i18n/resources/ko.ts
+@@ -2712,6 +2712,13 @@ export const ko: TranslationResources = {
+       app: "이 기기",
+       host: "호스트",
+     },
++    account: {
++      title: "Account",
++      signedOut: "Not signed in",
++      signedOutHint: "Star Desktop has no account connection yet.",
++      missing:
++        "The app cannot read the GenLabs profile for your Star sign-in, so it has no name, email or avatar to show.",
++    },
+     hostPicker: {
+       switchHost: "호스트 전환",
+       local: "로컬",
+diff --git a/packages/app/src/i18n/resources/pt-BR.ts b/packages/app/src/i18n/resources/pt-BR.ts
+index 02fb775..8d09aed 100644
+--- a/packages/app/src/i18n/resources/pt-BR.ts
++++ b/packages/app/src/i18n/resources/pt-BR.ts
+@@ -2737,6 +2737,13 @@ export const ptBR: TranslationResources = {
+       app: "Este dispositivo",
+       host: "Host",
+     },
++    account: {
++      title: "Account",
++      signedOut: "Not signed in",
++      signedOutHint: "Star Desktop has no account connection yet.",
++      missing:
++        "The app cannot read the GenLabs profile for your Star sign-in, so it has no name, email or avatar to show.",
++    },
+     hostPicker: {
+       switchHost: "Trocar host",
+       local: "Local",
+diff --git a/packages/app/src/i18n/resources/ru.ts b/packages/app/src/i18n/resources/ru.ts
+index 1f3b36a..979f414 100644
+--- a/packages/app/src/i18n/resources/ru.ts
++++ b/packages/app/src/i18n/resources/ru.ts
+@@ -2739,6 +2739,13 @@ export const ru: TranslationResources = {
+       app: "Это устройство",
+       host: "Хост",
+     },
++    account: {
++      title: "Account",
++      signedOut: "Not signed in",
++      signedOutHint: "Star Desktop has no account connection yet.",
++      missing:
++        "The app cannot read the GenLabs profile for your Star sign-in, so it has no name, email or avatar to show.",
++    },
+     hostPicker: {
+       switchHost: "Сменить хост",
+       local: "Локальный",
+diff --git a/packages/app/src/i18n/resources/zh-CN.ts b/packages/app/src/i18n/resources/zh-CN.ts
+index 9246552..b365810 100644
+--- a/packages/app/src/i18n/resources/zh-CN.ts
++++ b/packages/app/src/i18n/resources/zh-CN.ts
+@@ -2668,6 +2668,13 @@ export const zhCN: TranslationResources = {
+       app: "此设备",
+       host: "主机",
+     },
++    account: {
++      title: "Account",
++      signedOut: "Not signed in",
++      signedOutHint: "Star Desktop has no account connection yet.",
++      missing:
++        "The app cannot read the GenLabs profile for your Star sign-in, so it has no name, email or avatar to show.",
++    },
+     hostPicker: {
+       switchHost: "切换主机",
+       local: "本机",
+diff --git a/packages/app/src/plugins/gallery/install-sheet.tsx b/packages/app/src/plugins/gallery/install-sheet.tsx
+index 36365ac..727f2c3 100644
+--- a/packages/app/src/plugins/gallery/install-sheet.tsx
++++ b/packages/app/src/plugins/gallery/install-sheet.tsx
+@@ -22,7 +22,7 @@ import { pluginDisplayName } from "@/plugins/plugin-list";
+ import { listingAuthor, listingSource, listingText, listingVersion } from "./listing";
+ import { dismissFailedOperation, installPlugin, usePluginOperation } from "./operations";
+ 
+-const PLUGIN_SOURCE_DOCS_URL = "https://paseo.sh/docs/plugins/reference#plugin-sources";
++const PLUGIN_SOURCE_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
+ const SOURCE_SUBJECT = "source";
+ 
+ /** What the sheet installs: a directory listing, or a source the user types. */
+diff --git a/packages/app/src/screens/project-settings-screen.tsx b/packages/app/src/screens/project-settings-screen.tsx
+index 73ba8d8..d8d378e 100644
+--- a/packages/app/src/screens/project-settings-screen.tsx
++++ b/packages/app/src/screens/project-settings-screen.tsx
+@@ -90,7 +90,7 @@ const METADATA_PROMPT_FIELDS: Record<MetadataPromptKey, MetadataPromptField> = {
+   },
+ };
+ 
+-const WORKTREE_DOCS_URL = "https://paseo.sh/docs/worktrees";
++const WORKTREE_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
+ 
+ type ReadProjectConfigData = Awaited<ReturnType<DaemonClient["readProjectConfig"]>>;
+ 
+diff --git a/packages/app/src/screens/schedules-screen.tsx b/packages/app/src/screens/schedules-screen.tsx
+index 052a6c6..3c012aa 100644
+--- a/packages/app/src/screens/schedules-screen.tsx
++++ b/packages/app/src/screens/schedules-screen.tsx
+@@ -315,7 +315,7 @@ function SchedulesEmptyState({
+       <View style={styles.emptyTextStack}>
+         <Text style={styles.emptyTitle}>No active schedules</Text>
+         <Text style={styles.emptyDescription}>Schedules run agents on a cadence.</Text>
+-        <ExternalLink href="https://paseo.sh/docs/schedules" label="See docs" />
++        <ExternalLink href="https://github.com/GenLabsAI/star/tree/main/docs" label="See docs" />
+       </View>
+       <Button variant="outline" leftIcon={Plus} onPress={onCreate} testID="schedules-empty-new">
+         New schedule
+diff --git a/packages/app/src/screens/settings-screen.tsx b/packages/app/src/screens/settings-screen.tsx
+index 6a2845f..87571a1 100644
+--- a/packages/app/src/screens/settings-screen.tsx
++++ b/packages/app/src/screens/settings-screen.tsx
+@@ -41,6 +41,7 @@ import { HostPicker as SharedHostPicker } from "@/components/hosts/host-picker";
+ import { HostStatusIcon } from "@/hosts/host-status-icon";
+ import type { SurfaceBackdrop } from "@/styles/surface-backdrop";
+ import { SettingsCard, SettingsRow, SettingsSection, SettingsSwitch } from "@/components/settings";
++import { AccountSection } from "@/screens/settings/account-section";
+ import { AppearanceSection } from "@/screens/settings/appearance/appearance-section";
+ import { OpenLocationSection } from "@/screens/settings/open-location/open-location-section";
+ import { TerminalSection } from "@/screens/settings/terminal/terminal-section";
+@@ -333,35 +334,43 @@ function GeneralSection({ settings, handleLanguageChange }: GeneralSectionProps)
+       )
+     : settings.language;
+   return (
+-    <SettingsSection title={t("settings.general.title")}>
+-      <SettingsCard>
+-        <View style={settingsStyles.row}>
+-          <View style={settingsStyles.rowContent}>
+-            <Text style={settingsStyles.rowTitle}>{t("settings.general.language.label")}</Text>
+-            <Text style={settingsStyles.rowHint}>{t("settings.general.language.description")}</Text>
++    <>
++      <AccountSection />
++      <SettingsSection title={t("settings.general.title")}>
++        <SettingsCard>
++          <View style={settingsStyles.row}>
++            <View style={settingsStyles.rowContent}>
++              <Text style={settingsStyles.rowTitle}>{t("settings.general.language.label")}</Text>
++              <Text style={settingsStyles.rowHint}>
++                {t("settings.general.language.description")}
++              </Text>
++            </View>
++            <DropdownMenu>
++              <DropdownTrigger
++                accessibilityRole="button"
++                accessibilityLabel={selectedLanguageLabel}
++              >
++                {selectedLanguageLabel}
++              </DropdownTrigger>
++              <DropdownMenuContent side="bottom" align="end" width={300}>
++                {LANGUAGE_OPTIONS.map((option) => (
++                  <LanguageMenuItem
++                    key={option.value}
++                    value={option.value}
++                    activeLocale={activeLocale}
++                    selected={settings.language === option.value}
++                    onChange={handleLanguageChange}
++                  />
++                ))}
++              </DropdownMenuContent>
++            </DropdownMenu>
+           </View>
+-          <DropdownMenu>
+-            <DropdownTrigger accessibilityRole="button" accessibilityLabel={selectedLanguageLabel}>
+-              {selectedLanguageLabel}
+-            </DropdownTrigger>
+-            <DropdownMenuContent side="bottom" align="end" width={300}>
+-              {LANGUAGE_OPTIONS.map((option) => (
+-                <LanguageMenuItem
+-                  key={option.value}
+-                  value={option.value}
+-                  activeLocale={activeLocale}
+-                  selected={settings.language === option.value}
+-                  onChange={handleLanguageChange}
+-                />
+-              ))}
+-            </DropdownMenuContent>
+-          </DropdownMenu>
+-        </View>
+-        {isNative ? null : <ShowSetupAgainRow />}
+-        <PluginExecutionBypassRow />
+-        {getExternalProtocolApprovalsHandle() ? <ExternalAppLinksRow /> : null}
+-      </SettingsCard>
+-    </SettingsSection>
++          {isNative ? null : <ShowSetupAgainRow />}
++          <PluginExecutionBypassRow />
++          {getExternalProtocolApprovalsHandle() ? <ExternalAppLinksRow /> : null}
++        </SettingsCard>
++      </SettingsSection>
++    </>
+   );
+ }
+ 
+diff --git a/packages/app/src/screens/settings/account-section.tsx b/packages/app/src/screens/settings/account-section.tsx
+new file mode 100644
+index 0000000..88dc267
+--- /dev/null
++++ b/packages/app/src/screens/settings/account-section.tsx
+@@ -0,0 +1,65 @@
++import { Text, View } from "react-native";
++import { StyleSheet, useUnistyles } from "react-native-unistyles";
++import User from "lucide-react-native/icons/user";
++import { useTranslation } from "react-i18next";
++import { SettingsCard, SettingsSection } from "@/components/settings";
++import { SHOW_FEATURES } from "@/feature-flags";
++import { settingsStyles } from "@/styles/settings";
++import type { Theme } from "@/styles/theme";
++
++/**
++ * The user's account.
++ *
++ * Star Desktop has no account record of its own: the app stores no user, and
++ * the daemon has no signed-in user. The only account in the product is Star's
++ * GenLabs account, which `star login` keeps in `deca-session.json` as a session
++ * id with no name or avatar. The app has no bridge to that file or to the
++ * account API, so this area says the app is not signed in instead of showing
++ * another product's account as the user's.
++ *
++ * Hidden by `SHOW_FEATURES.account` until a real record exists. Missing data:
++ * display name, email and avatar URL. Backend: GET /deca/v1/profile on
++ * https://api.genlabs.dev, using the session `star login` saves.
++ */
++export function AccountSection() {
++  const { t } = useTranslation();
++  const { theme } = useUnistyles();
++  if (!SHOW_FEATURES.account) return null;
++  return (
++    <SettingsSection title={t("settings.account.title")}>
++      <SettingsCard>
++        <View style={settingsStyles.row} testID="settings-account">
++          <View style={styles.avatar} testID="settings-account-avatar">
++            <User size={theme.iconSize.md} color={theme.colors.foregroundMuted} />
++          </View>
++          <View style={settingsStyles.rowContent}>
++            <Text style={settingsStyles.rowTitle} testID="settings-account-status">
++              {t("settings.account.signedOut")}
++            </Text>
++            <Text style={settingsStyles.rowHint}>{t("settings.account.signedOutHint")}</Text>
++          </View>
++        </View>
++        <View style={settingsStyles.row}>
++          <View style={settingsStyles.rowContent}>
++            <Text style={settingsStyles.rowHint} testID="settings-account-missing">
++              {t("settings.account.missing")}
++            </Text>
++          </View>
++        </View>
++      </SettingsCard>
++    </SettingsSection>
++  );
++}
++
++const styles = StyleSheet.create((theme: Theme) => ({
++  avatar: {
++    width: 44,
++    height: 44,
++    borderRadius: 22,
++    alignItems: "center",
++    justifyContent: "center",
++    backgroundColor: theme.colors.surface2,
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.border,
++  },
++})) as unknown as Record<string, object>;
+diff --git a/packages/app/src/screens/settings/host-page.tsx b/packages/app/src/screens/settings/host-page.tsx
+index 74f9fc3..686257d 100644
+--- a/packages/app/src/screens/settings/host-page.tsx
++++ b/packages/app/src/screens/settings/host-page.tsx
+@@ -806,7 +806,7 @@ function AutoArchiveMergedWorkspacesCard({ serverId }: { serverId: string }) {
+         <View style={settingsStyles.rowContent}>
+           <Text style={settingsStyles.rowTitle}>Archive merged PR workspaces</Text>
+           <Text style={settingsStyles.rowHint}>
+-            Automatically archive clean Paseo workspaces after their pull request is merged
++            Automatically archive clean Star workspaces after their pull request is merged
+           </Text>
+         </View>
+         <Switch
+diff --git a/packages/app/src/screens/settings/metadata-generation-page.tsx b/packages/app/src/screens/settings/metadata-generation-page.tsx
+index f538c5c..f6de25c 100644
+--- a/packages/app/src/screens/settings/metadata-generation-page.tsx
++++ b/packages/app/src/screens/settings/metadata-generation-page.tsx
+@@ -22,7 +22,7 @@ import { buildSelectableProviderSelectorProviders } from "@/provider-selection/p
+ import { useHostFeature } from "@/runtime/host-features";
+ import { settingsStyles } from "@/styles/settings";
+ 
+-const METADATA_GENERATION_DOCS_URL = "https://paseo.sh/docs/metadata-generation";
++const METADATA_GENERATION_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
+ type SelectionMode = "automatic" | "preferred";
+ 
+ function MetadataInstructionsSheet({

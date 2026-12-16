@@ -41,15 +41,19 @@ type KeyMap struct {
 	}
 
 	Chat struct {
-		NewSession     key.Binding
-		AddAttachment  key.Binding
-		Cancel         key.Binding
-		Tab            key.Binding
-		Details        key.Binding
-		TogglePills    key.Binding
-		ToggleSidebar  key.Binding
-		PillLeft       key.Binding
-		PillRight      key.Binding
+		NewSession    key.Binding
+		AddAttachment key.Binding
+		Cancel        key.Binding
+		Tab           key.Binding
+		Details       key.Binding
+		TogglePills   key.Binding
+		ToggleSidebar key.Binding
+		PillLeft      key.Binding
+		PillRight     key.Binding
+		// QueueRemove and QueueEdit act on the selected prompt in the
+		// expanded queue list, before it runs.
+		QueueRemove    key.Binding
+		QueueEdit      key.Binding
 		Down           key.Binding
 		Up             key.Binding
 		UpDown         key.Binding
@@ -80,16 +84,19 @@ type KeyMap struct {
 	}
 
 	// Global key maps
-	Quit       key.Binding
-	Help       key.Binding
-	Commands   key.Binding
-	Models     key.Binding
-	Suspend    key.Binding
-	Sessions   key.Binding
-	Tab        key.Binding
-	ToggleYolo key.Binding
-	ShiftTab   key.Binding
-	ModeMenu   key.Binding
+	Quit     key.Binding
+	Help     key.Binding
+	Commands key.Binding
+	Models   key.Binding
+	Suspend  key.Binding
+	Sessions key.Binding
+	// CopySelection copies a selected range of text to the clipboard. It
+	// never quits.
+	CopySelection key.Binding
+	Tab           key.Binding
+
+	ShiftTab key.Binding
+	ModeMenu key.Binding
 }
 
 func DefaultKeyMap() KeyMap {
@@ -118,13 +125,13 @@ func DefaultKeyMap() KeyMap {
 			key.WithKeys("ctrl+s"),
 			key.WithHelp("ctrl+s", "sessions"),
 		),
+		CopySelection: key.NewBinding(
+			key.WithKeys("ctrl+insert"),
+			key.WithHelp("ctrl+insert", "copy selection"),
+		),
 		Tab: key.NewBinding(
 			key.WithKeys("tab"),
 			key.WithHelp("tab", "change focus"),
-		),
-		ToggleYolo: key.NewBinding(
-			key.WithKeys("ctrl+y"),
-			key.WithHelp("ctrl+y", "toggle yolo"),
 		),
 		ShiftTab: key.NewBinding(
 			key.WithKeys("shift+tab"),
@@ -241,6 +248,14 @@ func DefaultKeyMap() KeyMap {
 	km.Chat.PillRight = key.NewBinding(
 		key.WithKeys("right"),
 		key.WithHelp("←/→", "switch section"),
+	)
+	km.Chat.QueueRemove = key.NewBinding(
+		key.WithKeys("x", "delete"),
+		key.WithHelp("x", "remove queued"),
+	)
+	km.Chat.QueueEdit = key.NewBinding(
+		key.WithKeys("e"),
+		key.WithHelp("e", "edit queued"),
 	)
 
 	km.Chat.Down = key.NewBinding(

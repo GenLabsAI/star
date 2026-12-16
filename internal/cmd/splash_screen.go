@@ -99,7 +99,6 @@ func (w *launcherScreenWriter) Write(p []byte) (int, error) {
 					continue
 				}
 				// Forward a leave, and the enter that follows one, below.
-				break
 			case isAltScreenPrefix(rest):
 				// The rest of the sequence is in the next write.
 				w.held = append(w.held, rest...)

@@ -1,0 +1,26 @@
+diff --git a/packages/app/src/onboarding/internal/onboarding-instance.ts b/packages/app/src/onboarding/internal/onboarding-instance.ts
+index d6f7345..2315dbf 100644
+--- a/packages/app/src/onboarding/internal/onboarding-instance.ts
++++ b/packages/app/src/onboarding/internal/onboarding-instance.ts
+@@ -3,8 +3,20 @@ import { createOnboardingModel, type OnboardingModel } from "./model";
+ 
+ let instance: OnboardingModel | null = null;
+ 
++/**
++ * Star Desktop opens ready to go: setup is a Settings action, never a first-run
++ * gate. The completion record still remembers a reopened setup that someone
++ * finished or skipped, but a missing record no longer means "show the wizard",
++ * so a fresh install lands on its projects instead of on appearance, providers,
++ * projects, orchestration and phone pairing.
++ */
++const starCompletion = {
++  isCompleted: async (): Promise<boolean> => true,
++  markCompleted: (): Promise<void> => asyncStorageOnboardingCompletion.markCompleted(),
++};
++
+ /** The app's one setup model, created on first use so storage is read once per launch. */
+ export function getOnboardingModel(): OnboardingModel {
+-  instance ??= createOnboardingModel({ storage: asyncStorageOnboardingCompletion });
++  instance ??= createOnboardingModel({ storage: starCompletion });
+   return instance;
+ }

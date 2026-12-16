@@ -37,7 +37,7 @@ anywhere, not just in `~/bin`; a core run with no launcher information (a
 checkout, `go run`) falls back to `star`, but it never replaces an entry
 that already names a real file.
 
-`star paseo` still writes the entry for a Paseo home the launcher does not
+`star desktop` still writes the entry for a Paseo home the launcher does not
 manage, merging into whatever is already there: other providers, the daemon
 settings and the `features.webUi` flag all survive. `star paseo --check`
 exits non-zero unless it is wired, and `star paseo --print` shows the entry
@@ -68,7 +68,11 @@ launcher:
 3. adds a Start Menu entry on Windows (silent installs skip it).
 
 Every later `star` launch repeats the wiring, so a config Paseo rewrote, or
-an install that moved, is repaired without the user doing anything.
+an install that moved, is repaired without the user doing anything. The same
+launch also replaces an older desktop app with the latest Paseo release, in
+step with the core update, and prints one line saying what it did or why it
+could not. `star --auto-update off` stops both updates and stays off across
+restarts.
 
 Everything happens in the background on `~/bin/desktop.log`, so the terminal
 stays with the Star TUI.
@@ -90,7 +94,7 @@ paseo daemon start
 ```
 
 The page is served from the same origin as the API and its WebSocket, so it
-connects back to that daemon by itself. See `demo/paseo-star/` for a
+connects back to that daemon by itself. See `demo/star-desktop/` for a
 Star-scoped setup.
 
 ## No auth step
@@ -107,16 +111,16 @@ without one, prompts come back with "agent is not configured".
 
 Nothing here is built by this repo's pipeline: installers come from Paseo's
 own releases, and the Star side is only the config entry the launcher writes
-and `star paseo` repairs.
+and `star desktop` repairs.
 
 ## Troubleshooting
 
 - **No Star in Paseo's provider list.** Paseo was already open before Star
   wired itself in: reopen the app (or `paseo reload`). To wire it without
-  reopening, run `star paseo`.
+  reopening, run `star desktop`.
 - **"Failed to spawn agent".** The launcher moved after the entry was
   written: run `star` once to rewrite its path, then reopen Paseo.
-- **`star paseo` says the config is not valid JSON.** Paseo's config is
+- **`star desktop` says the config is not valid JSON.** Paseo's config is
   shared state, so the command refuses to rewrite a file it cannot read.
   Fix or move the file, then run it again.
 - **The desktop app never appears.** Check `~/bin/desktop.log`.

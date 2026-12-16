@@ -39,9 +39,7 @@ type countingWorkspace struct {
 
 	ready          bool
 	agentBusy      bool
-	yolo           bool
 	permMode       permission.Mode
-	skip           bool
 	queued         []string
 	model          workspace.AgentModel
 	lspStates      map[string]workspace.LSPClientInfo
@@ -102,34 +100,11 @@ func (w *countingWorkspace) PermissionSetMode(mode permission.Mode) {
 	w.permMode = mode
 }
 
-func (w *countingWorkspace) PermissionSkipRequests() bool {
-	return w.skip
-}
-
-func (w *countingWorkspace) PermissionSetSkipRequests(skip bool) {
-	w.skip = skip
-}
-
-func (w *countingWorkspace) PermissionSessionSkipRequests(sessionID string) bool {
-	return w.PermissionSessionMode(sessionID).SkipsPrompts()
-}
-
-func (w *countingWorkspace) PermissionSetSessionSkipRequests(sessionID string, skip bool) {
-	mode := permission.ModeNormal
-	if skip {
-		mode = permission.ModeYolo
-	}
-	w.PermissionSetSessionMode(sessionID, mode)
-}
-
 func (w *countingWorkspace) PermissionSessionMode(sessionID string) permission.Mode {
 	if sessionID != "" {
 		if mode, ok := w.sessionModes[sessionID]; ok {
 			return mode
 		}
-	}
-	if w.permMode == "" {
-		return permission.ModeNormal
 	}
 	return w.permMode
 }
@@ -264,7 +239,7 @@ func pinTTLs(t *testing.T) {
 // invalidation (not startup staleness) can trigger refresh dispatches.
 func warmCaches(m *UI, busy bool) {
 	m.agentBusyCache.set(busy)
-	m.modeCache.set(permission.ModeNormal)
+	m.modeCache.set("")
 	m.agentReady = true
 	m.promptQueueCheckedAt = time.Now()
 	m.lspCheckedAt = time.Now()
@@ -316,7 +291,7 @@ func TestUpdateDoesNotProbeWorkspacePerMessage(t *testing.T) {
 }
 
 // TestReadsNeverProbeWorkspace pins the read side of the invariant: the
-// busy/yolo getters used by render paths serve the memoized value and never
+// busy/mode getters used by render paths serve the memoized value and never
 // probe, so View can never block on HTTP.
 func TestReadsNeverProbeWorkspace(t *testing.T) {
 	pinTTLs(t)
@@ -434,39 +409,39 @@ func TestSessionSwitchRefreshesQueueAndBusy(t *testing.T) {
 	require.Equal(t, []string{"a", "b"}, m.promptQueue.Items())
 }
 
-// TestToggleYoloWritesThroughCache: both permission-mode toggle paths share
+// TestToggleModeWritesThroughCache: both permission-mode toggle paths share
 // toggleMode, which must write the known new value through the cache —
 // no invalidation, no re-probe.
-func TestToggleYoloWritesThroughCache(t *testing.T) {
+func TestToggleModeWritesThroughCache(t *testing.T) {
 	pinTTLs(t)
 
-	ws := &countingWorkspace{ready: true, permMode: permission.ModeNormal}
+	ws := &countingWorkspace{ready: true}
 	m := newBusyUI(ws)
 
-	got := m.toggleMode(permission.ModeYolo)
+	got := m.toggleMode(permission.ModeSysadmin)
 	require.True(t, got)
 	require.Equal(t, 1, ws.permSetCalls)
 	readsAfterToggle := ws.permCalls
 	require.Equal(t, 1, readsAfterToggle, "toggle reads the authoritative value exactly once")
 
-	require.Equal(t, permission.ModeYolo, m.permModeCached(), "the new value must be served from the cache")
+	require.Equal(t, permission.ModeSysadmin, m.permModeCached(), "the new value must be served from the cache")
 	require.True(t, m.modeCache.fresh(busyCacheTTL), "write-through must stamp the cache fresh")
 	m.permModeCached()
 	require.Equal(t, readsAfterToggle, ws.permCalls, "reads after the toggle must not re-probe")
 
-	got = m.toggleMode(permission.ModeYolo)
+	got = m.toggleMode(permission.ModeSysadmin)
 	require.False(t, got)
-	require.Equal(t, permission.ModeNormal, m.permModeCached())
+	require.Empty(t, m.permModeCached(), "toggling the active mode off returns to plain coding")
 }
 
-// TestLocalYoloToggleSupersedesInFlightProbe pins the generation bump in
+// TestLocalModeToggleSupersedesInFlightProbe pins the generation bump in
 // toggleMode: a busy/permission probe dispatched before the toggle carries
 // the old generation. Without advancing busyFetchGen its stale result would
 // land with a still-matching generation and clobber the just-toggled value.
-func TestLocalYoloToggleSupersedesInFlightProbe(t *testing.T) {
+func TestLocalModeToggleSupersedesInFlightProbe(t *testing.T) {
 	pinTTLs(t)
 
-	ws := &countingWorkspace{ready: true, permMode: permission.ModeNormal}
+	ws := &countingWorkspace{ready: true}
 	m := newBusyUI(ws)
 	warmCaches(m, false)
 
@@ -474,15 +449,15 @@ func TestLocalYoloToggleSupersedesInFlightProbe(t *testing.T) {
 	m.busyFetchInFlight = true
 	staleGen := m.busyFetchGen
 
-	require.True(t, m.toggleMode(permission.ModeYolo))
+	require.True(t, m.toggleMode(permission.ModeSysadmin))
 	require.NotEqual(t, staleGen, m.busyFetchGen,
 		"toggle must advance the busy generation to supersede in-flight probes")
-	require.Equal(t, permission.ModeYolo, m.permModeCached(), "toggle must write the new value through the cache")
+	require.Equal(t, permission.ModeSysadmin, m.permModeCached(), "toggle must write the new value through the cache")
 
-	// The stale probe (old generation, old mode=normal) lands.
+	// The stale probe (old generation, old plain mode) lands.
 	m.busyFetchInFlight = true
-	cmds := m.applyBusyState(busyStateMsg{gen: staleGen, mode: permission.ModeNormal})
-	require.Equal(t, permission.ModeYolo, m.permModeCached(),
+	cmds := m.applyBusyState(busyStateMsg{gen: staleGen, mode: ""})
+	require.Equal(t, permission.ModeSysadmin, m.permModeCached(),
 		"stale probe must not overwrite the freshly toggled value")
 	require.NotEmpty(t, cmds, "stale probe must re-dispatch an authoritative refresh")
 	require.True(t, m.busyFetchInFlight, "re-dispatched refresh must be in flight")
@@ -529,7 +504,8 @@ func TestCancelAgentClearsQueueFromCachedCount(t *testing.T) {
 	ws.resetCounters()
 
 	cmd := m.cancelAgent()
-	require.Nil(t, cmd)
+	require.Contains(t, statusText(t, cmd), "Cleared 1 queued message",
+		"clearing a queue tells the user what it dropped")
 	require.Equal(t, 1, ws.clearQueueCalls, "esc with a queue must clear it")
 	require.Zero(t, ws.queuedCalls, "the decision must use the cached count, not a probe")
 	require.Zero(t, ws.queueListCalls, "the decision must use the cached count, not a probe")
@@ -990,35 +966,32 @@ func TestLSPEventRefreshIsOffThreadAndDeduped(t *testing.T) {
 	require.Equal(t, 2, ws.lspStateCalls, "one fetch plus the queued re-fetch")
 }
 
-// TestRemoteYoloToggleUpdatesEditorPrompt pins the second fix: when an
-// asynchronous busy-state refresh reports a yolo mode different from the
+// TestRemoteModeToggleUpdatesEditorPrompt pins the second fix: when an
+// asynchronous busy-state refresh reports a named mode different from the
 // cached one (a remote toggle), applyBusyState must update the textarea
 // prompt function too, not just the cache — otherwise the prompt icon/style
 // keeps rendering the old mode.
-func TestRemoteYoloToggleUpdatesEditorPrompt(t *testing.T) {
+func TestRemoteModeToggleUpdatesEditorPrompt(t *testing.T) {
 	pinTTLs(t)
 
 	ws := &countingWorkspace{ready: true}
 	m := newBusyUI(ws)
 	m.textarea.Focus()
 	m.textarea.SetWidth(40)
-	m.yoloCache.set(false)
-	m.modeCache.set(permission.ModeNormal)
-	m.setEditorPrompt(permission.ModeNormal)
-	normalPrompt := ansi.Strip(m.textarea.View())
+	m.modeCache.set("")
+	m.setEditorPrompt("")
+	plainPrompt := ansi.Strip(m.textarea.View())
 
-	// A remote toggle flips yolo on; delivered via an off-thread refresh.
-	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, mode: permission.ModeYolo})
-	require.Equal(t, permission.ModeYolo, m.permModeCached(), "the refresh must write the new mode through the cache")
-	yoloPrompt := ansi.Strip(m.textarea.View())
-	require.NotEqual(t, normalPrompt, yoloPrompt,
-		"a remote yolo toggle must change the rendered editor prompt")
-	require.Contains(t, yoloPrompt, "!",
-		"the yolo prompt icon must render after a remote toggle")
+	// A remote toggle picks sysadmin; delivered via an off-thread refresh.
+	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, mode: permission.ModeSysadmin})
+	require.Equal(t, permission.ModeSysadmin, m.permModeCached(), "the refresh must write the new mode through the cache")
+	sysadminPrompt := ansi.Strip(m.textarea.View())
+	require.NotEqual(t, plainPrompt, sysadminPrompt,
+		"a remote mode toggle must change the rendered editor prompt")
 
-	// Flipping back off must restore the normal prompt.
-	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, mode: permission.ModeNormal})
-	require.Equal(t, permission.ModeNormal, m.permModeCached())
-	require.Equal(t, normalPrompt, ansi.Strip(m.textarea.View()),
-		"toggling yolo off must restore the normal editor prompt")
+	// Flipping back off must restore the plain prompt.
+	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, mode: ""})
+	require.Empty(t, m.permModeCached())
+	require.Equal(t, plainPrompt, ansi.Strip(m.textarea.View()),
+		"toggling the named mode off must restore the plain editor prompt")
 }

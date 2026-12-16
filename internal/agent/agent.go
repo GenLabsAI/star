@@ -231,6 +231,10 @@ type SessionAgent interface {
 	QueuedPrompts(sessionID string) int
 	QueuedPromptsList(sessionID string) []string
 	ClearQueue(sessionID string)
+	// RemoveQueuedPrompt removes one queued prompt by the position the
+	// user sees and returns its text, so a waiting prompt can be dropped
+	// or edited before it runs.
+	RemoveQueuedPrompt(sessionID string, index int) (string, bool)
 	AddNote(sessionID, text string)
 	Summarize(context.Context, string, Model, string, fantasy.ProviderOptions, func(context.Context, *fantasy.ProviderError) error) error
 	RestoreSummarize(context.Context, string) error
@@ -1655,10 +1659,9 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (result *
 			}}
 		} else {
 			// The yeehaw autopilot asked to stop (TERMINATE_YEEHAW_LOOP) or
-			// the loop detector fired. Revert the session to normal so the
-			// UI badge and editor recover when the user returns to finished
-			// work.
-			a.permissions.SetSessionMode(call.SessionID, permission.ModeNormal)
+			// the loop detector fired. Drop the named mode so the UI badge
+			// and editor recover when the user returns to finished work.
+			a.permissions.SetSessionMode(call.SessionID, "")
 		}
 	}
 	if len(queuedMessages) == 0 {
@@ -1798,14 +1801,14 @@ func buildYeehawTranscript(msgs []message.Message) string {
 				b.WriteString("\n\n")
 			}
 			for _, tc := range m.ToolCalls() {
-				b.WriteString(fmt.Sprintf("[Tool Call: %s]\n", tc.Name))
+				fmt.Fprintf(&b, "[Tool Call: %s]\n", tc.Name)
 				// don't truncate tool inputs to give the autopilot visibility
 				input := tc.Input
-				b.WriteString(fmt.Sprintf("Input: %s\n\n", input))
+				fmt.Fprintf(&b, "Input: %s\n\n", input)
 			}
 		case message.Tool:
 			for _, tr := range m.ToolResults() {
-				b.WriteString(fmt.Sprintf("[Tool Result: %s]\n", tr.Name))
+				fmt.Fprintf(&b, "[Tool Result: %s]\n", tr.Name)
 				out := tr.Content
 				// truncate tool outputs to 1000 chars - we want to see exit codes and match counts but not whole files
 				if len(out) > 1000 {
@@ -3380,6 +3383,51 @@ func (a *sessionAgent) ClearQueue(sessionID string) {
 		slog.Debug("Clearing queued prompts", "session_id", sessionID)
 		a.clearQueueAndNotify(sessionID)
 	}
+}
+
+// RemoveQueuedPrompt removes the queued prompt at the position the user
+// sees: the index counts only the prompts QueuedPromptsList shows, so hidden
+// continuations never shift it. It takes the session's dispatch lock so the
+// removal is ordered against a concurrent drain, and settles the removed
+// call like a cleared one, so a caller waiting on its RunID is not left
+// hanging.
+func (a *sessionAgent) RemoveQueuedPrompt(sessionID string, index int) (string, bool) {
+	if index < 0 {
+		return "", false
+	}
+	mu := a.sessionMu(sessionID)
+	mu.Lock()
+	queued, ok := a.messageQueue.Get(sessionID)
+	if !ok {
+		mu.Unlock()
+		return "", false
+	}
+	at, visible := -1, 0
+	for i, call := range queued {
+		if call.HiddenUserMessage {
+			continue
+		}
+		if visible == index {
+			at = i
+			break
+		}
+		visible++
+	}
+	if at < 0 {
+		mu.Unlock()
+		return "", false
+	}
+	removed := queued[at]
+	kept := slices.Delete(slices.Clone(queued), at, at+1)
+	if len(kept) == 0 {
+		a.messageQueue.Del(sessionID)
+	} else {
+		a.messageQueue.Set(sessionID, kept)
+	}
+	mu.Unlock()
+	slog.Debug("Removed queued prompt", "session_id", sessionID, "index", index)
+	a.settleDroppedCalls([]SessionAgentCall{removed})
+	return removed.Prompt, true
 }
 
 // AddNote keeps text for the session's next prompt, which the agent reads

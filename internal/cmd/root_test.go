@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/crush/internal/proto"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
 
@@ -39,12 +40,52 @@ func TestHasTerminal(t *testing.T) {
 // mode, where a project the server already has open keeps its mode: -yy must
 // not claim sysadmin mode it did not get, and a project an earlier client
 // left in sysadmin mode must not run that way without a word.
+// TestWarnRemovedModeFlags covers item 5 of issue #72: a flag for a removed
+// mode says plainly that the mode is gone and names what to use instead. It
+// must not be silent, and it must not stop the run.
+func TestWarnRemovedModeFlags(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		args       []string
+		wantYolo   bool
+		wantNormal bool
+	}{
+		{"nothing", nil, false, false},
+		{"-y", []string{"-y"}, true, false},
+		{"--yolo", []string{"--yolo"}, true, false},
+		{"--normal", []string{"--normal"}, false, true},
+		{"-yy still selects sysadmin", []string{"-yy"}, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cmd := &cobra.Command{Use: "star"}
+			cmd.Flags().CountP("yolo", "y", "")
+			cmd.Flags().Bool("normal", false, "")
+			var out bytes.Buffer
+			cmd.SetErr(&out)
+			require.NoError(t, cmd.ParseFlags(tt.args))
+
+			warnRemovedModeFlags(cmd)
+
+			require.Equal(t, tt.wantYolo, strings.Contains(out.String(), "yolo mode is gone"), out.String())
+			require.Equal(t, tt.wantNormal, strings.Contains(out.String(), "normal mode is gone"), out.String())
+			if tt.wantYolo || tt.wantNormal {
+				require.Contains(t, out.String(), "never asks for permission",
+					"the warning must say what happens instead")
+			}
+		})
+	}
+}
+
 func TestWarnPermissionMode(t *testing.T) {
 	t.Parallel()
 
 	const (
-		normal   = proto.WorkspacePermissionModeNormal
-		yolo     = proto.WorkspacePermissionModeYolo
+		plan     = proto.WorkspacePermissionModePlan
+		yeehaw   = proto.WorkspacePermissionModeYeehaw
 		sysadmin = proto.WorkspacePermissionModeSysadmin
 	)
 	tests := []struct {
@@ -53,15 +94,13 @@ func TestWarnPermissionMode(t *testing.T) {
 		wantKept          bool
 		wantSysadmin      bool
 	}{
-		{"normal", normal, normal, false, false},
+		{"plain", "", "", false, false},
+		{"plan", plan, plan, false, false},
 		{"sysadmin granted", sysadmin, sysadmin, false, true},
-		{"sysadmin left by another client", normal, sysadmin, true, true},
-		{"sysadmin asked of a normal project", sysadmin, normal, true, false},
-		{"yolo asked of a normal project", yolo, normal, true, false},
-		{"server too old to report the mode", sysadmin, "", false, true},
-		{"default mode left to the server", "", yolo, false, false},
+		{"sysadmin left by another client", yeehaw, sysadmin, true, true},
+		{"sysadmin asked of a plan project", sysadmin, plan, true, false},
+		{"yeehaw asked of a plan project", yeehaw, plan, true, false},
 		{"default mode is sysadmin", "", sysadmin, false, true},
-		{"default mode on a server too old to report it", "", "", false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

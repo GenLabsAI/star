@@ -66,7 +66,8 @@ import (
 	"charm.land/fantasy/providers/openaicompat"
 	"charm.land/fantasy/providers/openrouter"
 	"charm.land/fantasy/providers/vercel"
-	openaisdk "github.com/charmbracelet/openai-go/option"
+	openaisdk "github.com/charmbracelet/openai-go"
+	openaioption "github.com/charmbracelet/openai-go/option"
 	"github.com/qjebbs/go-jsons"
 )
 
@@ -153,6 +154,9 @@ type Coordinator interface {
 	QueuedPrompts(sessionID string) int
 	QueuedPromptsList(sessionID string) []string
 	ClearQueue(sessionID string)
+	// RemoveQueuedPrompt removes one queued prompt by the position the
+	// user sees and returns its text.
+	RemoveQueuedPrompt(sessionID string, index int) (string, bool)
 	AddNote(sessionID, text string)
 	Summarize(context.Context, string, string) error
 	RestoreSummarize(context.Context, string) error
@@ -1577,10 +1581,37 @@ func (t stripAPIKeyTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	return base.RoundTrip(clone)
 }
 
+// streamUsageKey holds the last usage a stream reported. A gateway can
+// send text after the usage chunk, and that chunk carries no usage; the
+// parked value keeps the real counts instead of zero.
+const streamUsageKey = "star:last-stream-usage"
+
+// keepStreamUsage reads streamed usage like fantasy's default parser, but
+// keeps the counts an earlier chunk reported. A streamed reply asks for
+// usage with stream_options.include_usage, and the gateway sends that usage
+// after finish_reason; text can follow it, and that later chunk has no
+// usage. The default parser replaces the counts with zero on every chunk,
+// so the turn would price at zero. Reading continues to [DONE], so the
+// trailing text is kept too.
+func keepStreamUsage(chunk openaisdk.ChatCompletionChunk, ctx map[string]any, metadata fantasy.ProviderMetadata) (fantasy.Usage, fantasy.ProviderMetadata) {
+	if chunk.Usage.TotalTokens > 0 {
+		usage, meta := openai.DefaultStreamUsageFunc(chunk, ctx, metadata)
+		ctx[streamUsageKey] = usage
+		return usage, meta
+	}
+	if last, ok := ctx[streamUsageKey].(fantasy.Usage); ok {
+		return last, metadata
+	}
+	return fantasy.Usage{}, metadata
+}
+
 func (c *coordinator) buildOpenaiProvider(baseURL, apiKey string, headers map[string]string, token *oauth.Token, wireType catwalk.Type) (fantasy.Provider, error) {
 	opts := []openai.Option{
 		openai.WithAPIKey(apiKey),
 		openai.WithUseResponsesAPI(),
+		openai.WithLanguageModelOptions(
+			openai.WithLanguageModelStreamUsageFunc(keepStreamUsage),
+		),
 		// Whether a model speaks the Responses API comes from catwalk's
 		// model type, not from a model ID heuristic.
 		openai.WithResponsesAPIFunc(func(string) bool {
@@ -1656,6 +1687,9 @@ func (c *coordinator) buildOpenaiCompatProvider(baseURL, apiKey string, headers 
 	opts := []openaicompat.Option{
 		openaicompat.WithBaseURL(baseURL),
 		openaicompat.WithAPIKey(apiKey),
+		openaicompat.WithLanguageModelOptions(
+			openai.WithLanguageModelStreamUsageFunc(keepStreamUsage),
+		),
 	}
 
 	// Set HTTP client based on provider and debug mode.
@@ -1706,7 +1740,7 @@ func (c *coordinator) buildOpenaiCompatProvider(baseURL, apiKey string, headers 
 	}
 
 	for extraKey, extraValue := range extraBody {
-		opts = append(opts, openaicompat.WithSDKOptions(openaisdk.WithJSONSet(extraKey, extraValue)))
+		opts = append(opts, openaicompat.WithSDKOptions(openaioption.WithJSONSet(extraKey, extraValue)))
 	}
 
 	return openaicompat.New(opts...)
@@ -1988,6 +2022,10 @@ func (c *coordinator) CancelAll() {
 
 func (c *coordinator) ClearQueue(sessionID string) {
 	c.currentAgent().ClearQueue(sessionID)
+}
+
+func (c *coordinator) RemoveQueuedPrompt(sessionID string, index int) (string, bool) {
+	return c.currentAgent().RemoveQueuedPrompt(sessionID, index)
 }
 
 func (c *coordinator) AddNote(sessionID, text string) {
@@ -2538,20 +2576,11 @@ func (c *coordinator) runSubAgent(ctx context.Context, params subAgentParams) (f
 		return fantasy.ToolResponse{}, fmt.Errorf("create session: %w", err)
 	}
 
-	// A subagent works on its parent's behalf, so it inherits the parent's
-	// automatic approval. crush run approves its own session that way, and
-	// nobody would be there to answer the subagent's prompts otherwise.
-	c.permissions.InheritAutoApproval(params.SessionID, session.ID)
-
-	// Subagent sessions must also inherit the parent's permission mode.
-	// Without this, a subagent's tool calls (edit, write, bash, etc.) fall
-	// back to the global default mode and can trigger permission prompts
-	// even when the user is running in YOLO mode.
+	// Subagent sessions inherit the parent's named mode. Without this, a
+	// subagent's tool calls (edit, write, bash, etc.) fall back to the
+	// plain behaviour and can lose the parent's sysadmin or yeehaw setting.
 	parentMode := c.permissions.SessionMode(params.SessionID)
 	c.permissions.SetSessionMode(session.ID, parentMode)
-	if parentMode == permission.ModeYolo || parentMode == permission.ModeYeehaw {
-		c.permissions.AutoApproveSession(session.ID)
-	}
 
 	call, err := c.subAgentCall(params.Agent, session.ID, params.Prompt)
 	if err != nil {

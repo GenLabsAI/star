@@ -39,13 +39,17 @@ func (c *initFakeCoordinator) IsBusy() bool                                    {
 func (c *initFakeCoordinator) QueuedPrompts(string) int                        { return 0 }
 func (c *initFakeCoordinator) QueuedPromptsList(string) []string               { return nil }
 func (c *initFakeCoordinator) ClearQueue(string)                               {}
+func (c *initFakeCoordinator) RemoveQueuedPrompt(string, int) (string, bool)   { return "", false }
 func (c *initFakeCoordinator) Summarize(context.Context, string, string) error { return nil }
 func (c *initFakeCoordinator) RestoreSummarize(context.Context, string) error  { return nil }
 func (c *initFakeCoordinator) Model() agent.Model                              { return agent.Model{} }
-func (c *initFakeCoordinator) SmallModel() agent.Model                         { return agent.Model{} }
+
+func (c *initFakeCoordinator) SmallModel() agent.Model { return agent.Model{} }
+
 func (c *initFakeCoordinator) SetSessionModels(context.Context, string, map[config.SelectedModelType]config.SelectedModel) error {
 	return nil
 }
+
 func (c *initFakeCoordinator) SetSessionModel(context.Context, string, config.SelectedModel) error {
 	return nil
 }

@@ -406,6 +406,24 @@ func (b *Backend) ClearQueue(workspaceID, sessionID string) error {
 	return nil
 }
 
+// RemoveQueued removes one queued prompt by the position the user sees and
+// returns its text.
+func (b *Backend) RemoveQueued(workspaceID, sessionID string, index int) (string, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return "", err
+	}
+	coord := ws.Coordinator()
+	if coord == nil {
+		return "", ErrAgentNotInitialized
+	}
+	prompt, ok := coord.RemoveQueuedPrompt(sessionID, index)
+	if !ok {
+		return "", errors.New("no queued message at that position")
+	}
+	return prompt, nil
+}
+
 // AddNote keeps text for the session's next prompt. It does not start a run.
 func (b *Backend) AddNote(workspaceID, sessionID, text string) error {
 	ws, err := b.GetWorkspace(workspaceID)

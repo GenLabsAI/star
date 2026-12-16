@@ -96,7 +96,7 @@ func defaultPermissionsKeyMap() permissionsKeyMap {
 			key.WithHelp("tab", "next option"),
 		),
 		Select: key.NewBinding(
-			// ctrl+y is deliberately absent: it is the global yolo-mode
+			// ctrl+y is deliberately absent: it was the global mode
 			// toggle, and dialogs see keys first, so accepting it here
 			// turns "stop asking me" into "approve this one".
 			key.WithKeys("enter"),

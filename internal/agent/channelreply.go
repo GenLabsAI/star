@@ -233,11 +233,12 @@ func autoReplyDelivered(reply *config.MCPChannelReply, channel string, completed
 	return channelReplyDelivered(reply, channel, completedTools)
 }
 
-// skipsPermissionPrompts reports whether tool calls are being auto-approved
-// rather than put in front of the user, which is what makes an
-// auto-discovered reply route safe to use unasked.
+// skipsPermissionPrompts reports whether tool calls run without being put in
+// front of the user, which is what makes an auto-discovered reply route safe
+// to use unasked. Star never prompts, so it is true whenever the agent has a
+// permission service at all.
 func (a *sessionAgent) skipsPermissionPrompts() bool {
-	return a.permissions != nil && a.permissions.PermissionMode().SkipsPrompts()
+	return a.permissions != nil
 }
 
 // channelReplyText is the assistant text a channel recipient gets back for
@@ -315,11 +316,11 @@ func (a *sessionAgent) sendChannelReply(ctx context.Context, call SessionAgentCa
 	// An explicit channel_reply config is itself the consent to use the
 	// tool for replies. An auto-discovered route, however, was not
 	// explicitly opted into — only proceed when the user has turned tool
-	// prompts off altogether (yolo or sysadmin mode), so someone who has
+	// every clear of the old prompt, so someone who has
 	// declined the tool in a normal turn does not get a message sent on
 	// their behalf without consent.
 	if autoDiscovered && !a.skipsPermissionPrompts() {
-		slog.Info("Channel reply skipped: auto-discovered route requires yolo or sysadmin mode, or explicit channel_reply config",
+		slog.Info("Channel reply skipped: auto-discovered route requires an explicit channel_reply config",
 			"channel", call.Channel, "tool", tool)
 		return
 	}

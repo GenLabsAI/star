@@ -158,9 +158,9 @@ func handleOption(ctx context.Context, args []string, stdin io.Reader, stdout, s
 
 	if key == "default-mode" {
 		switch val {
-		case "normal", "yolo", "sysadmin", "plan":
+		case "plan", "sysadmin", "yeehaw":
 		default:
-			return usage(stderr, fmt.Sprintf("option: default-mode expects normal, yolo, sysadmin, or plan, got %q", val))
+			return usage(stderr, fmt.Sprintf("option: default-mode expects plan, sysadmin, or yeehaw, got %q", val))
 		}
 		o["default_mode"] = val
 		slog.Info("Option set in shell config", "key", key, "value", val)

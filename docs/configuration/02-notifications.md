@@ -5,19 +5,29 @@ description: Choose native, OSC, bell, automatic, or disabled Crush notification
 tags: Desktop notifications, native, osc, bell, disabled
 ---
 
-Crush pings your desktop when it needs you, so you can go do something else
+Star pings your desktop when it needs you, so you can go do something else
 while it works. It'll tell you when:
 
-- a tool call is asking for permission, and
-- the agent finishes its turn.
+- a run finishes,
+- a run fails, and
+- a tool call or a question needs your answer.
 
-No more staring at the terminal willing it to finish. Go make coffee.
+Local runs and cloud runs both notify. No more staring at the terminal
+willing it to finish. Go make coffee.
 
 ## When they fire
 
 Only when you're actually away: notifications are sent when the terminal
 window isn't focused _and_ your terminal supports reporting focus state. If
-you're watching, Crush stays quiet.
+you're watching, Star stays quiet.
+
+## One notification, not two
+
+Star Desktop notifies for its own sessions, through Paseo. While the desktop
+app has a session open, the terminal leaves that session's notices to it, so
+the event is announced once. Several terminal windows on the same session
+share one notice the same way: whichever gets there first is the one that
+sends it.
 
 ## Choosing a style
 

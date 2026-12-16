@@ -6,29 +6,34 @@ import (
 	"github.com/charmbracelet/crush/internal/permission"
 )
 
-// PermissionModeToProto converts an internal permission.PermissionMode to the
-// proto wire representation.
-func PermissionModeToProto(mode permission.PermissionMode) WorkspacePermissionMode {
+// PermissionModeToProto converts an internal permission.Mode to the proto
+// wire representation. The empty mode, the one Star always runs in, has no
+// wire name.
+func PermissionModeToProto(mode permission.Mode) WorkspacePermissionMode {
 	switch mode {
-	case permission.PermissionModeSysadmin:
+	case permission.ModePlan:
+		return WorkspacePermissionModePlan
+	case permission.ModeSysadmin:
 		return WorkspacePermissionModeSysadmin
-	case permission.PermissionModeYolo:
-		return WorkspacePermissionModeYolo
+	case permission.ModeYeehaw:
+		return WorkspacePermissionModeYeehaw
 	default:
-		return WorkspacePermissionModeNormal
+		return ""
 	}
 }
 
 // ProtoModeToPermission converts a proto WorkspacePermissionMode to an
-// internal permission.PermissionMode.
-func ProtoModeToPermission(mode WorkspacePermissionMode) permission.PermissionMode {
+// internal permission.Mode.
+func ProtoModeToPermission(mode WorkspacePermissionMode) permission.Mode {
 	switch mode {
+	case WorkspacePermissionModePlan:
+		return permission.ModePlan
 	case WorkspacePermissionModeSysadmin:
-		return permission.PermissionModeSysadmin
-	case WorkspacePermissionModeYolo:
-		return permission.PermissionModeYolo
+		return permission.ModeSysadmin
+	case WorkspacePermissionModeYeehaw:
+		return permission.ModeYeehaw
 	default:
-		return permission.PermissionModeNormal
+		return ""
 	}
 }
 

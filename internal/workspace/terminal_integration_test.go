@@ -51,11 +51,17 @@ func TestClientWorkspace_RunsAgentTerminals(t *testing.T) {
 	ctx := t.Context()
 
 	cwd := t.TempDir()
-	// The editor client below must sort before this one.
-	c, editor := rt.newClient(t, cwd), rt.newClient(t, cwd)
-	if c.ClientID() < editor.ClientID() {
-		c, editor = editor, c
+	// Two clients join the workspace. The TUI must sort after the editor,
+	// so a server that ignored the terminal-host flag would pick the
+	// editor and the test would catch it. The higher client ID becomes
+	// the TUI, so the ordering the test depends on always holds.
+	first := rt.newClient(t, cwd)
+	second := rt.newClient(t, cwd)
+	c, editor := first, second
+	if first.ClientID() < second.ClientID() {
+		c, editor = second, first
 	}
+	require.Greater(t, c.ClientID(), editor.ClientID())
 	wsProto, err := c.CreateWorkspace(ctx, proto.Workspace{Path: cwd, DataDir: t.TempDir()})
 	require.NoError(t, err)
 
@@ -83,7 +89,6 @@ func TestClientWorkspace_RunsAgentTerminals(t *testing.T) {
 
 	server, err := rt.srv.Backend().GetWorkspace(wsProto.ID)
 	require.NoError(t, err)
-	server.Permissions.AutoApproveSession(sess.ID)
 	tool := tools.NewTerminalTool(server.Permissions, server.Terminal, cwd, t.TempDir(), nil)
 	run := func(input string) fantasy.ToolResponse {
 		t.Helper()

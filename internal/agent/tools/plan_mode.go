@@ -38,5 +38,5 @@ func NewEnterPlanModeTool(permissions permission.Service) fantasy.AgentTool {
 }
 
 func NewExitPlanModeTool(permissions permission.Service) fantasy.AgentTool {
-	return newSetPlanModeTool(permissions, ExitPlanModeToolName, exitPlanModeDescription, "Exited Plan Mode and entered Normal Mode.", permission.ModeNormal)
+	return newSetPlanModeTool(permissions, ExitPlanModeToolName, exitPlanModeDescription, "Exited Plan Mode.", "")
 }

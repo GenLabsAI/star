@@ -159,23 +159,26 @@ func (c *recordingCoordinator) RunAccepted(ctx context.Context, _ *agent.Accepte
 	return nil, nil
 }
 
-func (c *recordingCoordinator) BeginAccepted(string) *agent.AcceptedRun { return nil }
-func (c *recordingCoordinator) Cancel(string)                           {}
-func (c *recordingCoordinator) CancelWakeup(string)                     {}
-func (c *recordingCoordinator) CancelAll()                              {}
-func (c *recordingCoordinator) IsBusy() bool                            { return false }
-func (c *recordingCoordinator) IsSessionBusy(string) bool               { return false }
-func (c *recordingCoordinator) QueuedPrompts(string) int                { return 0 }
-func (c *recordingCoordinator) QueuedPromptsList(string) []string       { return nil }
-func (c *recordingCoordinator) ClearQueue(string)                       {}
-func (c *recordingCoordinator) AddNote(string, string)                  {}
+func (c *recordingCoordinator) BeginAccepted(string) *agent.AcceptedRun       { return nil }
+func (c *recordingCoordinator) Cancel(string)                                 {}
+func (c *recordingCoordinator) CancelWakeup(string)                           {}
+func (c *recordingCoordinator) CancelAll()                                    {}
+func (c *recordingCoordinator) IsBusy() bool                                  { return false }
+func (c *recordingCoordinator) IsSessionBusy(string) bool                     { return false }
+func (c *recordingCoordinator) QueuedPrompts(string) int                      { return 0 }
+func (c *recordingCoordinator) QueuedPromptsList(string) []string             { return nil }
+func (c *recordingCoordinator) ClearQueue(string)                             {}
+func (c *recordingCoordinator) RemoveQueuedPrompt(string, int) (string, bool) { return "", false }
+func (c *recordingCoordinator) AddNote(string, string)                        {}
 func (c *recordingCoordinator) ListSettledMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
 	return nil, nil
 }
 func (c *recordingCoordinator) Summarize(context.Context, string, string) error { return nil }
 func (c *recordingCoordinator) RestoreSummarize(context.Context, string) error  { return nil }
 func (c *recordingCoordinator) Model() agent.Model                              { return agent.Model{} }
-func (c *recordingCoordinator) SmallModel() agent.Model                         { return agent.Model{} }
+
+func (c *recordingCoordinator) SmallModel() agent.Model { return agent.Model{} }
+
 func (c *recordingCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
 	return agent.Model{}, nil
 }

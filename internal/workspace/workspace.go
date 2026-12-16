@@ -200,6 +200,10 @@ type Workspace interface {
 	// agent has running for the session's tree.
 	AgentRunningBackgroundJobs(sessionID string) int
 	AgentClearQueue(sessionID string)
+	// AgentRemoveQueuedPrompt removes one queued prompt by the position
+	// the user sees and returns its text, so a waiting prompt can be
+	// dropped or edited before it runs.
+	AgentRemoveQueuedPrompt(ctx context.Context, sessionID string, index int) (string, error)
 	AgentSetMain(agentID string) error
 	AgentSummarize(ctx context.Context, sessionID, instructions string) error
 	// AgentRestoreSummarize undoes the session's most recent compaction,
@@ -231,12 +235,8 @@ type Workspace interface {
 	PermissionGrant(perm permission.PermissionRequest) bool
 	PermissionGrantPersistent(perm permission.PermissionRequest) bool
 	PermissionDeny(perm permission.PermissionRequest) bool
-	PermissionSkipRequests() bool
-	PermissionSetSkipRequests(skip bool)
 	PermissionMode() permission.Mode
 	PermissionSetMode(mode permission.Mode)
-	PermissionSessionSkipRequests(sessionID string) bool
-	PermissionSetSessionSkipRequests(sessionID string, skip bool)
 	PermissionSessionMode(sessionID string) permission.Mode
 	PermissionSetSessionMode(sessionID string, mode permission.Mode)
 

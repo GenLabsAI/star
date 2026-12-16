@@ -34,7 +34,6 @@ const (
 	InfoTypeError
 	InfoTypeUpdate
 	InfoTypePlan
-	InfoTypeYolo
 	InfoTypeSysadmin
 	InfoTypeCode
 )

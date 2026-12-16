@@ -34,6 +34,29 @@ func TestFormatTokensAndCostOmitsEstimatedPrefix(t *testing.T) {
 	require.NotContains(t, actual, "~12%")
 }
 
+// A real cloud turn cost $0.0002932. Two decimals showed $0.00, which reads
+// as free; under a cent the figure keeps enough digits to show the amount.
+func TestFormatCostShowsSmallAmounts(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, "$0.08", formatCost(0.0776608))
+	require.Equal(t, "$0.0003", formatCost(0.0002932))
+	require.Equal(t, "$0.000029", formatCost(0.000029))
+	require.Equal(t, "$0.00", formatCost(0))
+	require.NotEqual(t, "$0.00", formatCost(0.0000004))
+}
+
+func TestFormatTokensAndCostShowsSmallSpend(t *testing.T) {
+	t.Parallel()
+
+	sty := styles.CharmtonePantera()
+
+	actual := ansi.Strip(formatTokensAndCost(&sty, 1_431, 1_000_000, 0.0002932, false))
+
+	require.Contains(t, actual, "$0.0003")
+	require.NotContains(t, actual, "$0.00 ")
+}
+
 func TestStatusFitsNarrowWidth(t *testing.T) {
 	t.Parallel()
 

@@ -47,6 +47,7 @@ func (c *errorCoordinator) IsSessionBusy(string) bool                         { 
 func (c *errorCoordinator) QueuedPrompts(string) int                          { return 0 }
 func (c *errorCoordinator) QueuedPromptsList(string) []string                 { return nil }
 func (c *errorCoordinator) ClearQueue(string)                                 {}
+func (c *errorCoordinator) RemoveQueuedPrompt(string, int) (string, bool)     { return "", false }
 func (c *errorCoordinator) AddNote(string, string)                            {}
 func (c *errorCoordinator) ListSettledMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
 	return nil, nil
@@ -68,9 +69,11 @@ func (c *errorCoordinator) DiscardSummarize(context.Context, string, string) err
 func (c *errorCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
 	return agent.Model{}, nil
 }
+
 func (c *errorCoordinator) SetSessionModels(context.Context, string, map[config.SelectedModelType]config.SelectedModel) error {
 	return nil
 }
+
 func (c *errorCoordinator) SetSessionModel(context.Context, string, config.SelectedModel) error {
 	return nil
 }

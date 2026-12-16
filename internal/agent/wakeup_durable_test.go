@@ -154,10 +154,10 @@ func TestWakeupBusyRearmsOneShot(t *testing.T) {
 	before := schedBefore.Schedule.NextFireUnix
 
 	deadline := time.Now().Add(2 * time.Second)
-	for len(h.scheduled.events) < 2 && time.Now().Before(deadline) {
+	for len(h.scheduled.snapshot()) < 2 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	require.Len(t, h.scheduled.events, 2, "busy one-shot re-arms with a new scheduled event")
+	require.Len(t, h.scheduled.snapshot(), 2, "busy one-shot re-arms with a new scheduled event")
 
 	schedules, err := h.wakeup.List(context.Background())
 	require.NoError(t, err)

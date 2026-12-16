@@ -138,15 +138,19 @@ func todoList(sessionTodos []session.Todo, spinnerView string, t *styles.Styles,
 	return chat.FormatTodosList(t, sessionTodos, spinnerView, width)
 }
 
-// queueList renders the expanded queue items list.
-func queueList(queueItems []string, t *styles.Styles, width int) string {
+// queueList renders the expanded queue items list. selected marks the row
+// the queue keys act on; -1 shows no selection.
+func queueList(queueItems []string, selected int, t *styles.Styles, width int) string {
 	if len(queueItems) == 0 {
 		return ""
 	}
 
-	prefix := t.Pills.QueueItemPrefix.Render() + " "
 	lines := make([]string, 0, len(queueItems))
-	for _, item := range queueItems {
+	for idx, item := range queueItems {
+		prefix := t.Pills.QueueItemPrefix.Render() + " "
+		if idx == selected {
+			prefix = t.Pills.QueueLabel.Render(">") + " "
+		}
 		lines = append(lines, prefix+ansi.Truncate(queueItem(item, t), max(0, min(maxQueueDisplayLength, width-lipgloss.Width(prefix))), "…"))
 	}
 
@@ -438,7 +442,8 @@ func (m *UI) renderPills() {
 			// workspace_cache.go): renderPills runs on the Update/View
 			// path and must never block on a workspace round-trip.
 			if items := m.promptQueue.Items(); len(items) > 0 {
-				expandedList = queueList(items, t, contentWidth)
+				m.clampQueueSelection()
+				expandedList = queueList(items, m.queueSelected, t, contentWidth)
 			}
 		}
 	}

@@ -12,7 +12,6 @@ import (
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/lsp"
-	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/skills"
 )
 
@@ -364,30 +363,16 @@ func writePermissions(b *strings.Builder, cfg *config.ConfigStore) {
 	overrides := cfg.Overrides()
 
 	hasAllowedTools := c.Permissions != nil && len(c.Permissions.AllowedTools) > 0
-	isNonNormalMode := overrides.PermissionMode != permission.PermissionModeNormal ||
-		overrides.PermissionModeName != "" && overrides.PermissionModeName != permission.ModeNormal ||
-		overrides.SkipPermissionRequests
+	mode := overrides.PermissionMode
 
-	if !isNonNormalMode && !hasAllowedTools {
+	if mode == "" && !hasAllowedTools {
 		return
 	}
 
 	b.WriteString("[permissions]\n")
-	mode := overrides.PermissionModeName
-	if mode == "" {
-		switch overrides.PermissionMode {
-		case permission.PermissionModeSysadmin:
-			mode = permission.ModeSysadmin
-		case permission.PermissionModeYolo:
-			mode = permission.ModeYolo
-		default:
-			mode = permission.ModeNormal
-		}
+	if mode != "" {
+		fmt.Fprintf(b, "mode = %s\n", mode)
 	}
-	if overrides.SkipPermissionRequests && mode == permission.ModeNormal {
-		mode = permission.ModeYolo
-	}
-	fmt.Fprintf(b, "mode = %s\n", mode)
 	if hasAllowedTools {
 		sorted := slices.Clone(c.Permissions.AllowedTools)
 		slices.Sort(sorted)

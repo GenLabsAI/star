@@ -36,9 +36,9 @@ func (pickerTestWorkspace) Config() *config.Config {
 
 func (pickerTestWorkspace) WorkingDir() string { return "/nonexistent-crush-test-dir" }
 
-// PermissionMode reports the default mode: the commands picker asks for it
-// to decide which mode-specific commands to list.
-func (pickerTestWorkspace) PermissionMode() permission.Mode { return permission.ModeNormal }
+// PermissionMode reports the plain behaviour: the commands picker asks for
+// it to decide which mode-specific commands to list.
+func (pickerTestWorkspace) PermissionMode() permission.Mode { return "" }
 
 func newPickerTestCommon() *common.Common {
 	s := styles.CharmtonePantera()

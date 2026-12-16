@@ -442,9 +442,16 @@ func newAgentDrivenTerminalUI(t *testing.T) (*UI, *shell.InteractiveSession) {
 
 func newTerminalUIOfKind(t *testing.T, agentDriven bool, chatSessionID string) (*UI, *shell.InteractiveSession) {
 	t.Helper()
+	return newTerminalUIWithCommand(t, agentDriven, chatSessionID, "sh -c 'printf attached; sleep 30'")
+}
+
+// newTerminalUIWithCommand is [newTerminalUIOfKind] with a chosen command, for
+// tests that need the process to react to what reaches it.
+func newTerminalUIWithCommand(t *testing.T, agentDriven bool, chatSessionID, command string) (*UI, *shell.InteractiveSession) {
+	t.Helper()
 
 	u, _ := newTerminalTestUI(t)
-	session := newAgentSession(t, "sh -c 'printf attached; sleep 30'")
+	session := newAgentSession(t, command)
 	// The session watcher the attach returns is not run: it blocks until the
 	// child draws or exits, and on a slow Windows runner that can be the end
 	// of the sleep, leaving the test a dead session.
@@ -452,7 +459,7 @@ func newTerminalUIOfKind(t *testing.T, agentDriven bool, chatSessionID string) (
 		ID:          "req-" + t.Name(),
 		ToolCallID:  "call-" + t.Name(),
 		SessionID:   chatSessionID,
-		Command:     "sh -c 'printf attached; sleep 30'",
+		Command:     command,
 		AgentDriven: agentDriven,
 		Session:     session,
 	}))

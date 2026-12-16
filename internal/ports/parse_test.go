@@ -1,6 +1,7 @@
 package ports
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -105,7 +106,7 @@ func TestWithinMarksWorkspaceListeners(t *testing.T) {
 	dir := t.TempDir()
 	listeners := []Listener{
 		{Port: 1, CWD: dir},
-		{Port: 2, CWD: dir + "/sub"},
+		{Port: 2, CWD: filepath.Join(dir, "sub")},
 		{Port: 3, CWD: "/somewhere/else"},
 		{Port: 4},
 	}

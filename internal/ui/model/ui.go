@@ -36,6 +36,7 @@ import (
 	agenttools "github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/app"
+	"github.com/charmbracelet/crush/internal/attention"
 	"github.com/charmbracelet/crush/internal/clipboard"
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/compaction"
@@ -614,7 +615,10 @@ type UI struct {
 	// promptQueue is what the queue pill shows. Its server side is
 	// event-driven with a TTL backstop, fetched off-thread by
 	// dispatchPromptQueueRefresh (see workspace_cache.go).
-	promptQueue          promptQueue
+	promptQueue promptQueue
+	// queueSelected is the row the queue keys act on in the expanded
+	// queue list.
+	queueSelected        int
 	promptQueueCheckedAt time.Time
 	promptQueueInFlight  bool
 	// promptQueueGen is bumped by every queue state transition; an
@@ -626,11 +630,7 @@ type UI struct {
 	// mode). Reads never probe; refreshes happen off-thread (see
 	// workspace_cache.go).
 	agentBusyCache    ttlCache
-	yoloCache         ttlCache
 	busyFetchInFlight bool
-	// cycleYolo records whether the Shift+Tab cycle owns YOLO, so an
-	// explicit toggle can hand ownership back to the user.
-	cycleYolo bool
 	// agentReady / agentModel memoize the coordinator readiness and
 	// selected model (AgentIsReady/AgentModel are synchronous HTTP GETs in
 	// client/server mode, and modelInfo renders them every frame). Seeded
@@ -1031,6 +1031,84 @@ func (m *UI) sendNotification(n notification.Notification) tea.Cmd {
 	return m.notifyBackend.Send(n)
 }
 
+// notifyAttention tells the user that a run finished, failed, or stopped to
+// ask something, once. It stays quiet when the user is watching, when Star
+// Desktop is showing the session (Paseo sends that notice itself), and when
+// another Star process already claimed the event.
+func (m *UI) notifyAttention(e attention.Event, n notification.Notification) tea.Cmd {
+	if !m.shouldSendNotification() {
+		return nil
+	}
+	dir := attention.Dir()
+	if attention.DesktopActive(dir, e.SessionID) {
+		slog.Debug("Star Desktop is showing the session; leaving the notice to it",
+			"session", e.SessionID, "kind", e.Kind)
+		return nil
+	}
+	if !attention.Claim(dir, e) {
+		slog.Debug("Another Star process already sent the notice",
+			"session", e.SessionID, "kind", e.Kind)
+		return nil
+	}
+	return m.notifyBackend.Send(n)
+}
+
+// notifyRunComplete reports the end of a run. RunComplete is the one event
+// both local and cloud turns end through, so both kinds of run notify alike,
+// and a failed run is a moment the user needs rather than silence.
+func (m *UI) notifyRunComplete(rc notify.RunComplete) tea.Cmd {
+	if rc.Cancelled {
+		// The user ended this run; they do not need telling.
+		return nil
+	}
+	label := m.sessionLabel(rc.SessionID)
+	e := attention.Event{
+		SessionID: rc.SessionID,
+		TurnID:    cmp.Or(rc.MessageID, rc.RunID),
+	}
+	if rc.Error != "" {
+		e.Kind = attention.KindFailed
+		return m.notifyAttention(e, notification.Notification{
+			Title:   "Star could not finish a run",
+			Message: fmt.Sprintf("A run failed in \"%s\": %s", label, shortReason(rc.Error)),
+		})
+	}
+	e.Kind = attention.KindDone
+	return m.notifyAttention(e, notification.Notification{
+		Title:   "Star finished a run",
+		Message: fmt.Sprintf("Agent's turn completed in \"%s\"", label),
+	})
+}
+
+// sessionLabel names the session a notice is about. The open session's title
+// is free; another session is named by its short ID instead of a workspace
+// call on the update path.
+func (m *UI) sessionLabel(sessionID string) string {
+	if m.session != nil && m.session.ID == sessionID && m.session.Title != "" {
+		return m.session.Title
+	}
+	if sessionID == "" {
+		return "a session"
+	}
+	short := sessionID
+	if len(short) > 8 {
+		short = short[:8]
+	}
+	return "session " + short
+}
+
+// shortReason reduces an error to one line that fits a notification.
+func shortReason(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if len(s) > 160 {
+		s = s[:160] + "..."
+	}
+	return s
+}
+
 // selectNotificationBackend chooses the appropriate notification backend based
 // on terminal capabilities, environment, and user configuration. This is a pure
 // function that should be called once during initialization or when capabilities
@@ -1281,9 +1359,19 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 	case pubsub.Event[notify.RunComplete]:
+		// A failed turn leaves its queued prompts in the agent's queue;
+		// say so instead of letting them look sent.
+		if msg.Payload.Error != "" {
+			if n := m.promptQueue.Shown(); n > 0 {
+				cmds = append(cmds, util.ReportWarn(fmt.Sprintf("The turn failed. %d queued message(s) are still waiting; they run after your next message.", n)))
+			}
+		}
 		m.clearCloudTurn(msg.Payload.SessionID)
 		m.endPendingTurn(msg.Payload.SessionID)
 		if cmd := m.handlePlanHandoff(msg.Payload); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		if cmd := m.notifyRunComplete(msg.Payload); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	case pubsub.Event[pubsub.WakeupScheduledEvent]:
@@ -1308,6 +1396,8 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, m.applyBusyState(msg)...)
 	case promptQueueMsg:
 		cmds = append(cmds, m.applyPromptQueue(msg)...)
+	case queuedPromptRemovedMsg:
+		cmds = append(cmds, m.applyQueuedPromptRemoved(msg)...)
 	case lspStatesMsg:
 		if cmd := m.applyLSPStates(msg); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -1650,8 +1740,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.openPermissionsDialog(msg.Payload); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
-		if cmd := m.sendNotification(notification.Notification{
-			Title:   "Crush is waiting...",
+		if cmd := m.notifyAttention(attention.Event{
+			SessionID: msg.Payload.SessionID,
+			Kind:      attention.KindNeedsAnswer,
+			TurnID:    msg.Payload.ID,
+		}, notification.Notification{
+			Title:   "Star needs your answer",
 			Message: fmt.Sprintf("Permission required to execute \"%s\"", msg.Payload.ToolName),
 		}); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -1676,8 +1770,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break // a replay of the batch the form already shows
 		}
 		m.chat.ScrollToBottom()
-		if cmd := m.sendNotification(notification.Notification{
-			Title:   "Crush is waiting...",
+		if cmd := m.notifyAttention(attention.Event{
+			SessionID: msg.Payload.SessionID,
+			Kind:      attention.KindNeedsAnswer,
+			TurnID:    msg.Payload.ID,
+		}, notification.Notification{
+			Title:   "Star needs your answer",
 			Message: fmt.Sprintf("%d questions need your input", len(msg.Payload.Questions)),
 		}); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -2316,8 +2414,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.summarizingNote == "" && !m.bangMode && m.mode != uiInputModePlan {
 			switch m.permModeCached() {
-			case permission.ModeYolo:
-				m.textarea.Placeholder = "Go crazy"
 			case permission.ModeSysadmin:
 				m.textarea.Placeholder = "Sysadmin mode!"
 			}
@@ -3143,17 +3239,6 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		cmds = append(cmds, m.forkSession(m.session.ID, msg.MessageID))
 
 	// Command dialog messages.
-	case dialog.ActionToggleYoloMode:
-		if m.mode == uiInputModePlan {
-			// Same as Ctrl+Y in plan mode: YOLO only exists as YOLO
-			// coding, so activating it leaves plan mode.
-			if cmd := m.switchPlanToYolo(); cmd != nil {
-				cmds = append(cmds, cmd)
-			}
-		} else {
-			cmds = append(cmds, m.toggleModeAndReport(permission.ModeYolo))
-		}
-		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionSetModeYeehaw:
 		if m.yeehawActive {
 			// Toggle off: return to normal coding mode.
@@ -4205,21 +4290,6 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			}
 			cmds = append(cmds, tea.Suspend)
 			return true
-		case key.Matches(msg, m.keyMap.ToggleYolo):
-			if m.mode == uiInputModePlan {
-				// YOLO has no meaning while planning; activating it
-				// switches straight to YOLO coding.
-				if cmd := m.switchPlanToYolo(); cmd != nil {
-					cmds = append(cmds, cmd)
-				}
-				return true
-			}
-			if m.toggleMode(permission.ModeYolo) {
-				cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg}))
-			} else {
-				cmds = append(cmds, util.ReportInfo("Yolo mode disabled"))
-			}
-			return true
 		case key.Matches(msg, m.keyMap.ModeMenu) && m.modeMenuAvailable():
 			m.openModeMenu(false)
 			return true
@@ -4244,6 +4314,24 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			return m.handleDialogMsg(msg)
 		case m.focus == uiFocusTerminal:
 			return m.handleDialogMsg(msg)
+		}
+	}
+
+	// A selection is text the user asked for, so ctrl+c and ctrl+insert copy
+	// it instead of quitting, and no quit warning appears. ctrl+insert always
+	// copies and never quits; ctrl+c with nothing selected keeps the usual
+	// quit path below.
+	if !m.dialog.ContainsDialog(dialog.QuitID) {
+		copyKey := key.Matches(msg, m.keyMap.CopySelection)
+		quitKey := key.Matches(msg, m.keyMap.Quit)
+		if copyKey || quitKey {
+			if cmd, copied := m.copySelection(); copied {
+				cmds = append(cmds, cmd)
+				return tea.Batch(cmds...)
+			}
+			if copyKey {
+				return tea.Batch(cmds...)
+			}
 		}
 	}
 
@@ -4336,6 +4424,12 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 		cmds = append(cmds, m.updateInitializeView(msg)...)
 		return tea.Batch(cmds...)
 	case uiChat, uiLanding:
+		if handled, cmd := m.handleQueueListKey(msg); handled {
+			if cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+			return tea.Batch(cmds...)
+		}
 		switch m.focus {
 		case uiFocusEditor:
 			// Handle completions if open.
@@ -5232,6 +5326,9 @@ func (m *UI) ShortHelp() []key.Binding {
 			if m.pillsExpanded && hasIncompleteTodos(m.session.Todos) && m.promptQueue.Shown() > 0 {
 				binds = append(binds, k.Chat.PillLeft)
 			}
+			if m.queueListFocused() {
+				binds = append(binds, k.Chat.QueueRemove, k.Chat.QueueEdit)
+			}
 		}
 	default:
 		// TODO: other states
@@ -5330,7 +5427,6 @@ func (m *UI) FullHelp() [][]key.Binding {
 			commands,
 			k.Models,
 			k.Sessions,
-			k.ToggleYolo,
 		)
 		if hasSession {
 			mainBinds = append(mainBinds, k.Chat.NewSession, k.Chat.EndFollow)
@@ -5405,6 +5501,9 @@ func (m *UI) FullHelp() [][]key.Binding {
 			if m.pillsExpanded && hasIncompleteTodos(m.session.Todos) && m.promptQueue.Shown() > 0 {
 				binds = append(binds, []key.Binding{k.Chat.PillLeft})
 			}
+			if m.queueListFocused() {
+				binds = append(binds, []key.Binding{k.Chat.QueueRemove, k.Chat.QueueEdit})
+			}
 		}
 	default:
 		if m.session == nil {
@@ -5417,7 +5516,6 @@ func (m *UI) FullHelp() [][]key.Binding {
 					commands,
 					k.Models,
 					k.Sessions,
-					k.ToggleYolo,
 				},
 			)
 			editorBinds := []key.Binding{
@@ -6088,21 +6186,10 @@ func editorFileMsg(path string) tea.Msg {
 	}
 }
 
-// setYolo turns YOLO on or off. Turning it off goes all the way back to
-// normal, so a sysadmin session that declines YOLO really does get its
-// prompts back rather than landing one rung down.
-func (m *UI) setYolo(on bool) {
-	mode := permission.ModeNormal
-	if on {
-		mode = permission.ModeYolo
-	}
-	m.setPermissionMode(mode)
-}
-
-// toggleMode flips the permission mode between target and Normal. It reports
-// whether target is now the active mode.
+// toggleMode flips the named permission mode between target and none. It
+// reports whether target is now the active mode.
 func (m *UI) toggleMode(target permission.Mode) (enabled bool) {
-	mode := permission.ModeNormal
+	var mode permission.Mode
 	if m.com.Workspace.PermissionMode() != target {
 		mode = target
 		enabled = true
@@ -6116,33 +6203,24 @@ func permissionModeName(mode permission.Mode) string {
 	switch mode {
 	case permission.ModePlan:
 		return "plan"
-	case permission.ModeYolo:
-		return "yolo"
 	case permission.ModeYeehaw:
 		return "yeehaw"
 	case permission.ModeSysadmin:
 		return "sysadmin"
 	default:
-		return "normal"
+		return "plain"
 	}
 }
 
-// toggleModeAndReport flips the permission mode and announces where it
-// landed. Reaching a mode from the command palette shows the same badge
-// banner as reaching it from the Shift+Tab cycle, so one mode does not
-// announce itself two different ways depending on the road in. Dropping
-// back to normal is ordinary news and reads as such: it names the mode
-// rather than saying "disabled", which is a lie when the toggle landed
-// somewhere rather than switching something off.
+// toggleModeAndReport flips the named mode and announces where it landed.
+// Turning it off returns to the plain behaviour, which is ordinary news.
 func (m *UI) toggleModeAndReport(target permission.Mode) tea.Cmd {
 	if !m.toggleMode(target) {
-		return util.ReportInfo("Permission mode: " + permissionModeName(permission.ModeNormal))
+		return util.ReportInfo("Mode off: back to plain coding")
 	}
 	switch target {
 	case permission.ModeSysadmin:
 		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeSysadmin, Msg: sysadminModeBannerMsg})
-	case permission.ModeYolo:
-		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg})
 	default:
 		return util.ReportInfo("Permission mode: " + permissionModeName(target))
 	}
@@ -6164,8 +6242,6 @@ func (m *UI) setEditorPrompt(mode permission.Mode) {
 		m.textarea.SetPromptFunc(4, m.yeehawPromptFunc)
 	case permission.ModeSysadmin:
 		m.textarea.SetPromptFunc(4, m.sysadminPromptFunc)
-	case permission.ModeYolo:
-		m.textarea.SetPromptFunc(4, m.yoloPromptFunc)
 	default:
 		m.textarea.SetPromptFunc(4, m.normalPromptFunc)
 	}
@@ -6205,30 +6281,13 @@ func (m *UI) normalPromptFunc(info textarea.PromptInfo) string {
 
 // planPromptFunc marks planning with a badge beside the editor.
 
-// yoloPromptFunc returns the yolo mode editor prompt style with warning icon
-// and colored dots.
-func (m *UI) yoloPromptFunc(info textarea.PromptInfo) string {
-	t := m.com.Styles
-	if info.LineNumber == 0 {
-		if info.Focused {
-			return t.Editor.PromptYoloIconFocused.Render()
-		} else {
-			return t.Editor.PromptYoloIconBlurred.Render()
-		}
-	}
-	if info.Focused {
-		return t.Editor.PromptYoloDotsFocused.Render()
-	}
-	return t.Editor.PromptYoloDotsBlurred.Render()
-}
-
 // yeehawPromptFunc returns a faint, non-distracting prompt for the retired
 // editor while the agent runs unattended. The horse lane rendered by
 // yeehawHorseView occupies the editor region instead.
 func (m *UI) yeehawPromptFunc(info textarea.PromptInfo) string {
 	t := m.com.Styles
 	if info.LineNumber == 0 {
-		return t.Editor.PromptYoloIconBlurred.Render()
+		return t.Editor.PromptYeehawIconBlurred.Render()
 	}
 	return ""
 }
@@ -6249,51 +6308,24 @@ func (m *UI) bangPromptFunc(info textarea.PromptInfo) string {
 	return t.Editor.PromptBangDotsBlurred.Render()
 }
 
-// toggleInputMode advances the Shift+Tab cycle (code -> plan -> YOLO -> code),
-// reading the position off the current state. Sysadmin is palette-only.
+// toggleInputMode flips between code and plan. The named permission modes
+// are picked from the mode menu, not from this cycle.
 func (m *UI) toggleInputMode() tea.Cmd {
 	if m.isAgentBusy() || m.modeSwitching {
 		return util.ReportWarn("Agent is busy, please wait before switching input mode...")
 	}
 	if m.mode == uiInputModePlan {
-		// Second step: plan -> YOLO coding. A permissive mode carried into
-		// plan keeps its rung rather than being knocked down to plain YOLO.
-		if !m.yoloActive() {
-			m.setYolo(true)
-		}
 		return m.setInputMode(uiInputModeCode)
-	}
-	if m.yoloActive() {
-		// Third step: YOLO, or a palette-chosen sysadmin, back to code.
-		m.setYolo(false)
-		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeCode, Msg: codeModeBannerMsg})
 	}
 	return m.setInputMode(uiInputModePlan)
 }
 
-// switchPlanToYolo handles activating YOLO while in plan mode: YOLO is a
-// coding concern, so instead of a "plan + yolo" state the UI switches
-// straight to the coder with YOLO enabled. Activation is idempotent — YOLO
-// carried into plan mode stays on, and the user ends up in full YOLO mode
-// either way.
-func (m *UI) switchPlanToYolo() tea.Cmd {
-	if m.isAgentBusy() || m.modeSwitching {
-		return util.ReportWarn("Agent is busy, please wait before switching input mode...")
-	}
-	// Idempotent by design: a sysadmin session carried into plan mode keeps
-	// its mode rather than being knocked down to plain YOLO.
-	if !m.yoloActive() {
-		m.setYolo(true)
-	}
-	return m.setInputMode(uiInputModeCode)
-}
-
 // Mode banner copy shown in the status bar after switching modes.
 const (
-	planModeBannerMsg     = "Plan with Crush before generating any code."
-	yoloModeBannerMsg     = "System level commands stay blocked. The rest run unprompted."
+	planModeBannerMsg     = "Plan with Star before generating any code."
 	sysadminModeBannerMsg = "All commands are unblocked. Use wisely."
-	codeModeBannerMsg     = "Back to coding. Tools that need permission ask first."
+	yeehawModeBannerMsg   = "Yeehaw mode: the agent runs unattended until the task is done."
+	codeModeBannerMsg     = "Back to coding."
 )
 
 // modeBanner announces the mode the UI just landed in.
@@ -6303,8 +6335,8 @@ func modeBanner(mode uiInputMode, perm permission.Mode) tea.Cmd {
 		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypePlan, Msg: planModeBannerMsg})
 	case perm == permission.ModeSysadmin:
 		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeSysadmin, Msg: sysadminModeBannerMsg})
-	case perm == permission.ModeYolo:
-		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg})
+	case perm == permission.ModeYeehaw:
+		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeInfo, Msg: yeehawModeBannerMsg})
 	default:
 		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeCode, Msg: codeModeBannerMsg})
 	}
@@ -6317,9 +6349,9 @@ func (m *UI) setInputMode(target uiInputMode) tea.Cmd {
 	}
 
 	// The permission mode is orthogonal to the input mode, so report it
-	// alongside the mode instead of treating a YOLO-enabled coder as plain
+	// alongside the mode instead of treating a named-mode coder as plain
 	// "code".
-	perm := permission.ModeNormal
+	var perm permission.Mode
 	if target == uiInputModeCode {
 		perm = m.permModeCached()
 	}
@@ -6358,7 +6390,7 @@ func (m *UI) applyModeSwitch(msg modeSwitchedMsg) []tea.Cmd {
 	// Carry the permission mode across the agent switch: the mode is
 	// orthogonal to the input mode, but the workspace has to agree with the
 	// editor prompt the switch is about to show. Entering plan mode keeps
-	// the permission mode, so a YOLO coder comes back to YOLO.
+	// the permission mode, so a sysadmin coder comes back to sysadmin.
 	if msg.mode == uiInputModeCode {
 		m.setPermissionMode(msg.perm)
 	}
@@ -6372,8 +6404,8 @@ func (m *UI) applyModeSwitch(msg modeSwitchedMsg) []tea.Cmd {
 		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypePlan, Msg: planModeBannerMsg}))
 	case msg.perm == permission.ModeSysadmin:
 		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeSysadmin, Msg: sysadminModeBannerMsg}))
-	case msg.perm == permission.ModeYolo:
-		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeYolo, Msg: yoloModeBannerMsg}))
+	case msg.perm == permission.ModeYeehaw:
+		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeInfo, Msg: yeehawModeBannerMsg}))
 	default:
 		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeCode, Msg: codeModeBannerMsg}))
 	}
@@ -6759,7 +6791,7 @@ func (m *UI) renderEditorView(width int) string {
 			if m.yeehawFadeFrames > yeehawFadeFrames/2 {
 				return m.yeehawFadeContent
 			}
-			return m.com.Styles.Editor.PromptYoloIconBlurred.Render(m.yeehawFadeContent)
+			return m.com.Styles.Editor.PromptYeehawIconBlurred.Render(m.yeehawFadeContent)
 		}
 		return m.yeehawHorseView(width)
 	}
@@ -6778,7 +6810,7 @@ func (m *UI) renderEditorView(width int) string {
 // horse, and is the whole lane on terminals too narrow for the horse.
 func (m *UI) yeehawPlaceholderView(width int) string {
 	t := m.com.Styles
-	label := t.Editor.PromptYoloIconBlurred.Render("\u25b6 yeehaw")
+	label := t.Editor.PromptYeehawIconBlurred.Render("\u25b6 yeehaw")
 	if width > lipgloss.Width(label) {
 		pad := (width - lipgloss.Width(label)) / 2
 		label = strings.Repeat(" ", pad) + label
@@ -7251,6 +7283,9 @@ func (m *UI) cancelAgent() tea.Cmd {
 			m.bangCancel = nil
 		}
 
+		// A cancel clears the agent's queue: remember what was waiting so
+		// the user is told it never ran.
+		queuedAtCancel := m.promptQueue.Shown()
 		m.com.Workspace.AgentCancel(m.session.ID)
 		// Canceling an unattended (yeehaw) run also stands the editor
 		// back up: with the textarea retired there is nowhere to type
@@ -7266,12 +7301,18 @@ func (m *UI) cancelAgent() tea.Cmd {
 		m.todoIsSpinning = false
 		m.invalidateBusyCaches()
 		m.renderPills()
-		return m.dispatchBusyRefresh()
+		var cmds []tea.Cmd
+		if queuedAtCancel > 0 {
+			cmds = append(cmds, util.ReportWarn(fmt.Sprintf("Stopped. %d queued message(s) were not sent.", queuedAtCancel)))
+		}
+		cmds = append(cmds, m.dispatchBusyRefresh())
+		return tea.Batch(cmds...)
 	}
 
 	// Queued prompts pending: esc clears the queue, decided from the cached
 	// queue rather than a synchronous workspace probe.
 	if m.promptQueue.ServerQueued() {
+		cleared := len(m.promptQueue.fetched)
 		m.com.Workspace.AgentClearQueue(m.session.ID)
 		m.promptQueue.ClearServer()
 		m.promptQueueCheckedAt = time.Now()
@@ -7279,7 +7320,7 @@ func (m *UI) cancelAgent() tea.Cmd {
 		// cannot land and repopulate the pill we just emptied.
 		m.invalidatePromptQueue()
 		m.updateLayoutAndSize()
-		return nil
+		return util.ReportInfo(fmt.Sprintf("Cleared %d queued message(s).", cleared))
 	}
 
 	// First escape press - set canceling state and start timer.
@@ -8236,12 +8277,7 @@ func (m *UI) setPlanReadyPending(sessionID string) {
 // by pressing enter on an empty editor while still in plan mode.
 func (m *UI) openPlanHandoff() {
 	inline := dialog.NewPlanHandoffInline(m.com)
-	inline.OnConfirm = func(yolo bool) tea.Cmd {
-		// The handoff asks a yes/no question about YOLO, so answer it
-		// literally: declining drops the session back to normal.
-		if m.yoloActive() != yolo {
-			m.setYolo(yolo)
-		}
+	inline.OnConfirm = func() tea.Cmd {
 		m.setPlanReadyPending("")
 		sessionID := m.session.ID
 		cmd := m.setInputMode(uiInputModeCode)
@@ -8375,10 +8411,9 @@ func (m *UI) handleAgentNotification(n notify.Notification) tea.Cmd {
 	var cmds []tea.Cmd
 	switch n.Type {
 	case notify.TypeAgentFinished:
-		cmds = append(cmds, m.sendNotification(notification.Notification{
-			Title:   "Crush is waiting...",
-			Message: fmt.Sprintf("Agent's turn completed in \"%s\"", n.SessionTitle),
-		}))
+		// The end-of-turn notice comes from notify.RunComplete instead: it
+		// carries the failure text and covers cloud runs too. Only the
+		// credit refresh belongs here.
 		// Show what the stored balance says right away, and fetch again:
 		// the refresh for the turn's last response is only kicked off once
 		// its request finishes, so it may still be in flight here.
@@ -8905,6 +8940,28 @@ func handleMCPResourcesEvent(ws workspace.Workspace, name string) tea.Cmd {
 		ws.MCPRefreshResources(context.Background(), name)
 		return nil
 	}
+}
+
+// copySelection copies the selected text through the copy path the editor and
+// the chat already use. It reports whether there was a selection to copy, so a
+// key that must not quit knows to stay put.
+func (m *UI) copySelection() (tea.Cmd, bool) {
+	chatSelected := m.chat != nil && m.chat.HasHighlight()
+	editorSelected := m.textarea.HasSelection()
+	// The selection in the view the user works in wins, so an editor
+	// selection left behind cannot shadow text just marked in the chat.
+	if chatSelected && m.focus != uiFocusEditor {
+		return m.copyChatHighlight(), true
+	}
+	if editorSelected {
+		text := m.textarea.SelectedText()
+		m.textarea.ClearSelection()
+		return common.CopyToClipboardWithCallback(text, "Selection copied to clipboard", nil), true
+	}
+	if chatSelected {
+		return m.copyChatHighlight(), true
+	}
+	return nil, false
 }
 
 func (m *UI) copyChatHighlight() tea.Cmd {

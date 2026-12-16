@@ -26,5 +26,6 @@ func TestPermissionDeniedResponse_OutcomePreservesMetadata(t *testing.T) {
 	require.Equal(t, "unchanged", got.Diff)
 	require.Equal(t, 3, got.Count)
 	require.Equal(t, "User denied permission", resp.Content)
-	require.True(t, resp.StopTurn)
+	// A refusal is information for the model, not the end of the run.
+	require.False(t, resp.StopTurn)
 }

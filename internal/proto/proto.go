@@ -15,12 +15,11 @@ import (
 type WorkspacePermissionMode string
 
 const (
-	// WorkspacePermissionModeNormal prompts for all non-safe commands.
-	WorkspacePermissionModeNormal WorkspacePermissionMode = "normal"
-	// WorkspacePermissionModeYolo never prompts: it approves ordinary
-	// requests and blocks dangerous commands without asking.
-	WorkspacePermissionModeYolo WorkspacePermissionMode = "yolo"
-	// WorkspacePermissionModeSysadmin never prompts and blocks nothing.
+	// WorkspacePermissionModePlan makes the agent read-only.
+	WorkspacePermissionModePlan WorkspacePermissionMode = "plan"
+	// WorkspacePermissionModeYeehaw runs the agent unattended.
+	WorkspacePermissionModeYeehaw WorkspacePermissionMode = "yeehaw"
+	// WorkspacePermissionModeSysadmin never blocks anything.
 	WorkspacePermissionModeSysadmin WorkspacePermissionMode = "sysadmin"
 )
 
@@ -29,7 +28,6 @@ const (
 type Workspace struct {
 	ID             string                  `json:"id"`
 	Path           string                  `json:"path"`
-	YOLO           bool                    `json:"yolo,omitempty"`
 	Yeehaw         bool                    `json:"yeehaw,omitempty"`
 	PermissionMode WorkspacePermissionMode `json:"permission_mode,omitempty"`
 	Debug          bool                    `json:"debug,omitempty"`
@@ -209,6 +207,18 @@ type SessionNote struct {
 	Text string `json:"text"`
 }
 
+// QueuedPromptRemoveRequest names the queued prompt to remove, by the
+// position the user sees.
+type QueuedPromptRemoveRequest struct {
+	Index int `json:"index"`
+}
+
+// QueuedPromptRemoveResponse carries the text of the removed prompt, so the
+// caller can put it back in the editor for editing.
+type QueuedPromptRemoveResponse struct {
+	Prompt string `json:"prompt"`
+}
+
 // ShellCommandRequest represents a request to run a shell command directly.
 type ShellCommandRequest struct {
 	SessionID string `json:"session_id"`
@@ -342,13 +352,6 @@ type QuestionNotification struct {
 	SessionID string `json:"session_id"`
 }
 
-// PermissionSkipRequest represents a request to skip permission prompts.
-type PermissionSkipRequest struct {
-	SessionID string `json:"session_id,omitempty"`
-	Skip      bool   `json:"skip"`
-	Mode      string `json:"mode,omitempty"`
-}
-
 // PinentryKey is the wire format for the key a pinentry prompt
 // concerns, as far as GPG reported it.
 type PinentryKey struct {
@@ -471,8 +474,6 @@ type PermissionSetModeRequest struct {
 	Mode WorkspacePermissionMode `json:"mode"`
 	// SessionID scopes the change to one session when non-empty.
 	SessionID string `json:"session_id,omitempty"`
-	// Skip is used when Mode is empty: it toggles skip-requests only.
-	Skip bool `json:"skip,omitempty"`
 }
 
 // PermissionModeEvent is the SSE payload published whenever the server-side

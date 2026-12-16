@@ -551,6 +551,29 @@ func (c *Client) ClearAgentSessionQueuedPrompts(ctx context.Context, id string, 
 	return nil
 }
 
+// RemoveAgentSessionQueuedPrompt removes one queued prompt by the position
+// the user sees and returns its text.
+func (c *Client) RemoveAgentSessionQueuedPrompt(ctx context.Context, id string, sessionID string, index int) (string, error) {
+	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/agent/sessions/%s/prompts/remove", id, sessionID), nil, jsonBody(proto.QueuedPromptRemoveRequest{
+		Index: index,
+	}), http.Header{"Content-Type": []string{"application/json"}})
+	if err != nil {
+		return "", fmt.Errorf("failed to remove session agent queued prompt: %w", err)
+	}
+	defer rsp.Body.Close()
+	if rsp.StatusCode != http.StatusOK {
+		if msg := decodeErrorMessage(rsp.Body); msg != "" {
+			return "", fmt.Errorf("failed to remove session agent queued prompt: status code %d: %s", rsp.StatusCode, msg)
+		}
+		return "", fmt.Errorf("failed to remove session agent queued prompt: status code %d", rsp.StatusCode)
+	}
+	var removed proto.QueuedPromptRemoveResponse
+	if err := json.NewDecoder(rsp.Body).Decode(&removed); err != nil {
+		return "", fmt.Errorf("failed to decode removed queued prompt: %w", err)
+	}
+	return removed.Prompt, nil
+}
+
 // GetAgentInfo retrieves the agent status for a workspace.
 func (c *Client) GetAgentInfo(ctx context.Context, id string) (*proto.AgentInfo, error) {
 	rsp, err := c.get(ctx, fmt.Sprintf("/workspaces/%s/agent", id), nil, nil)
@@ -926,21 +949,6 @@ func (c *Client) GrantPermission(ctx context.Context, id string, req proto.Permi
 	return resp.Resolved, nil
 }
 
-// AutoApproveSession asks the server to grant every permission request
-// the session raises without prompting. An error matching [ErrNotFound]
-// means the server does not know the workspace or predates the endpoint.
-func (c *Client) AutoApproveSession(ctx context.Context, id string, sessionID string) error {
-	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/sessions/%s/auto-approve", id, sessionID), nil, nil, nil)
-	if err != nil {
-		return fmt.Errorf("failed to auto-approve session: %w", err)
-	}
-	defer rsp.Body.Close()
-	if err := checkStatus(rsp); err != nil {
-		return fmt.Errorf("failed to auto-approve session: %w", err)
-	}
-	return nil
-}
-
 // AnswerQuestionBatch submits answers for a batch question on a
 // workspace. Returns true if this call resolved the pending
 // request, false if already resolved by another caller.
@@ -977,20 +985,6 @@ func (c *Client) CancelQuestionBatch(ctx context.Context, id, batchID string) (b
 		return false, fmt.Errorf("failed to decode cancel question batch response: %w", err)
 	}
 	return resp.Resolved, nil
-}
-
-// SetPermissionsSkipRequests sets the skip-requests flag for a workspace,
-// scoped to sessionID when non-empty.
-func (c *Client) SetPermissionsSkipRequests(ctx context.Context, id, sessionID string, skip bool) error {
-	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/permissions/skip", id), nil, jsonBody(proto.PermissionSkipRequest{SessionID: sessionID, Skip: skip}), http.Header{"Content-Type": []string{"application/json"}})
-	if err != nil {
-		return fmt.Errorf("failed to set permissions skip requests: %w", err)
-	}
-	defer rsp.Body.Close()
-	if rsp.StatusCode != http.StatusOK {
-		return fmt.Errorf("failed to set permissions skip requests: status code %d", rsp.StatusCode)
-	}
-	return nil
 }
 
 // AnswerPinentry submits a secret for the pending integrated pinentry
@@ -1102,23 +1096,10 @@ func (c *Client) RecordShellCommand(ctx context.Context, id, sessionID string, r
 	return nil
 }
 
-// SetPermissionMode sets the permission mode for a workspace.
-func (c *Client) SetPermissionMode(ctx context.Context, id string, mode proto.WorkspacePermissionMode) error {
-	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/permissions/mode", id), nil, jsonBody(proto.PermissionSetModeRequest{Mode: mode}), http.Header{"Content-Type": []string{"application/json"}})
-	if err != nil {
-		return fmt.Errorf("failed to set permission mode: %w", err)
-	}
-	defer rsp.Body.Close()
-	if rsp.StatusCode != http.StatusOK {
-		return fmt.Errorf("failed to set permission mode: status code %d", rsp.StatusCode)
-	}
-	return nil
-}
-
 // SetPermissionsMode sets the permission mode for a workspace, scoped to
-// sessionID when non-empty.
+// sessionID when non-empty. An empty mode returns to the plain behaviour.
 func (c *Client) SetPermissionsMode(ctx context.Context, id, sessionID, mode string) error {
-	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/permissions/skip", id), nil, jsonBody(proto.PermissionSkipRequest{SessionID: sessionID, Mode: mode}), http.Header{"Content-Type": []string{"application/json"}})
+	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/permissions/mode", id), nil, jsonBody(proto.PermissionSetModeRequest{SessionID: sessionID, Mode: proto.WorkspacePermissionMode(mode)}), http.Header{"Content-Type": []string{"application/json"}})
 	if err != nil {
 		return fmt.Errorf("failed to set permissions mode: %w", err)
 	}
@@ -1129,38 +1110,26 @@ func (c *Client) SetPermissionsMode(ctx context.Context, id, sessionID, mode str
 	return nil
 }
 
-// GetPermissionsSkipRequests retrieves the skip-requests flag for a
-// workspace, scoped to sessionID when non-empty.
-func (c *Client) GetPermissionsSkipRequests(ctx context.Context, id, sessionID string) (bool, error) {
-	skip, _, err := c.getPermissionsState(ctx, id, sessionID)
-	return skip, err
-}
-
 // GetPermissionsMode retrieves the permission mode for a workspace,
 // scoped to sessionID when non-empty.
 func (c *Client) GetPermissionsMode(ctx context.Context, id, sessionID string) (string, error) {
-	_, mode, err := c.getPermissionsState(ctx, id, sessionID)
-	return mode, err
-}
-
-func (c *Client) getPermissionsState(ctx context.Context, id, sessionID string) (bool, string, error) {
-	path := fmt.Sprintf("/workspaces/%s/permissions/skip", id)
+	path := fmt.Sprintf("/workspaces/%s/permissions/mode", id)
 	if sessionID != "" {
 		path += "?session_id=" + url.QueryEscape(sessionID)
 	}
 	rsp, err := c.get(ctx, path, nil, nil)
 	if err != nil {
-		return false, "", fmt.Errorf("failed to get permissions state: %w", err)
+		return "", fmt.Errorf("failed to get permissions mode: %w", err)
 	}
 	defer rsp.Body.Close()
 	if rsp.StatusCode != http.StatusOK {
-		return false, "", fmt.Errorf("failed to get permissions state: status code %d", rsp.StatusCode)
+		return "", fmt.Errorf("failed to get permissions mode: status code %d", rsp.StatusCode)
 	}
-	var state proto.PermissionSkipRequest
+	var state proto.PermissionSetModeRequest
 	if err := json.NewDecoder(rsp.Body).Decode(&state); err != nil {
-		return false, "", fmt.Errorf("failed to decode permissions state: %w", err)
+		return "", fmt.Errorf("failed to decode permissions mode: %w", err)
 	}
-	return state.Skip, state.Mode, nil
+	return string(state.Mode), nil
 }
 
 // SetHostTheme sets the theme a host application supplies for every

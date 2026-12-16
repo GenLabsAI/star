@@ -297,6 +297,19 @@ func (w *AppWorkspace) AgentReadyErr() error {
 	return nil
 }
 
+// AgentRemoveQueuedPrompt removes one queued prompt by the position the
+// user sees and returns its text.
+func (w *AppWorkspace) AgentRemoveQueuedPrompt(_ context.Context, sessionID string, index int) (string, error) {
+	if w.app.AgentCoordinator == nil {
+		return "", errors.New("agent coordinator not initialized")
+	}
+	prompt, ok := w.app.AgentCoordinator.RemoveQueuedPrompt(sessionID, index)
+	if !ok {
+		return "", errors.New("no queued message at that position")
+	}
+	return prompt, nil
+}
+
 func (w *AppWorkspace) AgentQueuedPrompts(sessionID string) int {
 	if w.app.Agent() == nil {
 		return 0
@@ -419,28 +432,12 @@ func (w *AppWorkspace) HostContext(_ context.Context) (proto.HostContext, error)
 	return w.app.AgentCoordinator.HostContext(), nil
 }
 
-func (w *AppWorkspace) PermissionSkipRequests() bool {
-	return w.app.Permissions.SkipRequests()
-}
-
-func (w *AppWorkspace) PermissionSetSkipRequests(skip bool) {
-	w.app.Permissions.SetSkipRequests(skip)
-}
-
 func (w *AppWorkspace) PermissionMode() permission.Mode {
 	return w.app.Permissions.GetMode()
 }
 
 func (w *AppWorkspace) PermissionSetMode(mode permission.Mode) {
 	w.app.Permissions.SetMode(mode)
-}
-
-func (w *AppWorkspace) PermissionSessionSkipRequests(sessionID string) bool {
-	return w.app.Permissions.SessionSkipRequests(sessionID)
-}
-
-func (w *AppWorkspace) PermissionSetSessionSkipRequests(sessionID string, skip bool) {
-	w.app.Permissions.SetSessionSkipRequests(sessionID, skip)
 }
 
 func (w *AppWorkspace) PermissionSessionMode(sessionID string) permission.Mode {
