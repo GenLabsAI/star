@@ -2,23 +2,16 @@ package cmd
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
 	"charm.land/lipgloss/v2"
 	"charm.land/tone"
-	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/config"
-	"github.com/charmbracelet/crush/internal/db"
 	"github.com/charmbracelet/crush/internal/event"
-	"github.com/charmbracelet/crush/internal/message"
-	"github.com/charmbracelet/crush/internal/projects"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/x/ansi"
@@ -69,16 +62,19 @@ Filters are words too, so they work here and in the search box of the app:
   source:local   source:cloud  source:all
   project:star
 
-Star keeps one database per project. --all searches every project it has
-opened and labels each hit with its project.
+Star keeps one database per project. Searching local and cloud sessions
+together searches every project on this machine and labels each hit with its
+project. --all asks for the same when only local sessions are searched.
 
-Cloud sessions are not searched yet: the account API has no call that searches
-an account's cloud sessions. The command says so in one line instead of showing
-an empty result. Cloud turns run from this machine already write into this
-database, so those sessions are found here.
+Cloud sessions come from the signed-in GenLabs account: the command asks the
+account API's cloud session search and puts those hits in the same ranked list.
+The rows say "cloud message" and name the cloud project. A machine that is not
+signed in says so in one line instead of an empty result. A cloud hit opens
+read-only with ` + "`star session show <thread-id>`" + `.
 
-Open a hit with ` + "`star --session <hash>`" + `, or press Enter on it in the search box
-of the TUI. Use --json for machine-readable output, which Star Desktop reads.`,
+Open a local hit with ` + "`star --session <hash>`" + `, or press Enter on any hit in
+the search box of the TUI. Use --json for machine-readable output, which Star
+Desktop reads.`,
 	Example: `
 # Find the session where the migration was discussed
 star session search migration
@@ -102,7 +98,7 @@ func init() {
 	sessionSearchCmd.Flags().StringVar(&sessionSearchIn, "in", "", "search only inside this session")
 	sessionSearchCmd.Flags().BoolVar(&sessionSearchAll, "all", false, "search every project on this machine, not just this one")
 	sessionSearchCmd.Flags().StringVar(&sessionSearchSince, "since", "", "only hits newer than this: today, week, month, 24h or 2026-12-01")
-	sessionSearchCmd.Flags().StringVar(&sessionSearchSource, "source", "local", "which sessions to search: local, cloud or all")
+	sessionSearchCmd.Flags().StringVar(&sessionSearchSource, "source", "all", "which sessions to search: local, cloud or all")
 	sessionSearchCmd.Flags().StringVar(&sessionSearchProject, "project", "", "only projects whose path contains this text (with --all)")
 	sessionCmd.AddCommand(sessionSearchCmd)
 }
@@ -150,15 +146,16 @@ func runSessionSearch(cmd *cobra.Command, args []string) error {
 	}
 
 	start := time.Now()
-	results, err := runSearch(ctxOr(cmd), cmd, parsed.Raw, opts, projectFilter)
+	response, err := runSearch(ctxOr(cmd), cmd, parsed.Raw, opts, projectFilter)
 	if err != nil {
 		return err
 	}
 	elapsed := time.Since(start)
+	results := response.Results
 
 	// Every word being a common word is a fact worth saying, not an empty
 	// list that reads like "nothing matched".
-	allCommon := parsed.AllCommon && len(results) == 0
+	allCommon := response.AllCommon && len(results) == 0
 
 	shown := results
 	more := 0
@@ -173,11 +170,19 @@ func runSessionSearch(cmd *cobra.Command, args []string) error {
 	}
 	resume := ""
 	if len(results) > 0 {
-		resume = "star --session " + session.HashID(results[0].SessionID)[:7]
+		if results[0].Source == search.SourceCloud {
+			resume = "star session show " + results[0].SessionID
+		} else {
+			resume = "star --session " + session.HashID(results[0].SessionID)[:7]
+		}
 	}
 
 	out := cmd.OutOrStdout()
-	cloudStatus := sessionCloudStatus()
+	cloudStatus := sessionSearchCloud{
+		Status: response.Cloud.Status,
+		Detail: response.Cloud.Detail,
+		Route:  response.Cloud.Route,
+	}
 
 	if sessionSearchJSON {
 		payload := sessionSearchResult{
@@ -237,9 +242,6 @@ func runSessionSearch(cmd *cobra.Command, args []string) error {
 	case len(results) == 0:
 		fmt.Fprintf(out, "No session matches %q.\n", parsed.Text)
 		fmt.Fprintln(out, "Try fewer words, or a word you remember from the message.")
-		if len(sources) > 0 && !parsed.WantsLocal() && !slices.Contains(sources, search.SourceLocal) {
-			fmt.Fprintln(out, "Only cloud sessions were searched, and they are not searched yet.")
-		}
 	default:
 		fmt.Fprintf(out, "%d %s in %d %s for %q (%d ms)\n\n",
 			len(shown), pluralCount(len(shown), "match", "matches"),
@@ -285,137 +287,47 @@ func runSessionSearch(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// runSearch searches this project, or every project with --all, and returns
-// the hits ranked together. Ranking across projects is by relevance first, so
-// a strong match in an old project beats a weak one in the current one.
-func runSearch(ctx context.Context, cmd *cobra.Command, query string, opts search.SearchOpts, projectFilter string) ([]search.Result, error) {
-	targets, cleanup, err := searchTargets(ctx, cmd)
-	if err != nil {
-		return nil, err
-	}
-	defer cleanup()
-
-	var results []search.Result
-	for _, target := range targets {
-		found, err := search.NewService(target.conn, message.NewService(db.New(target.conn))).Search(ctx, query, opts)
-		if err != nil {
-			// One unreadable project must not hide the hits from the rest.
-			if target.current {
-				return nil, fmt.Errorf("search failed: %w", err)
-			}
-			continue
-		}
-		for _, r := range found {
-			r.Project = target.label
-			if projectFilter != "" && !strings.Contains(strings.ToLower(r.Project+" "+target.dir), strings.ToLower(projectFilter)) {
-				continue
-			}
-			results = append(results, r)
-		}
-	}
-
-	slices.SortStableFunc(results, func(a, b search.Result) int {
-		switch {
-		case a.Rank > b.Rank:
-			return -1
-		case a.Rank < b.Rank:
-			return 1
-		case a.Time > b.Time:
-			return -1
-		case a.Time < b.Time:
-			return 1
-		}
-		return 0
-	})
-	// Each project collapses its own title rows; the merged list does it again
-	// so a session found in two projects does not show the same title twice.
-	results = search.CollapseTitles(results)
-	if len(results) > opts.Limit {
-		results = results[:opts.Limit]
-	}
-	return results, nil
-}
-
-// searchTarget is one database to search: the project the command runs in, or
-// another project on this machine.
-type searchTarget struct {
-	label   string
-	dir     string
-	conn    *sql.DB
-	current bool
-}
-
-// searchTargets opens the databases a search reads. Search always reads the
-// local databases, even when a server is running: it is one indexed query, and
-// the server has no search call to forward to.
-func searchTargets(ctx context.Context, cmd *cobra.Command) ([]searchTarget, func(), error) {
+// runSearch searches this machine's local sessions and the account's cloud
+// sessions, then returns one ranked list. Local and cloud together cover every
+// project; --all asks for the same when only local sessions are searched.
+func runSearch(ctx context.Context, cmd *cobra.Command, query string, opts search.SearchOpts, projectFilter string) (search.Response, error) {
 	dataDir, _ := cmd.Flags().GetString("data-dir")
 	cwd, err := ResolveCwd(cmd)
 	if err != nil {
-		return nil, nil, err
+		return search.Response{}, err
 	}
 	cfg, err := config.Init(ctx, cwd, dataDir, false)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to initialize config: %w", err)
+		return search.Response{}, fmt.Errorf("failed to initialize config: %w", err)
 	}
 	if dataDir == "" {
 		dataDir = cfg.Config().Options.DataDirectory
 	}
-
-	conn, err := db.Connect(ctx, dataDir)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to connect to database: %w", err)
+	parsed := search.ParseQuery(query, time.Now())
+	sources := parsed.Sources
+	if sources == nil {
+		sources = opts.Sources
 	}
-	targets := []searchTarget{{label: projectLabel(cwd), dir: cwd, conn: conn, current: true}}
-
-	var extra []*sql.DB
-	cleanup := func() {
-		_ = conn.Close()
-		for _, c := range extra {
-			_ = c.Close()
-		}
-	}
-
-	if !sessionSearchAll {
-		return targets, cleanup, nil
-	}
-
-	seen := map[string]struct{}{dataDir: {}}
-	if list, err := projects.Load(); err == nil {
-		for _, project := range list.Projects {
-			if _, ok := seen[project.DataDir]; ok {
-				continue
-			}
-			seen[project.DataDir] = struct{}{}
-			// Never create a database just to search it.
-			if _, err := os.Stat(filepath.Join(project.DataDir, "crush.db")); err != nil {
-				continue
-			}
-			other, err := db.Connect(ctx, project.DataDir)
-			if err != nil {
-				continue
-			}
-			extra = append(extra, other)
-			targets = append(targets, searchTarget{
-				label: projectLabel(project.Path),
-				dir:   project.Path,
-				conn:  other,
-			})
-		}
-	}
-	return targets, cleanup, nil
+	allProjects := sessionSearchAll || (len(sources) >= 2 && parsed.WantsLocal() && containsCloud(sources))
+	return search.Run(ctx, search.Request{
+		Query:          query,
+		Opts:           opts,
+		Project:        projectFilter,
+		AllProjects:    allProjects,
+		CurrentDir:     cwd,
+		CurrentDataDir: dataDir,
+		Now:            time.Now(),
+	})
 }
 
-// projectLabel is the short name a hit shows for its project.
-func projectLabel(path string) string {
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return ""
+// containsCloud reports whether a source list includes cloud sessions.
+func containsCloud(sources []string) bool {
+	for _, s := range sources {
+		if s == search.SourceCloud {
+			return true
+		}
 	}
-	if base := filepath.Base(path); base != "." && base != string(filepath.Separator) {
-		return base
-	}
-	return path
+	return false
 }
 
 // printSearchGuidance explains the search when there is nothing to search for.
@@ -430,13 +342,10 @@ func printSearchGuidance(out interface{ Write([]byte) (int, error) }) {
 	fmt.Fprintln(out, "Filters are words too: since:week, source:cloud, project:<name>.")
 }
 
-// sessionCloudStatus says what the cloud half of the search did.
+// sessionCloudStatus says what an empty query did about cloud sessions: it
+// did not search them.
 func sessionCloudStatus() sessionSearchCloud {
-	return sessionSearchCloud{
-		Status: "unavailable",
-		Detail: cloud.SessionSearchLine(),
-		Route:  cloud.SessionSearchRoute,
-	}
+	return sessionSearchCloud{Status: search.CloudSkipped}
 }
 
 // renderMarked draws a snippet with its `{{` `}}` match markers replaced by

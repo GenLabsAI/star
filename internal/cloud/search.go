@@ -2,64 +2,114 @@ package cloud
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"os"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
+	"time"
 )
 
-// SessionSearchRoute is the account API call cloud session search needs: a
-// text query in, the account's matching cloud sessions out. It does not exist
-// today. The routes that do exist create, watch and delete one relay session;
-// none of them lists or searches an account's sessions.
+// SessionSearchRoute is the account API call for cloud session search: a text
+// query in, the account's matching cloud sessions out. It takes q, limit,
+// cursor, since and project, and needs the user's session cookie (or API key).
 const SessionSearchRoute = "GET /deca/v1/cloud/sessions?q=<text>"
 
-// ErrNoSessionSearch reports that cloud sessions cannot be searched. It is a
-// fact about the API, not a failure of one request.
-var ErrNoSessionSearch = errors.New("the account API has no cloud session search call")
-
-// SessionHit is one cloud session search hit, as the API would return it.
-// Nothing fills it yet; it names the shape [Client.SearchSessions] will decode
-// once [SessionSearchRoute] exists.
+// SessionHit is one cloud session search hit, as the account API returns it.
 type SessionHit struct {
-	SessionID string `json:"session_id"`
-	Title     string `json:"title"`
-	Excerpt   string `json:"excerpt"`
-	UpdatedAt int64  `json:"updated_at"`
+	ThreadID   string  `json:"thread_id"`
+	SessionID  string  `json:"session_id,omitempty"`
+	Title      string  `json:"title"`
+	ProjectKey string  `json:"project_key"`
+	Excerpt    string  `json:"excerpt"`
+	Timestamp  string  `json:"timestamp"`
+	Sequence   int     `json:"sequence"`
+	Kind       string  `json:"kind"`
+	Score      float64 `json:"score"`
+	Cursor     string  `json:"cursor"`
 }
 
-// SearchSessions is the cloud half of session search.
-//
-// It reports [ErrNoSessionSearch] instead of an empty list, so a caller shows
-// why cloud sessions are absent instead of "nothing matched". No request is
-// sent: a made-up route would only produce a 404 that reads like an outage.
-//
-// Cloud turns run from this machine write into the local database, so those
-// sessions are already in the local half of every search.
-func (c *Client) SearchSessions(ctx context.Context, query string, limit int) ([]SessionHit, error) {
-	if strings.TrimSpace(query) == "" {
-		return nil, nil
+// SessionSearchResult is one page of cloud session search hits.
+type SessionSearchResult struct {
+	Hits       []SessionHit `json:"hits"`
+	HasMore    bool         `json:"has_more"`
+	NextCursor string       `json:"next_cursor"`
+	Limit      int          `json:"limit"`
+	Query      string       `json:"query"`
+}
+
+// SessionSearchOptions narrows one cloud session search.
+type SessionSearchOptions struct {
+	Query   string
+	Limit   int
+	Cursor  string
+	Since   time.Time
+	Project string
+}
+
+// SearchSessions asks the account API for the cloud sessions that match a
+// query. It sends the same credentials every other cloud call uses: the
+// sessionid cookie from `star login` (or DECA_SESSION_ID) and, when set, the
+// DECA_API_KEY bearer token.
+func (c *Client) SearchSessions(ctx context.Context, opts SessionSearchOptions) (SessionSearchResult, error) {
+	query := strings.TrimSpace(opts.Query)
+	if query == "" {
+		return SessionSearchResult{Hits: []SessionHit{}}, nil
 	}
-	return nil, ErrNoSessionSearch
+	params := url.Values{}
+	params.Set("q", query)
+	if opts.Limit > 0 {
+		// The route accepts a page size from 1 to 100.
+		params.Set("limit", strconv.Itoa(min(max(opts.Limit, 1), 100)))
+	}
+	if opts.Cursor != "" {
+		params.Set("cursor", opts.Cursor)
+	}
+	if !opts.Since.IsZero() {
+		params.Set("since", opts.Since.UTC().Format(time.RFC3339))
+	}
+	if strings.TrimSpace(opts.Project) != "" {
+		params.Set("project", strings.TrimSpace(opts.Project))
+	}
+
+	body, status, err := c.doOnce(ctx, http.MethodGet, "/deca/v1/cloud/sessions?"+params.Encode(), nil)
+	if err != nil {
+		return SessionSearchResult{}, err
+	}
+	switch {
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		return SessionSearchResult{}, errors.New("Cloud session search was refused; sign in again with `star login`")
+	case status == http.StatusNotFound:
+		return SessionSearchResult{}, errors.New("The account API does not have the cloud session search route")
+	case status != http.StatusOK:
+		return SessionSearchResult{}, fmt.Errorf("Cloud session search failed: HTTP %d: %s", status, truncate(string(body), 200))
+	}
+	var out SessionSearchResult
+	if err := json.Unmarshal(body, &out); err != nil {
+		return SessionSearchResult{}, fmt.Errorf("Failed to decode cloud session search results: %w", err)
+	}
+	if out.Hits == nil {
+		out.Hits = []SessionHit{}
+	}
+	return out, nil
 }
 
 // SessionSearchLine says in one line why cloud sessions are missing from a
-// search: no account API, no sign-in, or no search route. Callers print it
-// below their results so an empty cloud side never looks like no match.
+// search. An empty string means the machine is signed in and cloud sessions
+// are searched.
 func SessionSearchLine() string {
-	if APIBaseURL() == "" {
-		return "Cloud sessions: not searched — no account API is configured (set DECA_AGENT_API_BASE_URL)."
-	}
-	if strings.TrimSpace(envOrSession()) == "" {
+	if !SearchSignedIn() {
 		return "Cloud sessions: not searched — this machine is not signed in (run `star login`)."
 	}
-	return "Cloud sessions: not searched — the account API has no cloud session search call."
+	return ""
 }
 
-// envOrSession returns the credential a cloud search would send, or an empty
-// string when this machine has none.
-func envOrSession() string {
-	if key := strings.TrimSpace(os.Getenv("DECA_API_KEY")); key != "" {
-		return key
-	}
-	return sessionID()
+// SearchSignedIn reports whether this machine has the credential the cloud
+// session search route needs: the user's session cookie from `star login` (or
+// DECA_SESSION_ID). A DECA_API_KEY alone answers the route with an empty list,
+// not the account's sessions, so it does not count as signed in for search.
+func SearchSignedIn() bool {
+	return strings.TrimSpace(sessionID()) != ""
 }

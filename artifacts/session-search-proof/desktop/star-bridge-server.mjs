@@ -59,7 +59,7 @@ function emptyResult() {
 }
 
 async function search(query) {
-  const runResult = await run(["session", "search", query, "--json", "--all"]);
+  	const runResult = await run(["session", "search", query, "--json", "--all", "--limit", "50"]);
   if (!runResult.ok) {
     return { ...emptyResult(), ok: false, message: (runResult.stderr || runResult.stdout).trim() };
   }

@@ -155,10 +155,12 @@ function runStar(args: string[], timeoutMs: number): Promise<RunResult> {
 
 /**
  * Searches Star's own sessions: message text and titles, across every project
- * on this machine. The ranking, the page size and the labels are Star's, not
- * the app's, so this list matches what the terminal shows for the same words.
- * A failure carries Star's own line, so the app shows the reason instead of an
- * empty list that looks like no match.
+ * on this machine, and the signed-in account's cloud sessions, in one list.
+ * The ranking, the page size and the labels are Star's, not the app's, so this
+ * list matches what the terminal shows for the same words. Star Desktop asks
+ * for more than the terminal's short first page, so a search does not stop at
+ * eight rows in the app. A failure carries Star's own line, so the app shows
+ * the reason instead of an empty list that looks like no match.
  */
 export async function searchStarSessions(input: {
   query: string;
@@ -168,10 +170,13 @@ export async function searchStarSessions(input: {
   if (query.length === 0) {
     return emptyResult();
   }
-  const args = ["session", "search", query, "--json"];
-  if (input.allProjects) {
-    args.push("--all");
-  }
+  	const args = ["session", "search", query, "--json"];
+	if (input.allProjects) {
+		args.push("--all");
+	}
+	// The terminal shows eight rows by default; the app's scrollable list can
+	// hold a longer page, so ask for it instead of hiding the rest.
+	args.push("--limit", "50");
   const run = await runStar(args, 20_000);
   if (!run.ok) {
     const message = (run.stderr || run.stdout).trim();
@@ -203,8 +208,9 @@ export async function searchStarSessions(input: {
 
 /**
  * Reads one Star session's transcript, read-only, for a session the app does
- * not hold as a thread. Opening it here never continues it: the terminal owns
- * that session.
+ * not hold as a thread. A local session is read from Star's database and a
+ * cloud hit is read from its cloud thread; Star's own command picks the one
+ * that holds the id. Opening it here never continues it.
  */
 export async function readStarSession(sessionId: string): Promise<StarSessionTranscript> {
   if (sessionId.trim().length === 0) {

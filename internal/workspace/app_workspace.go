@@ -134,11 +134,6 @@ func (w *AppWorkspace) ListAllUserMessages(ctx context.Context) ([]message.Messa
 	return w.app.Messages.ListAllUserMessages(ctx)
 }
 
-// SearchMessages searches message history in the local workspace.
-func (w *AppWorkspace) SearchMessages(ctx context.Context, query string, opts search.SearchOpts) ([]search.Result, error) {
-	return w.app.Search.Search(ctx, query, opts)
-}
-
 // -- Agent --
 
 func (w *AppWorkspace) AgentRun(ctx context.Context, sessionID, prompt string, attachments ...message.Attachment) error {

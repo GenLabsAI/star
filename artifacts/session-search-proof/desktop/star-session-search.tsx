@@ -139,7 +139,11 @@ function StarSessionSheet({
       onClose={onClose}
       header={{
         title: hit?.title || "Star session",
-        subtitle: hit ? [hit.ago, hit.project].filter(Boolean).join(" · ") : undefined,
+        subtitle: hit
+          ? [hit.source === "cloud" ? "cloud · read-only" : "", hit.ago, hit.project]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined,
       }}
       scrollable
       testID="star-session-sheet"
@@ -199,7 +203,9 @@ function StarSessionHitRow({
 }): ReactElement {
   const handlePress = useCallback(() => onOpen(hit), [onOpen, hit]);
   const pieces = useMemo(() => splitMarks(hit.snippet), [hit.snippet]);
-  const meta = [hit.project, hit.ago].filter(Boolean).join(" · ");
+  const meta = [hit.source === "cloud" ? "cloud" : "", hit.project, hit.ago]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <PressHighlight

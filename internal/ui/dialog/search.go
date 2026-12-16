@@ -11,7 +11,6 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/list"
@@ -35,7 +34,7 @@ const (
 	// to pick from than a wall of rows.
 	searchPageSize = 8
 	// searchHint is what the dialog says before anything is typed.
-	searchHint = "Search every session: your messages, the agent's answers and the commands it ran."
+	searchHint = "Search every session: your messages, the agent's answers, the commands it ran and your cloud sessions."
 )
 
 // searchDebounceMsg fires once the query has been quiet for
@@ -49,7 +48,7 @@ type searchDebounceMsg struct {
 // goroutine.
 type searchResultsMsg struct {
 	generation uint64
-	results    []search.Result
+	response   search.Response
 	err        error
 }
 
@@ -58,6 +57,13 @@ type searchResultsMsg struct {
 // support do not have to implement it.
 type messageSearcher interface {
 	SearchMessages(ctx context.Context, query string, opts search.SearchOpts) ([]search.Result, error)
+}
+
+// sessionSearcher is implemented by workspaces that can search local and
+// cloud sessions together and say what the cloud half did. A workspace that
+// only implements [messageSearcher] still works, without the cloud report.
+type sessionSearcher interface {
+	SearchSessions(ctx context.Context, query string, opts search.SearchOpts) (search.Response, error)
 }
 
 // SearchDialog is a dialog for searching across sessions.
@@ -78,6 +84,8 @@ type SearchDialog struct {
 	// rest is one key away.
 	results []search.Result
 	page    int
+	// cloud is what the cloud half of the last search did.
+	cloud search.CloudStatus
 
 	bodyArea image.Rectangle
 	errText  string
@@ -194,7 +202,22 @@ func (s *SearchDialog) searchCmd(searcher messageSearcher, generation uint64, qu
 		results, err := searcher.SearchMessages(
 			context.Background(), query, search.SearchOpts{Limit: searchResultLimit},
 		)
-		return searchResultsMsg{generation: generation, results: results, err: err}
+		return searchResultsMsg{
+			generation: generation,
+			response:   search.Response{Results: results, Cloud: search.CloudStatus{Status: search.CloudSkipped}},
+			err:        err,
+		}
+	}
+}
+
+// searchSessionsCmd searches local and cloud sessions off the Update
+// goroutine and reports the results and the cloud status back.
+func (s *SearchDialog) searchSessionsCmd(searcher sessionSearcher, generation uint64, query string) tea.Cmd {
+	return func() tea.Msg {
+		response, err := searcher.SearchSessions(
+			context.Background(), query, search.SearchOpts{Limit: searchResultLimit},
+		)
+		return searchResultsMsg{generation: generation, response: response, err: err}
 	}
 }
 
@@ -219,6 +242,10 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 				return ActionSearchJumpToMessage{
 					SessionID: si.SessionID,
 					MessageID: si.MessageID,
+					Source:    si.Source,
+					Title:     si.SessionTitle,
+					Project:   si.Project,
+					Time:      si.Time,
 				}
 			}
 		case key.Matches(msg, s.keyMap.More):
@@ -269,6 +296,10 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 			s.noteText = ""
 			return nil
 		}
+		s.noteText = searchFilterNote(parsed)
+		if searcher, ok := s.com.Workspace.(sessionSearcher); ok {
+			return ActionCmd{Cmd: s.searchSessionsCmd(searcher, msg.generation, msg.query)}
+		}
 		searcher, ok := s.com.Workspace.(messageSearcher)
 		if !ok {
 			s.errText = "Search is unavailable in this workspace."
@@ -276,7 +307,6 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 			s.list.SetItems()
 			return nil
 		}
-		s.noteText = searchFilterNote(parsed)
 		return ActionCmd{Cmd: s.searchCmd(searcher, msg.generation, msg.query)}
 
 	case searchResultsMsg:
@@ -289,14 +319,15 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 			return nil
 		}
 		s.errText = ""
-		s.results = msg.results
+		s.results = msg.response.Results
+		s.cloud = msg.response.Cloud
 		s.page = searchPageSize
 		s.fillPage()
 		if s.list.Len() > 0 {
 			s.list.SetSelected(0)
 			s.list.ScrollToTop()
 		}
-		if len(msg.results) == 0 {
+		if len(s.results) == 0 {
 			s.noticeText = "No session matches that. Try fewer words, or a word you remember."
 		} else {
 			s.noticeText = ""
@@ -330,7 +361,12 @@ func (s *SearchDialog) updateNote() {
 	if hidden := len(s.results) - min(s.page, len(s.results)); hidden > 0 {
 		parts = append(parts, pluralText(hidden, "more match", "more matches")+" · tab shows them")
 	}
-	parts = append(parts, cloud.SessionSearchLine())
+	if s.cloud.Detail != "" {
+		parts = append(parts, s.cloud.Detail)
+	}
+	if s.cloud.Status == search.CloudOK {
+		parts = append(parts, "cloud sessions searched")
+	}
 	s.noteText = strings.Join(parts, " · ")
 }
 

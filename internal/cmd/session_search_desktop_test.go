@@ -208,6 +208,7 @@ func TestDesktopAsksForTheSharedPage(t *testing.T) {
 	for _, want := range []string{
 		`"session", "search", query, "--json"`, // same command the terminal runs
 		`args.push("--all")`,                   // the search crosses projects
+		`args.push("--limit", "50")`,           // the app is not held to the terminal's 8 rows
 		`part_label`,                           // the part label is Star's, not the app's
 	} {
 		if !strings.Contains(source, want) {
@@ -221,6 +222,7 @@ func TestDesktopAsksForTheSharedPage(t *testing.T) {
 		"partLabel",
 		"result.more",
 		"cloud",
+		`hit.source === "cloud"`, // a cloud hit says so and opens read-only
 	} {
 		if !strings.Contains(view, want) {
 			t.Errorf("star-session-search.tsx does not contain %q", want)

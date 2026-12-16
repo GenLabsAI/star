@@ -1,0 +1,12 @@
+4 matches in 4 sessions for "CLOUD-STEP-TWO" (1702 ms)
+
+  [38;2;0;164;255ma55fd47[m  [38;2;0;122;184m1 hour ago  [m  [1mCloud steps run from this laptop[m[38;2;0;122;184m · star[m
+    [38;2;0;122;184myour message [m  Run CLOUD-STEP-TWO on the cloud machine and show the output.
+  [38;2;0;164;255m43e21ad[m  [38;2;0;122;184m4 days ago  [m  [1m(untitled session)[m[38;2;0;122;184m · star[m
+    [38;2;0;122;184mcloud text   [m  … un on the cloud machine: **Step one:** ``` CLOUD-STEP-ONE `…
+  [38;2;0;164;255m82282c9[m  [38;2;0;122;184m4 days ago  [m  [1m(untitled session)[m[38;2;0;122;184m · star[m
+    [38;2;0;122;184mcloud text   [m  … oud machine. Output of step one: ``` CLOUD-STEP-ONE ``` Out…
+  [38;2;0;164;255m18f4c35[m  [38;2;0;122;184m4 days ago  [m  [1m(untitled session)[m[38;2;0;122;184m · star[m
+    [38;2;0;122;184mcloud text   [m  … s. Step one: run `echo CLOUD-STEP-ONE` and show its output.…
+
+Open the best match with: [38;2;0;164;255mstar --session a55fd47[m
