@@ -19,7 +19,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/config"
@@ -64,7 +63,8 @@ type cloudTerminalEntry struct {
 }
 
 func runCloudTerminal(cmd *cobra.Command, _ []string) error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(),
+		append([]os.Signal{os.Interrupt}, cloudTerminalTerminateSignals()...)...)
 	defer stop()
 
 	if os.Getenv("DECA_API_KEY") == "" && cloud.StoredSessionID() == "" {
@@ -145,8 +145,10 @@ func runCloudTerminal(cmd *cobra.Command, _ []string) error {
 	defer restore()
 
 	winch := make(chan os.Signal, 1)
-	signal.Notify(winch, syscall.SIGWINCH)
-	defer signal.Stop(winch)
+	if sigs := cloudTerminalResizeSignals(); len(sigs) > 0 {
+		signal.Notify(winch, sigs...)
+		defer signal.Stop(winch)
+	}
 
 	// Cloud output -> this screen. The shell exiting ends the session.
 	ended := make(chan struct{})
