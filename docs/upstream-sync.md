@@ -7,7 +7,7 @@ If a rule is missing, the run stops and changes nothing.
 
 ## State
 
-last-synced-upstream: 229c5d2bd78b0fe1f32f051587a7cfa4cdb21dcb
+last-synced-upstream: 1f4dbf7ff792ddc2eae22b9bb515bc2145b8d708
 
 The script rewrites the line above after a merge that builds and passes the
 tests. Do not edit it by hand.
@@ -59,6 +59,13 @@ A path with no rule stops the run.
   Upstream's release job publishes Crush packages with goreleaser, which Star
   does not use.
 
+### go.sum
+
+- rule: command: go mod tidy
+- why: Generated checksum file. Both sides change it when dependencies change,
+  and `go.mod` merges cleanly.
+- how: regenerate it from the merged `go.mod` with `go mod tidy`.
+
 ### README.md
 
 - rule: keep-star
@@ -100,6 +107,21 @@ A path with no rule stops the run.
 - why: Star replaced this file with `job_output.md.tpl`, which needs the
   report flag.
 
+### internal/config/config.go
+
+- rule: merge
+- why: Star adds `WorktreeIsolation` and upstream adds `RedactSecrets` to
+  `Options`.
+- how: keep both option fields (`WorktreeIsolation` and `RedactSecrets`).
+
+### internal/ui/notification/osc.go
+
+- rule: take-upstream
+- why: Upstream replaced the custom OSC 99/777 writer with
+  `tea.SendNotification`, which picks OSC 99, OSC 777, or OSC 9 from terminal
+  support. Star's only change was the old writer's app name.
+- how: keep upstream's `OSCBackend` and `Send`.
+
 ### internal/agent/agent.go
 
 - rule: merge
@@ -107,7 +129,8 @@ A path with no rule stops the run.
   Upstream refactors the run loop and the `SessionAgentCall` fields.
 - how: take upstream's `Model` field and `Summarize` signature. Keep
   `yeehawShouldTerminate`, `buildYeehawTranscript` and `generateYeehawPrompt`.
-  A session's model reaches a run through `call.Model`.
+  A session's model reaches a run through `call.Model`. Keep upstream's
+  `uniqueMessageToolCallIDs` call after Star's steered-prompt insertion.
 
 ### internal/agent/coordinator.go
 
@@ -135,7 +158,8 @@ A path with no rule stops the run.
 
 - rule: merge
 - why: Star adds `wait`, `timeout` and `keyword`; upstream adds job reports.
-- how: keep Star's three parameters and upstream's `endRead` bookkeeping.
+- how: keep Star's three parameters, upstream's `endRead` bookkeeping and
+  upstream's `newProgressReporter(ctx, ...)` call.
 
 ### internal/agent/tools/lsp_rename.go
 
@@ -257,7 +281,8 @@ A path with no rule stops the run.
   and queue counters, upstream renames agent-info accessors.
 - how: keep main's newer methods and add the upstream accessors
   (`AgentStatus`, `AgentSessionStatus`, `AgentRunningBackgroundJobs`,
-  `ShouldOnboard`, `SetSessionModel`) on top of the client.
+  `ShouldOnboard`, `SetSessionModel`) on top of the client. Keep both the
+  `search` and `redact` imports in `app_workspace.go`.
 
 ### internal/workspace/app_workspace.go
 

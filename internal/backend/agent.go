@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/pubsub"
+	"github.com/charmbracelet/crush/internal/redact"
 	"github.com/charmbracelet/crush/internal/shell"
 )
 
@@ -459,7 +460,9 @@ func (b *Backend) RunShellCommand(ctx context.Context, workspaceID string, req p
 	// system temp directory.
 	var dataDir string
 	if ws.Cfg != nil {
-		dataDir = ws.Cfg.Config().Options.DataDirectory
+		opts := ws.Cfg.Config().Options
+		dataDir = opts.DataDirectory
+		ctx = redact.WithEnabled(ctx, opts.SecretsRedacted())
 	}
 
 	var persist shell.PersistFunc
