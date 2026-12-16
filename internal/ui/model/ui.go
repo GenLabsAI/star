@@ -1119,14 +1119,14 @@ func selectNotificationBackend(caps common.Capabilities, cfg *config.Config) not
 		switch cfg.Options.Notifications {
 		case "native":
 			if !notification.NativeSupported {
-				slog.Debug("Native notifications unavailable on this platform; using OSC backend", "osc99_supported", caps.OSC99Notifications)
-				return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+				slog.Debug("Native notifications unavailable on this platform; using OSC backend")
+				return notification.NewOSCBackend(notification.Icon)
 			}
 			slog.Debug("Using native backend (user preference)")
 			return notification.NewNativeBackend(notification.Icon)
 		case "osc":
-			slog.Debug("Using OSC backend (user preference)", "osc99_supported", caps.OSC99Notifications)
-			return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+			slog.Debug("Using OSC backend (user preference)")
+			return notification.NewOSCBackend(notification.Icon)
 		case "bell":
 			slog.Debug("Using bell backend (user preference)")
 			return notification.NewBellBackend()
@@ -1143,19 +1143,19 @@ func selectNotificationBackend(caps common.Capabilities, cfg *config.Config) not
 	// Auto-detect based on environment and capabilities.
 	_, isSSH := caps.Env.LookupEnv("SSH_TTY")
 
-	// SSH sessions use terminal-based notifications (OSC 99 or 777).
+	// SSH sessions use terminal-based notifications.
 	if isSSH {
-		slog.Debug("Selected OSCBackend for SSH session", "osc99_supported", caps.OSC99Notifications)
-		return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+		slog.Debug("Selected OSCBackend for SSH session")
+		return notification.NewOSCBackend(notification.Icon)
 	}
 
 	// Local sessions: prefer OSC on macOS because the native backend (beeep)
 	// uses terminal-notifier or AppleScript, which is slow and doesn't display
 	// icons properly. Also prefer OSC where native notifications are unavailable
-	// (illumos/solaris). OSC 99 provides a polished experience with icon support.
+	// (illumos/solaris).
 	if runtime.GOOS == "darwin" || !notification.NativeSupported {
-		slog.Debug("Selected OSCBackend for local session", "osc99_supported", caps.OSC99Notifications, "native_supported", notification.NativeSupported)
-		return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+		slog.Debug("Selected OSCBackend for local session", "native_supported", notification.NativeSupported)
+		return notification.NewOSCBackend(notification.Icon)
 	}
 
 	// Non-macOS local sessions use native OS notifications if focus events are supported.
@@ -1337,8 +1337,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		cmds = append(cmds, common.QueryCmd(uv.Environ(msg)))
 	case tea.ModeReportMsg:
-		m.updateNotificationBackend()
-	case uv.UnknownOscEvent:
 		m.updateNotificationBackend()
 	case tea.FocusMsg:
 		slowPoll := m.gitBranchPollDelay() == gitBranchBlurredPollInterval
@@ -7127,12 +7125,12 @@ func (m *UI) handleChannelMessage(ev mcp.Event) tea.Cmd {
 	}
 	loadCmd, err := m.ensureSession()
 	if err != nil {
-		slog.Debug("Failed to create session for channel message", "error", err)
-		return nil
+		slog.Debug("Failed to create session for channel message", "error", err, "channel", ev.Name)
+		return channelErrorCmd(ev.Name, fmt.Errorf("create session: %w", err))
 	}
 	if !m.hasSession() {
 		slog.Debug("Channel message dropped: no active session after ensureSession", "channel", ev.Name)
-		return loadCmd
+		return tea.Batch(loadCmd, channelErrorCmd(ev.Name, errors.New("no active session after creating one")))
 	}
 	// The coordinator sets the channel binding during the turn
 	// (syncSessionChannel), so there is no need to write it here —
@@ -7142,15 +7140,33 @@ func (m *UI) handleChannelMessage(ev mcp.Event) tea.Cmd {
 	channel := ev.Name
 	content := ev.ChannelMessage
 	runCmd := func() tea.Msg {
-		if err := m.com.Workspace.AgentRunChannel(context.Background(), channel, sessionID, content); err != nil {
-			slog.Debug("Failed to inject channel message", "error", err, "session", sessionID)
+		err := m.com.Workspace.AgentRunChannel(context.Background(), channel, sessionID, content)
+		if err == nil {
+			return nil
 		}
-		return nil
+		slog.Debug("Failed to inject channel message", "error", err, "session", sessionID, "channel", channel)
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		// Surface the failure the way a typed prompt's is surfaced.
+		// Otherwise a session driven by channel events that fails every
+		// turn looks healthy in the TUI.
+		return channelErrorCmd(channel, err)()
 	}
 	if loadCmd != nil {
 		return tea.Batch(loadCmd, runCmd)
 	}
 	return runCmd
+}
+
+// channelErrorCmd reports a failure handling a channel event to the UI,
+// prefixed with the channel name so it reads as coming from that channel
+// rather than from something the user typed.
+func channelErrorCmd(channel string, err error) tea.Cmd {
+	if channel == "" {
+		channel = "channel"
+	}
+	return util.ReportError(fmt.Errorf("%s: %w", channel, err))
 }
 
 // runShellCommand executes a shell command server-side without triggering

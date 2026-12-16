@@ -32,7 +32,7 @@ func (m *deliveryModel) Stream(_ context.Context, call fantasy.Call) (fantasy.St
 		}, nil
 	}
 	m.mu.Lock()
-	m.steps = append(m.steps, requestText(call.Prompt))
+	m.steps = append(m.steps, requestPromptText(call.Prompt))
 	// Ask for a tool on the first two steps, so the turn has a step after
 	// the one that folds a prompt in: that is where a forgotten steering
 	// instruction would show up.
@@ -109,7 +109,7 @@ func (t *gatedTool) Run(ctx context.Context, _ fantasy.ToolCall) (fantasy.ToolRe
 
 // requestText flattens the text of every part in a request so a test can
 // tell which prompt reached a step.
-func requestText(prompt fantasy.Prompt) string {
+func requestPromptText(prompt fantasy.Prompt) string {
 	var out strings.Builder
 	for _, msg := range prompt {
 		for _, part := range msg.Content {

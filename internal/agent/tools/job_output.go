@@ -87,12 +87,12 @@ func newJobOutputTool(spillDir string, jobs BackgroundJobs, progress pubsub.Publ
 					bgShell.WaitForKeyword(waitCtx, params.Keyword)
 					keywordFound = strings.Contains(bgShell.PeekOutput(), params.Keyword)
 				} else {
-					waitWithProgress(waitCtx, bgShell, newProgressReporter(progress, GetSessionFromContext(ctx), call.ID))
+					waitWithProgress(waitCtx, bgShell, newProgressReporter(ctx, progress, GetSessionFromContext(ctx), call.ID))
 				}
 				cancel()
 			}
 
-			result := ReadJobResult(bgShell, spillDir)
+			result := ReadJobResult(ctx, bgShell, spillDir)
 			// A cancelled call's result may never reach the model, so it
 			// does not stand in for the report.
 			endRead(result.Done && ctx.Err() == nil)
