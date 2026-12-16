@@ -22,12 +22,20 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1700, height: 1000 }, deviceScaleFactor: 1 });
 await page.goto("http://127.0.0.1:3030/", { waitUntil: "load" });
-await page.getByText("New workspace", { exact: true }).waitFor({ timeout: 30000 });
-await page.waitForTimeout(1500);
+await page.waitForTimeout(5000);
 
-await page.getByText("History", { exact: true }).first().click();
+// The app starts on its welcome page. History is where the search box lives.
+await page.evaluate(() => {
+  const link = [...document.querySelectorAll("*")].find(
+    (el) => el.children.length === 0 && el.textContent.trim() === "History",
+  );
+  if (link) link.click();
+});
 await page.waitForTimeout(2000);
+await page.getByTestId("sessions-search-input").waitFor({ timeout: 20000 });
 
+// A browser has no Electron main process, so the bridge stub is added after
+// the app has connected to the daemon. Only the Star search uses it.
 await page.evaluate(() => {
   window.paseoDesktop = {
     platform: "linux",
@@ -49,23 +57,67 @@ async function bodyText() {
   return (await page.evaluate(() => document.body.textContent)).replace(/\s+/g, " ");
 }
 
-await field.fill("");
-await field.click();
+function section(text, marker, before, length) {
+  const at = text.indexOf(marker);
+  return at < 0 ? text.slice(0, length) : text.slice(Math.max(0, at - before), at + length);
+}
+
 await field.fill("CLOUD-STEP-TWO");
 await page.getByText("In Star sessions", { exact: false }).first().waitFor({ timeout: 30000 });
 await page.waitForTimeout(4000);
 await page.screenshot({ path: path.join(OUT, "desktop-search-cloud.png") });
 const searchText = await bodyText();
-writeFileSync(path.join(OUT, "desktop-search-cloud.txt"), searchText.slice(Math.max(0, searchText.indexOf("In Star sessions") - 120), 1400) + "\n");
+writeFileSync(
+  path.join(OUT, "desktop-search-cloud.txt"),
+  section(searchText, "In Star sessions", 120, 1400) + "\n",
+);
 
 // Open the first cloud result (a thread that exists only in the cloud).
-const cloudRow = page.getByTestId("star-session-hit-c8804044-9132-46c7-bf5f-bfd4fcdebd21");
-await cloudRow.click();
-await page.getByTestId("star-session-sheet").waitFor({ timeout: 20000 });
-await page.waitForTimeout(1500);
+await page.getByTestId("star-session-hit-c8804044-9132-46c7-bf5f-bfd4fcdebd21").click();
+const sheet = page.getByTestId("star-session-sheet");
+await sheet.waitFor({ timeout: 20000 });
+await sheet.getByText("CLOUD-STEP-ONE", { exact: false }).first().waitFor({ timeout: 30000 });
+await page.waitForTimeout(800);
 await page.screenshot({ path: path.join(OUT, "desktop-cloud-open.png") });
-const sheetText = await bodyText();
-writeFileSync(path.join(OUT, "desktop-cloud-open.txt"), sheetText.slice(Math.max(0, sheetText.indexOf("Cloud session") - 100), 1200) + "\n");
-console.log("search:", searchText.slice(Math.max(0, searchText.indexOf("In Star sessions") - 60), 900));
-console.log("sheet:", sheetText.slice(Math.max(0, sheetText.indexOf("Cloud session") - 100), 900));
+const sheetText = await sheet.innerText();
+writeFileSync(path.join(OUT, "desktop-cloud-open.txt"), sheetText + "\n");
+
+// A wider query returns 9 real cloud hits, more than the old 8-hit limit.
+await page.reload({ waitUntil: "load" });
+await page.waitForTimeout(5000);
+await page.evaluate(() => {
+  const link = [...document.querySelectorAll("*")].find(
+    (el) => el.children.length === 0 && el.textContent.trim() === "History",
+  );
+  if (link) link.click();
+});
+await page.waitForTimeout(2000);
+await page.getByTestId("sessions-search-input").waitFor({ timeout: 20000 });
+await page.evaluate(() => {
+  window.paseoDesktop = {
+    platform: "linux",
+    deviceName: "proof",
+    searchStarSessions: async (input) => {
+      const response = await fetch(`/bridge/search?q=${encodeURIComponent(input.query)}`);
+      return await response.json();
+    },
+    readStarSession: async (id) => {
+      const response = await fetch(`/bridge/session?id=${encodeURIComponent(id)}`);
+      return await response.json();
+    },
+  };
+});
+await field.fill("CLOUD");
+await page.getByText("In Star sessions", { exact: false }).first().waitFor({ timeout: 30000 });
+await page.waitForTimeout(4000);
+await page.screenshot({ path: path.join(OUT, "desktop-search-cloud-nine.png") });
+const nineText = await bodyText();
+writeFileSync(
+  path.join(OUT, "desktop-search-cloud-nine.txt"),
+  section(nineText, "In Star sessions", 120, 1200) + "\n",
+);
+
+console.log("search:", section(searchText, "In Star sessions", 40, 800));
+console.log("sheet:", sheetText.slice(0, 700));
+console.log("nine:", section(nineText, "In Star sessions", 40, 400));
 await browser.close();
