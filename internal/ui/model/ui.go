@@ -6160,6 +6160,14 @@ func (m *UI) openEditor(value string) tea.Cmd {
 	if err != nil {
 		return util.ReportError(err)
 	}
+	// The renderer's output is wrapped so bare line feeds become cursor-down
+	// moves. An interactive editor must keep the real terminal handles: a
+	// wrapper would make os/exec use a pipe and rewrite the editor's own
+	// newlines. Setting them here keeps Bubble Tea's SetStdout from replacing
+	// them with the renderer's output.
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
 	return tea.ExecProcess(cmd, func(err error) tea.Msg {
 		defer func() {
 			_ = os.Remove(tmpPath)
