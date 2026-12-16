@@ -365,6 +365,7 @@ jobs:
       - name: Checksums and notes
         run: |
           set -euo pipefail
+          cp star-install.sh dist/
           cd dist
           # Every file that ships is hashed, including the Star Desktop
           # installers, so the launcher can verify what it downloads.

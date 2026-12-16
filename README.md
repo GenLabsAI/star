@@ -9,11 +9,17 @@ The launcher prints a gold breathing-star splash on the alt screen, hands the te
 
 ## Quick start
 
-1. Download the launcher for your platform from the latest release: `star-windows-amd64.exe` (Windows), `star-linux-amd64.bin` (Linux), or `star-darwin-arm64.bin` / `star-darwin-amd64.bin` (macOS). The `.zip` and `.tar.gz` archives contain the same launcher.
-2. Save it as `star.exe` (Windows) or `star` (macOS, Linux) in `%USERPROFILE%\bin` on Windows or `~/bin` on macOS and Linux, and make sure that folder is on your `PATH` (`chmod +x ~/bin/star` on macOS and Linux).
-3. Run `star`. It downloads the core and Star Desktop for your platform, then starts the TUI.
+On Linux and macOS, install Star with one command:
 
-That is the only file a user downloads. The launcher keeps the core in `~/bin/versions/<version>/star-core` and Star Desktop in its per-user app folder, and records the version of each.
+```sh
+curl -fsSL https://github.com/GenLabsAI/star/releases/latest/download/star-install.sh | bash
+```
+
+The script downloads the launcher and core for your OS and CPU from the latest release, checks them against the release's `checksums.txt`, puts `star` and `star-core` in `~/bin`, and adds `~/bin` to `PATH` in your shell profile. Run it again to update.
+
+On Windows, download `star-windows-amd64.exe` from the latest release, save it as `star.exe` in `%USERPROFILE%\bin`, add that folder to `PATH`, and run `star`.
+
+Run `star`. On first launch it downloads Star Desktop for your platform, then starts the TUI. The launcher keeps the core in `~/bin/versions/<version>/star-core` and Star Desktop in its per-user app folder, and records the version of each.
 
 ## Updating
 
