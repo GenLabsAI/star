@@ -9,8 +9,8 @@ The launcher prints a gold breathing-star splash on the alt screen, hands the te
 
 ## Quick start
 
-1. Download `star.exe` (Windows) or `star` (macOS, Linux) from the latest release.
-2. Put it in a folder on your `PATH`: `%USERPROFILE%\bin` on Windows, `~/bin` on macOS and Linux.
+1. Download the launcher for your platform from the latest release: `star-windows-amd64.exe` (Windows), `star-linux-amd64.bin` (Linux), or `star-darwin-arm64.bin` / `star-darwin-amd64.bin` (macOS). The `.zip` and `.tar.gz` archives contain the same launcher.
+2. Save it as `star.exe` (Windows) or `star` (macOS, Linux) in `%USERPROFILE%\bin` on Windows or `~/bin` on macOS and Linux, and make sure that folder is on your `PATH` (`chmod +x ~/bin/star` on macOS and Linux).
 3. Run `star`. It downloads the core and Star Desktop for your platform, then starts the TUI.
 
 That is the only file a user downloads. The launcher keeps the core in `~/bin/versions/<version>/star-core` and Star Desktop in its per-user app folder, and records the version of each.
