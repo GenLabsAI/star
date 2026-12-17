@@ -2,6 +2,7 @@ package dialog
 
 import (
 	"os"
+	"sort"
 	"strings"
 
 	"charm.land/bubbles/v2/help"
@@ -29,7 +30,7 @@ const CommandsID = "commands"
 type CommandType uint
 
 // String returns the string representation of the CommandType.
-func (c CommandType) String() string { return []string{"System", "User", "MCP"}[c] }
+func (c CommandType) String() string { return []string{"System", "User", "MCP", "Agents"}[c] }
 
 const (
 	sidebarCompactModeBreakpoint = 120
@@ -39,6 +40,7 @@ const (
 	SystemCommands CommandType = iota
 	UserCommands
 	MCPPrompts
+	AgentsCommands
 )
 
 // Commands represents a dialog that shows available commands.
@@ -254,9 +256,25 @@ func (c *Commands) Cursor() *tea.Cursor {
 	return InputCursor(c.com.Styles, c.input.Cursor())
 }
 
+// namedAgents returns the named agents in name order.
+func (c *Commands) namedAgents() []config.Agent {
+	cfg := c.com.Config()
+	if cfg == nil {
+		return nil
+	}
+	var agents []config.Agent
+	for _, a := range cfg.Agents {
+		if a.Named {
+			agents = append(agents, a)
+		}
+	}
+	sort.Slice(agents, func(i, j int) bool { return agents[i].ID < agents[j].ID })
+	return agents
+}
+
 // commandsRadioView generates the command type selector radio buttons.
-func commandsRadioView(sty *styles.Styles, selected CommandType, hasUserCmds bool, hasMCPPrompts bool) string {
-	if !hasUserCmds && !hasMCPPrompts {
+func commandsRadioView(sty *styles.Styles, selected CommandType, hasUserCmds bool, hasMCPPrompts bool, hasAgents bool) string {
+	if !hasUserCmds && !hasMCPPrompts && !hasAgents {
 		return ""
 	}
 
@@ -277,6 +295,9 @@ func commandsRadioView(sty *styles.Styles, selected CommandType, hasUserCmds boo
 	if hasMCPPrompts {
 		parts = append(parts, selectedFn(MCPPrompts))
 	}
+	if hasAgents {
+		parts = append(parts, selectedFn(AgentsCommands))
+	}
 
 	return strings.Join(parts, " ")
 }
@@ -292,7 +313,7 @@ func (c *Commands) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	f := newPickerFrame(t, area, defaultDialogMaxWidth, defaultDialogHeight, &c.input, &c.help, c)
 	f.Title = "Commands"
-	f.TitleInfo = commandsRadioView(t, c.selected, len(c.customCommands) > 0, len(c.mcpPrompts) > 0)
+	f.TitleInfo = commandsRadioView(t, c.selected, len(c.customCommands) > 0, len(c.mcpPrompts) > 0, len(c.namedAgents()) > 0)
 	if c.loading {
 		f.Help = t.Dialog.HelpView.Width(f.innerWidth).Render(c.spinner.View() + " Generating Prompt...")
 	}
@@ -315,7 +336,7 @@ func (c *Commands) ShortHelp() []key.Binding {
 // hasCommandTypes reports whether there is more than one list of commands
 // to switch between.
 func (c *Commands) hasCommandTypes() bool {
-	return len(c.customCommands) > 0 || len(c.mcpPrompts) > 0
+	return len(c.customCommands) > 0 || len(c.mcpPrompts) > 0 || len(c.namedAgents()) > 0
 }
 
 // syncTabKeys enables tab switching only when there are user commands or MCP prompts.
@@ -332,50 +353,41 @@ func (c *Commands) FullHelp() [][]key.Binding {
 	}
 }
 
+// commandTypes returns the command tabs that have items, in cycle order.
+func (c *Commands) commandTypes() []CommandType {
+	types := []CommandType{SystemCommands}
+	if len(c.customCommands) > 0 {
+		types = append(types, UserCommands)
+	}
+	if len(c.mcpPrompts) > 0 {
+		types = append(types, MCPPrompts)
+	}
+	if len(c.namedAgents()) > 0 {
+		types = append(types, AgentsCommands)
+	}
+	return types
+}
+
 // nextCommandType returns the next command type in the cycle.
 func (c *Commands) nextCommandType() CommandType {
-	switch c.selected {
-	case SystemCommands:
-		if len(c.customCommands) > 0 {
-			return UserCommands
+	types := c.commandTypes()
+	for i, t := range types {
+		if t == c.selected {
+			return types[(i+1)%len(types)]
 		}
-		if len(c.mcpPrompts) > 0 {
-			return MCPPrompts
-		}
-		fallthrough
-	case UserCommands:
-		if len(c.mcpPrompts) > 0 {
-			return MCPPrompts
-		}
-		fallthrough
-	case MCPPrompts:
-		return SystemCommands
-	default:
-		return SystemCommands
 	}
+	return SystemCommands
 }
 
 // previousCommandType returns the previous command type in the cycle.
 func (c *Commands) previousCommandType() CommandType {
-	switch c.selected {
-	case SystemCommands:
-		if len(c.mcpPrompts) > 0 {
-			return MCPPrompts
+	types := c.commandTypes()
+	for i, t := range types {
+		if t == c.selected {
+			return types[(i+len(types)-1)%len(types)]
 		}
-		if len(c.customCommands) > 0 {
-			return UserCommands
-		}
-		return SystemCommands
-	case UserCommands:
-		return SystemCommands
-	case MCPPrompts:
-		if len(c.customCommands) > 0 {
-			return UserCommands
-		}
-		return SystemCommands
-	default:
-		return SystemCommands
 	}
+	return SystemCommands
 }
 
 // setCommandItems sets the command items based on the specified command type.
@@ -416,6 +428,14 @@ func (c *Commands) setCommandItems(commandType CommandType) {
 				Arguments:   cmd.Arguments,
 			}
 			commandItems = append(commandItems, NewCommandItem(c.com.Styles, "mcp_"+cmd.ID, cmd.PromptID, "", action))
+		}
+	case AgentsCommands:
+		for _, a := range c.namedAgents() {
+			item := NewCommandItem(c.com.Styles, "agent_"+a.ID, a.Name, "", ActionSelectAgent{Name: a.ID})
+			if a.Description != "" {
+				item = item.WithDescription(a.Description)
+			}
+			commandItems = append(commandItems, item)
 		}
 	}
 

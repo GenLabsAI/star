@@ -31,6 +31,7 @@ type AgentStatusParams struct {
 type dispatchRecord struct {
 	Label     string
 	Access    string
+	Agent     string
 	Task      string
 	MessageID string
 	CallID    string
@@ -112,6 +113,7 @@ func dispatchHistory(msgs []message.Message) dispatchRecords {
 			record := &dispatchRecord{
 				Label:     label,
 				Access:    accessOrRead(params.Access),
+				Agent:     strings.TrimSpace(params.Name),
 				Task:      params.Prompt,
 				MessageID: msg.ID,
 				CallID:    call.ID,
@@ -147,6 +149,9 @@ func dispatchHistory(msgs []message.Message) dispatchRecords {
 					record.Provider = meta.Provider
 					record.Reasoning = meta.Reasoning
 					record.ReadOnly = meta.ReadOnly
+					if meta.Agent != "" {
+						record.Agent = meta.Agent
+					}
 				}
 				if name := strings.TrimSpace(meta.Label); name != "" && name != record.Label {
 					records.unlink(record)
@@ -178,6 +183,7 @@ func dispatchHistory(msgs []message.Message) dispatchRecords {
 				}
 				records.link(&dispatchRecord{
 					Access:    accessOrRead(meta.Access),
+					Agent:     meta.Agent,
 					Task:      meta.Task,
 					MessageID: bgCallMsg[result.ToolCallID],
 					CallID:    result.ToolCallID,

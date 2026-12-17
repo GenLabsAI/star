@@ -10,6 +10,8 @@ Set `access` to choose how much the subagent can do:
 
 In plan mode subagents are read-only and also lack bash: only glob, grep, ls, view, and the LSP tools.
 
+Set `name` to run one of the named agents listed at the end of this description instead of the built-in helper. A named agent uses its own instructions, allowed tools, model and permission mode from its definition; `access` is ignored. In plan mode a named agent is still read-only and lacks bash.
+
 Either way the subagent cannot launch further subagents.
 
 Each call is independent: subagents cannot see your conversation, each other, or anything you did not put in the prompt. Write the prompt as a standalone brief. Say what to examine, what to do, and what shape the answer should take. State the scope explicitly, since two subagents given overlapping scopes will duplicate each other's work.

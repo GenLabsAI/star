@@ -8,7 +8,9 @@ Use it to fan work out (a review, a search, an investigation across several scop
 
 `access` is `read` (default) for a subagent that inspects and runs things but cannot edit, or `write` for one that makes a change. In plan mode only `read` is available, and its subagents cannot run commands. Give parallel `write` subagents scopes that do not overlap.
 
-`model` runs this subagent on a different model than the session default. Name one from the list at the end of this description; it holds every provider you can use and the models each can serve. Omit `provider` to use the parent agent's provider; `provider` requires `model`. `reasoning` sets how hard the subagent thinks, using one of the values in brackets after its model in that list; when omitted the model's default applies. Without any of these the subagent runs on the session's model. The override is remembered: `agent_send` follow-ups and later resumes of the subagent keep running on it.
+Set `name` to run one of the named agents listed at the end of this description instead of the built-in helper. A named agent uses its own instructions, allowed tools, model and permission mode from its definition; `access` is ignored. In plan mode a named agent is still read-only and lacks bash.
+
+`model` runs this subagent on a different model than the session default. Name one from the list at the end of this description; it holds every provider you can use and the models each can serve. Omit `provider` to use the parent agent's provider; `provider` requires `model`. `reasoning` sets how hard the subagent thinks, using one of the values in brackets after its model in that list; when omitted the model's default applies. Without any of these the subagent runs on the session's model, or on the named agent's own model when `name` is set. The override is remembered: `agent_send` follow-ups and later resumes of the subagent keep running on it.
 
 The prompt is all the subagent sees. It cannot see this conversation or other subagents. Say what to examine, what to do, and what shape the answer should take.
 

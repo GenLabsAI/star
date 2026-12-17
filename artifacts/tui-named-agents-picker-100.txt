@@ -1,0 +1,29 @@
+
+  ╱╱╱ STAR ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ /tmp/crush-test • ctrl+d open 
+
+ line 190                                                                                        │
+               ╭────────────────────────────────────────────────────────────────────╮            │
+ line 191      │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ ○ System  ◉ Agents │            │
+               │                                                                    │            │
+ line 192      │ > Type to filter                                                   │            │
+               │                                                                    │            │
+ line 193      │ migrator                                                           │            │
+               │ Plans and runs database migrations.                                │            │
+ line 194      │ reviewer                                                           │            │
+               │ Reviews a change for bugs, regressions and missing tests.          │            │
+ line 195      │                                                                    │            │
+               │                                                                    │            │
+ line 196      │                                                                    │            │
+               │                                                                    │            │
+ line 197      │                                                                    │            │
+               │                                                                    │            │
+ line 198      │                                                                    │            │
+               │                                                                    │            ┃
+ line 199      │                                                                    │
+               │                                                                    │
+               │                                                                    │
+ ┃ Refactor the│ enter confirm • esc exit • ↑/↓ choose • tab switch selection       │              
+ ┃             ╰────────────────────────────────────────────────────────────────────╯              
+ ┃                                                                                                 
+
+ tab focus editor • shift+tab mode • ctrl+p commands • ctrl+l models • ↑↓ scroll …

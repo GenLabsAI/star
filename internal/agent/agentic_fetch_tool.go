@@ -191,7 +191,7 @@ func (c *coordinator) agenticFetchTool(_ context.Context, client *http.Client, a
 				titles:                 &c.titles,
 			})
 
-			return c.runSubAgentMaybeBackground(ctx, tools.AgenticFetchToolName, accessRead, subAgentParams{
+			return c.runSubAgentMaybeBackground(ctx, tools.AgenticFetchToolName, accessRead, "", subAgentParams{
 				Agent:          agent,
 				SessionID:      validationResult.SessionID,
 				AgentMessageID: validationResult.AgentMessageID,

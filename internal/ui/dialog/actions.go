@@ -162,6 +162,11 @@ type (
 	ActionSelectMode struct {
 		Mode Mode
 	}
+	// ActionSelectAgent switches the main agent to a named agent picked in
+	// the commands picker.
+	ActionSelectAgent struct {
+		Name string
+	}
 	// ActionSetDefaultMode makes the mode picked with shift in the mode
 	// menu the one Crush starts in.
 	ActionSetDefaultMode struct {

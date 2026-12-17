@@ -1,6 +1,8 @@
 package model
 
 import (
+	"context"
+	"fmt"
 	"image"
 
 	"charm.land/bubbles/v2/key"
@@ -149,6 +151,43 @@ func (m *UI) selectMode(target dialog.Mode) tea.Cmd {
 		return m.setInputMode(uiInputModeCode)
 	}
 	return modeBanner(uiInputModeCode, m.permModeCached())
+}
+
+// selectNamedAgent switches the main agent to a named agent picked in the
+// commands picker. The named agent's own permission mode applies when it
+// sets one; otherwise the current permission mode is kept.
+func (m *UI) selectNamedAgent(name string) tea.Cmd {
+	cfg := m.com.Config()
+	if cfg == nil {
+		return nil
+	}
+	agentCfg, ok := cfg.Agents[name]
+	if !ok || !agentCfg.Named {
+		return util.ReportError(fmt.Errorf("unknown named agent %q", name))
+	}
+	if m.modeSwitching {
+		return util.ReportInfo("Switching input mode, one moment...")
+	}
+	if m.isAgentBusy() {
+		return util.ReportWarn("Agent is busy, please wait before switching agent...")
+	}
+	perm := m.permModeCached()
+	if agentCfg.PermissionMode != "" {
+		perm = agentCfg.PermissionMode
+	}
+	m.modeSwitching = true
+	return func() tea.Msg {
+		err := m.com.Workspace.AgentSetMain(name)
+		if err == nil {
+			err = m.com.Workspace.UpdateAgentModel(context.Background())
+		}
+		return modeSwitchedMsg{
+			mode:      uiInputModeCode,
+			perm:      perm,
+			agentName: name,
+			err:       err,
+		}
+	}
 }
 
 // modePermission is the permission mode a coding mode runs with.

@@ -996,6 +996,14 @@ func (c *Config) setDefaults(workingDir, dataDir string) {
 		c.Options.SkillsPaths = append(c.Options.SkillsPaths, ProjectSkillsDir(workingDir)...)
 	}
 
+	// Named agent definitions: project dirs first, then global dirs, so a
+	// project definition wins over a user-level one with the same name.
+	agentDirs := GlobalAgentDirs()
+	if !clean {
+		agentDirs = append(ProjectAgentDirs(workingDir), agentDirs...)
+	}
+	c.AgentDefinitions = DiscoverAgentDefinitions(agentDirs)
+
 	if str, ok := os.LookupEnv("CRUSH_DISABLE_PROVIDER_AUTO_UPDATE"); ok {
 		c.Options.DisableProviderAutoUpdate, _ = strconv.ParseBool(str)
 	}
