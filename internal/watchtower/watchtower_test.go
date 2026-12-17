@@ -119,7 +119,7 @@ func TestRefreshMergesThisMachineAndTheCloud(t *testing.T) {
 		sessions: []session.Session{{ID: "sess-local", Title: "Fix checkout retry"}},
 	}
 
-	svc := New(account, local, "here", dir)
+	svc := New(account, local, "here", dir, filepath.Join(dir, "seen.json"))
 	snap := svc.Refresh(context.Background())
 	waitForEvents(t, svc)
 	snap = svc.Refresh(context.Background())
@@ -159,7 +159,7 @@ func TestRefreshSignedOutShowsThisMachineOnly(t *testing.T) {
 		},
 		busy: map[string]bool{"sess-a": true},
 	}
-	svc := New(nil, local, "here", "")
+	svc := New(nil, local, "here", "", "")
 	snap := svc.Refresh(context.Background())
 	require.False(t, snap.SignedIn)
 	require.Len(t, snap.Sessions, 1)
@@ -175,7 +175,7 @@ func TestRefreshAccountFailureKeepsLocalSessions(t *testing.T) {
 	t.Parallel()
 	account := &fakeAccount{err: errors.New("HTTP 503")}
 	local := &fakeLocal{sessions: []session.Session{{ID: "sess-a", Title: "Local only"}}}
-	svc := New(account, local, "here", "")
+	svc := New(account, local, "here", "", "")
 	snap := svc.Refresh(context.Background())
 	require.Equal(t, "HTTP 503", snap.AccountErr)
 	require.Len(t, snap.Sessions, 1)
@@ -205,7 +205,7 @@ func TestRefreshKeepsLastGoodListWhenTheAccountDrops(t *testing.T) {
 		threads: []threads.Thread{{ID: "thread-a", Title: "Kept session", Source: "cloud"}},
 		runs:    []threads.Run{{ID: "run-a", ThreadID: "thread-a", State: "done", Machine: "deca cloud"}},
 	}
-	svc := New(account, &fakeLocal{}, "here", "")
+	svc := New(account, &fakeLocal{}, "here", "", "")
 	first := svc.Refresh(context.Background())
 	require.Len(t, first.Sessions, 1)
 
@@ -214,4 +214,59 @@ func TestRefreshKeepsLastGoodListWhenTheAccountDrops(t *testing.T) {
 	require.Equal(t, "HTTP 503", second.AccountErr)
 	require.Len(t, second.Sessions, 1)
 	require.Equal(t, "Kept session", second.Sessions[0].Title)
+}
+
+func TestMarkSeenHidesFinishedRunUntilItRunsAgain(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	seenPath := filepath.Join(dir, "watchtower-seen.json")
+	account := &fakeAccount{
+		threads: []threads.Thread{{ID: "thread-a", Title: "Finished work", Source: "cloud"}},
+		runs: []threads.Run{
+			{ID: "run-1", ThreadID: "thread-a", State: "done", Machine: "deca cloud",
+				StartedAt: "2026-12-11T21:58:00Z", EndedAt: "2026-12-11T21:59:00Z"},
+		},
+	}
+	svc := New(account, &fakeLocal{}, "here", "", seenPath)
+	snap := svc.Refresh(context.Background())
+	require.Len(t, snap.Sessions, 1)
+	require.False(t, snap.Sessions[0].Seen)
+
+	svc.MarkSeen(snap.Sessions[0])
+	require.Empty(t, svc.Refresh(context.Background()).Sessions, "an opened finished card leaves the screen")
+
+	// The seen state survives a restart.
+	restarted := New(account, &fakeLocal{}, "here", "", seenPath)
+	require.Empty(t, restarted.Refresh(context.Background()).Sessions)
+
+	// The same agent running again is back on the screen.
+	account.runs = []threads.Run{
+		{ID: "run-2", ThreadID: "thread-a", State: "running", Machine: "deca cloud",
+			StartedAt: "2026-12-11T22:10:00Z"},
+	}
+	snap = restarted.Refresh(context.Background())
+	require.Len(t, snap.Sessions, 1)
+	require.Equal(t, StateRunning, snap.Sessions[0].State)
+
+	// A new finished run is unseen again, even with the same id.
+	account.runs = []threads.Run{
+		{ID: "run-2", ThreadID: "thread-a", State: "done", Machine: "deca cloud",
+			StartedAt: "2026-12-11T22:10:00Z", EndedAt: "2026-12-11T22:11:00Z"},
+	}
+	snap = restarted.Refresh(context.Background())
+	require.Len(t, snap.Sessions, 1)
+	require.False(t, snap.Sessions[0].Seen)
+}
+
+func TestWaitingAndRunningStayVisibleAfterBeingSeen(t *testing.T) {
+	t.Parallel()
+	account := &fakeAccount{
+		threads: []threads.Thread{{ID: "thread-a", Title: "Still working", Source: "cloud"}},
+		runs:    []threads.Run{{ID: "run-1", ThreadID: "thread-a", State: "waiting", Machine: "deca cloud"}},
+	}
+	svc := New(account, &fakeLocal{}, "here", "", "")
+	svc.MarkSeen(Session{ID: "thread-a", State: StateWaiting, RunID: "run-1"})
+	snap := svc.Refresh(context.Background())
+	require.Len(t, snap.Sessions, 1)
+	require.Equal(t, StateWaiting, snap.Sessions[0].State)
 }

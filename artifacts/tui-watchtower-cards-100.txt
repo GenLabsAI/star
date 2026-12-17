@@ -1,0 +1,30 @@
+Watchtower                                                                 ● live · updated just now
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
+ ╔══════════════════════════════════════════════╗╭──────────────────────────────────────────────╮
+ ║◐ RUNNING                             2m 14s  ║│○ WAITING ON YOU                         40s  │
+ ║Fix checkout retry                            ║│Cloud release check                           │
+ ║genlabsai/star                                ║│genlabsai/deploy                              │
+ ║this machine · deca-2.6-mini                  ║│cloud · deca-2.5-mini                         │
+ ║▸ Reading payment/service.go                  ║│▸ The bundle is built. I need a human to ap…  │
+ ║helpers: auth-review running · retry-tests …  ║│helpers: bundle-build waiting                 │
+ ╚══════════════════════════════════════════════╝╰──────────────────────────────────────────────╯
+
+ ╭──────────────────────────────────────────────╮╭──────────────────────────────────────────────╮
+ │✓ DONE unread            ended 8 minutes ago  ││× FAILED unread         ended 22 minutes ago  │
+ │Login page copy                               ││Migrate staging schema                        │
+ │genlabsai/star                                ││genlabsai/star                                │
+ │this machine · deca-2.6-mini                  ││cloud · deca-2.5-pro                          │
+ │→ Copy updated and all 42 tests pass.         ││→ Migration failed: permission denied on th…  │
+ │                                              ││                                              │
+ ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────╯
+
+ ╭──────────────────────────────────────────────╮╭──────────────────────────────────────────────╮
+ │◐ RUNNING                                18s  ││✓ DONE unread           ended 35 minutes ago  │
+ │Draft release notes                           ││Update API docs                               │
+ │genlabsai/site                                ││genlabsai/star                                │
+ │cloud · deca-2.6-mini                         ││cloud · deca-2.6-mini                         │
+ │▸ Checking the changelog format in docs/rel…  ││→ Added the watchtower section to docs/comm…  │
+ │                                              ││                                              │
+ ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────╯
+
+ enter open • ←↑↓→ move • esc exit • q close
