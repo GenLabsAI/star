@@ -1,0 +1,15 @@
+{
+  "output": "thread-share-flow",
+  "width": 1000,
+  "duration_ms": 2600,
+  "frames": [
+    {
+      "image": "frames/tui-share-comment-140.png",
+      "caption": "/share comment creates the thread link with the comment role."
+    },
+    {
+      "image": "frames/tui-share-off-140.png",
+      "caption": "/share off turns the link off at once."
+    }
+  ]
+}
