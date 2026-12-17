@@ -160,10 +160,16 @@ func RepoBrief(r Repo) string {
 	return sb.String()
 }
 
-// WirePrompt is what actually travels to the runner: the brief plus the
-// user's request. The local transcript keeps the request alone.
+// WirePrompt is what actually travels to the runner: the transcript seed
+// when the thread moved from the laptop, the brief, and the user's
+// request. The local transcript keeps the request alone.
 func WirePrompt(prompt string, opts RunOptions) string {
 	brief := RepoBrief(opts.Repo)
+	// The transcript moved from the laptop rides ahead of the brief, so
+	// the cloud agent reads the whole thread before the new request.
+	if opts.Transcript != "" {
+		brief = opts.Transcript + "\n" + brief
+	}
 	if brief == "" {
 		return prompt
 	}

@@ -116,23 +116,37 @@ func (m *UI) toggleCloudMode(arg string) tea.Cmd {
 	if loadCmd != nil {
 		cmds = append(cmds, loadCmd)
 	}
-	if m.cloudRunnerFor() == nil {
+	runner := m.cloudRunnerFor()
+	if runner == nil {
 		cmds = append(cmds, util.ReportError(errors.New("Cloud mode needs a local workspace (unavailable in client/server mode)")))
 		return tea.Batch(cmds...)
 	}
 	sessionID := m.currentSessionID()
+	current := m.cloudModeFor(sessionID)
+	next := current
 	switch arg {
 	case "", "toggle":
-		m.setCloudMode(sessionID, !m.cloudModeFor(sessionID))
+		next = !current
 	case "on":
-		m.setCloudMode(sessionID, true)
+		next = true
 	case "off":
-		m.setCloudMode(sessionID, false)
+		next = false
 	default:
 		cmds = append(cmds, util.ReportInfo("Usage: /cloud [on|off]"))
 		return tea.Batch(cmds...)
 	}
-	on := m.cloudModeFor(sessionID)
+	// Refuse the move before cloud mode turns on when the whole thread
+	// cannot travel. The error says how large it is; nothing is dropped.
+	if next && !current {
+		if checker, ok := runner.(cloudTranscriptChecker); ok {
+			if err := checker.CloudTranscriptCheck(context.Background(), sessionID); err != nil {
+				cmds = append(cmds, util.ReportError(err))
+				return tea.Batch(cmds...)
+			}
+		}
+	}
+	m.setCloudMode(sessionID, next)
+	on := next
 	m.status.SetCloudMode(on)
 	if on {
 		cmds = append(cmds, util.ReportInfo("Cloud mode on — prompts run on a cloud machine"))
@@ -140,6 +154,12 @@ func (m *UI) toggleCloudMode(arg string) tea.Cmd {
 		cmds = append(cmds, util.ReportInfo("Cloud mode off — prompts run locally"))
 	}
 	return tea.Batch(cmds...)
+}
+
+// cloudTranscriptChecker is the workspace capability behind the pre-switch
+// transcript check. AppWorkspace implements it; remote workspaces do not.
+type cloudTranscriptChecker interface {
+	CloudTranscriptCheck(ctx context.Context, sessionID string) error
 }
 
 // cloudTokenCheckMsg asks whether a cloud prompt needs a GitHub token
