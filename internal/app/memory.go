@@ -25,6 +25,19 @@ const agentSessionSeparator = "$$"
 func (app *App) startMemoryExtractor(ctx context.Context) {
 	stores := memory.NewStores(app.config.WorkingDir(), app.config.Config().Options.DataDirectory)
 
+	// Sync with the account once at start when signed in: upload local
+	// notes the first time, refresh the cache, and retry queued writes.
+	// Signed out, or without a git remote, this does nothing.
+	if identity := stores.Identity(); identity.SignedIn && !identity.MachineOnly {
+		go func() {
+			result := stores.Sync(ctx)
+			slog.Info("Memory account sync finished", "project", identity.ProjectKey,
+				"uploaded", result.Uploaded, "already", result.Already,
+				"refreshed", result.Refreshed, "pending", result.Pending,
+				"conflicts", result.Conflicts)
+		}()
+	}
+
 	// The small model is resolved per extraction rather than captured:
 	// credentials and model selection can change while the app runs.
 	resolve := func(context.Context) (fantasy.LanguageModel, string, error) {

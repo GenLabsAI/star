@@ -1,0 +1,39 @@
+Star Desktop, the Windows install identity
+
+The product name, the executable and the artifacts already said Star Desktop
+(0001). The installer's own names did not: they were electron-builder defaults,
+so the Start Menu link, the uninstall entry and the publisher were whatever
+upstream's config happened to produce, and nothing failed if that changed. Pin
+them, and put the Start Menu link directly in Programs so the launcher (which
+writes the same path) replaces it instead of adding a second entry.
+
+appId stays `sh.paseo.desktop`. It is the upgrade identity, not a name on
+screen: it is what makes our installer replace an old Paseo install in place
+rather than sit beside it.
+
+diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
+index 27cbd51..492f45e 100644
+--- a/packages/desktop/electron-builder.yml
++++ b/packages/desktop/electron-builder.yml
+@@ -96,6 +96,10 @@ appImage:
+ win:
+   artifactName: "Star-Desktop-Setup-${version}-${arch}.${ext}"
+   icon: assets/icon.ico
++  # The publisher a user sees: the exe's version information, the installer,
++  # and the "Publisher" line in Apps & Features.
++  publisherName: GenLabs
++  companyName: GenLabs
+   extraResources:
+     - from: bin/stard.cmd
+       to: bin/stard.cmd
+@@ -112,3 +116,10 @@ nsis:
+   oneClick: false
+   perMachine: false
+   allowToChangeInstallationDirectory: true
++  # One app, one name. The Start Menu link, the "Apps & Features" entry and
++  # the uninstaller all say Star Desktop, and the link sits directly in
++  # Programs instead of in a folder, so the launcher replaces it in place
++  # rather than adding a second entry.
++  shortcutName: Star Desktop
++  uninstallDisplayName: Star Desktop
++  menuCategory: false

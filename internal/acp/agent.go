@@ -22,6 +22,7 @@ import (
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/csync"
 	"github.com/charmbracelet/crush/internal/filepathext"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/version"
 	"github.com/coder/acp-go-sdk"
@@ -217,6 +218,24 @@ func (a *Agent) LoadSession(ctx context.Context, params acp.LoadSessionRequest) 
 		Models: a.buildSessionModelState(),
 		Modes:  a.buildSessionModeState(sessionID),
 	}, nil
+}
+
+// ForkSession copies a session into a new session and returns the copy's
+// id. It is the work behind the ACP `session/fork` call (see
+// fork_bridge.go), and it runs the same fork as the terminal's Fork key and
+// `star run --fork`, so Desktop makes the same copy and refuses in the same
+// words (see internal/fork).
+func (a *Agent) ForkSession(ctx context.Context, sourceSessionID string) (string, error) {
+	stores := fork.New(a.app.Sessions, a.app.Messages)
+	if coord := a.app.AgentCoordinator; coord != nil {
+		stores = stores.WithMonitor(coord)
+	}
+
+	forked, err := fork.Thread(ctx, stores, sourceSessionID, "")
+	if err != nil {
+		return "", err
+	}
+	return forked.ID, nil
 }
 
 // SetSessionMode handles mode switching for ACP sessions.

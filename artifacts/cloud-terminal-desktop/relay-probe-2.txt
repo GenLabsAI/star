@@ -1,0 +1,4 @@
+run 451f24c7-25fe-4a4c-9151-e6489281e3c8 22:54:06
+session 0442ab5d-4b97-49cc-8c09-60d92a9f38d0 workdir /agent/workspace expires 23:09:10
+22:54:18 no output yet; sending a newline
+read ended: failed to get reader: received header with unexpected rsv bits set: false:true:true 22:55:06

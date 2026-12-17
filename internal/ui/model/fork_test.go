@@ -109,6 +109,26 @@ func TestForkPointsFromMessagesNewestFirst(t *testing.T) {
 	require.Equal(t, "old question with whitespace", points[2].Preview)
 }
 
+// TestForkOfACloudConversationIsACopyHere pins the cloud rule: the terminal
+// makes the same copy Star Desktop and `star run --fork` make, and its report
+// says where the copy runs. Nothing is carried over, so no platform treats a
+// cloud conversation differently.
+func TestForkOfACloudConversationIsACopyHere(t *testing.T) {
+	u := NewScreenshotUI(t)
+	u.setCloudMode("sess-cloud", true)
+
+	created, ok := u.forkSession("sess-cloud", "66666666-6666-4666-8666-666666666666")().(forkCreatedMsg)
+	require.True(t, ok, "a cloud conversation forks like any other")
+	require.Equal(t, "forked-session", created.sessionID)
+
+	ws, ok := u.com.Workspace.(*testWorkspace)
+	require.True(t, ok)
+	require.Equal(t, [][2]string{{"sess-cloud", "66666666-6666-4666-8666-666666666666"}}, ws.forkCalls)
+
+	require.Equal(t, "Forked conversation — the copy runs on this machine", forkReport)
+	require.Contains(t, forkReport, "this machine")
+}
+
 func TestForkDialogForksSelectedPoint(t *testing.T) {
 	u := NewScreenshotUI(t)
 	dlg := dialog.NewForkFrom(u.com, []dialog.ForkPoint{

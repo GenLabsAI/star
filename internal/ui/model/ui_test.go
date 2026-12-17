@@ -340,6 +340,7 @@ func newTestUIWithConfig(t *testing.T, cfg *config.Config) *UI {
 type testWorkspace struct {
 	workspace.Workspace
 	cfg               *config.Config
+	workingDir        string
 	setMainCalledWith string
 	updateCalls       int
 	agentReady        bool
@@ -364,6 +365,9 @@ func (w *testWorkspace) Config() *config.Config {
 }
 
 func (w *testWorkspace) WorkingDir() string {
+	if w.workingDir != "" {
+		return w.workingDir
+	}
 	return "/tmp/crush-test"
 }
 

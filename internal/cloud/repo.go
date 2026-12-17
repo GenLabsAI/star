@@ -163,11 +163,17 @@ func RepoBrief(r Repo) string {
 // WirePrompt is what actually travels to the runner: the brief plus the
 // user's request. The local transcript keeps the request alone.
 func WirePrompt(prompt string, opts RunOptions) string {
-	brief := RepoBrief(opts.Repo)
-	if brief == "" {
+	var parts []string
+	if brief := RepoBrief(opts.Repo); brief != "" {
+		parts = append(parts, brief)
+	}
+	if memoryIndex := strings.TrimSpace(opts.Memory); memoryIndex != "" {
+		parts = append(parts, "<project_memory>\nMemory notes from the user's account for this project (names and first lines only; call the memory tool to read one in full):\n"+memoryIndex+"\n</project_memory>")
+	}
+	if len(parts) == 0 {
 		return prompt
 	}
-	return brief + "\nUser request:\n" + prompt
+	return strings.Join(parts, "\n\n") + "\nUser request:\n" + prompt
 }
 
 func gitOutput(ctx context.Context, dir string, args ...string) string {

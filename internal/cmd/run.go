@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 	"github.com/charmbracelet/crush/internal/client"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/event"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/format"
 	"github.com/charmbracelet/crush/internal/herdr"
 	"github.com/charmbracelet/crush/internal/proto"
@@ -63,6 +65,9 @@ star run --session {session-id} "Follow up on your last response"
 # Continue the most recent session
 star run --continue "Follow up on your last response"
 
+# Fork a session and try another direction in the copy
+star run --fork {session-id} "Try the other approach instead"
+
   `,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		var (
@@ -73,6 +78,7 @@ star run --continue "Follow up on your last response"
 			reasoningEffort, _ = cmd.Flags().GetString("reasoning-effort")
 			sessionID, _       = cmd.Flags().GetString("session")
 			useLast, _         = cmd.Flags().GetBool("continue")
+			forkID, _          = cmd.Flags().GetString("fork")
 		)
 
 		// Stop on Ctrl+C, SIGTERM and SIGHUP: Execute cancels the command's
@@ -81,7 +87,7 @@ star run --continue "Follow up on your last response"
 
 		prompt := strings.Join(args, " ")
 
-		prompt, err := MaybePrependStdin(prompt)
+		prompt, err := MaybePrependStdin(ctx, prompt)
 		if err != nil {
 			slog.Error("Failed to read from stdin", "error", err)
 			return err
@@ -143,6 +149,13 @@ star run --continue "Follow up on your last response"
 				}
 				sessionID = sess.ID
 			}
+			if forkID != "" {
+				forked, err := forkSessionWithClient(ctx, c, ws.ID, forkID)
+				if err != nil {
+					return err
+				}
+				sessionID = forked
+			}
 
 			if verbose {
 				slog.SetDefault(slog.New(log.New(os.Stderr)))
@@ -176,9 +189,51 @@ star run --continue "Follow up on your last response"
 			}
 			sessionID = sess.ID
 		}
+		if forkID != "" {
+			forked, err := forkSessionInWorkspace(ctx, appWs, forkID)
+			if err != nil {
+				return err
+			}
+			sessionID = forked
+		}
 
 		return appWs.App().RunNonInteractive(ctx, os.Stdout, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose, sessionID, useLast)
 	},
+}
+
+// forkSessionWithClient copies a session through the server and returns the
+// id of the copy. The prompt then runs in the copy, so the source keeps its
+// transcript and its own later turns. The copy is the same one the terminal
+// and Star Desktop make: the daemon runs the shared fork (see
+// internal/fork), so the end of the last turn is the fork point and the
+// refusals read the same.
+func forkSessionWithClient(ctx context.Context, c *client.Client, wsID, sourceID string) (string, error) {
+	sess, err := resolveSessionByID(ctx, c, wsID, sourceID)
+	if err != nil {
+		return "", err
+	}
+	forked, err := c.ForkSession(ctx, wsID, sess.ID, "")
+	if err != nil {
+		return "", errors.New(fork.Message(err))
+	}
+	fmt.Fprintf(os.Stderr, "Forked session %s\n", forked.ID)
+	return forked.ID, nil
+}
+
+// forkSessionInWorkspace forks a session in a local workspace and returns the
+// id of the copy. It is the same fork the terminal's Fork key makes, because
+// both call the workspace's shared fork.
+func forkSessionInWorkspace(ctx context.Context, ws *workspace.AppWorkspace, sourceID string) (string, error) {
+	sess, err := resolveSessionID(ctx, ws, sourceID)
+	if err != nil {
+		return "", err
+	}
+	forked, err := ws.ForkSession(ctx, sess.ID, "")
+	if err != nil {
+		return "", errors.New(fork.Message(err))
+	}
+	fmt.Fprintf(os.Stderr, "Forked session %s\n", forked.ID)
+	return forked.ID, nil
 }
 
 // useCoderAgent switches a workspace that is in plan mode to the coder for a
@@ -210,7 +265,8 @@ func init() {
 	runCmd.Flags().String("reasoning-effort", "", "Reasoning effort for the model (e.g. low, medium, high). Levels depend on the model; unsupported values are rejected with the accepted values listed")
 	runCmd.Flags().StringP("session", "s", "", "Continue a previous session by ID")
 	runCmd.Flags().BoolP("continue", "C", false, "Continue the most recent session")
-	runCmd.MarkFlagsMutuallyExclusive("session", "continue")
+	runCmd.Flags().String("fork", "", "Fork a session by ID and run this prompt in the copy")
+	runCmd.MarkFlagsMutuallyExclusive("session", "continue", "fork")
 }
 
 // runNonInteractive executes the agent via the server and streams output
@@ -890,7 +946,7 @@ func resolveSessionByID(ctx context.Context, c *client.Client, wsID, id string) 
 
 	switch len(matches) {
 	case 0:
-		return nil, fmt.Errorf("session %q not found", id)
+		return nil, fork.NotFound(id)
 	case 1:
 		return &matches[0], nil
 	default:

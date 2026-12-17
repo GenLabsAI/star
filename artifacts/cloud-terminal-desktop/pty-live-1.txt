@@ -1,0 +1,7 @@
+hostname
+pwd
+Star cloud machine. Commands here run on the cloud, not on this computer. Type exit to close.
+
+
+
+=== steps sent: 8 ===

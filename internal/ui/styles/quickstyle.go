@@ -904,6 +904,14 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.Tool.MediaType = base
 	s.Tool.ResourceSize = base.Foreground(o.fgMoreSubtle)
 
+	// Image blocks in the transcript. The header reads like a tool header,
+	// the pixel size and key hints stay muted, and the browser notice is
+	// quiet enough not to compete with the picture.
+	s.Tool.ImageHeader = base.Foreground(o.fgBase)
+	s.Tool.ImageMeta = base.Foreground(o.fgMoreSubtle)
+	s.Tool.ImageHint = muted
+	s.Tool.ImageNotice = muted
+
 	// Hook styles
 	s.Tool.HookLabel = base.Foreground(o.successMoreSubtle)
 	s.Tool.HookName = base
@@ -1315,6 +1323,9 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.Status.ModeBadgeYeehaw = lipgloss.NewStyle().Foreground(badgeInk(o.yeehaw, o.bgBase, o.fgBase)).Background(o.yeehaw).Padding(0, 1).Bold(true).SetString("YEEHAW MODE")
 	s.Status.ModeBadgeCloud = lipgloss.NewStyle().Foreground(badgeInk(o.accent, o.bgBase, o.fgBase)).Background(o.accent).Padding(0, 1).Bold(true).SetString("CLOUD")
 	s.Status.ModeBadgeSysadmin = lipgloss.NewStyle().Foreground(badgeInk(o.destructive, o.bgBase, o.fgBase)).Background(o.destructive).Padding(0, 1).Bold(true).SetString("SYSADMIN MODE")
+	// The review badge carries its own text (spinner and elapsed time), so
+	// unlike the others it has no SetString.
+	s.Status.ModeBadgeReview = lipgloss.NewStyle().Foreground(badgeInk(o.warning, o.bgBase, o.fgBase)).Background(o.warning).Padding(0, 1).Bold(true)
 	s.Status.ModeBannerPlanBadge = s.Status.ModeBadgePlan
 	s.Status.ModeBannerPlan = lipgloss.NewStyle().Foreground(o.fgBase).Background(o.planMoreSubtle).Padding(0, 1)
 	s.Status.ModeBannerSysadminBadge = s.Status.ModeBadgeSysadmin

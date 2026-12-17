@@ -26,16 +26,26 @@
 //!   `%LOCALAPPDATA%\Programs\<productName>`), so the result is found by
 //!   probing for the executable rather than assumed. The launcher also owns the
 //!   Start Menu shortcut itself, since silent installs do not reliably leave one
-//!   behind.
+//!   behind: one link at
+//!   `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Star Desktop.lnk`, the
+//!   same path and name the installer uses, so the two never add up to two
+//!   entries.
 //! - macOS: `.dmg` mounted and copied straight into `~/Applications` (our
 //!   release publishes no `.app.tar.gz`).
 //! - Linux: `.AppImage` saved executable into `~/bin` plus a best-effort
 //!   `.desktop` entry. (A `.deb` needs root, so it is never attempted.)
 //!
 //! The app used to be installed from Paseo's releases under the Paseo name.
-//! That install is removed once per machine, before ours is installed, so the
-//! user ends with one app and one shortcut. An install this launcher cannot
-//! prove it made is left alone and logged.
+//! That install is removed once per machine, and the removal runs before the
+//! release lookup: a feed with no desktop installer must not leave an old Paseo
+//! shortcut behind. An install this launcher cannot prove it made is left alone
+//! and logged.
+//!
+//! When nothing is installed, the install is followed by a launch of Star
+//! Desktop, so `star` on a fresh machine ends with the app open. Set
+//! `STAR_DESKTOP_INSTALLER` to an installer file to install that file instead
+//! of a release asset; it is the path for a hand-built Star Desktop while no
+//! release publishes one.
 
 use std::fs;
 use std::io::Write;
@@ -55,11 +65,15 @@ const LEGACY_MARKER_FILE: &str = "desktop-version";
 const LOG_FILE: &str = "desktop.log";
 /// Star Desktop installers are released in this repository, next to the
 /// launcher and core they belong to.
-const DESKTOP_RELEASE_LATEST: &str =
-    "https://api.github.com/repos/GenLabsAI/star/releases/latest";
+const DESKTOP_RELEASE_LATEST: &str = "https://api.github.com/repos/GenLabsAI/star/releases/latest";
 const APP_NAME: &str = "Star Desktop";
 /// The name of the app this one replaces.
 const LEGACY_APP_NAME: &str = "Paseo";
+/// Marker recorded when the installer came from a local file rather than a
+/// release.
+const LOCAL_TAG: &str = "local";
+/// Set to an installer's path to install that file instead of a release asset.
+const LOCAL_INSTALLER_ENV: &str = "STAR_DESKTOP_INSTALLER";
 
 /// One-line results from the background install, waiting for the terminal.
 static MESSAGES: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
@@ -129,6 +143,78 @@ enum Change {
     Updated(String),
 }
 
+/// What to do about the desktop app on this start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// A current install is left exactly as it is.
+    Leave,
+    /// Nothing is installed: this is first-time setup, never an update.
+    Install,
+    /// An older install is replaced.
+    Update,
+}
+
+/// Decide what this start does about the desktop app.
+///
+/// Missing files win over a leftover marker: a marker with no app behind it is
+/// not an install, and treating it as one would leave the user with nothing.
+fn step(present: bool, installed: Option<&str>, latest: &str) -> Step {
+    if !present {
+        Step::Install
+    } else if installed == Some(latest) {
+        Step::Leave
+    } else {
+        Step::Update
+    }
+}
+
+/// Where the installer for this start comes from.
+struct DesktopAsset {
+    /// The release tag, or [`LOCAL_TAG`] for a hand-built installer.
+    tag: String,
+    /// The installer's file name, which picks the install path.
+    name: String,
+    source: AssetSource,
+}
+
+enum AssetSource {
+    /// A download URL from this repository's release feed.
+    Release(String),
+    /// A file the user pointed at.
+    Local(PathBuf),
+}
+
+impl DesktopAsset {
+    fn release(tag: String, name: String, url: String) -> Self {
+        Self {
+            tag,
+            name,
+            source: AssetSource::Release(url),
+        }
+    }
+
+    fn local(path: PathBuf) -> Self {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        Self {
+            tag: LOCAL_TAG.to_string(),
+            name,
+            source: AssetSource::Local(path),
+        }
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        match &self.source {
+            AssetSource::Release(url) => update::download(url),
+            AssetSource::Local(path) => {
+                fs::read(path).map_err(|e| format!("could not read {}: {e}", path.display()))
+            }
+        }
+    }
+}
+
 /// Kick off the desktop ensure on a background thread. Never blocks.
 pub fn ensure_desktop_async() {
     std::thread::spawn(|| {
@@ -142,10 +228,7 @@ pub fn ensure_desktop_async() {
             }
             Ok(None) => {}
             Err(error) => {
-                report(
-                    &install_dir,
-                    format!("Star Desktop update failed: {error}. The installed app is unchanged."),
-                );
+                report(&install_dir, format!("Star Desktop setup failed: {error}"));
             }
         }
     });
@@ -172,62 +255,178 @@ fn log_line(install_dir: &Path, message: &str) {
 /// is. Both pieces move in the same startup pass, so the core and the desktop
 /// app cannot drift a release apart.
 fn ensure_desktop(install_dir: &Path) -> Result<Option<Change>, String> {
-    // Wiring Star in is local, cheap and independent of Paseo's releases, so
-    // it runs first: a release lookup that fails (offline, a rate limit) or
-    // an install that fails must never leave a working desktop app without
-    // Star. Its own failure is logged rather than returned, so it cannot hold
-    // up the install either.
+    // Wiring Star in is local, cheap and independent of the releases, so it
+    // runs first: a release lookup that fails (offline, a rate limit) or an
+    // install that fails must never leave a working desktop app without Star.
+    // Its own failure is logged rather than returned, so it cannot hold up the
+    // install either.
     if let Err(error) = ensure_star_provider(install_dir) {
         log_line(install_dir, &format!("star desktop: {error}"));
     }
+
+    // One app, one shortcut: remove the app installed before the white-label
+    // first, and before any network work. While this ran after the release
+    // lookup, a feed with no desktop installer made the lookup fail and left
+    // the old Paseo app and its Start Menu entry in place. A failure here stops
+    // the setup, so two daemons never fight for the same port.
+    remove_legacy_install(install_dir)?;
+    remove_legacy_leftovers(install_dir);
+
     let present = install_present(install_dir);
-    let mut change = None;
+
     // With auto-update off, a present app is left exactly as it is, but a
     // missing one is still installed: first-time setup is not an update.
-    if !update::auto_update_disabled(install_dir) || !present {
-        let (tag, asset_name, asset_url) = latest_desktop_asset()?;
-        let installed = marker_version(install_dir);
-        if installed.as_deref() != Some(tag.as_str()) || !present {
-            log_line(install_dir, &format!("setting up Star Desktop {tag}"));
-            // One app, one shortcut: remove the app we installed before the
-            // white-label. Stop if it cannot be removed, so two daemons never
-            // fight for the same port.
-            remove_legacy_install(install_dir)?;
-            // Held across the install so an exit mid-install is reported
-            // rather than passed off as "nothing to do".
-            let _installing = Installing::begin();
-            install_asset(install_dir, &asset_name, &asset_url)?;
-            write_marker(install_dir, &tag)?;
-            remove_legacy_leftovers(install_dir);
-            log_line(install_dir, &format!("Star Desktop {tag} is ready"));
-            change = Some(if present || installed.is_some() {
-                Change::Updated(tag)
-            } else {
-                Change::Installed(tag)
-            });
-        }
+    if present && update::auto_update_disabled(install_dir) {
+        #[cfg(target_os = "windows")]
+        ensure_windows_shortcut()?;
+        return Ok(None);
     }
 
-    // The silent NSIS install does not reliably leave a Start Menu entry,
-    // so the launcher owns the shortcut itself. Cheap once it exists: a
-    // single file-exists check on the background thread.
+    let Some(asset) = latest_desktop_asset(install_dir)? else {
+        // A release with no desktop installer is not a failure when an app is
+        // already on disk: keep that app and say so in the log.
+        log_line(
+            install_dir,
+            "the latest release has no Star Desktop installer; keeping the installed app",
+        );
+        if present {
+            #[cfg(target_os = "windows")]
+            ensure_windows_shortcut()?;
+            return Ok(None);
+        }
+        return Err(format!(
+            "the latest Star release has no Star Desktop installer yet, so {APP_NAME} cannot be installed"
+        ));
+    };
+
+    let installed = marker_version(install_dir);
+    let action = step(present, installed.as_deref(), &asset.tag);
+    if action == Step::Leave {
+        // Cheap once it exists: a single file-exists check on this thread.
+        #[cfg(target_os = "windows")]
+        ensure_windows_shortcut()?;
+        return Ok(None);
+    }
+
+    log_line(
+        install_dir,
+        &format!("setting up Star Desktop {}", asset.tag),
+    );
+    // Held across the install so an exit mid-install is reported rather than
+    // passed off as "nothing to do".
+    let _installing = Installing::begin();
+    install_asset(install_dir, &asset.name, &asset.bytes()?)?;
+    write_marker(install_dir, &asset.tag)?;
+    remove_legacy_leftovers(install_dir);
+    log_line(install_dir, &format!("Star Desktop {} is ready", asset.tag));
+    if legacy_desktop_present() {
+        log_line(
+            install_dir,
+            "an old desktop app is still installed beside Star Desktop",
+        );
+    }
     #[cfg(target_os = "windows")]
     ensure_windows_shortcut()?;
-    Ok(change)
+
+    match action {
+        Step::Install => {
+            // First-time setup: open the app, so `star` on a machine with no
+            // desktop app ends with Star Desktop on screen instead of a note.
+            match launch_desktop() {
+                Ok(()) => report(install_dir, "Star Desktop is open.".to_string()),
+                Err(error) => report(
+                    install_dir,
+                    format!("Star Desktop could not be opened: {error}"),
+                ),
+            }
+            Ok(Some(Change::Installed(asset.tag)))
+        }
+        _ => Ok(Some(Change::Updated(asset.tag))),
+    }
 }
 
-/// Find the best desktop installer asset in the latest Star Desktop release.
-/// Returns `(tag, asset name, download url)`.
-fn latest_desktop_asset() -> Result<(String, String, String), String> {
+/// Open the installed desktop app, without waiting for it to close.
+fn launch_desktop() -> Result<(), String> {
+    let exe = desktop_executable()
+        .ok_or_else(|| format!("no {APP_NAME} executable was found after the install"))?;
+    let mut command = std::process::Command::new(&exe);
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    if let Some(dir) = exe.parent() {
+        command.current_dir(dir);
+    }
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("could not start {}: {e}", exe.display()))
+}
+
+/// The installed app's executable, wherever this platform keeps it.
+fn desktop_executable() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        let dir = find_desktop_dir()?;
+        pick_main_exe(&dir, APP_NAME)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let exe = macos_app_dir()
+            .join("Contents")
+            .join("MacOS")
+            .join(APP_NAME);
+        exe.is_file().then_some(exe)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let exe = update::install_dir().join("star-desktop.AppImage");
+        exe.is_file().then_some(exe)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        None
+    }
+}
+
+/// Find the installer to use for this start.
+///
+/// A file named by [`LOCAL_INSTALLER_ENV`] wins: it is how a hand-built Star
+/// Desktop gets installed while no release publishes one. Otherwise the best
+/// asset in the latest release is used; `None` means the release has no
+/// installer for this platform, which is not an error on its own.
+fn latest_desktop_asset(install_dir: &Path) -> Result<Option<DesktopAsset>, String> {
+    if std::env::var_os(LOCAL_INSTALLER_ENV).is_some() {
+        match local_installer_from(std::env::var_os(LOCAL_INSTALLER_ENV).as_deref()) {
+            Some(path) => {
+                log_line(
+                    install_dir,
+                    &format!("installing Star Desktop from {}", path.display()),
+                );
+                return Ok(Some(DesktopAsset::local(path)));
+            }
+            None => log_line(
+                install_dir,
+                &format!(
+                    "{LOCAL_INSTALLER_ENV} does not name an installer file; using the release feed"
+                ),
+            ),
+        }
+    }
     let body: String = update::retry(|| {
         let resp = update::request(DESKTOP_RELEASE_LATEST)?;
         resp.into_body()
             .read_to_string()
             .map_err(|e| format!("could not read release metadata: {e}"))
     })?;
-    pick_asset(&body, asset_suffixes()).ok_or_else(|| {
-        "latest release has no desktop installer asset for this platform".to_string()
-    })
+    Ok(pick_asset(&body, asset_suffixes())
+        .map(|(tag, name, url)| DesktopAsset::release(tag, name, url)))
+}
+
+/// The installer file named by a value, when that file exists.
+fn local_installer_from(value: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+    let path = PathBuf::from(value?);
+    path.is_file().then_some(path)
 }
 
 /// Preferred asset filename suffixes, best first, for this platform.
@@ -426,10 +625,7 @@ fn find_desktop_dir_in(base: &Path) -> Option<PathBuf> {
         for entry in entries.flatten() {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().to_lowercase();
-            if !path.is_dir()
-                || !name.contains(&APP_NAME.to_lowercase())
-                || named.contains(&path)
-            {
+            if !path.is_dir() || !name.contains(&APP_NAME.to_lowercase()) || named.contains(&path) {
                 continue;
             }
             if desktop_exe_in(&path).is_some() {
@@ -512,9 +708,8 @@ fn any_star_app() -> bool {
     false
 }
 
-/// Download the asset and install it with no prompts and no elevation.
-fn install_asset(install_dir: &Path, asset_name: &str, asset_url: &str) -> Result<(), String> {
-    let bytes = update::download(asset_url)?;
+/// Install the downloaded installer with no prompts and no elevation.
+fn install_asset(install_dir: &Path, asset_name: &str, bytes: &[u8]) -> Result<(), String> {
     if bytes.is_empty() {
         return Err("desktop download returned no data".to_string());
     }
@@ -618,20 +813,22 @@ fn install_msi(msi_bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Make sure the desktop app is in the Start Menu.
+/// Make sure the desktop app is in the Start Menu, once.
 ///
 /// The silent NSIS install does not reliably create a Start Menu entry, so
 /// the launcher owns the shortcut itself:
-/// `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Star Desktop\Star Desktop.lnk`.
-/// Creating it is idempotent and also repairs installs from before this
-/// step existed. An MSI install that already left its own shortcut behind
-/// is left alone.
+/// `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Star Desktop.lnk` — the
+/// same path and name the installer uses, because a second entry with the same
+/// name is exactly the "two apps" the owner saw. Creating it is idempotent and
+/// also repairs installs from before this step existed. Anything a previous
+/// install left behind is removed first.
 #[cfg(target_os = "windows")]
 fn ensure_windows_shortcut() -> Result<(), String> {
     let appdata = std::env::var_os("APPDATA")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .ok_or_else(|| "could not locate the app-data directory".to_string())?;
+    remove_stale_start_menu_entries(&appdata);
     let link = start_menu_link_in(&appdata);
     if link.is_file() {
         return Ok(());
@@ -649,6 +846,10 @@ fn ensure_windows_shortcut() -> Result<(), String> {
 
 /// Join the Start Menu link path under an app-data dir. Pure for tests;
 /// the only caller fills in `%APPDATA%`.
+///
+/// electron-builder names its link `<shortcutName>.lnk` and leaves it directly
+/// in `Programs` (`menuCategory: false`), so this must be the same file: a
+/// folder-shaped link beside it would be a second "Star Desktop" entry.
 /// Compiled out of non-Windows builds except under test.
 #[cfg(any(target_os = "windows", test))]
 fn start_menu_link_in(appdata: &Path) -> PathBuf {
@@ -657,8 +858,42 @@ fn start_menu_link_in(appdata: &Path) -> PathBuf {
         .join("Windows")
         .join("Start Menu")
         .join("Programs")
-        .join(APP_NAME)
         .join(format!("{APP_NAME}.lnk"))
+}
+
+/// Start Menu entries that a previous install can leave behind.
+///
+/// The old app wrote `Paseo.lnk`; the launcher used to write
+/// `Star Desktop\Star Desktop.lnk` in a folder of its own. Both are removed so
+/// the menu holds one entry, with the Star Desktop name.
+/// Compiled out of non-Windows builds except under test.
+#[cfg(any(target_os = "windows", test))]
+fn stale_start_menu_paths_in(appdata: &Path) -> Vec<PathBuf> {
+    let programs = appdata
+        .join("Microsoft")
+        .join("Windows")
+        .join("Start Menu")
+        .join("Programs");
+    vec![
+        programs.join(format!("{LEGACY_APP_NAME}.lnk")),
+        programs.join(LEGACY_APP_NAME),
+        programs.join(APP_NAME).join(format!("{APP_NAME}.lnk")),
+    ]
+}
+
+/// Delete every superseded Start Menu entry under an app-data dir. Best effort:
+/// an entry that cannot be deleted never fails the setup.
+/// Compiled out of non-Windows builds except under test, where it runs against
+/// a temporary folder.
+#[cfg(any(target_os = "windows", test))]
+fn remove_stale_start_menu_entries(appdata: &Path) {
+    for path in stale_start_menu_paths_in(appdata) {
+        if path.is_dir() {
+            let _ = fs::remove_dir_all(&path);
+        } else {
+            let _ = fs::remove_file(&path);
+        }
+    }
 }
 
 /// Pick the executable a shortcut should point at: `<App>.exe` when it is
@@ -936,11 +1171,12 @@ fn remove_legacy_install(install_dir: &Path) -> Result<(), String> {
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = fs::remove_file(install_dir.join("paseo.AppImage"));
+        let old = LEGACY_APP_NAME.to_lowercase();
+        let _ = fs::remove_file(install_dir.join(format!("{old}.AppImage")));
         let _ = fs::remove_file(
             update::home_dir()
                 .join(".local/share/applications")
-                .join("paseo.desktop"),
+                .join(format!("{old}.desktop")),
         );
         log_line(install_dir, "removed the old desktop app");
     }
@@ -952,14 +1188,14 @@ fn remove_legacy_install(install_dir: &Path) -> Result<(), String> {
 fn remove_legacy_leftovers(install_dir: &Path) {
     #[cfg(target_os = "windows")]
     {
-        if let Some(appdata) = std::env::var_os("APPDATA") {
-            let old = PathBuf::from(appdata)
-                .join("Microsoft")
-                .join("Windows")
-                .join("Start Menu")
-                .join("Programs")
-                .join(LEGACY_APP_NAME);
-            let _ = fs::remove_dir_all(old);
+        let _ = install_dir;
+        if let Some(appdata) = std::env::var_os("APPDATA")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+        {
+            // The bare `Paseo.lnk` is a file, not a folder: removing only the
+            // `Paseo` folder is what left the old entry in the Start Menu.
+            remove_stale_start_menu_entries(&appdata);
         }
     }
     #[cfg(target_os = "macos")]
@@ -987,9 +1223,14 @@ fn legacy_desktop_present() -> bool {
     }
     #[cfg(target_os = "linux")]
     {
-        update::home_dir().join("bin/paseo.AppImage").is_file()
+        let old = LEGACY_APP_NAME.to_lowercase();
+        update::home_dir()
+            .join("bin")
+            .join(format!("{old}.AppImage"))
+            .is_file()
             || update::home_dir()
-                .join(".local/share/applications/paseo.desktop")
+                .join(".local/share/applications")
+                .join(format!("{old}.desktop"))
                 .is_file()
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -1270,9 +1511,9 @@ mod tests {
 
     #[test]
     fn shortcut_path_matches_electron_builder_layout() {
-        // Built with joins so the assertion holds on any host separator;
-        // on Windows this is the `Programs\Paseo\Paseo.lnk` layout the
-        // Start Menu indexer picks up.
+        // Built with joins so the assertion holds on any host separator; on
+        // Windows this is `Programs\Star Desktop.lnk`, the same file
+        // electron-builder writes, so the menu never holds two entries.
         let base = Path::new("AppData");
         let link = start_menu_link_in(base);
         assert_eq!(
@@ -1281,9 +1522,107 @@ mod tests {
                 .join("Windows")
                 .join("Start Menu")
                 .join("Programs")
-                .join("Star Desktop")
                 .join("Star Desktop.lnk")
         );
+    }
+
+    /// The one name a user reads in the Start Menu, the app list and the
+    /// window title. A failure here is a failure of the whole white-label.
+    #[test]
+    fn every_name_the_launcher_writes_says_star_desktop() {
+        assert_eq!(APP_NAME, "Star Desktop");
+        let base = Path::new("AppData");
+        let link = start_menu_link_in(base);
+        assert!(!link.to_string_lossy().to_lowercase().contains("paseo"));
+        assert_eq!(
+            link.file_name().and_then(|name| name.to_str()),
+            Some("Star Desktop.lnk")
+        );
+    }
+
+    /// The old app's Start Menu entry is the bare `Paseo.lnk` file. Removing
+    /// only a `Paseo` folder left that entry in place, which is the stale
+    /// "paseo" the owner still sees after the white-label.
+    #[test]
+    fn the_old_start_menu_entry_is_removed_as_a_file() {
+        let base = Path::new("AppData");
+        let stale = stale_start_menu_paths_in(base);
+        let programs = base
+            .join("Microsoft")
+            .join("Windows")
+            .join("Start Menu")
+            .join("Programs");
+        assert!(stale.contains(&programs.join("Paseo.lnk")));
+        assert!(stale.contains(&programs.join("Paseo")));
+        // The folder-shaped link this launcher used to write is a duplicate.
+        assert!(stale.contains(&programs.join("Star Desktop").join("Star Desktop.lnk")));
+        assert!(!stale.contains(&start_menu_link_in(base)));
+    }
+
+    /// The decision that makes a bare `star` install the app.
+    #[test]
+    fn a_missing_app_is_installed_and_a_current_one_is_left_alone() {
+        assert_eq!(step(false, None, "v0.20.2"), Step::Install);
+        // A marker with no app behind it is not an install.
+        assert_eq!(step(false, Some("v0.20.2"), "v0.20.2"), Step::Install);
+        assert_eq!(step(true, Some("v0.20.2"), "v0.20.2"), Step::Leave);
+        assert_eq!(step(true, Some("v0.20.2"), "v0.20.3"), Step::Update);
+        assert_eq!(step(true, None, "v0.20.2"), Step::Update);
+    }
+
+    /// Removing the old entries deletes the bare `Paseo.lnk` file, its folder,
+    /// and the folder-shaped Star Desktop link, and leaves the one link the
+    /// launcher writes.
+    #[test]
+    fn removing_stale_entries_leaves_one_star_desktop_link() {
+        let base = temp_base("start-menu");
+        let programs = base
+            .join("Microsoft")
+            .join("Windows")
+            .join("Start Menu")
+            .join("Programs");
+        fs::create_dir_all(&programs).expect("create programs");
+        let old_link = programs.join("Paseo.lnk");
+        let old_folder = programs.join("Paseo");
+        let old_folder_link = programs.join("Star Desktop").join("Star Desktop.lnk");
+        let kept = start_menu_link_in(&base);
+        fs::write(&old_link, b"x").expect("write old link");
+        fs::create_dir_all(&old_folder).expect("create old folder");
+        fs::write(old_folder.join("Paseo.lnk"), b"x").expect("write old folder link");
+        fs::create_dir_all(old_folder_link.parent().expect("parent"))
+            .expect("create folder link dir");
+        fs::write(&old_folder_link, b"x").expect("write folder link");
+        fs::write(&kept, b"x").expect("write kept link");
+
+        remove_stale_start_menu_entries(&base);
+
+        assert!(!old_link.exists(), "the bare old link is deleted");
+        assert!(!old_folder.exists(), "the old folder is deleted");
+        assert!(!old_folder_link.exists(), "the duplicate is deleted");
+        assert!(kept.is_file(), "the one Star Desktop link is kept");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// A hand-built installer is installed by name, so the app it puts on disk
+    /// is Star Desktop even while no release publishes one.
+    #[test]
+    fn a_local_installer_is_used_by_its_path() {
+        let dir = temp_base("local-installer");
+        let installer = dir.join("Star-Desktop-Setup-0.20.2-x64.exe");
+        fs::write(&installer, b"installer").expect("write installer");
+
+        let found = local_installer_from(Some(installer.as_os_str())).expect("local installer");
+        assert_eq!(found, installer);
+        let asset = DesktopAsset::local(found);
+        assert_eq!(asset.tag, LOCAL_TAG);
+        assert_eq!(asset.name, "Star-Desktop-Setup-0.20.2-x64.exe");
+        assert_eq!(asset.bytes().expect("read installer"), b"installer");
+        assert!(asset.name.starts_with("Star-Desktop"));
+
+        // A path that is not a file falls back to the release feed.
+        assert!(local_installer_from(Some(dir.join("missing.exe").as_os_str())).is_none());
+        assert!(local_installer_from(None).is_none());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// electron-builder's per-user install lands in

@@ -244,6 +244,25 @@ alone because the measurements said they were already at the right place.
 - `internal/ui/dialog/memory.go`, `internal/ui/model/memory.go` - the
   dialog and the `/memory` entry.
 
+## Account memory
+
+Memory belongs to the account, per project, when Star is signed in. The
+project key is the git remote normalised to `github.com/owner/name`;
+a folder with no remote keeps a machine-only key and never syncs.
+Signed out, memory stays on disk exactly as before.
+
+The local `knowledge/` folder is a cache. At app start, when signed in,
+Star uploads notes that are only on disk with create-only writes the
+first time, refreshes the cache from the account export, and retries any
+queued writes. A write saves to disk first, then pushes. A network failure
+queues the push in `memory-sync.json`. A version conflict is recorded and
+shown in the `/memory` dialog, never silently overwritten.
+
+Cloud runs get the same 16-note / 2.5 KB index in a `<project_memory>`
+block in their prompt. The cloud session-create response also mints a
+short-lived memory token bound to one user and project; Star forwards it
+to the runner in the ACP init frame next to the git token.
+
 ## Open
 
 - The content guards are pattern rules, so they have both misses and a

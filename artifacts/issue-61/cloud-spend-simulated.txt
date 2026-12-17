@@ -1,0 +1,17 @@
+Simulated cloud spend check (NOT a live cloud turn).
+
+What this runs: the cloud cost code over a sample payload in the shape Star
+reads from the cloud agent's prompt result. The live cloud bridge sends only
+a stop reason today, so no number below came from a real cloud run.
+
+Command: go test ./internal/cloud -run TestUsageCostFromRecordedPromptResult -v
+
+go: downloading github.com/stretchr/testify v1.12.1
+go: downloading go.yaml.in/yaml/v3 v3.0.6
+=== RUN   TestUsageCostFromRecordedPromptResult
+=== PAUSE TestUsageCostFromRecordedPromptResult
+=== CONT  TestUsageCostFromRecordedPromptResult
+    pricing_test.go:37: simulated cloud usage: input=120000 output=30000 cacheRead=400000 cacheCreate=50000 cost=$0.084000
+--- PASS: TestUsageCostFromRecordedPromptResult (0.00s)
+PASS
+ok  	github.com/charmbracelet/crush/internal/cloud	0.010s

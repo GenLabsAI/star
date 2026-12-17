@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/gitutil"
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/lsp"
@@ -24,6 +25,8 @@ import (
 	"github.com/charmbracelet/crush/internal/pinentry"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/question"
+	"github.com/charmbracelet/crush/internal/redact"
+	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/shell"
@@ -63,18 +66,15 @@ func (w *AppWorkspace) CreateSession(ctx context.Context, title string) (session
 	return w.app.CreateSession(ctx, title)
 }
 
+// ForkSession copies a session up to upToMessageID into a new session in
+// this workspace. An empty upToMessageID means the end of the last turn, the
+// same point Star Desktop and `star run --fork` use (see internal/fork).
 func (w *AppWorkspace) ForkSession(ctx context.Context, sessionID, upToMessageID string) (session.Session, error) {
-	// Settle any in-flight state before copying: the fork reads the persisted
-	// transcript, and a streaming turn may still be buffered in memory.
-	if w.app.AgentCoordinator != nil {
-		if _, err := w.app.AgentCoordinator.ListSettledMessages(ctx, sessionID); err != nil {
-			return session.Session{}, err
-		}
+	stores := fork.New(w.app.Sessions, w.app.Messages)
+	if coord := w.app.AgentCoordinator; coord != nil {
+		stores = stores.WithMonitor(coord)
 	}
-	if err := w.app.Messages.FlushAll(ctx); err != nil {
-		return session.Session{}, err
-	}
-	return w.app.Sessions.Fork(ctx, sessionID, upToMessageID, "")
+	return fork.Thread(ctx, stores, sessionID, upToMessageID)
 }
 
 func (w *AppWorkspace) GetSession(ctx context.Context, sessionID string) (session.Session, error) {
@@ -169,7 +169,9 @@ func (w *AppWorkspace) AgentRunShellCommand(ctx context.Context, sessionID, comm
 	var persist shell.PersistFunc
 	if sessionID != "" {
 		persist = func(cmd, output string, exitCode int) error {
-			return shell.PersistOutput(ctx, w.app.Messages, sessionID, cmd, output, exitCode, w.store.Config().Options.DataDirectory)
+			opts := w.store.Config().Options
+			ctx := redact.WithEnabled(ctx, opts.SecretsRedacted())
+			return shell.PersistOutput(ctx, w.app.Messages, sessionID, cmd, output, exitCode, opts.DataDirectory)
 		}
 	}
 
@@ -373,6 +375,25 @@ func (w *AppWorkspace) AgentSummarize(ctx context.Context, sessionID, instructio
 	return w.app.Agent().Summarize(ctx, sessionID, instructions)
 }
 
+// StartReview prepares the read-only review agent over the working tree
+// and returns its live run. It is deliberately not part of the Workspace
+// interface: the TUI discovers it by type assertion, so an implementation
+// without it (client/server mode) says review is unavailable instead of
+// failing at the call site.
+func (w *AppWorkspace) StartReview(ctx context.Context, sessionID string, kind review.Kind) (agent.ReviewRun, error) {
+	if w.app.AgentCoordinator == nil {
+		return nil, errors.New("agent coordinator not initialized")
+	}
+	// Review is optional on a coordinator (see agent.Reviewer), so a fake
+	// or a future implementation without it is a clear error here rather
+	// than a compile failure in every test double.
+	reviewer, ok := w.app.AgentCoordinator.(agent.Reviewer)
+	if !ok {
+		return nil, errors.New("this agent coordinator cannot run reviews")
+	}
+	return reviewer.StartReview(ctx, sessionID, kind)
+}
+
 func (w *AppWorkspace) UpdateAgentModel(ctx context.Context) error {
 	return w.app.UpdateAgentModel(ctx)
 }
@@ -478,7 +499,9 @@ func (w *AppWorkspace) SSHCancel(id string) bool {
 // -- Terminal --
 
 func (w *AppWorkspace) PersistShellCommand(ctx context.Context, sessionID, command, output string, exitCode int) error {
-	return shell.PersistOutput(ctx, w.app.Messages, sessionID, command, output, exitCode, w.store.Config().Options.DataDirectory)
+	opts := w.store.Config().Options
+	ctx = redact.WithEnabled(ctx, opts.SecretsRedacted())
+	return shell.PersistOutput(ctx, w.app.Messages, sessionID, command, output, exitCode, opts.DataDirectory)
 }
 
 // -- FileTracker --
@@ -744,13 +767,19 @@ func (w *AppWorkspace) SkillsEnabled(ctx context.Context) ([]string, error) {
 
 // SkillSetDisabled adds or removes a repository-scoped skill override.
 func (w *AppWorkspace) SkillSetDisabled(ctx context.Context, name string, disabled bool) error {
-	return w.app.Sessions.SetSkillDisabled(ctx, name, disabled, w.store.SkillConfigDisabled(name))
+	if err := w.app.Sessions.SetSkillDisabled(ctx, name, disabled, w.store.SkillConfigDisabled(name)); err != nil {
+		return err
+	}
+	return w.app.RefreshSkills(ctx)
 }
 
 // SkillSetConfigDisabled toggles a skill's disabled flag in the global
 // config's options.disabled_skills list.
 func (w *AppWorkspace) SkillSetConfigDisabled(ctx context.Context, name string, disabled bool) error {
-	return w.store.SetSkillDisabledConfig(config.ScopeGlobal, name, disabled)
+	if err := w.store.SetSkillDisabledConfig(config.ScopeGlobal, name, disabled); err != nil {
+		return err
+	}
+	return w.app.RefreshSkills(ctx)
 }
 
 func (w *AppWorkspace) MCPAuthenticate(ctx context.Context, name string) error {
