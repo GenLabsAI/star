@@ -228,6 +228,54 @@ func TestCopyKeyPrefersTheSelection(t *testing.T) {
 	require.NotNil(t, cmd)
 }
 
+// viewportFillReply builds a reply long enough that the last row of the
+// viewport is part of the reply, leaving no empty row for a drag to land in.
+func viewportFillReply() string {
+	var b strings.Builder
+	b.WriteString("```\n")
+	for i := 0; i < 120; i++ {
+		fmt.Fprintf(&b, "line %03d of a long answer\n", i)
+	}
+	b.WriteString("```\n\nEND_MARKER")
+	return b.String()
+}
+
+// TestCopySelectionDragPastViewportEdges checks a drag that leaves the chat
+// area while the conversation fills the viewport. The clamped row is text, so
+// the drag must take the whole last visible line and, from the bottom, start
+// at the first visible character rather than at the pointer column.
+func TestCopySelectionDragPastViewportEdges(t *testing.T) {
+	t.Parallel()
+
+	u := NewScreenshotUI(t)
+	shotSize(u, 120, 36)
+	u.chat.SetMessages(chat.NewAssistantMessageItem(u.com.Styles, &message.Message{
+		ID:   "assistant-long",
+		Role: message.Assistant,
+		Parts: []message.ContentPart{
+			message.TextContent{Text: viewportFillReply()},
+		},
+	}))
+	copyDraw(u)
+
+	lastRow := u.chat.Height() - 1
+	require.Contains(t, chatRowText(u, lastRow), "END_MARKER",
+		"the fixture must fill the viewport to its last row")
+
+	// Drag down from the chat into the editor area, past the viewport.
+	got := copyDrag(u, 6, 0, 6, u.chat.Height()+3)
+	require.Contains(t, got, "END_MARKER",
+		"a drag below the chat must copy the whole last visible line, got %q", got)
+	u.chat.ClearMouse()
+
+	// Drag up from the last row into the header area, past the top.
+	top := strings.TrimSpace(strings.TrimRight(chatRowText(u, 0), " │┃"))
+	require.NotEmpty(t, top)
+	got = copyDrag(u, 40, lastRow, 6, -3)
+	require.True(t, strings.HasPrefix(got, top),
+		"a drag above the chat must start at the first visible character, got %q want prefix %q", got, top)
+}
+
 // chatRowText returns the plain text of one chat row as rendered.
 func chatRowText(u *UI, row int) string {
 	w, h := u.layout.main.Dx(), u.layout.main.Dy()
