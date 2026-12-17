@@ -22,24 +22,24 @@ Watchtower                                                                      
                                                        Nothing is running right now.
                                    Agents that are running, waiting on you, or finished and not yet read
                                                              will appear here.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- enter open • ←↑↓→ move • esc exit • q close
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+ enter open • ←↑↓→/hjkl move • shift+←↑↓→/HJKL pan • esc exit • q close

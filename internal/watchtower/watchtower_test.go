@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/threads"
 	"github.com/stretchr/testify/require"
@@ -180,6 +181,28 @@ func TestRefreshAccountFailureKeepsLocalSessions(t *testing.T) {
 	require.Equal(t, "HTTP 503", snap.AccountErr)
 	require.Len(t, snap.Sessions, 1)
 	require.Equal(t, "Local only", snap.Sessions[0].Title)
+}
+
+func TestRefreshMarksLocalSessionWaitingWithPendingQuestion(t *testing.T) {
+	t.Parallel()
+	local := &fakeLocal{
+		sessions: []session.Session{{ID: "sess-a", Title: "Asking session"}},
+	}
+	svc := New(nil, local, "here", "", "")
+	svc.SetPendingProvider(func() []question.Request {
+		return []question.Request{{
+			ID:        "batch-1",
+			SessionID: "sess-a",
+			Questions: []question.Question{{ID: "q1", Type: question.TypeFreeText, Text: "Which branch?"}},
+		}}
+	})
+	snap := svc.Refresh(context.Background())
+	require.Len(t, snap.Sessions, 1)
+	row := snap.Sessions[0]
+	require.Equal(t, StateWaiting, row.State, "a pending question makes the local card waiting")
+	require.NotNil(t, row.Question)
+	require.Equal(t, "batch-1", row.Question.ID)
+	require.Equal(t, "Which branch?", row.Question.Questions[0].Text)
 }
 
 func TestStateNormalization(t *testing.T) {

@@ -504,6 +504,10 @@ type UI struct {
 
 	// Active inline editor replaces the textarea when non-nil.
 	activeInline dialog.InlineEditor
+	// pendingQuestions tracks question batches still waiting for an answer
+	// on this machine, so the Watchtower screen can answer them in place.
+	pendingQuestionsMu sync.Mutex
+	pendingQuestions   map[string]question.Request
 	// inlineCursor stores the cursor from the last inline editor
 	// Draw call, used by the cursor positioning logic below.
 	inlineCursor *tea.Cursor
@@ -855,6 +859,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		skillStates:         skills.GetLatestStates(),
 		cloudSessions:       make(map[string]bool),
 		cloudActive:         make(map[string]bool),
+		pendingQuestions:    make(map[string]question.Request),
 	}
 
 	status := NewStatus(com, ui)
@@ -1776,6 +1781,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pubsub.Event[pinentry.Notification]:
 		m.handlePinentryNotification(msg.Payload)
 	case pubsub.Event[question.Request]:
+		m.trackPendingQuestion(msg.Payload)
 		// CRUSH_QUESTIONS_PIPED=1: another client (an editor Crush runs in)
 		// shows the questions and answers them, so this UI doesn't ask twice.
 		// Skip the scroll and notification too: the server re-sends a pending
@@ -1798,6 +1804,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 	case pubsub.Event[question.Notification]:
+		m.clearPendingQuestion(msg.Payload.BatchID)
 		m.handleQuestionNotification(msg.Payload)
 	case pubsub.Event[sshaskpass.PromptRequest]:
 		cmds = append(cmds, m.handleSSHPrompt(msg.Payload)...)
@@ -7592,7 +7599,7 @@ func (m *UI) openWatchtowerDialog() tea.Cmd {
 		m.dialog.BringToFront(dialog.WatchtowerID)
 		return nil
 	}
-	watchtowerDialog := dialog.NewWatchtower(m.com)
+	watchtowerDialog := dialog.NewWatchtower(m.com, m.pendingQuestionList)
 	m.dialog.OpenDialog(watchtowerDialog)
 	return watchtowerDialog.Start()
 }
@@ -7638,6 +7645,41 @@ func (m *UI) openPermissionsDialog(perm permission.PermissionRequest) tea.Cmd {
 	permDialog := dialog.NewPermissions(m.com, perm, opts...)
 	m.dialog.OpenDialogWithGrace(permDialog)
 	return nil
+}
+
+// trackPendingQuestion records a question batch waiting on this machine.
+func (m *UI) trackPendingQuestion(req question.Request) {
+	if req.ID == "" {
+		return
+	}
+	m.pendingQuestionsMu.Lock()
+	defer m.pendingQuestionsMu.Unlock()
+	if m.pendingQuestions == nil {
+		m.pendingQuestions = make(map[string]question.Request)
+	}
+	m.pendingQuestions[req.ID] = req
+}
+
+// clearPendingQuestion drops a batch once any client answers or cancels it.
+func (m *UI) clearPendingQuestion(batchID string) {
+	m.pendingQuestionsMu.Lock()
+	defer m.pendingQuestionsMu.Unlock()
+	delete(m.pendingQuestions, batchID)
+}
+
+// pendingQuestionList returns a copy of the question batches waiting on
+// this machine. It is safe to call from the Watchtower refresh goroutine.
+func (m *UI) pendingQuestionList() []question.Request {
+	m.pendingQuestionsMu.Lock()
+	defer m.pendingQuestionsMu.Unlock()
+	if len(m.pendingQuestions) == 0 {
+		return nil
+	}
+	out := make([]question.Request, 0, len(m.pendingQuestions))
+	for _, req := range m.pendingQuestions {
+		out = append(out, req)
+	}
+	return out
 }
 
 // openBatchFormDialog activates a tabbed multi-question form in

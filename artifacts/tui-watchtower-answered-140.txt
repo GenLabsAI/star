@@ -1,0 +1,45 @@
+Watchtower  2 running · 1 waiting on you · 1 to read                                                               ● live · updated just now
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Answer sent to Approve release upload.
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                         ╭──────────────────────────────────────────────────╮                                               
+                                         │○ WAITING ON YOU                               40s│                                               
+                                         │Cloud release check                               │                                               
+                                         │genlabsai/deploy                                  │                                               
+                                         │cloud · deca-2.5-mini                             │                                               
+                                         │▸ The bundle is built. I need a human to approve …│                                               
+                                         │can't answer from here                            │                                               
+                                         │                                                  │                                               
+                                         ╰──────────────────────────────────────────────────╯                                               
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                      ╭──────────────────────────────────╮                                                  
+                                                      │✓ DONE unread         ended 8m ago│                                                  
+                                                      │Login page copy                   │                                                  
+ ╔══════════════════════════╗                         │→ Copy updated and all 42 tests p…│                                                  
+ ║● RUNNING           1m 20s║                         │this machine · deca-2.6-mini      │                                                  
+ ║Approve release upload    ║                         ╰──────────────────────────────────╯                                                  
+ ║▸ The bundle is built. I …║                                                                                                               
+ ╚══════════════════════════╝                                                                                                               
+                                                                                                               ╭──────────────────────────╮ 
+                                                                                                               │● RUNNING           2m 14s│ 
+                                                                                                               │Fix checkout retry        │ 
+                                                                                                               │▸ Reading payment/service…│ 
+                                                                                                               ╰──────────────────────────╯ 
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+ enter open • ←↑↓→/hjkl move • shift+←↑↓→/HJKL pan • esc exit • q close
