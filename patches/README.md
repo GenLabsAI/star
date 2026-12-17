@@ -45,6 +45,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0017-empty-state-wording.patch` | Empty workspace cards say Setup Star and Open a Star session |
 | `0018-scheme-classification.patch` | Link classification uses `STAR_LINK_SCHEME` everywhere |
 | `0019-windows-install-identity.patch` | The Windows installer's Start Menu name, uninstall name, publisher and link location are pinned to Star Desktop, so no default and no old entry can put Paseo in the menu |
+| `0020-exact-fork.patch` | Fork in a new tab is an exact copy for Star: the app asks the daemon, the daemon calls Star's ACP `session/fork` and opens the copy; other providers keep the summarised draft |
 
 
 ## Kept on purpose

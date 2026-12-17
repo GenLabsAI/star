@@ -23,6 +23,7 @@ import (
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/db"
 	"github.com/charmbracelet/crush/internal/event"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/ui/chat"
@@ -338,7 +339,7 @@ func resolveSessionID(ctx context.Context, svc sessionFinder, id string) (sessio
 	}
 
 	if len(matches) == 0 {
-		return session.Session{}, fmt.Errorf("session not found: %s", id)
+		return session.Session{}, fork.NotFound(id)
 	}
 
 	if len(matches) == 1 {

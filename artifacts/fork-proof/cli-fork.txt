@@ -1,0 +1,28 @@
+# star run --fork, real binary, local fake provider (2026-12-13)
+
+$ star run --quiet "Trace the retry path in the consumer."
+I traced the retry: the consumer re-enqueues it.
+
+$ star session list --json
+[{"id":"5908bf1d4099cf85","uuid":"4047ae6a-99d6-4b5b-be3f-261827d12913","title":"I traced the retry: the consumer re-enqueues it.","created":"2026-12-13T22:15:57Z","modified":"2026-12-13T22:15:57Z"}]
+
+$ star run --fork <source> --quiet "Try the other approach instead."
+--- stdout ---
+I traced the retry: the consumer re-enqueues it.
+--- stderr ---
+Forked session 3696b103-442b-4e01-8d6a-43b815999bf1
+
+$ star session list --json  (after the fork)
+[{"id":"965bbc054ea5fe65","uuid":"3696b103-442b-4e01-8d6a-43b815999bf1","title":"Fork of I traced the retry: the consumer re-enqueues it.","created":"2026-12-13T22:16:03Z","modified":"2026-12-13T22:16:03Z"},{"id":"5908bf1d4099cf85","uuid":"4047ae6a-99d6-4b5b-be3f-261827d12913","title":"I traced the retry: the consumer re-enqueues it.","created":"2026-12-13T22:15:57Z","modified":"2026-12-13T22:15:57Z"}]
+
+$ star session show <source> --json / <fork> --json
+source 4047ae6a-99d6-4b5b-be3f-261827d12913 I traced the retry: the consumer re-enqueues it. (2 messages)
+    user | Trace the retry path in the consumer.
+    assistant | I traced the retry: the consumer re-enqueues it.
+fork   3696b103-442b-4e01-8d6a-43b815999bf1 Fork of I traced the retry: the consumer re-enqueues it. (4 messages)
+    user | Trace the retry path in the consumer.
+    assistant | I traced the retry: the consumer re-enqueues it.
+    user | Try the other approach instead.
+    assistant | I traced the retry: the consumer re-enqueues it.
+
+the copy starts with the source transcript: True

@@ -2,9 +2,11 @@ package model
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/ui/dialog"
 	"github.com/charmbracelet/crush/internal/ui/util"
@@ -37,21 +39,17 @@ func (m *UI) loadForkPoints(sessionID string) tea.Cmd {
 	}
 }
 
-// forkPointsFromMessages builds the newest-first list of fork points. Only
-// visible user and assistant text is offered; tool results and hidden
-// messages belong to the turn around them and are copied with it.
+// forkPointsFromMessages builds the newest-first list of fork points. Only a
+// message the shared fork also accepts as a point is offered, so the dialog
+// cannot name a point the fork then refuses.
 func forkPointsFromMessages(msgs []message.Message) []dialog.ForkPoint {
 	points := make([]dialog.ForkPoint, 0, len(msgs))
 	for i := len(msgs) - 1; i >= 0; i-- {
 		msg := msgs[i]
-		if msg.Role != message.User && msg.Role != message.Assistant {
+		if !fork.IsPoint(msg) {
 			continue
 		}
-		content := msg.Content()
-		if content.Hidden {
-			continue
-		}
-		preview := forkPreview(content.Text)
+		preview := forkPreview(msg.Content().Text)
 		if preview == "" {
 			continue
 		}
@@ -67,15 +65,25 @@ func forkPointsFromMessages(msgs []message.Message) []dialog.ForkPoint {
 
 // forkSession creates the forked session and reports its ID so Update can
 // switch to it. The copy runs off the Update goroutine.
+//
+// The workspace runs the shared fork, so the copy carries the same history
+// and a refusal reads as the sentence Star Desktop and `star run --fork`
+// show. A conversation that ran on the cloud forks the same way: the copy
+// holds the history and its later turns run here, which the report says.
 func (m *UI) forkSession(sessionID, messageID string) tea.Cmd {
 	return func() tea.Msg {
 		forked, err := m.com.Workspace.ForkSession(context.Background(), sessionID, messageID)
 		if err != nil {
-			return util.ReportError(err)()
+			return util.ReportError(errors.New(fork.Message(err)))()
 		}
 		return forkCreatedMsg{sessionID: forked.ID}
 	}
 }
+
+// forkReport is what the terminal says after a fork. It names where the copy
+// runs, because a copy of a cloud conversation keeps the history but not the
+// cloud: `star run --fork` and Star Desktop make the same local copy.
+const forkReport = "Forked conversation — the copy runs on this machine"
 
 // forkPreview collapses whitespace and truncates a message so the dialog shows
 // a readable preamble instead of a wall of markdown.

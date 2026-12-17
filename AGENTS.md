@@ -368,7 +368,7 @@ desktop app and the web UI the daemon serves both list it from that one entry.
   silently per-user from this repository's releases, migrates the old app once,
   and owns the Windows Start Menu shortcut. Everything logs to
   `~/bin/desktop.log`.
-- `patches/` — the 18 patches that turn the pinned upstream tree into Star
+- `patches/` — the 19 patches that turn the pinned upstream tree into Star
   Desktop, including `star://`, the `stard` CLI, and the relay-off default.
 - `clients/star-desktop/README.md` — the wiring, and what both clients read.
 - `demo/star-desktop/` — a Star-scoped daemon plus its web UI.
