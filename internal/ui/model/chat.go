@@ -1098,13 +1098,13 @@ func (m *Chat) RegroupToolItems(msg *message.Message) bool {
 
 	grouped := make([]chat.MessageItem, 0, len(items))
 	for i := 0; i < len(items); {
-		if !chat.GroupableTool(items[i].ToolCall().Name) || !items[i].Finished() {
+		if !chat.GroupableTool(items[i].ToolCall().Name) || !items[i].Finished() || chat.OwnRowTool(items[i]) {
 			grouped = append(grouped, items[i])
 			i++
 			continue
 		}
 		j := i
-		for j < len(items) && chat.GroupableTool(items[j].ToolCall().Name) && items[j].Finished() {
+		for j < len(items) && chat.GroupableTool(items[j].ToolCall().Name) && items[j].Finished() && !chat.OwnRowTool(items[j]) {
 			j++
 		}
 		grouped = append(grouped, chat.NewToolGroupItem(m.com.Styles, items[i:j]))
@@ -1252,15 +1252,36 @@ func (m *Chat) HandleKeyMsg(key tea.KeyMsg) (bool, tea.Cmd) {
 // in that space still covers the text beside it. Dragging up from the empty
 // space under the answer is how people take the whole answer, and it used to
 // select nothing at all. When the point lands in the space itself rather than
-// on an item row, the returned column is the end of that row: no column was
-// picked there, and stopping at the old pointer column cut the copied text
-// mid-line.
+// on an item row, the returned column is the edge of that row: the start of a
+// row above the pointer, or the end of a row below it. Stopping at the old
+// pointer column cut the copied text mid-line.
 func (m *Chat) nearestItemPosition(x, y int) (itemIdx, itemY, col int, ok bool) {
 	if idx, iy := m.list.ItemIndexAtPosition(x, y); idx >= 0 {
 		return idx, iy, x, true
 	}
 	height := m.list.Height()
 	if height <= 0 || m.list.Len() == 0 {
+		return -1, -1, 0, false
+	}
+	// A drag past the top or bottom of the chat has no pointer column in
+	// the list, so it extends to the edge of the edge row instead. This
+	// matters when the chat fills the viewport and the pointer moves into
+	// the header, editor or status area: clamping only the row kept the
+	// pointer column and cut the copied line short.
+	if y < 0 {
+		for row := 0; row < height; row++ {
+			if idx, iy := m.list.ItemIndexAtPosition(x, row); idx >= 0 && m.isSelectable(idx) {
+				return idx, iy, 0, true
+			}
+		}
+		return -1, -1, 0, false
+	}
+	if y >= height {
+		for row := height - 1; row >= 0; row-- {
+			if idx, iy := m.list.ItemIndexAtPosition(x, row); idx >= 0 && m.isSelectable(idx) {
+				return idx, iy, m.list.Width(), true
+			}
+		}
 		return -1, -1, 0, false
 	}
 	y = min(max(y, 0), height-1)
@@ -1273,10 +1294,12 @@ func (m *Chat) nearestItemPosition(x, y int) (itemIdx, itemY, col int, ok bool) 
 			if idx < 0 || !m.isSelectable(idx) {
 				continue
 			}
-			if row != y {
-				return idx, iy, m.list.Width(), true
+			if row > y {
+				// Space above an item starts at the item's first row.
+				return idx, iy, 0, true
 			}
-			return idx, iy, x, true
+			// Space below an item ends at the item's last row.
+			return idx, iy, m.list.Width(), true
 		}
 	}
 	return -1, -1, 0, false
@@ -1369,8 +1392,9 @@ func (m *Chat) HandleMouseDown(x, y int) (bool, tea.Cmd) {
 		// Items that own a double-click gesture (like the Bash group)
 		// consume it instead of selecting a word.
 		if handler, ok := m.list.ItemAt(itemIdx).(chat.MouseDoubleClickHandler); ok {
-			if handler.HandleDoubleClick(x, itemY) {
+			if handled, openCmd := handler.HandleDoubleClick(x, itemY); handled {
 				m.clickCount = 0
+				cmd = openCmd
 				if m.follow {
 					m.ScrollToBottom()
 				}

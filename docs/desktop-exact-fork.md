@@ -1,4 +1,4 @@
-# Forking a conversation (patch 0019)
+# Forking a conversation (patch 0020)
 
 One description, one implementation: `internal/fork`. The terminal's Fork
 button and Fork From... menu, `star run --fork`, and Star Desktop's Fork
@@ -7,7 +7,7 @@ same history and refuse in the same words.
 
 Star Desktop is the pinned Paseo app (`6d9c2f71`, v0.20.2) plus the patches in
 `patches/`. Upstream's **Fork** action copies a *summary* of the chat into a new
-draft; `0019-exact-fork.patch` makes it copy the conversation exactly for
+draft; `0020-exact-fork.patch` makes it copy the conversation exactly for
 providers that can do it, Star itself included.
 
 ## What a fork does

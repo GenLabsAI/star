@@ -8,14 +8,12 @@ TERM=xterm-256color, COLORTERM=truecolor and CLICOLOR_FORCE=1, so the cast
 carries the SGR colour Star emits. render_cast.py replays it and paints the
 stills.
 
-Two stages:
-  failure     - the monitor regression test, run by the agent as a bash tool
-                call, on the tree without the fix. It fails.
-  dialog      - the monitor toast just after the tool starts.
+Stages:
+  line        - the monitor line in the thread just after the tool starts.
   question    - a question typed and answered while the monitor runs.
-  exit        - the watched process is killed and Star wakes the agent with
-                the result in a hidden message.
-  transcript  - the whole exchange with the toast dismissed.
+  exit        - the watched process is killed; the line shows the exit and
+                Star wakes the agent with the result on its own.
+  full        - the whole exchange: question, answer and exit report.
 
 Usage: cast.py <star-binary> <workspace> <out.cast> <stage> [repo-root]
 """
@@ -197,32 +195,26 @@ def frame(rec, label):
 
 
 def landing(rec):
-    hit = rec.wait_any(["Would you like to initialize", "Ready"], timeout=120)
+    hit = rec.wait_any(
+        ["Would you like to initialize", "Ready", "choose a provider and model"],
+        timeout=120,
+    )
     if hit == "Would you like to initialize":
         rec.send("\x1b")
         time.sleep(2)
-    rec.wait_for("Ready", timeout=30)
+    # First run asks for a provider and model. The fixture already configures
+    # Mock, so confirming each list is enough.
+    for _ in range(4):
+        if rec.find("choose a provider and model") or rec.find("choose a model"):
+            rec.send("\r")
+            time.sleep(1.5)
+            continue
+        break
+    rec.wait_for("Ready", timeout=60)
     time.sleep(1.5)
     if rec.find("Would you like to initialize"):
         rec.send("\x1b")
         time.sleep(2)
-
-
-def drive_failure(rec, repo):
-    landing(rec)
-    rec.type_text(
-        "Run the monitor regression test and show me the result: go test "
-        "./internal/agent -run TestCoderAgentCanMonitorBackgroundProcesses -count=1"
-    )
-    time.sleep(0.5)
-    rec.send("\r")
-    rec.wait_for("Ran 1 command", timeout=240)
-    settle(rec)
-    rec.double_click_text("Ran 1 command")
-    rec.wait_for("double-click to collapse", timeout=20)
-    rec.wait_for("not in its effective set", timeout=30)
-    settle(rec)
-    frame(rec, "01-failing-test-before-fix")
 
 
 def kill_dev_server():
@@ -230,7 +222,7 @@ def kill_dev_server():
 
 
 def start_watch(rec):
-    """Ask for the watch and wait for the monitor toast."""
+    """Ask for the watch and wait for the monitor line in the thread."""
     landing(rec)
     rec.type_text(
         "Start the dev server in the background and watch it. Tell me if it "
@@ -240,7 +232,7 @@ def start_watch(rec):
     rec.send("\r")
     rec.wait_for("Watching job", timeout=120)
     settle(rec)
-    # Park the pointer top-left so no hover button lands in the still.
+    # Park the pointer top-left so no hover state lands in the still.
     rec.send("\x1b[<35;1;1M")
     rec.wait_for("Star is monitoring a command", timeout=30)
     time.sleep(0.5)
@@ -255,10 +247,10 @@ def ask_question(rec):
     settle(rec)
 
 
-def drive_dialog(rec, repo):
-    """The monitor toast just after the tool starts."""
+def drive_line(rec, repo):
+    """The monitor line just after the tool starts."""
     start_watch(rec)
-    frame(rec, "02-monitor-dialog")
+    frame(rec, "01-monitoring-line")
 
 
 def drive_question(rec, repo):
@@ -279,20 +271,16 @@ def drive_exit(rec, repo):
     frame(rec, "04-exit-wake")
 
 
-def drive_transcript(rec, repo):
-    """The whole exchange, toast dismissed: no XML, no fake user message."""
+def drive_full(rec, repo):
+    """The whole exchange: question, answer and exit report, no XML."""
     start_watch(rec)
     ask_question(rec)
     kill_dev_server()
     rec.wait_for("The dev server exited", timeout=120)
     settle(rec)
-    # Hide the toast so the transcript is unobstructed.
-    rec.send("\x1b")
-    time.sleep(0.8)
-    rec.wait_for("Star is monitoring a command", timeout=5, absent=True)
     rec.send("\x1b[<35;1;1M")
     time.sleep(0.4)
-    frame(rec, "05-clean-transcript")
+    frame(rec, "04-clean-transcript")
 
 
 def main():
@@ -318,16 +306,14 @@ def main():
             env[passthrough] = os.environ[passthrough]
     rec = Recorder([star], env, cast_path, workspace)
     try:
-        if stage == "failure":
-            drive_failure(rec, repo)
-        elif stage == "dialog":
-            drive_dialog(rec, repo)
+        if stage == "line":
+            drive_line(rec, repo)
         elif stage == "question":
             drive_question(rec, repo)
         elif stage == "exit":
             drive_exit(rec, repo)
-        elif stage == "transcript":
-            drive_transcript(rec, repo)
+        elif stage == "full":
+            drive_full(rec, repo)
         else:
             raise SystemExit(f"unknown stage {stage!r}")
     finally:

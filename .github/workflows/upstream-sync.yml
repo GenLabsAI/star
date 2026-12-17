@@ -1,14 +1,13 @@
 name: upstream-sync
 
-# Brings charmbracelet/crush into Star twice a week, on the long-lived
-# upstream/sync branch. It never pushes main. When the build and the tests
-# pass it marks its pull request ready, merges it into main with a merge
-# commit, waits for the release, and leaves one comment with the new tag. A
-# failed build or test stops before the merge.
+# Brings charmbracelet/crush into Star on the long-lived upstream/sync
+# branch. It runs by hand with workflow_dispatch, not on a schedule. It never
+# pushes main. When the build and the tests pass it marks its pull request
+# ready, merges it into main with a merge commit, waits for the release, and
+# leaves one comment with the new tag. A failed build or test stops before the
+# merge.
 
 on:
-  schedule:
-    - cron: "0 6 * * 3,6" # Wednesday and Saturday, 06:00 UTC
   workflow_dispatch:
 
 permissions:

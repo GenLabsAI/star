@@ -306,12 +306,16 @@ func NewToolMessageItem(
 		item = NewBashToolMessageItem(sty, toolCall, result, canceled, workingDir)
 	case tools.TerminalToolName:
 		item = NewTerminalToolMessageItem(sty, toolCall, result, canceled)
+	case tools.BrowserToolName:
+		item = NewBrowserToolMessageItem(sty, toolCall, result, canceled)
 	case tools.JobOutputToolName:
 		item = NewJobOutputToolMessageItem(sty, toolCall, result, canceled, workingDir)
 	case tools.JobKillToolName:
 		item = NewJobKillToolMessageItem(sty, toolCall, result, canceled)
 	case tools.JobListToolName:
 		item = NewJobListToolMessageItem(sty, toolCall, result, canceled)
+	case tools.MonitorToolName:
+		item = NewMonitorToolMessageItem(sty, toolCall, result, canceled)
 	case tools.ViewToolName:
 		item = NewViewToolMessageItem(sty, toolCall, result, canceled)
 	case tools.WriteToolName:

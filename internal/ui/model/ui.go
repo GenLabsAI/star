@@ -53,6 +53,7 @@ import (
 	"github.com/charmbracelet/crush/internal/plan"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/question"
+	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/shell"
 	"github.com/charmbracelet/crush/internal/skills"
@@ -679,6 +680,9 @@ type UI struct {
 	// chat are derived from it by syncPendingItem.
 	pending pendingTurn
 
+	// review is the running review and the state the pane reads.
+	review reviewState
+
 	// preThemeStyles stores the styles before a theme preview so we can revert.
 	preThemeStyles *styles.Styles
 
@@ -1120,14 +1124,14 @@ func selectNotificationBackend(caps common.Capabilities, cfg *config.Config) not
 		switch cfg.Options.Notifications {
 		case "native":
 			if !notification.NativeSupported {
-				slog.Debug("Native notifications unavailable on this platform; using OSC backend", "osc99_supported", caps.OSC99Notifications)
-				return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+				slog.Debug("Native notifications unavailable on this platform; using OSC backend")
+				return notification.NewOSCBackend(notification.Icon)
 			}
 			slog.Debug("Using native backend (user preference)")
 			return notification.NewNativeBackend(notification.Icon)
 		case "osc":
-			slog.Debug("Using OSC backend (user preference)", "osc99_supported", caps.OSC99Notifications)
-			return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+			slog.Debug("Using OSC backend (user preference)")
+			return notification.NewOSCBackend(notification.Icon)
 		case "bell":
 			slog.Debug("Using bell backend (user preference)")
 			return notification.NewBellBackend()
@@ -1144,19 +1148,19 @@ func selectNotificationBackend(caps common.Capabilities, cfg *config.Config) not
 	// Auto-detect based on environment and capabilities.
 	_, isSSH := caps.Env.LookupEnv("SSH_TTY")
 
-	// SSH sessions use terminal-based notifications (OSC 99 or 777).
+	// SSH sessions use terminal-based notifications.
 	if isSSH {
-		slog.Debug("Selected OSCBackend for SSH session", "osc99_supported", caps.OSC99Notifications)
-		return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+		slog.Debug("Selected OSCBackend for SSH session")
+		return notification.NewOSCBackend(notification.Icon)
 	}
 
 	// Local sessions: prefer OSC on macOS because the native backend (beeep)
 	// uses terminal-notifier or AppleScript, which is slow and doesn't display
 	// icons properly. Also prefer OSC where native notifications are unavailable
-	// (illumos/solaris). OSC 99 provides a polished experience with icon support.
+	// (illumos/solaris).
 	if runtime.GOOS == "darwin" || !notification.NativeSupported {
-		slog.Debug("Selected OSCBackend for local session", "osc99_supported", caps.OSC99Notifications, "native_supported", notification.NativeSupported)
-		return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+		slog.Debug("Selected OSCBackend for local session", "native_supported", notification.NativeSupported)
+		return notification.NewOSCBackend(notification.Icon)
 	}
 
 	// Non-macOS local sessions use native OS notifications if focus events are supported.
@@ -1270,6 +1274,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.beginFrameUpdate()
 	// Update terminal capabilities
 	m.caps.Update(msg)
+	// An image block draws only what the terminal can paint, so it reads the
+	// same capability record the file picker uses.
+	chat.SetImageCapabilities(&m.caps)
 	m.trackTurnOutcome(msg)
 	if paste, ok := msg.(tea.PasteMsg); ok {
 		// A text input's sanitizer turns \r and \n into separate line
@@ -1336,8 +1343,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, common.QueryCmd(uv.Environ(msg)))
 	case tea.ModeReportMsg:
 		m.updateNotificationBackend()
-	case uv.UnknownOscEvent:
-		m.updateNotificationBackend()
 	case tea.FocusMsg:
 		slowPoll := m.gitBranchPollDelay() == gitBranchBlurredPollInterval
 		m.notifyWindowFocused = true
@@ -1355,6 +1360,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.BlurMsg:
 		m.notifyWindowFocused = false
+	case reviewStartedMsg:
+		cmds = append(cmds, m.handleReviewStarted(msg))
+	case reviewRunDoneMsg:
+		cmds = append(cmds, m.handleReviewRunDone(msg))
+	case reviewTickMsg:
+		cmds = append(cmds, m.handleReviewTick(msg))
 	case dialog.CollapseInlineMsg:
 		m.focusActiveInline(uiFocusMain)
 	case pubsub.Event[notify.Notification]:
@@ -1391,10 +1402,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.closeWakeupToast()
 	case pubsub.Event[pubsub.WakeupCanceledEvent]:
 		m.closeWakeupToast()
-	case monitorToastTickMsg:
-		if cmd := m.monitorToastTick(); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
 	case busyStateMsg:
 		cmds = append(cmds, m.applyBusyState(msg)...)
 	case promptQueueMsg:
@@ -1645,6 +1652,13 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.autoExpandPillsIfReasonable()
 		}
 	case pubsub.Event[message.Message]:
+		// A live review reads its own child session, not the chat.
+		if m.review.running && msg.Payload.SessionID == m.review.sessionID {
+			if cmd := m.handleReviewMessage(msg.Payload); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+			break
+		}
 		// Check if this is a child session message for an agent tool.
 		if m.session == nil {
 			break
@@ -1924,6 +1938,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case copyChatHighlightMsg:
 		cmds = append(cmds, m.copyChatHighlight())
+	case chat.ImageOpenResultMsg:
+		// The browser open ran in a cmd; store its one-line result on the
+		// image block that asked for it, so the path shows in the header.
+		if item := m.chat.MessageItem(msg.ItemID); item != nil {
+			if setter, ok := item.(interface{ SetImageNotice(string) }); ok {
+				setter.SetImageNotice(msg.Notice)
+			}
+		}
 	case chat.ForkRequestMsg:
 		if m.session == nil {
 			break
@@ -3230,6 +3252,19 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		}
 		m.dialog.CloseDialog(dialog.CommandsID)
 		cmds = append(cmds, m.loadForkPoints(msg.SessionID))
+	case dialog.ActionReview:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		if cmd := m.startReview(msg.Kind); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case dialog.ActionReviewCancel:
+		if cmd := m.cancelReview(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case dialog.ActionReviewFix:
+		if cmd := m.reviewFix(msg.Findings); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case dialog.ActionForkSession:
 		if m.isAgentBusy() {
 			cmds = append(cmds, util.ReportWarn(fork.ErrRunning.Error()))
@@ -4353,16 +4388,9 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 
 	// Route keys to the dialog when one is open. A terminal the user has
 	// tabbed away from no longer swallows keys; its own shortcuts were
-	// handled above and everything else belongs to the focused view. A
-	// pass-through toast, such as the monitor toast, only claims its own
-	// keys: typing keeps going to the composer while Star watches a command.
+	// handled above and everything else belongs to the focused view.
 	if m.dialog.HasDialogs() && m.frontTerminal() == nil {
-		if _, ok := m.dialog.DialogLast().(dialog.KeyPassThrough); !ok {
-			return m.handleDialogMsg(msg)
-		}
-		if cmd := m.handleDialogMsg(msg); cmd != nil {
-			return cmd
-		}
+		return m.handleDialogMsg(msg)
 	}
 
 	// Tab always toggles focus between editor and chat, even when
@@ -4535,6 +4563,15 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 						m.openPlanHandoff()
 					}
 					return nil
+				}
+
+				// /review and /security-review are real composer commands, not
+				// ordinary prompts. They open the pane and start the review
+				// agent in a child session.
+				if kind, ok := review.ParseCommand(value); ok {
+					m.randomizePlaceholders()
+					m.historyReset()
+					return tea.Batch(m.startReview(kind), m.loadPromptHistory())
 				}
 
 				if handled, cmd := m.handleCloudSubmit(value, attachments); handled {
@@ -7117,12 +7154,12 @@ func (m *UI) handleChannelMessage(ev mcp.Event) tea.Cmd {
 	}
 	loadCmd, err := m.ensureSession()
 	if err != nil {
-		slog.Debug("Failed to create session for channel message", "error", err)
-		return nil
+		slog.Debug("Failed to create session for channel message", "error", err, "channel", ev.Name)
+		return channelErrorCmd(ev.Name, fmt.Errorf("create session: %w", err))
 	}
 	if !m.hasSession() {
 		slog.Debug("Channel message dropped: no active session after ensureSession", "channel", ev.Name)
-		return loadCmd
+		return tea.Batch(loadCmd, channelErrorCmd(ev.Name, errors.New("no active session after creating one")))
 	}
 	// The coordinator sets the channel binding during the turn
 	// (syncSessionChannel), so there is no need to write it here —
@@ -7132,15 +7169,33 @@ func (m *UI) handleChannelMessage(ev mcp.Event) tea.Cmd {
 	channel := ev.Name
 	content := ev.ChannelMessage
 	runCmd := func() tea.Msg {
-		if err := m.com.Workspace.AgentRunChannel(context.Background(), channel, sessionID, content); err != nil {
-			slog.Debug("Failed to inject channel message", "error", err, "session", sessionID)
+		err := m.com.Workspace.AgentRunChannel(context.Background(), channel, sessionID, content)
+		if err == nil {
+			return nil
 		}
-		return nil
+		slog.Debug("Failed to inject channel message", "error", err, "session", sessionID, "channel", channel)
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		// Surface the failure the way a typed prompt's is surfaced.
+		// Otherwise a session driven by channel events that fails every
+		// turn looks healthy in the TUI.
+		return channelErrorCmd(channel, err)()
 	}
 	if loadCmd != nil {
 		return tea.Batch(loadCmd, runCmd)
 	}
 	return runCmd
+}
+
+// channelErrorCmd reports a failure handling a channel event to the UI,
+// prefixed with the channel name so it reads as coming from that channel
+// rather than from something the user typed.
+func channelErrorCmd(channel string, err error) tea.Cmd {
+	if channel == "" {
+		channel = "channel"
+	}
+	return util.ReportError(fmt.Errorf("%s: %w", channel, err))
 }
 
 // runShellCommand executes a shell command server-side without triggering
@@ -7250,6 +7305,12 @@ func cancelTimerCmd() tea.Cmd {
 func (m *UI) cancelAgent() tea.Cmd {
 	if !m.hasSession() {
 		return nil
+	}
+
+	// A review is its own run: esc stops it without touching a coder turn
+	// that happens to be running beside it.
+	if m.review.running {
+		return m.cancelReview()
 	}
 
 	// Gate on the memoized ready state: esc is a hot key and AgentIsReady

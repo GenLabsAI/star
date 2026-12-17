@@ -47,6 +47,13 @@ The desktop app starts its background service with `stard`. Deep links use the
 `star://` scheme. The relay ships off: a fresh config gets
 `daemon.relay.enabled: false`, and no pairing flow is offered.
 
+The installed app is called Star Desktop everywhere a user can see it: the
+Start Menu entry, the window title, the apps list, the uninstall entry, the
+publisher and the shortcut icon. Existing releases publish `star` and
+`star-core` only, so no Star Desktop installer can be downloaded yet; to remove
+an old install and install Star Desktop today, follow
+[docs/star-desktop-clean-install.md](docs/star-desktop-clean-install.md).
+
 See [clients/star-desktop](clients/star-desktop/README.md) for the entry and
 what both clients read, and [demo/star-desktop](demo/star-desktop/README.md)
 for the web UI on its own. The branding work is described in

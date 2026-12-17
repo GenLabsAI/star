@@ -1,7 +1,1 @@
-[
-  {
-    "name": "04-exit-wake",
-    "required": ["Star watched a command", "Finished after", "The dev server exited"],
-    "forbidden": ["<monitor_"]
-  }
-]
+[{"name": "03-exit-wake", "required": ["Star watched a command", "Exit code 143", "The dev server exited"], "forbidden": ["Star is monitoring a command", "<monitor"]}]

@@ -508,6 +508,14 @@ type Styles struct {
 		ResourceSize            lipgloss.Style
 		MediaType               lipgloss.Style
 
+		// Image blocks in the transcript: the one-line header, its pixel
+		// size, the key hints, and the browser-open notice. The hints use
+		// the same muted tone as every other tool hint.
+		ImageHeader lipgloss.Style // "image screenshot.png"
+		ImageMeta   lipgloss.Style // "· 1280x800"
+		ImageHint   lipgloss.Style // "· space to expand · o to open"
+		ImageNotice lipgloss.Style // "opened … in your browser"
+
 		// Hooks
 		HookLabel        lipgloss.Style // "Hook" label
 		HookName         lipgloss.Style // Hook command name
@@ -699,6 +707,9 @@ type Styles struct {
 		ModeBadgeYeehaw   lipgloss.Style
 		ModeBadgeCloud    lipgloss.Style
 		ModeBadgeSysadmin lipgloss.Style
+		// ModeBadgeReview is the live review indicator: a spinner and the
+		// elapsed time, shown while the review subagent works.
+		ModeBadgeReview lipgloss.Style
 
 		// Full-width banners shown when switching modes.
 		ModeBannerPlan          lipgloss.Style

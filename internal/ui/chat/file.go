@@ -29,11 +29,16 @@ func NewViewToolMessageItem(
 	result *message.ToolResult,
 	canceled bool,
 ) ToolMessageItem {
-	return newBaseToolMessageItem(sty, toolCall, result, &ViewToolRenderContext{}, canceled)
+	return &ViewToolMessageItem{
+		baseToolMessageItem: newBaseToolMessageItem(sty, toolCall, result, &ViewToolRenderContext{}, canceled),
+	}
 }
 
-// ViewToolRenderContext renders view tool messages.
-type ViewToolRenderContext struct{}
+// ViewToolRenderContext renders view tool messages. It holds the block state
+// for an image result, so a repaint keeps the picture and its notice.
+type ViewToolRenderContext struct {
+	image *imageBlock
+}
 
 // RenderTool implements the [ToolRenderer] interface.
 func (v *ViewToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *ToolRenderOpts) string {
@@ -65,14 +70,15 @@ func (v *ViewToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 		return block
 	}
 
-	if !opts.HasResult() || !opts.ExpandedContent {
-		return header
+	// An image result is a block with its own header and thumbnail. The
+	// block has no full-size terminal view: a double click opens the
+	// original in the browser.
+	if b := v.imageFor(opts.ToolCall, opts.Result); b != nil {
+		return b.render(sty, cappedWidth)
 	}
 
-	// Handle image content.
-	if opts.Result.Data != "" && strings.HasPrefix(opts.Result.MIMEType, "image/") {
-		body := toolOutputImageContent(sty, opts.Result.Data, opts.Result.MIMEType)
-		return joinToolParts(header, body)
+	if !opts.HasResult() || !opts.ExpandedContent {
+		return header
 	}
 
 	// Try to get content from metadata first (contains actual file content).

@@ -66,6 +66,10 @@ const (
 	AgentCoder string = "coder"
 	AgentPlan  string = "plan"
 	AgentTask  string = "task"
+	// AgentReview is the built-in read-only reviewer. It is a subagent: the
+	// TUI runs it on demand and the coder can dispatch it through the agent
+	// tool's read variant.
+	AgentReview string = "review"
 )
 
 type SelectedModel struct {
@@ -556,8 +560,9 @@ type Options struct {
 	InitializeAs              string       `json:"initialize_as,omitempty" jsonschema:"description=Name of the context file to create/update during project initialization,default=AGENTS.md,example=AGENTS.md,example=CRUSH.md,example=CLAUDE.md,example=docs/LLMs.md"`
 	AutoLSP                   *bool        `json:"auto_lsp,omitempty" jsonschema:"description=Automatically setup LSPs based on root markers,default=true"`
 	WorktreeIsolation         *bool        `json:"worktree_isolation,omitempty" jsonschema:"description=Auto-create git worktrees for subagent isolation,default=false"`
+	RedactSecrets             *bool        `json:"redact_secrets,omitempty" jsonschema:"description=Hide API keys\\, tokens\\, passwords\\, and private keys found in tool output\\, shell commands\\, and attachments before they reach the model,default=true"`
 	Progress                  *bool        `json:"progress,omitempty" jsonschema:"description=Show indeterminate progress updates during long operations,default=true"`
-	Notifications             string       `json:"notifications,omitempty" jsonschema:"description=Notification style to use. Options: auto (default)\\, native\\, osc\\, bell\\, disabled. Auto selects based on environment: native for local sessions\\, osc for SSH (with automatic OSC 99/777 detection).,enum=auto,enum=native,enum=osc,enum=bell,enum=disabled,default=auto"`
+	Notifications             string       `json:"notifications,omitempty" jsonschema:"description=Notification style to use. Options: auto (default)\\, native\\, osc\\, bell\\, disabled. Auto selects based on environment: native for local sessions\\, osc for SSH (with automatic OSC 99/777/9 detection).,enum=auto,enum=native,enum=osc,enum=bell,enum=disabled,default=auto"`
 	DisabledSkills            []string     `json:"disabled_skills,omitempty" jsonschema:"description=List of skill names to disable and hide from the agent,example=crush-config"`
 	RequestTimeout            *int         `json:"request_timeout,omitempty" jsonschema:"description=Timeout in seconds for each LLM API request. Streaming responses are aborted only after this much inactivity between tokens\\, so slow but active streams are never killed; the wait for the first token gets at least five minutes for prompt prefill. 0 disables it\\, negative values are invalid.,default=60,example=120,example=300,example=0"`
 	MaxBackgroundJobs         *int         `json:"max_background_jobs,omitempty" jsonschema:"description=How many background shell jobs may run at once in each session. Jobs that have finished never count against it. Across all sessions at most 500 run at once\\, or this many if it is higher. 0 or negative restores the default.,default=50,example=10,example=200"`
@@ -628,6 +633,12 @@ const DefaultCoreutils = CoreutilsTurtle
 
 // GetCoreutils returns the configured coreutils mode, or DefaultCoreutils
 // when it is not set. Callers pass the result to the shell surfaces.
+// SecretsRedacted reports whether secrets are hidden from the model, which
+// they are unless redact_secrets is set to false.
+func (o *Options) SecretsRedacted() bool {
+	return o == nil || o.RedactSecrets == nil || *o.RedactSecrets
+}
+
 func (o *Options) GetCoreutils() CoreutilsMode {
 	if o == nil || o.Coreutils == "" {
 		return DefaultCoreutils
@@ -670,7 +681,7 @@ type PromptPaths map[string]string
 
 // PromptNames are the built-in prompts that options.prompts can replace. The
 // agent package owns the templates themselves and asserts it covers this list.
-var PromptNames = []string{"coder", "task", "plan", "summary", "title", "initialize"}
+var PromptNames = []string{"coder", "task", "plan", "review", "summary", "title", "initialize"}
 
 // DefaultRequestTimeout bounds each LLM API request when the user has not
 // configured a timeout. Slow or unreachable providers fail after it instead
@@ -1409,6 +1420,7 @@ func allToolNames() []string {
 		"agent_status",
 		"agent_stop",
 		"bash",
+		"browser",
 		"crush_info",
 		"crush_logs",
 		"enter_plan_mode",
@@ -1549,6 +1561,17 @@ func (c *Config) SetupAgents() {
 			AllowedTools: resolvePlanTools(allowedTools),
 			// NO MCPs or LSPs by default
 			AllowedMCP: map[string][]string{},
+		},
+
+		AgentReview: {
+			ID:          AgentReview,
+			Name:        "Review",
+			Description: "A read-only agent that reviews the working tree change and reports findings.",
+			Model:       SelectedModelTypeLarge,
+			// Read-only: no edit, write, or shell. A review that can change
+			// the code it is reviewing is not a review.
+			AllowedTools: resolveReadOnlyTools(allowedTools),
+			AllowedMCP:   map[string][]string{},
 		},
 	}
 	c.Agents = agents
