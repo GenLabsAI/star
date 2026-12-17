@@ -1,6 +1,6 @@
 package cloud
 
-// Carrying the conversation up with the tree.
+// Carrying the conversation up with the thread.
 //
 // A thread that moves to the cloud must keep its earlier turns: the cloud
 // agent has to know what was already asked and answered, not just the new
@@ -16,8 +16,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/message"
 )
 
@@ -41,14 +44,19 @@ func TranscriptSeed(ctx context.Context, msgs message.Service, sessionID string)
 	if msgs == nil || sessionID == "" {
 		return "", 0, nil
 	}
+	// The message service buffers recent writes; flush them so a seed
+	// built just after a turn never misses that turn.
+	if err := msgs.FlushAll(ctx); err != nil {
+		return "", 0, fmt.Errorf("failed to flush the thread: %w", err)
+	}
 	list, err := msgs.List(ctx, sessionID)
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to read the thread: %w", err)
 	}
 	seed, turns = RenderTranscript(list)
 	if len(seed) > TranscriptLimit {
-		return "", turns, fmt.Errorf("%w: %d turns of conversation are %s, over the %s a move can carry, and nothing was moved",
-			ErrTranscriptTooLarge, turns, mebibytes(len(seed)), mebibytes(TranscriptLimit))
+		return "", turns, fmt.Errorf("%w: %d turns of conversation are %s (%d bytes), over the %s (%d bytes) a move can carry, and nothing was moved",
+			ErrTranscriptTooLarge, turns, mebibytes(len(seed)), len(seed), mebibytes(TranscriptLimit), TranscriptLimit)
 	}
 	return seed, turns, nil
 }
@@ -99,4 +107,39 @@ func RenderTranscript(list []message.Message) (string, int) {
 	footer := fmt.Sprintf("\n=== End of earlier conversation: %d user turn(s) ===\n"+
 		"The user's next message continues this same thread.\n", turns)
 	return header + sb.String() + footer, turns
+}
+
+// TranscriptSeeded reports whether this session has already sent its
+// transcript to a cloud runner. Once the runner owns the history, later
+// turns must not resend it or the cloud agent would read every turn twice.
+func TranscriptSeeded(sessionID string) bool {
+	if sessionID == "" {
+		return false
+	}
+	_, err := os.Stat(transcriptSeedMarker(sessionID))
+	return err == nil
+}
+
+// MarkTranscriptSeeded records that the cloud runner now owns this
+// session's history. The marker lives beside the Star data files so a
+// restart does not resend the whole thread.
+func MarkTranscriptSeeded(sessionID string) error {
+	if sessionID == "" {
+		return nil
+	}
+	path := transcriptSeedMarker(sessionID)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("failed to create the cloud seed directory: %w", err)
+	}
+	if err := os.WriteFile(path, []byte("seeded\n"), 0o600); err != nil {
+		return fmt.Errorf("failed to mark the cloud transcript seeded: %w", err)
+	}
+	return nil
+}
+
+// transcriptSeedMarker names the per-session marker file. The session id
+// is sanitized because subagent ids contain characters unsafe in a name.
+func transcriptSeedMarker(sessionID string) string {
+	dataDir := filepath.Dir(config.GlobalConfigData())
+	return filepath.Join(dataDir, "cloud-seeded", sanitizeName(sessionID))
 }

@@ -1,0 +1,5 @@
+{"event":"session_create_forwarded","status":200}
+{"event":"relay_url_rewritten","session_id":"23073a10-d792-4f30-879f-4e5b103c7cc0","upstream":"wss://api.genlabs.dev/terminal/browser/23073a10-d792-4f30-879f-4e5b103c7cc0"}
+{"event":"relay_connected"}
+{"base_url":"https://api.genlabs.dev/deca/v1","event":"acp_init","model":"deca-2.6-mini","repo_url":"https://github.com/GenLabsAI/star"}
+{"event":"session_prompt","has_first":false,"prompt_bytes":2185,"user_turns":3}
