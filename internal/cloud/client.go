@@ -286,6 +286,18 @@ func (c *Client) CreateTerminalSession(ctx context.Context) (sessionID, relayURL
 // server forwards it as the workflow's state_key so the runner's stashed
 // state is keyed by chat, not by turn; empty preserves the old anonymous
 // call for servers and tools that do not track chats.
+// ACPSessionInfo is the session-create response, including the
+// short-lived memory token bound to one user and project key.
+type ACPSessionInfo struct {
+	SessionID        string `json:"session_id"`
+	RelayURL         string `json:"relay_url"`
+	Reused           bool   `json:"reused"`
+	Detached         bool   `json:"detached"`
+	MemoryToken      string `json:"memory_token"`
+	MemoryExpiresAt  string `json:"memory_expires_at"`
+	MemoryProjectKey string `json:"memory_project_key"`
+}
+
 func (c *Client) CreateACPSession(ctx context.Context, chatSessionID string) (sessionID, relayURL string, reused bool, err error) {
 	info, err := c.CreateACPSessionWithInfo(ctx, chatSessionID, "")
 	if err != nil {
@@ -294,28 +306,46 @@ func (c *Client) CreateACPSession(ctx context.Context, chatSessionID string) (se
 	return info.SessionID, info.RelayURL, info.Reused, nil
 }
 
-// ACPSessionInfo is the session-create response, including the
-// short-lived memory token bound to one user and project key.
-type ACPSessionInfo struct {
-	SessionID        string `json:"session_id"`
-	RelayURL         string `json:"relay_url"`
-	Reused           bool   `json:"reused"`
-	MemoryToken      string `json:"memory_token"`
-	MemoryExpiresAt  string `json:"memory_expires_at"`
-	MemoryProjectKey string `json:"memory_project_key"`
+// ACPSessionTarget carries the optional detached-turn fields for session
+// creation. Detached turns are recorded on the server and looked up by
+// account thread, not by a laptop-local chat id.
+type ACPSessionTarget struct {
+	Detached bool
+	ThreadID string
+	RunID    string
+	Model    string
+	Provider string
 }
 
 // CreateACPSessionWithInfo creates a cloud ACP session and returns the
 // memory token fields minted with it. projectKey is github.com/owner/name
 // (lowercased) when the turn is repository-backed; empty limits the token
 // to global notes.
-func (c *Client) CreateACPSessionWithInfo(ctx context.Context, chatSessionID, projectKey string) (ACPSessionInfo, error) {
+func (c *Client) CreateACPSessionWithInfo(ctx context.Context, chatSessionID, projectKey string, targets ...ACPSessionTarget) (ACPSessionInfo, error) {
 	payload := map[string]any{}
 	if chatSessionID != "" {
 		payload["chat_session_id"] = chatSessionID
 	}
 	if projectKey != "" {
 		payload["project_key"] = projectKey
+	}
+	if len(targets) > 0 {
+		target := targets[0]
+		if target.Detached {
+			payload["detached"] = true
+		}
+		if target.ThreadID != "" {
+			payload["thread_id"] = target.ThreadID
+		}
+		if target.RunID != "" {
+			payload["run_id"] = target.RunID
+		}
+		if target.Model != "" {
+			payload["model"] = target.Model
+		}
+		if target.Provider != "" {
+			payload["provider"] = target.Provider
+		}
 	}
 	body, status, err := c.do(ctx, http.MethodPost, "/deca/v1/cloud/acp/session", false, payload)
 	if err != nil {

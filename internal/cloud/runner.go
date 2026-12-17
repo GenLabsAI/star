@@ -148,6 +148,7 @@ type RunOptions struct {
 	// thread's events and runs, so the cloud machine can append to the
 	// transcript without a user credential.
 	ThreadID string
+	RunID    string
 	RunToken string
 	// ReportUsage records what the turn consumed so a cloud turn moves the
 	// session's token and cost meter exactly like a local one.
@@ -191,6 +192,22 @@ func RunOptionsFromEnv(displayModel, displayProvider string) (RunOptions, error)
 // a cloud turn.
 func (o RunOptions) NeedsModel() bool {
 	return o.Model == "" || o.ModelBaseURL == "" || o.ModelAPIKey == ""
+}
+
+// Detached reports whether the server owns this turn's transcript and
+// run state. That needs both the account thread and its run.
+func (o RunOptions) Detached() bool {
+	return o.ThreadID != "" && o.RunID != ""
+}
+
+func (o RunOptions) acpTarget() ACPSessionTarget {
+	return ACPSessionTarget{
+		Detached: o.Detached(),
+		ThreadID: o.ThreadID,
+		RunID:    o.RunID,
+		Model:    o.DisplayModel,
+		Provider: o.DisplayProvider,
+	}
 }
 
 // hookFileLimit caps how much of a lifecycle hook script travels to
@@ -248,7 +265,7 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 	// chat_session_id the jobs API uses on the classic runner path), so
 	// the runner's stashed state is keyed by chat, not by turn.
 	projectKey := cloudProjectKey(opts.Repo)
-	sessionInfo, err := c.CreateACPSessionWithInfo(ctx, starSessionID, projectKey)
+	sessionInfo, err := c.CreateACPSessionWithInfo(ctx, starSessionID, projectKey, opts.acpTarget())
 	if err != nil {
 		return err
 	}
@@ -273,7 +290,7 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 		// chat stash, so no history is lost.
 		slog.Warn("Cloud reused runner did not answer; replacing it", "cloudSession", cloudSessionID)
 		_ = c.DeleteSession(ctx, cloudSessionID)
-		if sessionInfo, err = c.CreateACPSessionWithInfo(ctx, starSessionID, projectKey); err != nil {
+		if sessionInfo, err = c.CreateACPSessionWithInfo(ctx, starSessionID, projectKey, opts.acpTarget()); err != nil {
 			turnErr = err
 		} else {
 			cloudSessionID, relayURL, reused = sessionInfo.SessionID, sessionInfo.RelayURL, sessionInfo.Reused
@@ -329,7 +346,7 @@ func (c *Client) ResumeCloudSession(ctx context.Context, msgs message.Service, r
 	if msgs == nil {
 		return fmt.Errorf("Cloud mode needs the local message store")
 	}
-	session, err := c.CreateACPSession(ctx, starSessionID, opts.Repo.ProjectKey())
+	session, err := c.CreateACPSession(ctx, starSessionID, opts.Repo.ProjectKey(), opts.acpTarget())
 	if err != nil {
 		return err
 	}
@@ -693,9 +710,11 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 			return nil
 		}
 		if ctx.Err() != nil {
-			// The user paused: stop the agent and let the machine idle
-			// down to a snapshot instead of leaving it running.
-			stream.pauseRemote(cloudAgentSession)
+			// A detached turn belongs to the account: closing the local app
+			// must not cancel it. Only a non-detached turn stops the agent.
+			if !turn.opts.Detached() {
+				stream.pauseRemote(cloudAgentSession)
+			}
 			stream.close()
 			return ctx.Err()
 		}

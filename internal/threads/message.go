@@ -56,6 +56,9 @@ func (m *MessageService) Create(ctx context.Context, sessionID string, params me
 	if err != nil {
 		return msg, err
 	}
+	if m.recorder.RecordingSuspended(msg.SessionID) {
+		return msg, nil
+	}
 	// A user prompt starts a turn. Hidden continuations and subagent
 	// reports are parts of a turn, not new ones.
 	if params.Role == message.User && !msg.HasShellCommand() && len(msg.SubAgentReports()) == 0 {
@@ -82,6 +85,9 @@ func (m *MessageService) Update(ctx context.Context, msg message.Message) error 
 }
 
 func (m *MessageService) appendMessage(msg message.Message) {
+	if m.recorder.RecordingSuspended(msg.SessionID) {
+		return
+	}
 	payload := MessagePayload(msg)
 	if !m.firstTime(msg.ID, payload) {
 		return

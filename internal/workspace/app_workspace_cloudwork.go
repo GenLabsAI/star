@@ -85,13 +85,22 @@ func (w *AppWorkspace) reattachCloudWork(ctx context.Context, sessionID, threadI
 		return
 	}
 	opts.Repo = cloud.ResolveRepo(ctx, w.WorkingDir(), "")
+	opts.ThreadID = threadID
+	opts.RunID = work.RunID
 	since := w.app.Threads.LastSequenceFor(sessionID)
 	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 	runCtx, cancel := context.WithCancel(context.Background())
 	w.trackCloudRun(sessionID, cancel)
+	if opts.Detached() {
+		// The server records the detached turn; this client only renders it.
+		w.app.Threads.SuspendRecording(sessionID)
+	}
 	slog.Info("Re-attaching to cloud work", "run", work.RunID, "since", since)
 	go func() {
 		defer w.untrackCloudRun(sessionID, cancel)
+		if opts.Detached() {
+			defer w.app.Threads.ResumeRecording(sessionID)
+		}
 		err := client.ResumeCloudSession(runCtx, w.app.Messages, w.app.RunCompletions(), sessionID, since, opts)
 		if errors.Is(err, cloud.ErrCloudTurnGone) {
 			slog.Info("The cloud turn is gone; nothing to re-attach", "run", work.RunID)
@@ -99,6 +108,11 @@ func (w *AppWorkspace) reattachCloudWork(ctx context.Context, sessionID, threadI
 		}
 		if err != nil && !errors.Is(err, context.Canceled) {
 			slog.Warn("Cloud re-attach ended", "error", err, "run", work.RunID)
+		}
+		if opts.Detached() {
+			// The server settles a detached run when its prompt answers; a
+			// local disconnect must not overwrite that state.
+			return
 		}
 		// The transcript is written by the client that watches the turn,
 		// so the client that watches it end also settles the run. Without

@@ -65,6 +65,10 @@ type Recorder struct {
 	signedIn   bool
 	attachErr  error
 	sessions   map[string]*sessionThread
+
+	// suspended marks sessions whose transcript the cloud records itself,
+	// so this client does not append duplicate events.
+	suspended map[string]bool
 }
 
 // sessionThread is the cursor and in-flight work for one session.
@@ -632,12 +636,38 @@ func (r *Recorder) TurnStarted(ctx context.Context, sessionID, model string) {
 	r.startRunLocked(callCtx, st, st.source, model)
 }
 
+// SuspendRecording stops this client from appending a session's messages
+// to its account thread. A detached cloud turn is recorded on the server,
+// so the client only renders the stream and does not duplicate events.
+func (r *Recorder) SuspendRecording(sessionID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.suspended == nil {
+		r.suspended = map[string]bool{}
+	}
+	r.suspended[sessionID] = true
+}
+
+// ResumeRecording lets this client record the session's messages again.
+func (r *Recorder) ResumeRecording(sessionID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.suspended, sessionID)
+}
+
+// RecordingSuspended reports whether the cloud owns this session's record.
+func (r *Recorder) RecordingSuspended(sessionID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.suspended[sessionID]
+}
+
 // StartCloudRun prepares a cloud turn: the thread exists (source cloud),
-// a run is created, and its minted deca_run_ token is returned for the
-// cloud machine. It returns empty strings when unsigned.
-func (r *Recorder) StartCloudRun(ctx context.Context, sessionID, model string) (threadID, token string) {
+// a run is created, and its id and minted deca_run_ token are returned for
+// the cloud machine. It returns empty strings when unsigned.
+func (r *Recorder) StartCloudRun(ctx context.Context, sessionID, model string) (threadID, runID, token string) {
 	if _, ok := r.accountClient(); !ok {
-		return "", ""
+		return "", "", ""
 	}
 	st := r.state(sessionID)
 	st.mu.Lock()
@@ -646,26 +676,26 @@ func (r *Recorder) StartCloudRun(ctx context.Context, sessionID, model string) (
 	return r.startRunLocked(ctx, st, "cloud", model)
 }
 
-func (r *Recorder) startRunLocked(ctx context.Context, st *sessionThread, source, model string) (string, string) {
+func (r *Recorder) startRunLocked(ctx context.Context, st *sessionThread, source, model string) (string, string, string) {
 	if st.run != nil && !st.run.finished {
-		return st.threadID, ""
+		return st.threadID, st.run.id, ""
 	}
 	ok, err := r.ensureThread(ctx, st)
 	if err != nil || !ok || st.threadID == "" {
 		if err != nil {
 			slog.Warn("No account run for this turn", "session", st.id, "error", err)
 		}
-		return "", ""
+		return "", "", ""
 	}
 	client, _ := r.accountClient()
 	minted, err := client.CreateRun(ctx, st.threadID, r.machine, model)
 	if err != nil {
 		slog.Warn("No account run for this turn", "session", st.id, "error", err)
-		return "", ""
+		return "", "", ""
 	}
 	st.run = &activeRun{id: minted.Run.ID, state: minted.Run.State}
 	r.setRunStateLocked(ctx, st, RunRunning)
-	return st.threadID, minted.RunToken
+	return st.threadID, minted.Run.ID, minted.RunToken
 }
 
 // RunWaiting records that the agent waits on a human. A run with no

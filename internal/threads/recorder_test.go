@@ -273,8 +273,9 @@ func TestCloudRunUsesItsMintedToken(t *testing.T) {
 	recorder, client := newTestRecorder(t, fake)
 	ctx := context.Background()
 
-	threadID, token := recorder.StartCloudRun(ctx, "sess-1", "deca-2.5-pro")
+	threadID, runID, token := recorder.StartCloudRun(ctx, "sess-1", "deca-2.5-pro")
 	require.NotEmpty(t, threadID)
+	require.NotEmpty(t, runID)
 	require.True(t, len(token) > len(RunTokenPrefix))
 	require.Equal(t, RunTokenPrefix, token[:len(RunTokenPrefix)])
 	require.Equal(t, RunRunning, recorder.RunState("sess-1"))
