@@ -71,6 +71,17 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 		opts.SetupScript = cloud.GeneratedSetupScript(opts.Repo, w.cloudStackPlans())
 		opts.SetupHash = cloud.SetupHash(opts.SetupScript)
 	}
+	// The conversation travels with the one turn that has no cloud history
+	// yet. Once a runner owns the session, later turns send only the new
+	// request. A thread too large to carry refuses the move instead of
+	// dropping turns from the seed.
+	if w.app.Messages != nil && sessionID != "" && !cloud.TranscriptSeeded(sessionID) {
+		seed, _, err := cloud.TranscriptSeed(ctx, w.app.Messages, sessionID)
+		if err != nil {
+			return err
+		}
+		opts.Transcript = seed
+	}
 	// Price the turn from the selected model when its config carries a
 	// price; otherwise the cloud client asks the gateway.
 	opts.Pricing = cloud.Pricing{
@@ -114,6 +125,13 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 			detached = true
 		}
 	}
+	// Once the cloud runner exists it owns this session's history, so the
+	// whole thread is never sent again.
+	opts.OnCloudSession = func(string) {
+		if err := cloud.MarkTranscriptSeeded(sessionID); err != nil {
+			slog.Warn("Failed to mark cloud transcript seeded", "error", err, "session", sessionID)
+		}
+	}
 	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 
 	runCtx, cancel := context.WithCancel(context.Background())
@@ -126,6 +144,21 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 		_ = client.RunCloudSession(runCtx, w.app.Messages, w.app.RunCompletions(), sessionID, prompt, attachments, opts)
 	}()
 	return nil
+}
+
+// CloudTranscriptCheck reports whether the session's whole thread fits in
+// one cloud move. It lets the UI refuse /cloud before switching when the
+// transcript is too large, saying exactly how large it is instead of
+// dropping turns silently.
+func (w *AppWorkspace) CloudTranscriptCheck(ctx context.Context, sessionID string) error {
+	if w == nil || w.app == nil || w.app.Messages == nil || sessionID == "" {
+		return nil
+	}
+	if cloud.TranscriptSeeded(sessionID) {
+		return nil
+	}
+	_, _, err := cloud.TranscriptSeed(ctx, w.app.Messages, sessionID)
+	return err
 }
 
 // cloudModelCredentials resolves the selected session model's inference
