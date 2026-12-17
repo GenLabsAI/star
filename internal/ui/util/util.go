@@ -4,6 +4,7 @@ package util
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"time"
 
@@ -96,5 +97,10 @@ func ExecShell(ctx context.Context, cmdStr string, callback tea.ExecCallback) te
 	}
 
 	cmd := exec.CommandContext(ctx, fields[0], fields[1:]...)
+	// The renderer's output is wrapped for newline safety; a terminal child
+	// must get the real handles so it keeps its TTY and its own newlines.
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
 	return tea.ExecProcess(cmd, callback)
 }

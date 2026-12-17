@@ -1,0 +1,45 @@
+
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   × Bash git log --oneline -5                                                                              ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                             Charm™ v0.0.0-2026121212295…
+    ERROR  missing required parameter: description                                                          ▄▀▀▀▀ █▀▀▀▄ █   █ ▄▀▀▀▀ █   █
+                                                                                                            █     █▀▀▀▄ █   █ ▀▀▀▀█ █▀▀▀█
+   × Bash git diff --stat                                                                                    ▀▀▀▀ ▀   ▀  ▀▀▀  ▀▀▀▀  ▀   ▀
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+    ERROR  missing required parameter: description
+                                                                                                            Saved. Here's the plan I
+   ✓ Write /tmp/proj/lift_experiment_prompt.md                                                              encoded:  * **Repo-based:**
+
+    E  1   # The "lift" experiment prompt                                                                   master
+       2                                                                                                    /tmp/proj
+   ✓ Wr3   Give this to any AI coding agent with shell + Python. It builds a
+       4   cheap, auto-graded version of the FrontierSWE notebook-compression                               ◇ Deca 2.6 Mini via deca
+   ✓ Wr5   task and runs the 3-cell comparison (inkling solo, deepseek solo,                                  ~3% (6.2K) $0.00
+       6   alternating) to test whether two LLMs taking turns beats both
+       7   solos.                                                                                           Modified Files ──────────────
+       8
+       9   ---e this to any AI coding agent with shell + Python. It builds a                                lift_experiment_prompt.md +12
+      10      ap, auto-graded version of the FrontierSWE notebook-compression
+       … (2 lines hidden) [click or space to expand]ing solo, deepseek solo,                                LSPs ────────────────────────
+
+   Saved. Here's the plan I encoded:                                                                        None
+
+   • Repo-based: clone   and run the   task with the exact 2**u-1                                           MCPs ────────────────────────
+   curve and round-trip rules from the repo's   /  .                      ion
+   • No Docker (since we're on Windows): the agent simulates the   workspace and runs the scorer            None
+   locally as a stand-in.
+   • 2 cells (per your instructions):                                                                       Skills ──────────────────────
+     1.   -- Agnes alone, up to 8 improvement rounds.
+     2.   -- Inklings-Agnes, 6 rounds, with undo rights.                                  scorer       ● crush-hooksconfig
+   • Inkling solo is borrowed, not re-run -- it cites the leaderboard's notebook-compression mean (0.421,   ● crush-hooks
+   runs 0).                                                                                                 ● jq
+
+   ◇ Deca 2.6 Mini via deca in 0s • 23:26 ───────────────────────────────────────────────────────────────
+
+
+  #  Sysadmin mode!
+ :::
+ :::
+
+  ▼ SYSADMIN   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …
+

@@ -195,7 +195,7 @@ func TestVerifyCatchesRegressions(t *testing.T) {
 					tr.files["internal/cmd/splash_screen.go"],
 					"if h == nil || !h.ownsScreen() {", "if h != nil && h.ownsScreen() {")
 			},
-			want: "rendererOutput must return os.Stdout unless the launcher owns the screen",
+			want: "rendererOutput must keep stdout wrapped for newline safety",
 		},
 		{
 			name: "the screen filter guard survives only in a comment",
@@ -206,7 +206,7 @@ func TestVerifyCatchesRegressions(t *testing.T) {
 				src = append(src, []byte("\n// if h == nil || !h.ownsScreen() {\n// \treturn os.Stdout\n// }\n// return &launcherScreenWriter{out: os.Stdout}\n")...)
 				tr.files["internal/cmd/splash_screen.go"] = src
 			},
-			want: "rendererOutput must return os.Stdout unless the launcher owns the screen",
+			want: "rendererOutput must keep stdout wrapped for newline safety",
 		},
 		{
 			name: "the screen filter guard survives only in a string",
@@ -217,7 +217,16 @@ func TestVerifyCatchesRegressions(t *testing.T) {
 				src = append(src, []byte("\nvar _ = \"if h == nil || !h.ownsScreen() { return os.Stdout } return &launcherScreenWriter{out: os.Stdout}\"\n")...)
 				tr.files["internal/cmd/splash_screen.go"] = src
 			},
-			want: "rendererOutput must return os.Stdout unless the launcher owns the screen",
+			want: "rendererOutput must keep stdout wrapped for newline safety",
+		},
+		{
+			name: "the renderer output stops rewriting bare line feeds",
+			mutate: func(tr *tree) {
+				tr.files["internal/cmd/splash_screen.go"] = replace(
+					tr.files["internal/cmd/splash_screen.go"],
+					"return &newlineSafeWriter{out: os.Stdout}", "return os.Stdout")
+			},
+			want: "rendererOutput must keep stdout wrapped for newline safety",
 		},
 		{
 			name: "the launcher stops claiming the alternate screen",

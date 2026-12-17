@@ -501,6 +501,48 @@ contain exactly one `?1049h` - at the start, from the launcher - and no
 and repaint (`\x1b[H\x1b[2J` followed by every row), and the settled screen
 must equal a directly launched core's at the same size.
 
+## 10. Rows shift left over a panel, or the status box wraps
+
+### Symptoms
+
+- Old transcript rows show through a dark code panel or dialog.
+- A row loses its left gutter and starts two to four columns left of where it
+  belongs (`wh` at column 0, a sidebar `LSPs` or `MCPs` label above its rule,
+  the opening `|` of the status box stranded and the box wrapping).
+- Some frames clear on the next repaint; others stay until a resize or a
+  scroll.
+
+### Cause
+
+Ultraviolet moves the cursor down one to three rows in fullscreen mode with a
+bare `\n`. It assumes the move keeps the cursor in the same column, which is
+what Windows Terminal and most VT terminals do. Windows conhost and the ConPTY
+output path translate a bare `\n` to `\r\n` unless
+`DISABLE_NEWLINE_AUTO_RETURN` is set. The old core, a console pipe, or an
+emulated pty leaves the mode clear. The cursor then lands in column 0, and the
+relative left moves that follow are measured from the old column. Every later
+row on that line shifts left by the width of the relative move, and the cells
+it should have covered keep what was there before.
+
+### Fix
+
+`rendererOutput` wraps both the direct and launcher-owned output in
+`newlineSafeWriter` (`internal/cmd/newline_safe.go`). It rewrites each bare
+line feed outside an escape string to a cursor-down sequence (`CSI n B`). A
+CRLF pair and a line feed inside CSI, OSC, DCS, APC, PM or SOS pass through
+unchanged. The writer implements `term.File`, so Bubble Tea still reads the
+window size, the color profile and the Windows console mode through it.
+
+### Regression checks
+
+```sh
+CGO_ENABLED=0 go test ./internal/cmd \
+  -run 'TestNewlineSafeWriter|TestRendererOutput' -count=1
+```
+
+The writer's output for a renderer frame must contain no bare line feed
+outside an escape string, so an LF-to-CRLF mapping is a no-op for it.
+
 ## When a splash report arrives
 
 - Ask which binary is installed, not just which core version is printed.

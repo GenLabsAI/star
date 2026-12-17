@@ -1,0 +1,45 @@
+
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   ✓ Read 1 file (double-click to expand)                                                                   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                             devel ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   ✓ Searched the codebase (double-click to expand)                                                         ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+   × Ran 1 command · 1 failed (double-click to expand)                                                      ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   × Ran 1 command · 1 failed (double-click to expand)
+                                                                                                            Saved. Here's the plan I
+   ✓ Write /tmp/proj/lift_experiment_prompt.md                                                              encoded:  * **Repo-based:**
+
+       1   # The "lift" experiment prompt                                                                   master
+       2                                                                                                    /tmp/proj
+       3   Give this to any AI coding agent with shell + Python. It builds a
+       4   cheap, auto-graded version of the FrontierSWE notebook-compression                               ◇ Deca 2.6 Mini via deca
+       5   task and runs the 3-cell comparison (inkling solo, deepseek solo,                                  ~3% (6.3K) $0.00
+       6   alternating) to test whether two LLMs taking turns beats both
+       7   solos.                                                                                           Modified Files ──────────────
+       8
+       9   ---                                                                                              lift_experiment_prompt.md +12
+      10
+       … (2 lines hidden) [click or space to expand]                                                        LSPs ────────────────────────
+
+   Saved. Here's the plan I encoded:                                                                        None
+
+   • Repo-based: clone  frontier-swe-v2  and run the  notebook-compression  task with the exact 2**u-1      MCPs ────────────────────────
+   curve and round-trip rules from the repo's  compute_reward.py  /  verify.py .
+   • No Docker (since we're on Windows): the agent simulates the  /app  workspace and runs the scorer       None
+   locally as a stand-in.
+   • 2 cells (per your instructions):                                                                       Skills ──────────────────────
+     1.  agnes_solo  -- Agnes alone, up to 8 improvement rounds.
+     2.  alternating  -- Inklings-Agnes, 6 rounds, with undo rights.                                        ● crush-config
+   • Inkling solo is borrowed, not re-run -- it cites the leaderboard's notebook-compression mean (0.421,   ● crush-hooks
+   runs 0).                                                                                                 ● jq
+
+   ◇ Deca 2.6 Mini via deca in 0s • 23:34 ───────────────────────────────────────────────────────────────
+
+
+  #  Sysadmin mode!
+ :::
+ :::
+
+  ▼ SYSADMIN MODE   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …
+
