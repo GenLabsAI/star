@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/ui/common"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 )
 
@@ -62,6 +63,18 @@ func TestReviewPaneMultiSelectWithKeys(t *testing.T) {
 	require.True(t, ok)
 	require.True(t, fix.All)
 	require.Len(t, fix.Findings, 2)
+}
+
+func TestReviewPaneShowsTooLargeRefusal(t *testing.T) {
+	t.Parallel()
+	pane := newReviewPane(t)
+	pane.SetError((&review.TooLargeError{Size: 293 * 1024, Limit: review.MaxDiffBytes}).Error())
+	require.False(t, pane.Running())
+	total, inner := pane.dialogWidth(100)
+	body := ansi.Strip(pane.renderDialog(total, inner, 24))
+	require.Contains(t, body, "The review stopped:")
+	require.Contains(t, body, "nothing was sent")
+	require.Contains(t, body, "293 KB")
 }
 
 func TestReviewPaneIgnoresSelectionWhileRunning(t *testing.T) {

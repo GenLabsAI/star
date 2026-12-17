@@ -125,6 +125,15 @@ func TestReviewStartErrorShowsInPane(t *testing.T) {
 	require.False(t, u.status.Reviewing())
 }
 
+func TestReviewErrorForTooLargeRefusal(t *testing.T) {
+	t.Parallel()
+
+	err := &review.TooLargeError{Size: 293 * 1024, Limit: review.MaxDiffBytes}
+	msg := reviewError(err)
+	require.Contains(t, msg, "293 KB")
+	require.Contains(t, msg, "nothing was sent")
+}
+
 func TestReviewMessageForAnotherSessionIsIgnored(t *testing.T) {
 	t.Parallel()
 	u, stub := newLiveReviewUI(t)

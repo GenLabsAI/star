@@ -295,7 +295,10 @@ func (m *UI) reviewFindings() []review.Finding {
 // reviewError turns the review package's sentinel failures into words a
 // person can act on.
 func reviewError(err error) string {
+	var tooLarge *review.TooLargeError
 	switch {
+	case errors.As(err, &tooLarge):
+		return tooLarge.Error()
 	case errors.Is(err, agent.ErrNothingToReview):
 		return "Nothing to review: the working tree has no changes."
 	case errors.Is(err, agent.ErrReviewBusy):

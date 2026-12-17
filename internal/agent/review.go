@@ -65,7 +65,7 @@ func (c *coordinator) StartReview(ctx context.Context, parentSessionID string, k
 		return nil, ErrReviewBusy
 	}
 
-	in, err := c.reviewInput(kind)
+	in, err := c.reviewInput(ctx, kind)
 	if err != nil {
 		c.releaseReview(parentSessionID)
 		return nil, err
@@ -174,20 +174,23 @@ func (c *coordinator) releaseReview(sessionID string) {
 // reviewInput collects what the brief is built from. Git failures are not
 // fatal: a review of an untracked file is still worth running, and the
 // brief says plainly what it could not see.
-func (c *coordinator) reviewInput(kind review.Kind) (review.Input, error) {
+func (c *coordinator) reviewInput(ctx context.Context, kind review.Kind) (review.Input, error) {
 	in := review.Input{Kind: kind}
 	dir := c.cfg.WorkingDir()
-	if summary, err := changes.Collect(dir); err == nil {
+	if summary, err := changes.Collect(ctx, dir); err == nil {
 		in.Root = summary.Root
 		in.Branch = summary.Branch
 		in.Files = summary.Files
 	}
-	diff, diffErr := changes.Diff(dir)
+	diff, diffErr := changes.Diff(ctx, dir)
 	if diffErr == nil {
 		in.Diff = string(diff)
 	}
 	if in.Diff == "" && len(in.Files) == 0 {
 		return in, ErrNothingToReview
+	}
+	if len(in.Diff) > review.MaxDiffBytes {
+		return in, &review.TooLargeError{Size: len(in.Diff), Limit: review.MaxDiffBytes}
 	}
 	if dataDir := c.cfg.Config().Options.DataDirectory; dataDir != "" {
 		if result, err := verify.Latest(dataDir); err == nil && result != nil {

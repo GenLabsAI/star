@@ -2,6 +2,7 @@ package dialog
 
 import (
 	"fmt"
+	"path"
 	"strings"
 
 	"charm.land/bubbles/v2/help"
@@ -20,6 +21,14 @@ const ReviewID = "review"
 const (
 	reviewMaxWidth  = 96
 	reviewMaxHeight = 22
+	// reviewMinMessageWidth is the narrowest title column worth keeping
+	// beside a file:line. Below it the title moves to its own lines under
+	// the row gutter instead of being squeezed into a sliver.
+	reviewMinMessageWidth = 20
+	// reviewLocationShareNum/Den bound how much of a finding row the
+	// file:line may take before it is shortened: two fifths.
+	reviewLocationShareNum = 2
+	reviewLocationShareDen = 5
 )
 
 // Review is the live review pane. Findings arrive while the agent works;
@@ -116,20 +125,18 @@ func (r *Review) AddText(text string) []review.Finding {
 func (r *Review) AddFinding(f review.Finding) bool { return r.add(f) }
 
 func (r *Review) add(f review.Finding) bool {
-	if f.ID == "" || r.known(f.ID) {
+	if f.ID == "" {
 		return false
+	}
+	// A model rewords the same defect between runs. Treat a fuzzy match as
+	// the same finding so a reworded row is not added beside the original.
+	for _, existing := range r.findings {
+		if existing.ID == f.ID || review.SameDefect(existing, f) {
+			return false
+		}
 	}
 	r.findings = append(r.findings, f)
 	return true
-}
-
-func (r *Review) known(id string) bool {
-	for _, f := range r.findings {
-		if f.ID == id {
-			return true
-		}
-	}
-	return false
 }
 
 // SetDone stops the run and turns the rows into a multi-select list.
@@ -203,13 +210,26 @@ func (r *Review) move(delta int) {
 	}
 }
 
+// dialogWidth returns the total dialog width and its inner content width
+// clamped to the drawable area, so a small terminal shrinks the pane instead
+// of spilling the frame past the edge.
+func (r *Review) dialogWidth(areaWidth int) (total, inner int) {
+	frame := r.com.Styles.Dialog.View.GetHorizontalFrameSize()
+	total = max(0, min(reviewMaxWidth, areaWidth-frame))
+	return total, max(1, total-frame)
+}
+
 // Draw implements [Dialog].
 func (r *Review) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
-	t := r.com.Styles
-	width := min(reviewMaxWidth, max(40, area.Dx()-4))
+	total, inner := r.dialogWidth(area.Dx())
 	maxHeight := max(6, area.Dy()-2)
-	inner := width - t.Dialog.View.GetHorizontalFrameSize()
+	DrawCenter(scr, area, r.renderDialog(total, inner, maxHeight))
+	return nil
+}
 
+// renderDialog builds the pane at the given total and inner widths.
+func (r *Review) renderDialog(width, inner, maxHeight int) string {
+	t := r.com.Styles
 	rc := NewRenderContext(t, width)
 	rc.Title = r.kind.Title()
 	if info := r.titleInfo(); info != "" {
@@ -219,8 +239,7 @@ func (r *Review) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	if r.errMsg != "" {
 		rc.AddPart(t.Dialog.SecondaryText.Render("The review stopped: " + r.errMsg))
 		rc.Help = renderDialogHelp(t, &r.help, r, inner)
-		DrawCenter(scr, area, rc.Render())
-		return nil
+		return rc.Render()
 	}
 
 	if r.running {
@@ -230,15 +249,14 @@ func (r *Review) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	if len(r.findings) == 0 && r.finished {
 		rc.AddPart(t.Dialog.SecondaryText.Render("No findings. The change looks clean against this review's focus."))
 		rc.Help = renderDialogHelp(t, &r.help, r, inner)
-		DrawCenter(scr, area, rc.Render())
-		return nil
+		return rc.Render()
 	}
 
 	// The list scrolls inside a fixed box so a long review does not push
 	// the footer off the screen.
 	chrome := 8 // title, running line, still-reviewing line, buttons, help
-	rowsHeight := min(maxHeight-chrome, max(3, area.Dy()-10))
-	r.visible = rowsHeight
+	rowsHeight := min(maxHeight-chrome, max(3, maxHeight-2))
+	r.visible = max(1, rowsHeight)
 	end := min(len(r.findings), r.offset+rowsHeight)
 	var rows []string
 	for i := r.offset; i < end; i++ {
@@ -258,8 +276,7 @@ func (r *Review) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	}
 
 	rc.Help = renderDialogHelp(t, &r.help, r, inner)
-	DrawCenter(scr, area, rc.Render())
-	return nil
+	return rc.Render()
 }
 
 func (r *Review) titleInfo() string {
@@ -276,7 +293,10 @@ func (r *Review) titleInfo() string {
 }
 
 // findingRow renders one selectable finding: its checkbox, severity, title
-// and location.
+// and location. The title wraps at word boundaries and continuation lines
+// hang from the row gutter. Every line is sized to the inner content width
+// minus the row style's own padding, then rendered padding-free so the row
+// never spills past the dialog border or loses its selection background.
 func (r *Review) findingRow(i, width int) string {
 	t := r.com.Styles
 	f := r.findings[i]
@@ -286,7 +306,10 @@ func (r *Review) findingRow(i, width int) string {
 	if active {
 		style = t.Dialog.SelectedItem
 	}
-	contentWidth := width - style.GetHorizontalFrameSize()
+	body := style.Padding(0)
+	padLeft, padRight := style.GetPaddingLeft(), style.GetPaddingRight()
+	textWidth := max(1, width-padLeft-padRight)
+
 	cursor := "  "
 	if active {
 		cursor = "❯ "
@@ -295,15 +318,91 @@ func (r *Review) findingRow(i, width int) string {
 	if r.selected[f.ID] {
 		check = "[x] "
 	}
+	sev := fmt.Sprintf("%s %-5s", severityMark(f.Severity), strings.ToUpper(string(f.Severity)))
+	prefix := strings.Repeat(" ", padLeft) + cursor + check + sev + " "
+	gutter := lipgloss.Width(prefix)
+
 	loc := f.Location()
 	if loc == "" {
 		loc = "no location"
 	}
-	left := fmt.Sprintf("%s%s %-5s %s", check, severityMark(f.Severity), strings.ToUpper(string(f.Severity)), f.Title)
-	leftWidth := max(10, contentWidth-lipgloss.Width(loc)-lipgloss.Width(cursor)-3)
-	left = ansi.Truncate(left, leftWidth, "…")
-	line := left + strings.Repeat(" ", max(1, leftWidth-lipgloss.Width(left))) + loc
-	return style.Width(contentWidth).Render(cursor + line)
+	locBudget := max(0, textWidth*reviewLocationShareNum/reviewLocationShareDen-gutter)
+	loc = shortenLocation(loc, locBudget)
+	locWidth := lipgloss.Width(loc)
+
+	const gap = "  "
+	var lines []string
+	firstAvail := textWidth - gutter - locWidth - lipgloss.Width(gap)
+	if firstAvail >= reviewMinMessageWidth || firstAvail >= textWidth-gutter {
+		wrapped := wrapReviewText(f.Title, max(1, firstAvail))
+		first := prefix
+		if len(wrapped) > 0 {
+			first += wrapped[0]
+		}
+		pad := max(lipgloss.Width(gap), textWidth-lipgloss.Width(first)-locWidth)
+		lines = append(lines, first+strings.Repeat(" ", pad)+loc)
+		if len(wrapped) > 1 {
+			lines = append(lines, indentReviewLines(wrapped[1:], padLeft+gutter)...)
+		}
+	} else {
+		// A long path leaves too little room beside it; put the whole
+		// title under the row gutter rather than in a sliver, and drop to
+		// the margin on a terminal too narrow for that indent.
+		lines = append(lines, prefix+loc)
+		hanging := gutter
+		if textWidth-gutter < reviewMinMessageWidth {
+			hanging = 0
+		}
+		rest := wrapReviewText(f.Title, max(1, textWidth-hanging))
+		lines = append(lines, indentReviewLines(rest, padLeft+hanging)...)
+	}
+
+	for j := range lines {
+		lines[j] += strings.Repeat(" ", max(0, width-lipgloss.Width(lines[j])))
+	}
+	var b strings.Builder
+	for j, line := range lines {
+		if j > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString(body.Render(line))
+	}
+	return b.String()
+}
+
+// wrapReviewText splits text into word-wrapped lines at width. Empty text
+// yields no lines.
+func wrapReviewText(text string, width int) []string {
+	if strings.TrimSpace(text) == "" {
+		return nil
+	}
+	return strings.Split(ansi.Wrap(text, max(1, width), ""), "\n")
+}
+
+// indentReviewLines prefixes every line with pad spaces.
+func indentReviewLines(lines []string, pad int) []string {
+	pad = max(0, pad)
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		out = append(out, strings.Repeat(" ", pad)+line)
+	}
+	return out
+}
+
+// shortenLocation trims a file:line to width, keeping the file name and line
+// number: a deep path loses its leading directories instead of its identity.
+// A location that already fits is returned unchanged.
+func shortenLocation(loc string, width int) string {
+	if lipgloss.Width(loc) <= width {
+		return loc
+	}
+	if width <= 0 {
+		return "…"
+	}
+	if base := path.Base(loc); width > 1 && lipgloss.Width(base)+2 <= width {
+		return "…/" + base
+	}
+	return ansi.TruncateLeft(loc, lipgloss.Width(loc)-width+1, "…")
 }
 
 // buttons renders the two actions as visible buttons. Fix Selected is

@@ -350,3 +350,29 @@ func FixTask(findings []Finding) string {
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
+
+// TooLargeError reports a change larger than the review will send.
+type TooLargeError struct {
+	// Size is the size of the collected diff in bytes.
+	Size int
+	// Limit is the maximum diff this build sends.
+	Limit int
+}
+
+func (e *TooLargeError) Error() string {
+	return fmt.Sprintf(
+		"the change is %s, over the %s review limit; nothing was sent. Review a narrower change, such as a single path.",
+		humanBytes(e.Size), humanBytes(e.Limit),
+	)
+}
+
+func humanBytes(n int) string {
+	switch {
+	case n >= 1024*1024:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
+	case n >= 1024:
+		return fmt.Sprintf("%.0f KB", float64(n)/1024)
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
+}
