@@ -1,0 +1,30 @@
+Watchtower                                                                 ● live · updated just now
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+
+
+
+
+
+
+
+
+
+
+                                   Nothing is running right now.
+               Agents that are running, waiting on you, or finished and not yet read
+                                         will appear here.
+
+
+
+
+
+
+
+
+
+
+
+
+ enter open • ←↑↓→ move • esc exit • q close

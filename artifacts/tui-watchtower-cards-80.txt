@@ -1,0 +1,24 @@
+Watchtower                                             ● live · updated just now
+ ──────────────────────────────────────────────────────────────────────────────
+ ╔════════════════════════════════════╗╭────────────────────────────────────╮
+ ║◐ RUNNING                   2m 14s  ║│○ WAITING ON YOU               40s  │
+ ║Fix checkout retry                  ║│Cloud release check                 │
+ ║genlabsai/star                      ║│genlabsai/deploy                    │
+ ║this machine · deca-2.6-mini        ║│cloud · deca-2.5-mini               │
+ ║▸ Reading payment/service.go        ║│▸ The bundle is built. I need a h…  │
+ ║helpers: auth-review running · re…  ║│helpers: bundle-build waiting       │
+ ╚════════════════════════════════════╝╰────────────────────────────────────╯
+
+ ╭────────────────────────────────────╮╭────────────────────────────────────╮
+ │✓ DONE unread  ended 8 minutes ago  ││× FAILED unr… ended 22 minutes ago  │
+ │Login page copy                     ││Migrate staging schema              │
+ │genlabsai/star                      ││genlabsai/star                      │
+ │this machine · deca-2.6-mini        ││cloud · deca-2.5-pro                │
+ │→ Copy updated and all 42 tests p…  ││→ Migration failed: permission de…  │
+ │                                    ││                                    │
+ ╰────────────────────────────────────╯╰────────────────────────────────────╯
+
+
+
+
+ enter open • ←↑↓→ move • esc exit • q close

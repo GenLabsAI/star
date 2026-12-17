@@ -11,6 +11,7 @@ package watchtower
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -65,21 +66,33 @@ type Session struct {
 	LocalSessionID string
 	Title          string
 	// Prompt is what the session was asked, one line, for the list.
-	Prompt       string
-	Project      string
-	Source       string
-	Machine      string
-	Model        string
-	State        State
-	StartedAt    time.Time
+	Prompt  string
+	Project string
+	Source  string
+	Machine string
+	Model   string
+	State   State
+	// RunID is the newest account run, empty for a local-only session.
+	RunID string
+	// EndedAt is when the newest run ended, zero while it still runs.
+	EndedAt time.Time
+	// StartedAt is when the newest run started, zero when unknown.
+	StartedAt time.Time
+	// LastActivity is the newest event, update or end time.
 	LastActivity time.Time
-	Helpers      []Helper
+	// Seen is true when the owner already opened this finished run. It is
+	// set by the service from the saved seen state, not by the screen.
+	Seen    bool
+	Helpers []Helper
 	// Recent is newest first, for the read-only view of another machine.
 	Recent []Event
 }
 
 // OnThisMachine reports whether the session can be opened from here.
 func (s Session) OnThisMachine() bool { return s.LocalSessionID != "" }
+
+// Active reports whether the agent is still going or is waiting on a person.
+func (s Session) Active() bool { return activeState(s.State) }
 
 // Snapshot is everything the screen draws at one moment.
 type Snapshot struct {
@@ -118,6 +131,10 @@ type Service struct {
 	machine string
 	// cursors is the recorder's folder of session-to-thread cursors.
 	cursors string
+	// seenPath is the file that keeps which finished runs the owner
+	// already looked at, so a finished card stays gone after a restart.
+	seenPath string
+	seen     map[string]string
 
 	events   map[string]cachedEvents
 	eventsMu sync.Mutex
@@ -163,19 +180,77 @@ const (
 // eventSlots bounds how many transcript reads run at once.
 var eventSlots = make(chan struct{}, eventWorkers)
 
-// New builds a service over the account and this machine.
-func New(account Account, local Local, machine, cursors string) *Service {
+// New builds a service over the account and this machine. seenPath is
+// the file that remembers finished runs the owner already opened.
+func New(account Account, local Local, machine, cursors, seenPath string) *Service {
 	if strings.TrimSpace(machine) == "" {
 		machine, _ = os.Hostname()
 	}
-	return &Service{
+	s := &Service{
 		account:  account,
 		local:    local,
 		machine:  machine,
 		cursors:  cursors,
+		seenPath: seenPath,
+		seen:     map[string]string{},
 		events:   map[string]cachedEvents{},
 		inFlight: map[string]bool{},
 	}
+	s.loadSeen()
+	return s
+}
+
+// loadSeen reads the saved seen state. A missing or broken file means no
+// run was opened yet, which only shows finished cards a little longer.
+func (s *Service) loadSeen() {
+	if s.seenPath == "" {
+		return
+	}
+	data, err := os.ReadFile(s.seenPath)
+	if err != nil {
+		return
+	}
+	var seen map[string]string
+	if err := json.Unmarshal(data, &seen); err != nil || seen == nil {
+		return
+	}
+	s.seen = seen
+}
+
+// MarkSeen records that the owner opened this agent. A finished card then
+// leaves the screen, and stays gone after a restart, until the agent runs
+// again and finishes a new run.
+func (s *Service) MarkSeen(sess Session) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seen == nil {
+		s.seen = map[string]string{}
+	}
+	s.seen[sess.ID] = seenSig(sess)
+	if s.seenPath == "" {
+		return
+	}
+	data, err := json.MarshalIndent(s.seen, "", "  ")
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(s.seenPath), 0o755); err != nil {
+		return
+	}
+	tmp := s.seenPath + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return
+	}
+	_ = os.Rename(tmp, s.seenPath)
+}
+
+// seenSig names one finished run. A new run or a new finish time is a new
+// run the owner has not looked at yet.
+func seenSig(sess Session) string {
+	if sess.RunID != "" {
+		return sess.RunID + ":" + string(sess.State)
+	}
+	return fmt.Sprintf("%s:%d", sess.State, sess.LastActivity.Unix())
 }
 
 // AccountFromEnv builds the account client from the same credential the
@@ -274,6 +349,12 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 	}
 
 	for _, row := range byThread {
+		row.Seen = !row.Active() && s.seen[row.ID] == seenSig(row)
+		// Finished and already looked at stays off the screen until it
+		// runs again or finishes a new run.
+		if !row.Active() && row.Seen {
+			continue
+		}
 		out.Sessions = append(out.Sessions, row)
 	}
 	sortSessions(out.Sessions)
@@ -407,9 +488,11 @@ func (s *Service) sessionFromThread(thread threads.Thread, runs []threads.Run) S
 	}
 	if len(runs) > 0 {
 		latest := runs[0]
+		row.RunID = latest.ID
 		row.Machine = latest.Machine
 		row.Model = latest.Model
 		row.StartedAt = parseTime(latest.StartedAt)
+		row.EndedAt = parseTime(latest.EndedAt)
 		row.LastActivity = parseTime(firstNonEmpty(latest.EndedAt, latest.StartedAt))
 	}
 	row.LastActivity = newestTime(row.LastActivity, parseTime(thread.LastEventAt), parseTime(thread.UpdatedAt))
@@ -463,8 +546,8 @@ func (s *Service) readEvents(threadID string) (string, []Event, []Helper) {
 			prompt = oneLine(partsText(p.Parts), 140)
 		}
 	}
-	recent := make([]Event, 0, 6)
-	for i := len(cached.events) - 1; i >= 0 && len(recent) < 6; i-- {
+	recent := make([]Event, 0, 30)
+	for i := len(cached.events) - 1; i >= 0 && len(recent) < 30; i-- {
 		event := cached.events[i]
 		var p payload
 		if err := json.Unmarshal(event.Payload, &p); err != nil {

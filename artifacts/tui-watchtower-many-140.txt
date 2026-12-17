@@ -1,0 +1,45 @@
+Watchtower  10 running · 5 waiting on you · 5 to read · 5 failed · 5 stopped                                       ● live · updated just now
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ╔══════════════════════════════════════════╗╭──────────────────────────────────────────╮╭──────────────────────────────────────────╮
+ ║◐ RUNNING                            17s  ║│○ WAITING ON YOU                     34s  ││✓ DONE unread        ended 3 minutes ago  │
+ ║Agent 01: fix retry logic                 ║│Agent 02: check release                   ││Agent 03: update docs                     │
+ ║genlabsai/star                            ║│genlabsai/deploy                          ││genlabsai/site                            │
+ ║this machine · deca-2.6-mini              ║│cloud · deca-2.5-mini                     ││cloud · deca-2.5-pro                      │
+ ║▸ Reading payment/service.go              ║│▸ The bundle is built. I need a human t…  ││→ Copy updated and all 42 tests pass.     │
+ ║                                          ║│                                          ││                                          │
+ ╚══════════════════════════════════════════╝╰──────────────────────────────────────────╯╰──────────────────────────────────────────╯
+
+ ╭──────────────────────────────────────────╮╭──────────────────────────────────────────╮╭──────────────────────────────────────────╮
+ │× FAILED unread      ended 4 minutes ago  ││◐ RUNNING                         1m 25s  ││– STOPPED unread     ended 6 minutes ago  │
+ │Agent 04: migrate schema                  ││Agent 05: draft notes                     ││Agent 06: refactor auth                   │
+ │genlabsai/star                            ││genlabsai/deploy                          ││genlabsai/site                            │
+ │cloud · deca-2.6-mini                     ││this machine · deca-2.5-mini              ││cloud · deca-2.5-pro                      │
+ │→ Migration failed: permission denied o…  ││▸ Running the focused recorder tests.     ││→ Stopped by the owner.                   │
+ │                                          ││                                          ││                                          │
+ ╰──────────────────────────────────────────╯╰──────────────────────────────────────────╯╰──────────────────────────────────────────╯
+
+ ╭──────────────────────────────────────────╮╭──────────────────────────────────────────╮╭──────────────────────────────────────────╮
+ │◐ RUNNING                         1m 59s  ││○ WAITING ON YOU                  2m 16s  ││✓ DONE unread        ended 9 minutes ago  │
+ │Agent 07: fix retry logic                 ││Agent 08: check release                   ││Agent 09: update docs                     │
+ │genlabsai/star                            ││genlabsai/deploy                          ││genlabsai/site                            │
+ │cloud · deca-2.6-mini                     ││cloud · deca-2.5-mini                     ││this machine · deca-2.5-pro               │
+ │▸ Reading payment/service.go              ││▸ The bundle is built. I need a human t…  ││→ Copy updated and all 42 tests pass.     │
+ │                                          ││                                          ││                                          │
+ ╰──────────────────────────────────────────╯╰──────────────────────────────────────────╯╰──────────────────────────────────────────╯
+
+ ╭──────────────────────────────────────────╮╭──────────────────────────────────────────╮╭──────────────────────────────────────────╮
+ │× FAILED unread     ended 10 minutes ago  ││◐ RUNNING                         3m 07s  ││– STOPPED unread    ended 12 minutes ago  │
+ │Agent 10: migrate schema                  ││Agent 11: draft notes                     ││Agent 12: refactor auth                   │
+ │genlabsai/star                            ││genlabsai/deploy                          ││genlabsai/site                            │
+ │cloud · deca-2.6-mini                     ││cloud · deca-2.5-mini                     ││cloud · deca-2.5-pro                      │
+ │→ Migration failed: permission denied o…  ││▸ Running the focused recorder tests.     ││→ Stopped by the owner.                   │
+ │                                          ││                                          ││                                          │
+ ╰──────────────────────────────────────────╯╰──────────────────────────────────────────╯╰──────────────────────────────────────────╯
+
+
+
+
+
+
+
+ enter open • ←↑↓→ move • esc exit • q close
