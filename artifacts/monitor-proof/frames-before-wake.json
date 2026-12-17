@@ -1,0 +1,7 @@
+[
+  {
+    "name": "wake",
+    "required": ["Which port is it on?", "It listens on :3000"],
+    "forbidden": ["The dev server exited"]
+  }
+]

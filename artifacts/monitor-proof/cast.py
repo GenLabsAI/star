@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
 """Drive the real Star TUI in a pty and record it as an asciinema cast.
 
-The binary is the real Star built from this worktree; the model behind it is
-the scripted local endpoint in stub_model.py (this machine has no provider
-credentials). Every byte the TUI writes is recorded at 170x45 with
+The binary is the real Star built from the worktree (or from the base commit
+for a before run); the model behind it is the scripted local endpoint in
+stub_model.py (this machine has no provider credentials). Every byte the TUI writes is recorded at 170x45 with
 TERM=xterm-256color, COLORTERM=truecolor and CLICOLOR_FORCE=1, so the cast
 carries the SGR colour Star emits. render_cast.py replays it and paints the
 stills.
 
-Two stages:
-  failure     - the monitor regression test, run by the agent as a bash tool
-                call, on the tree without the fix. It fails.
-  dialog      - the monitor toast just after the tool starts.
-  question    - a question typed and answered while the monitor runs.
-  exit        - the watched process is killed and Star wakes the agent with
-                the result in a hidden message.
-  transcript  - the whole exchange with the toast dismissed.
+Stages:
+  line      - the monitor status line just after the watch starts.
+  question  - a question typed and answered while the monitor runs.
+  wake      - a question is asked and the watched command ends while Star is
+              busy answering it; the agent must wake on its own with the exit
+              result.
 
 Usage: cast.py <star-binary> <workspace> <out.cast> <stage> [repo-root]
 """
@@ -23,10 +21,10 @@ Usage: cast.py <star-binary> <workspace> <out.cast> <stage> [repo-root]
 import fcntl
 import json
 import os
+import select
 import signal
 import struct
 import subprocess
-import select
 import sys
 import termios
 import time
@@ -129,27 +127,6 @@ class Recorder:
                 return
         raise TimeoutError("screen never settled")
 
-    def find(self, needle):
-        for y, line in enumerate(self.screen.display):
-            x = line.find(needle)
-            if x >= 0:
-                return x, y
-        return None
-
-    def click(self, x, y, times=2, gap=0.09):
-        for _ in range(times):
-            self.send(f"\x1b[<0;{x + 1};{y + 1}M")
-            self.send(f"\x1b[<0;{x + 1};{y + 1}m")
-            self.pump(0.02)
-            time.sleep(gap)
-
-    def double_click_text(self, needle):
-        spot = self.find(needle)
-        if not spot:
-            raise TimeoutError(f"cannot find {needle!r} on screen")
-        x, y = spot
-        self.click(x, y)
-
     def close(self):
         header = {
             "version": 2,
@@ -203,26 +180,9 @@ def landing(rec):
         time.sleep(2)
     rec.wait_for("Ready", timeout=30)
     time.sleep(1.5)
-    if rec.find("Would you like to initialize"):
+    if "Would you like to initialize" in rec.text():
         rec.send("\x1b")
         time.sleep(2)
-
-
-def drive_failure(rec, repo):
-    landing(rec)
-    rec.type_text(
-        "Run the monitor regression test and show me the result: go test "
-        "./internal/agent -run TestCoderAgentCanMonitorBackgroundProcesses -count=1"
-    )
-    time.sleep(0.5)
-    rec.send("\r")
-    rec.wait_for("Ran 1 command", timeout=240)
-    settle(rec)
-    rec.double_click_text("Ran 1 command")
-    rec.wait_for("double-click to collapse", timeout=20)
-    rec.wait_for("not in its effective set", timeout=30)
-    settle(rec)
-    frame(rec, "01-failing-test-before-fix")
 
 
 def kill_dev_server():
@@ -230,7 +190,7 @@ def kill_dev_server():
 
 
 def start_watch(rec):
-    """Ask for the watch and wait for the monitor toast."""
+    """Ask for the watch and wait for the monitor line or toast."""
     landing(rec)
     rec.type_text(
         "Start the dev server in the background and watch it. Tell me if it "
@@ -255,44 +215,43 @@ def ask_question(rec):
     settle(rec)
 
 
-def drive_dialog(rec, repo):
-    """The monitor toast just after the tool starts."""
+def drive_line(rec, repo):
+    """The monitor status line just after the watch starts."""
     start_watch(rec)
-    frame(rec, "02-monitor-dialog")
+    frame(rec, "line")
 
 
 def drive_question(rec, repo):
     """A question typed and answered while the monitor still runs."""
     start_watch(rec)
     ask_question(rec)
-    frame(rec, "03-question-while-monitoring")
+    frame(rec, "question")
 
 
-def drive_exit(rec, repo):
-    """The watched process is killed; Star wakes the agent with the result."""
+def drive_wake(rec, repo):
+    """Ask a question, end the command while Star is busy answering it, and
+    wait for the agent to wake on its own with the exit result."""
     start_watch(rec)
+    rec.type_text("Which port is it on?")
+    time.sleep(0.4)
+    rec.send("\r")
+    # Wait until Star is busy with the question, then end the watched command.
+    rec.wait_any(WORKING, timeout=30)
+    time.sleep(0.3)
     kill_dev_server()
-    rec.wait_for("The dev server exited", timeout=120)
+    rec.wait_for("It listens on :3000", timeout=120)
     settle(rec)
+    woke = True
+    try:
+        rec.wait_for("The dev server exited", timeout=20)
+        settle(rec)
+    except TimeoutError:
+        woke = False
+        print("NO WAKE: the command ended while Star was busy and the agent never came back", flush=True)
     rec.send("\x1b[<35;1;1M")
     time.sleep(0.4)
-    frame(rec, "04-exit-wake")
-
-
-def drive_transcript(rec, repo):
-    """The whole exchange, toast dismissed: no XML, no fake user message."""
-    start_watch(rec)
-    ask_question(rec)
-    kill_dev_server()
-    rec.wait_for("The dev server exited", timeout=120)
-    settle(rec)
-    # Hide the toast so the transcript is unobstructed.
-    rec.send("\x1b")
-    time.sleep(0.8)
-    rec.wait_for("Star is monitoring a command", timeout=5, absent=True)
-    rec.send("\x1b[<35;1;1M")
-    time.sleep(0.4)
-    frame(rec, "05-clean-transcript")
+    frame(rec, "wake")
+    print(f"wake={woke}", flush=True)
 
 
 def main():
@@ -318,16 +277,12 @@ def main():
             env[passthrough] = os.environ[passthrough]
     rec = Recorder([star], env, cast_path, workspace)
     try:
-        if stage == "failure":
-            drive_failure(rec, repo)
-        elif stage == "dialog":
-            drive_dialog(rec, repo)
+        if stage == "line":
+            drive_line(rec, repo)
         elif stage == "question":
             drive_question(rec, repo)
-        elif stage == "exit":
-            drive_exit(rec, repo)
-        elif stage == "transcript":
-            drive_transcript(rec, repo)
+        elif stage == "wake":
+            drive_wake(rec, repo)
         else:
             raise SystemExit(f"unknown stage {stage!r}")
     finally:

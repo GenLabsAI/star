@@ -1,0 +1,7 @@
+[
+  {
+    "name": "wake",
+    "required": ["Star watched a command", "It listens on :3000", "The dev server exited"],
+    "forbidden": ["<job-report", "<monitor"]
+  }
+]

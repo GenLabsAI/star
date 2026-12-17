@@ -1,15 +1,16 @@
 """Scripted OpenAI-compatible model for the monitor proof recording.
 
 This is the model, and only the model. Star's agent loop, its tool list, the
-monitor tool, the monitor toast, the hidden wakeup and the TUI are the real
-binary built from this worktree. This machine has no provider credentials, so
-the model is scripted; every request is logged to requests.jsonl so the
-recording can be audited afterwards.
+monitor tool, the background job report and the TUI are the real binary built
+from the worktree (before runs use the binary built from the base commit).
+This machine has no provider credentials, so the model is scripted; every
+request is logged to requests.jsonl so the recording can be audited
+afterwards.
 
-The script covers the issue #45 UI proof:
+The script covers the issue #45 proof:
   - start a watch with the monitor tool;
   - answer a question the user asks while the watch runs;
-  - report the exit when Star wakes the agent with the hidden result.
+  - report the exit when Star wakes the agent with the monitor result.
 
 Usage: python3 stub_model.py <port> <log-path>
 """
@@ -47,9 +48,14 @@ def decide(request):
     if "generate a short title" in system.lower():
         return {"content": "Monitor proof"}, "title"
 
-    # The hidden wakeup: the model is told the watched command exited, and the
-    # transcript must not show this prompt.
-    if "Star's monitor" in last and "finished" in last:
+    # The exit report: either the old hidden wakeup or the job report sent
+    # when the monitor's command exits. Both are accepted so the scripted model
+    # can drive the before and after binaries.
+    is_exit = (
+        ("Star's monitor" in last and "finished" in last)
+        or ("<job-report" in last and "dev server" in last)
+    )
+    if is_exit:
         return {
             "content": "The dev server exited: it was killed while I was watching "
             "it, so the server is gone. It had printed \"dev server listening on "
@@ -107,6 +113,10 @@ class Handler(BaseHTTPRequestHandler):
                 ][-1:],
             }
         )
+        if kind == "midrun-answer":
+            delay = float(os.environ.get("STAR_PROOF_ANSWER_DELAY", "0"))
+            if delay > 0:
+                time.sleep(delay)
 
         delta = {"role": "assistant"}
         finish = "stop"

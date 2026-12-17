@@ -63,7 +63,7 @@ func GroupableTool(name string) bool {
 	switch name {
 	case tools.EditToolName, tools.MultiEditToolName, tools.WriteToolName,
 		tools.RenameToolName, tools.ReplaceSymbolToolName,
-		agent.AgentToolName, tools.TeamToolName:
+		agent.AgentToolName, tools.TeamToolName, tools.MonitorToolName:
 		return false
 	}
 	return true
