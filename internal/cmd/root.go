@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -50,9 +52,21 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/pkg/browser"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 var clientHost string
+
+// resumeToken is the terminal's Program Resume Protocol (OSC 7577) token. See
+// [takeResumeToken].
+var resumeToken string
+
+// spawnedServerEnv marks a server that a client process started on its
+// behalf. Such a server shuts itself down once idle so it cannot outlive
+// the client; a server started explicitly with `crush server` has no such
+// marker and keeps running. The variable is set on the child environment by
+// [detachedServerCmd] and read by the server command.
+const spawnedServerEnv = "CRUSH_SPAWNED_SERVER"
 
 func init() {
 	rootCmd.PersistentFlags().StringP("cwd", "c", "", "Current working directory")
@@ -60,13 +74,29 @@ func init() {
 	rootCmd.PersistentFlags().BoolP("debug", "d", false, "Debug")
 	rootCmd.PersistentFlags().StringVarP(&clientHost, "host", "H", server.DefaultHost(), "Connect to a specific star server host (for advanced users)")
 	rootCmd.Flags().BoolP("help", "h", false, "Help")
-	rootCmd.PersistentFlags().CountP("yolo", "y", "Skip permission prompts: -y to stop being asked and block dangerous commands, -yy to allow them too")
-	rootCmd.PersistentFlags().Bool("yeehaw", false, "Fully autonomous YOLO mode: never stops for user input")
+	// -y, --yolo, -yy and --normal are kept only to say plainly that those
+	// modes are gone. -yy still asks for sysadmin, the mode that keeps the
+	// same spelling. Nothing reads yolo or normal for behaviour.
+	rootCmd.PersistentFlags().CountP("yolo", "y", "Removed. Star never asks for permission; use --yeehaw to run unattended")
+	rootCmd.PersistentFlags().Bool("sysadmin", false, "Block nothing: -yy or --sysadmin")
+	rootCmd.PersistentFlags().Bool("yeehaw", false, "Run unattended: never stop for user input")
+	rootCmd.PersistentFlags().Bool("normal", false, "Removed. Star never asks for permission; use a permission hook to refuse a call")
+	_ = rootCmd.PersistentFlags().MarkHidden("yolo")
+	_ = rootCmd.PersistentFlags().MarkHidden("normal")
+	rootCmd.MarkFlagsMutuallyExclusive("yolo", "sysadmin", "normal")
+	rootCmd.PersistentFlags().Bool("clean", false, "Start without reading any config, plugins, skills, context files, custom commands, or saved sessions")
 	rootCmd.PersistentFlags().StringSlice("channels", nil, "MCP servers to enable as channels (repeatable), e.g. --channels server:webhook")
 	_ = rootCmd.PersistentFlags().MarkHidden("channels")
+	addPromptFlag(rootCmd.PersistentFlags())
 	rootCmd.Flags().StringP("session", "s", "", "Continue a previous session by ID")
 	rootCmd.Flags().BoolP("continue", "C", false, "Continue the most recent session")
 	rootCmd.MarkFlagsMutuallyExclusive("session", "continue")
+	// A clean start has no data of its own to point elsewhere, no server to
+	// share, and no saved sessions to continue.
+	rootCmd.MarkFlagsMutuallyExclusive("clean", "data-dir")
+	rootCmd.MarkFlagsMutuallyExclusive("clean", "host")
+	rootCmd.MarkFlagsMutuallyExclusive("clean", "session")
+	rootCmd.MarkFlagsMutuallyExclusive("clean", "continue")
 
 	rootCmd.AddCommand(
 		runCmd,
@@ -82,6 +112,7 @@ func init() {
 		loginCmd,
 		acpCmd,
 		paseoCmd,
+		cloudCmd,
 		sessionCmd,
 		wakeupCmd,
 	)
@@ -91,6 +122,15 @@ var rootCmd = &cobra.Command{
 	Use:   "star",
 	Short: "A terminal-first AI assistant for software development",
 	Long:  "A glamorous, terminal-first AI assistant for software development and adjacent tasks",
+	PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+		if clean, _ := cmd.Flags().GetBool("clean"); clean {
+			if err := startClean(); err != nil {
+				return err
+			}
+		}
+		warnRemovedModeFlags(cmd)
+		return resolveFlagPaths(cmd)
+	},
 	Example: `
 # Run in interactive mode
 star
@@ -104,18 +144,18 @@ cat README.md | star run "make this more glamorous" > GLAMOROUS_README.md
 # Run with debug logging in a specific directory
 star --debug --cwd /path/to/project
 
-# Run in yolo mode (skip permission prompts, block dangerous commands)
-star -y
-
-# Run in sysadmin mode (skip prompts and allow dangerous commands too)
+# Block nothing at all (sysadmin mode)
 star -yy
+star --sysadmin
 
-# Run fully autonomously, driving itself until the task is done
+# Run fully autonomously, driving itself until the task is done (yeehaw mode)
 star --yeehaw
-
 
 # Run with custom data directory
 star --data-dir /path/to/custom/.crush
+
+# Start fresh, without reading any config, plugins, skills, or sessions
+crush --clean
 
 # Continue a previous session
 star --session {session-id}
@@ -165,6 +205,9 @@ star --continue
 		// happen in Run, after the handoff.
 		inputFilter := ui.NewFilter()
 		var env uv.Environ = os.Environ()
+		if resumeToken != "" {
+			env = append(env, ansi.ProgramResumeTokenEnv+"="+resumeToken)
+		}
 		// Don't leak the errors to the TUI
 		browser.Stderr = nil
 		browser.Stdout = nil
@@ -195,7 +238,7 @@ star --continue
 			if runErr != nil {
 				event.Error(runErr)
 				slog.Error("TUI run error", "error", runErr)
-				return errors.New("Star crashed. If metrics are enabled, we were notified about it. If you'd like to report it, please copy the stacktrace above and open an issue at https://github.com/charmbracelet/crush/issues/new?template=bug.yml") //nolint:staticcheck
+				return errors.New("Star crashed. If metrics are enabled, we were notified about it. If you'd like to report it, please copy the stacktrace above and open an issue at https://github.com/charmbracelet/crush/issues/new?template=bug.yml")
 			}
 			return nil
 		})
@@ -255,6 +298,53 @@ func printSessionResume(model *ui.UI, theme *styles.Styles, banner config.ExitBa
 	fmt.Fprintln(os.Stderr)
 }
 
+// takeResumeToken returns the terminal's Program Resume Protocol token and
+// removes it from the environment. The terminal gave it to Crush alone: the
+// tools, hooks, MCP servers, and server Crush starts must not inherit it, or
+// they could be resumed in Crush's place.
+func takeResumeToken() string {
+	token := os.Getenv(ansi.ProgramResumeTokenEnv)
+	_ = os.Unsetenv(ansi.ProgramResumeTokenEnv)
+	return token
+}
+
+// resumeCommand returns the command a terminal runs to bring Crush back after
+// it restarts, without the session, which the UI adds. It keeps the flags
+// that say where sessions live, so the session is found again, and the
+// prompt overrides, so the agent behaves the same. It drops --sysadmin and
+// --channels on purpose: a terminal resumes without asking the user, so a
+// resumed Star must not block every command or act on outside events unless
+// the user opts in again.
+func resumeCommand(cmd *cobra.Command) []string {
+	exe := os.Args[0]
+	if !filepath.IsAbs(exe) && filepath.Base(exe) != exe {
+		// A relative path breaks once the terminal starts somewhere else.
+		// os.Executable is only the fallback: it resolves links, and the
+		// versioned file behind a Homebrew or Nix link is often gone after
+		// an upgrade, which is when people restart their terminal.
+		if abs, err := os.Executable(); err == nil {
+			exe = abs
+		}
+	}
+	args := []string{exe}
+	if clientHost != server.DefaultHost() {
+		args = append(args, "--host", clientHost)
+	}
+	if dataDir, _ := cmd.Flags().GetString("data-dir"); dataDir != "" {
+		if abs, err := filepath.Abs(dataDir); err == nil {
+			dataDir = abs
+		}
+		args = append(args, "--data-dir", dataDir)
+	}
+	// resolveFlagPaths already made these paths absolute.
+	prompts, _ := cmd.Flags().GetStringArray("prompt")
+	for _, p := range prompts {
+		args = append(args, "--prompt", p)
+	}
+	return args
+}
+
+// copied from cobra:
 const defaultVersionTemplate = `{{with .DisplayName}}{{printf "%s " .}}{{end}}{{printf "version %s" .Version}}
 `
 
@@ -274,6 +364,8 @@ func Execute() {
 	// fix is to remove slog calls from config.Load and have it return
 	// warnings/diagnostics instead of logging them as a side effect.
 	slog.SetDefault(slog.New(slog.DiscardHandler))
+
+	resumeToken = takeResumeToken()
 
 	// NOTE: very hacky: we create a colorprofile writer with STDOUT, then make
 	// it forward to a bytes.Buffer, write the colored heartbit to it, and then
@@ -303,6 +395,9 @@ func Execute() {
 	)
 	code := signalExitCode(ctx)
 	stop()
+	if cleanDir != "" {
+		_ = os.RemoveAll(cleanDir)
+	}
 	switch {
 	case code != 0:
 		// A signal is not a failure worth printing; exit like a shell would.
@@ -324,11 +419,71 @@ func supportsProgressBar() bool {
 	return isWindowsTerminal || xstrings.ContainsAnyOf(strings.ToLower(termProg), "ghostty", "iterm2", "rio")
 }
 
-// useClientServer returns true when the client/server architecture is
-// enabled via the CRUSH_CLIENT_SERVER environment variable.
-func useClientServer() bool {
-	v, _ := strconv.ParseBool(os.Getenv("CRUSH_CLIENT_SERVER"))
-	return v
+// useClientServer reports whether to use the client/server architecture
+// without reading the config: when the CRUSH_CLIENT_SERVER environment
+// variable enables it, or when --host names a server to connect to.
+func useClientServer(cmd *cobra.Command) bool {
+	return cmd.Flags().Changed("host") || clientServerEnabled(nil)
+}
+
+// clientServerEnabled reports whether the client/server architecture is
+// on. The CRUSH_CLIENT_SERVER environment variable decides when set;
+// otherwise options.experimental.client_server does.
+func clientServerEnabled(opts *config.ExperimentalOptions) bool {
+	if v := os.Getenv("CRUSH_CLIENT_SERVER"); v != "" {
+		on, _ := strconv.ParseBool(v)
+		return on
+	}
+	return opts.GetClientServer()
+}
+
+// clientServerMode decides between local and client/server mode. When the
+// environment does not decide, it fully loads the config, which local mode
+// needs anyway, and returns the store for reuse (nil otherwise). --host
+// always picks client/server mode. When client/server mode wins, the
+// experimental options are exported so the server timeouts apply here and
+// in any server this process spawns; only then, and only if the
+// environment or --host chose the mode, is the config read a second,
+// lighter way.
+func clientServerMode(cmd *cobra.Command) (bool, *config.ConfigStore, error) {
+	if cmd.Flags().Changed("host") || os.Getenv("CRUSH_CLIENT_SERVER") != "" {
+		if !useClientServer(cmd) {
+			return false, nil, nil
+		}
+		cwd, err := resolveClientCwd(cmd)
+		if err != nil {
+			return false, nil, err
+		}
+		opts, err := config.LoadExperimental(cmd.Context(), cwd)
+		if err != nil {
+			slog.Warn("Failed to read experimental options", "error", err)
+		}
+		opts.ExportEnv()
+		return true, nil, nil
+	}
+
+	store, err := loadLocalConfig(cmd)
+	if err != nil {
+		return false, nil, err
+	}
+	opts := store.Config().Options.Experimental
+	if !opts.GetClientServer() {
+		return false, store, nil
+	}
+	opts.ExportEnv()
+	return true, nil, nil
+}
+
+// loadLocalConfig loads the full config for the command's working
+// directory.
+func loadLocalConfig(cmd *cobra.Command) (*config.ConfigStore, error) {
+	debug, _ := cmd.Flags().GetBool("debug")
+	dataDir, _ := cmd.Flags().GetString("data-dir")
+	cwd, err := ResolveCwd(cmd)
+	if err != nil {
+		return nil, err
+	}
+	return config.Init(cmd.Context(), cwd, dataDir, debug)
 }
 
 // setupWorkspaceWithProgressBar wraps setupWorkspace with an optional
@@ -348,15 +503,28 @@ func setupWorkspaceWithProgressBar(cmd *cobra.Command) (workspace.Workspace, fun
 	return ws, cleanup, err
 }
 
-// setupWorkspace returns a Workspace and cleanup function. When
-// CRUSH_CLIENT_SERVER=1, it connects to a server process and returns a
-// ClientWorkspace. Otherwise it creates an in-process app.App and
+// setupWorkspace returns a Workspace and cleanup function. In client/server
+// mode (see [clientServerMode]) it connects to a server process and returns
+// a ClientWorkspace. Otherwise it creates an in-process app.App and
 // returns an AppWorkspace.
 func setupWorkspace(cmd *cobra.Command) (workspace.Workspace, func(), error) {
-	if useClientServer() {
+	clientServer, store, err := clientServerMode(cmd)
+	if err != nil {
+		return nil, nil, err
+	}
+	if clientServer {
 		return setupClientServerWorkspace(cmd)
 	}
-	return setupLocalWorkspace(cmd)
+	ws, cleanup, err := setupLocalWorkspace(cmd, store)
+	if err != nil {
+		return nil, nil, err
+	}
+	if ws.Config().IsConfigured() {
+		if err := ws.InitCoderAgent(cmd.Context()); err != nil {
+			slog.Error("Failed to initialize coder agent", "error", err)
+		}
+	}
+	return ws, cleanup, nil
 }
 
 // sysadminModeWarning is printed to stderr whenever -yy puts a session in
@@ -364,42 +532,78 @@ func setupWorkspace(cmd *cobra.Command) (workspace.Workspace, func(), error) {
 // rather than being spelled out twice.
 const sysadminModeWarning = "Warning: sysadmin mode is active. Every command is auto-approved, and the block list that catches dangerous commands at run time is switched off."
 
-// setupLocalWorkspace creates an in-process app.App and wraps it in an
-// AppWorkspace.
-func setupLocalWorkspace(cmd *cobra.Command) (workspace.Workspace, func(), error) {
-	debug, _ := cmd.Flags().GetBool("debug")
+// removedYoloWarning and removedNormalWarning are the plain sentences a
+// removed mode flag prints. They name the mode, say it is gone, and name
+// what to use instead of it.
+const (
+	removedYoloWarning   = "yolo mode is gone: Star never asks for permission. Use --yeehaw to run unattended, or a permission hook to refuse a call."
+	removedNormalWarning = "normal mode is gone: Star never asks for permission. Use a permission hook to refuse a call."
+)
+
+// warnRemovedModeFlags tells the user that a removed mode flag no longer
+// selects a mode. It never stops the run: a script that passes -y still
+// starts, and the person who typed it learns what replaced it.
+func warnRemovedModeFlags(cmd *cobra.Command) {
+	w := cmd.ErrOrStderr()
+	if count, _ := cmd.Flags().GetCount("yolo"); count == 1 {
+		fmt.Fprintln(w, removedYoloWarning)
+	}
+	if normal, _ := cmd.Flags().GetBool("normal"); normal {
+		fmt.Fprintln(w, removedNormalWarning)
+	}
+}
+
+// requestedPermissionMode returns the named mode the command line asks for,
+// or "" when it leaves the choice to options.default_mode. -y and --normal
+// no longer select anything; -yy and --sysadmin still select sysadmin.
+func requestedPermissionMode(cmd *cobra.Command) proto.WorkspacePermissionMode {
 	yoloCount, _ := cmd.Flags().GetCount("yolo")
 	yeehaw, _ := cmd.Flags().GetBool("yeehaw")
+	sysadmin, _ := cmd.Flags().GetBool("sysadmin")
+	switch {
+	case yeehaw:
+		return proto.WorkspacePermissionModeYeehaw
+	case sysadmin || yoloCount > 1:
+		return proto.WorkspacePermissionModeSysadmin
+	}
+	return ""
+}
+
+// setupLocalWorkspace creates an in-process app.App and wraps it in an
+// AppWorkspace. A nil store is loaded here.
+func setupLocalWorkspace(cmd *cobra.Command, store *config.ConfigStore) (workspace.Workspace, func(), error) {
+	debug, _ := cmd.Flags().GetBool("debug")
+	yeehaw, _ := cmd.Flags().GetBool("yeehaw")
 	channels, _ := cmd.Flags().GetStringSlice("channels")
-	dataDir, _ := cmd.Flags().GetString("data-dir")
 	ctx := cmd.Context()
 
-	cwd, err := ResolveCwd(cmd)
+	prompts, err := promptOverrides(cmd)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	store, err := config.Init(ctx, cwd, dataDir, debug)
-	if err != nil {
-		return nil, nil, err
+	if store == nil {
+		if store, err = loadLocalConfig(cmd); err != nil {
+			return nil, nil, err
+		}
 	}
+	cwd := store.WorkingDir()
 
 	cfg := store.Config()
-	store.Overrides().EnabledChannels = channels
-	if yeehaw {
-		store.Overrides().SkipPermissionRequests = true
-		store.Overrides().PermissionMode = permission.PermissionModeYolo
-		store.Overrides().PermissionModeName = permission.ModeYeehaw
-		store.Overrides().YeehawMode = true
-	} else if yoloCount > 1 {
-		store.Overrides().SkipPermissionRequests = true
-		store.Overrides().PermissionMode = permission.PermissionModeSysadmin
-		store.Overrides().PermissionModeName = permission.ModeSysadmin
+	store.UpdateOverrides(func(o *config.RuntimeOverrides) {
+		o.EnabledChannels = channels
+		o.Prompts = prompts
+		o.PermissionMode = cfg.Options.DefaultPermissionMode()
+		if mode := requestedPermissionMode(cmd); mode != "" {
+			o.PermissionMode = proto.ProtoModeToPermission(mode)
+		}
+		if yeehaw {
+			o.PermissionMode = permission.ModeYeehaw
+		}
+		o.YeehawMode = o.PermissionMode == permission.ModeYeehaw
+	})
+	if store.Overrides().PermissionMode == permission.ModeSysadmin {
 		fmt.Fprintln(os.Stderr, sysadminModeWarning)
-	} else if yoloCount == 1 {
-		store.Overrides().SkipPermissionRequests = true
-		store.Overrides().PermissionMode = permission.PermissionModeYolo
-		store.Overrides().PermissionModeName = permission.ModeYolo
 	}
 
 	if err := os.MkdirAll(cfg.Options.DataDirectory, 0o700); err != nil {
@@ -432,21 +636,9 @@ func setupLocalWorkspace(cmd *cobra.Command) (workspace.Workspace, func(), error
 	// workspace per process, so WithGlobalMirror keeps the package
 	// globals (which the TUI reads via skills.GetLatestStates) in sync
 	// with the manager.
-	discoveryCfg := localSkillsDiscoveryConfig(store)
-	allSkills, activeSkills, skillStates := skills.DiscoverFromConfig(discoveryCfg)
-	skillsMgr := skills.NewManager(
-		allSkills, activeSkills, skillStates,
-		skills.WithGlobalMirror(),
-		skills.WithResolvedPaths(discoveryCfg.ResolvePaths()),
-		skills.WithWorkingDir(discoveryCfg.WorkingDir),
-	)
+	skillsMgr := skills.NewManagerFromConfig(localSkillsDiscoveryConfig(ctx, store, conn), config.ProjectBoundary(store.WorkingDir()), skills.WithGlobalMirror())
 
-	appInstance, err := app.New(ctx, conn, store, skillsMgr)
-	if err != nil {
-		_ = conn.Close()
-		slog.Error("Failed to create app instance", "error", err)
-		return nil, nil, err
-	}
+	appInstance := app.New(ctx, conn, store, skillsMgr)
 
 	if shouldEnableMetrics(cfg) {
 		event.Init()
@@ -455,14 +647,17 @@ func setupLocalWorkspace(cmd *cobra.Command) (workspace.Workspace, func(), error
 	ws := workspace.NewAppWorkspace(appInstance, store)
 	// Fired wakeup schedules execute through the workspace (local or
 	// cloud) in every host: TUI, server-backed runs, and headless CLIs.
-	ws.StartWakeupDispatch()
+	ws.StartWakeupDispatch(ctx)
 	cleanup := func() { appInstance.Shutdown() }
 	return ws, cleanup, nil
 }
 
 // localSkillsDiscoveryConfig adapts a *config.ConfigStore to the inputs
-// skills.DiscoverFromConfig expects.
-func localSkillsDiscoveryConfig(store *config.ConfigStore) skills.DiscoveryConfig {
+// skills.DiscoverFromConfig expects, including the repository-scoped
+// skill toggle overrides read from the database. Read failures fail
+// open: the overrides are ignored and discovery proceeds on the config
+// alone.
+func localSkillsDiscoveryConfig(ctx context.Context, store *config.ConfigStore, conn *sql.DB) skills.DiscoveryConfig {
 	opts := store.Config().Options
 	var paths, disabled []string
 	if opts != nil {
@@ -473,12 +668,26 @@ func localSkillsDiscoveryConfig(store *config.ConfigStore) skills.DiscoveryConfi
 	if r := store.Resolver(); r != nil {
 		resolver = r.ResolveValue
 	}
+	repoDisabled, repoEnabled := skillOverrides(ctx, conn)
 	return skills.DiscoveryConfig{
 		SkillsPaths:    paths,
 		DisabledSkills: disabled,
+		RepoDisabled:   repoDisabled,
+		RepoEnabled:    repoEnabled,
 		WorkingDir:     store.WorkingDir(),
 		Resolver:       resolver,
 	}
+}
+
+// skillOverrides reads the repository-scoped skill toggle overrides;
+// read failures are logged and yield no overrides.
+func skillOverrides(ctx context.Context, conn *sql.DB) (repoDisabled, repoEnabled []string) {
+	repoDisabled, repoEnabled, err := session.ListSkillOverrides(ctx, conn)
+	if err != nil {
+		slog.Warn("Failed to read repository-scoped skill overrides; ignoring overrides", "error", err)
+		return nil, nil
+	}
+	return repoDisabled, repoEnabled
 }
 
 // setupClientServerWorkspace connects to a server process and wraps the
@@ -522,17 +731,21 @@ func connectToServer(cmd *cobra.Command) (*client.Client, *proto.Workspace, func
 		return nil, nil, nil, fmt.Errorf("invalid host URL: %v", err)
 	}
 
+	prompts, err := promptOverrides(cmd)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
 	if err := ensureServer(cmd, hostURL); err != nil {
 		return nil, nil, nil, err
 	}
 
 	debug, _ := cmd.Flags().GetBool("debug")
-	yoloCount, _ := cmd.Flags().GetCount("yolo")
 	yeehaw, _ := cmd.Flags().GetBool("yeehaw")
 	channels, _ := cmd.Flags().GetStringSlice("channels")
 	dataDir, _ := cmd.Flags().GetString("data-dir")
 
-	cwd, err := ResolveCwd(cmd)
+	cwd, err := resolveClientCwd(cmd)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -542,24 +755,21 @@ func connectToServer(cmd *cobra.Command) (*client.Client, *proto.Workspace, func
 		return nil, nil, nil, err
 	}
 
-	wsPermMode := proto.WorkspacePermissionModeNormal
-	if yeehaw {
-		wsPermMode = proto.WorkspacePermissionModeYolo
-	} else if yoloCount > 1 {
-		wsPermMode = proto.WorkspacePermissionModeSysadmin
+	// When the command line names no mode it is left unset, so the server
+	// starts the project in the default mode its configuration names.
+	wsPermMode := requestedPermissionMode(cmd)
+	if wsPermMode == proto.WorkspacePermissionModeSysadmin {
 		fmt.Fprintln(os.Stderr, sysadminModeWarning)
-	} else if yoloCount == 1 {
-		wsPermMode = proto.WorkspacePermissionModeYolo
 	}
 
 	wsReq := proto.Workspace{
 		Path:           cwd,
 		DataDir:        dataDir,
 		Debug:          debug,
-		YOLO:           yoloCount > 0 || yeehaw,
 		Yeehaw:         yeehaw,
 		PermissionMode: wsPermMode,
 		Channels:       channels,
+		Prompts:        prompts,
 		Version:        version.Version,
 		Env:            os.Environ(),
 	}
@@ -570,6 +780,7 @@ func connectToServer(cmd *cobra.Command) (*client.Client, *proto.Workspace, func
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	warnPermissionMode(os.Stderr, wsPermMode, ws.PermissionMode)
 
 	if shouldEnableMetrics(ws.Config) {
 		event.Init()
@@ -584,12 +795,45 @@ func connectToServer(cmd *cobra.Command) (*client.Client, *proto.Workspace, func
 
 	// Retiring the client releases every claim it holds, so it covers
 	// workspaces this process created but never learned the ID of.
-	cleanup := func() {
-		if err := c.RetireClient(context.Background()); err != nil {
-			_ = c.DeleteWorkspace(context.Background(), ws.ID)
-		}
-	}
+	cleanup := func() { sayGoodbye(c, ws.ID) }
 	return c, ws, cleanup, nil
+}
+
+// goodbyeTimeout bounds the goodbye a command sends the server on exit. The
+// client sets no request timeout of its own, and by then the root signal
+// handler swallows Ctrl+C, so a server that accepts the request and never
+// answers would hang the exit forever. Giving up is safe: the server
+// releases a client that left without a goodbye once its grace runs out. A
+// var, not a const, so tests can shrink it.
+var goodbyeTimeout = 5 * time.Second
+
+// sayGoodbye releases every claim this process holds on the server,
+// falling back to releasing workspaceID on a server that cannot retire
+// clients.
+func sayGoodbye(c *client.Client, workspaceID string) {
+	ctx, cancel := context.WithTimeout(context.Background(), goodbyeTimeout)
+	defer cancel()
+	if err := c.RetireClient(ctx); err != nil {
+		_ = c.DeleteWorkspace(ctx, workspaceID)
+	}
+}
+
+// warnPermissionMode tells the user which permission mode the project runs
+// in on the server. A project the server already has open keeps its mode,
+// whatever -y or -yy asked for, and an earlier client may have left it more
+// permissive than this one asked for. An empty requested mode asks for the
+// configured default, so only the sysadmin warning applies to it.
+func warnPermissionMode(w io.Writer, requested, actual proto.WorkspacePermissionMode) {
+	if actual == "" {
+		// No named mode is set, which is the plain behaviour.
+		actual = requested
+	}
+	if requested != "" && actual != requested {
+		fmt.Fprintf(w, "Warning: this project is already open on the server in %s mode, and it stays in that mode.\n", actual)
+	}
+	if actual == proto.WorkspacePermissionModeSysadmin {
+		fmt.Fprintln(w, sysadminModeWarning)
+	}
 }
 
 // maxStaleServerRetries bounds how many times workspace creation may be
@@ -616,7 +860,7 @@ func createWorkspaceOnLiveServer(
 			return ws, nil
 		}
 		if !errors.Is(err, client.ErrServerShuttingDown) || attempt == maxStaleServerRetries-1 {
-			return nil, fmt.Errorf("failed to create workspace: %v", err)
+			return nil, err
 		}
 		slog.Warn("Server is shutting down; retrying against a replacement",
 			"attempt", attempt+1, "error", err)
@@ -1296,6 +1540,9 @@ func detachedServerCmd(exe, dir string, args ...string) *exec.Cmd {
 	// process's lifetime.
 	c := exec.CommandContext(context.Background(), exe, args...)
 	c.Dir = dir
+	// Tell the server a client spawned it, so it keeps the idle shutdown
+	// that stops it from outliving that client.
+	c.Env = append(os.Environ(), spawnedServerEnv+"=1")
 	return c
 }
 
@@ -1312,7 +1559,10 @@ func shouldEnableMetrics(cfg *config.Config) bool {
 	return true
 }
 
-func MaybePrependStdin(prompt string) (string, error) {
+// MaybePrependStdin prepends piped or redirected stdin to prompt. Reading
+// stops when ctx is done, so a signal still ends a run whose stdin is a pipe
+// that never closes.
+func MaybePrependStdin(ctx context.Context, prompt string) (string, error) {
 	if term.IsTerminal(os.Stdin.Fd()) {
 		return prompt, nil
 	}
@@ -1324,11 +1574,38 @@ func MaybePrependStdin(prompt string) (string, error) {
 	if fi.Mode()&os.ModeNamedPipe == 0 && !fi.Mode().IsRegular() {
 		return prompt, nil
 	}
-	bts, err := io.ReadAll(os.Stdin)
+	bts, err := readAllContext(ctx, os.Stdin)
 	if err != nil {
 		return prompt, err
 	}
 	return string(bts) + "\n\n" + prompt, nil
+}
+
+// readAllContext is io.ReadAll that gives up when ctx is done. A blocked Read
+// on a pipe cannot be interrupted, so it is left behind in its goroutine;
+// callers are expected to exit soon after.
+func readAllContext(ctx context.Context, r io.Reader) ([]byte, error) {
+	type result struct {
+		bts []byte
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		bts, err := io.ReadAll(r)
+		ch <- result{bts, err}
+	}()
+	hint := time.NewTimer(3 * time.Second)
+	defer hint.Stop()
+	for {
+		select {
+		case res := <-ch:
+			return res.bts, res.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-hint.C:
+			fmt.Fprintln(os.Stderr, "Waiting for stdin to close. Use < /dev/null to run without stdin.")
+		}
+	}
 }
 
 // resolveWorkspaceSessionID resolves a session ID that may be a full
@@ -1380,6 +1657,9 @@ func ResolveCwd(cmd *cobra.Command) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("failed to change directory: %v", err)
 		}
+		// Store the absolute path so a later call does not resolve a
+		// relative flag against the directory just changed into.
+		_ = cmd.Flags().Set("cwd", abs)
 		return abs, nil
 	}
 	cwd, err := os.Getwd()
@@ -1387,6 +1667,54 @@ func ResolveCwd(cmd *cobra.Command) (string, error) {
 		return "", fmt.Errorf("failed to get current working directory: %v", err)
 	}
 	return cwd, nil
+}
+
+// resolveFlagPaths makes the relative paths in --host and --prompt
+// absolute against the directory crush was started in, which is what they
+// mean on the command line. It runs before anything changes into --cwd.
+func resolveFlagPaths(cmd *cobra.Command) error {
+	if strings.HasPrefix(clientHost, "unix://") {
+		if hostURL, err := server.ParseHostURL(clientHost); err == nil {
+			clientHost = "unix://" + hostURL.Host
+		}
+	}
+	prompts, err := promptOverrides(cmd)
+	if err != nil || len(prompts) == 0 {
+		return err
+	}
+	values := make([]string, 0, len(prompts))
+	for name, path := range prompts {
+		values = append(values, name+"="+path)
+	}
+	slices.Sort(values)
+	if f, ok := cmd.Flags().Lookup("prompt").Value.(pflag.SliceValue); ok {
+		return f.Replace(values)
+	}
+	return nil
+}
+
+// resolveClientCwd resolves --cwd for client/server mode. With the local
+// unix or npipe server it behaves like [ResolveCwd]: the directory must
+// exist and the client changes into it, since the TUI reads files relative
+// to its own working directory. A remote --host owns the path, so it is only
+// made absolute against the client's directory and never checked or entered.
+func resolveClientCwd(cmd *cobra.Command) (string, error) {
+	host, _ := cmd.Flags().GetString("host")
+	if hostURL, err := server.ParseHostURL(host); err == nil && (hostURL.Scheme == "unix" || hostURL.Scheme == "npipe") {
+		return ResolveCwd(cmd)
+	}
+	cwd, _ := cmd.Flags().GetString("cwd")
+	if cwd == "" {
+		var err error
+		if cwd, err = os.Getwd(); err != nil {
+			return "", fmt.Errorf("failed to get current working directory: %v", err)
+		}
+	}
+	abs, err := filepath.Abs(cwd)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve working directory: %v", err)
+	}
+	return abs, nil
 }
 
 func createDotCrushDir(dir string) error {
@@ -1397,8 +1725,8 @@ func createDotCrushDir(dir string) error {
 	gitIgnorePath := filepath.Join(dir, ".gitignore")
 	content, err := os.ReadFile(gitIgnorePath)
 
-	// create or update if old version
-	if os.IsNotExist(err) || string(content) == oldGitIgnore {
+	// create or update if an earlier generated version
+	if os.IsNotExist(err) || string(content) == oldGitIgnore || string(content) == prevGitIgnore {
 		if err := os.WriteFile(gitIgnorePath, []byte(defaultGitIgnore), 0o644); err != nil {
 			return fmt.Errorf("failed to create .gitignore file: %q %w", gitIgnorePath, err)
 		}
@@ -1409,6 +1737,8 @@ func createDotCrushDir(dir string) error {
 
 //go:embed gitignore/old
 var oldGitIgnore string
+
+const prevGitIgnore = "# This file is automatically generated by Crush.\n*\n!skills/\n!skills/**\n"
 
 //go:embed gitignore/default
 var defaultGitIgnore string

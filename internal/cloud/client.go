@@ -287,29 +287,51 @@ func (c *Client) CreateTerminalSession(ctx context.Context) (sessionID, relayURL
 // state is keyed by chat, not by turn; empty preserves the old anonymous
 // call for servers and tools that do not track chats.
 func (c *Client) CreateACPSession(ctx context.Context, chatSessionID string) (sessionID, relayURL string, reused bool, err error) {
+	info, err := c.CreateACPSessionWithInfo(ctx, chatSessionID, "")
+	if err != nil {
+		return "", "", false, err
+	}
+	return info.SessionID, info.RelayURL, info.Reused, nil
+}
+
+// ACPSessionInfo is the session-create response, including the
+// short-lived memory token bound to one user and project key.
+type ACPSessionInfo struct {
+	SessionID        string `json:"session_id"`
+	RelayURL         string `json:"relay_url"`
+	Reused           bool   `json:"reused"`
+	MemoryToken      string `json:"memory_token"`
+	MemoryExpiresAt  string `json:"memory_expires_at"`
+	MemoryProjectKey string `json:"memory_project_key"`
+}
+
+// CreateACPSessionWithInfo creates a cloud ACP session and returns the
+// memory token fields minted with it. projectKey is github.com/owner/name
+// (lowercased) when the turn is repository-backed; empty limits the token
+// to global notes.
+func (c *Client) CreateACPSessionWithInfo(ctx context.Context, chatSessionID, projectKey string) (ACPSessionInfo, error) {
 	payload := map[string]any{}
 	if chatSessionID != "" {
 		payload["chat_session_id"] = chatSessionID
 	}
+	if projectKey != "" {
+		payload["project_key"] = projectKey
+	}
 	body, status, err := c.do(ctx, http.MethodPost, "/deca/v1/cloud/acp/session", false, payload)
 	if err != nil {
-		return "", "", false, err
+		return ACPSessionInfo{}, err
 	}
 	if status != http.StatusOK {
-		return "", "", false, fmt.Errorf("ACP session create failed: HTTP %d: %s", status, truncate(string(body), 300))
+		return ACPSessionInfo{}, fmt.Errorf("ACP session create failed: HTTP %d: %s", status, truncate(string(body), 300))
 	}
-	var out struct {
-		SessionID string `json:"session_id"`
-		RelayURL  string `json:"relay_url"`
-		Reused    bool   `json:"reused"`
-	}
+	var out ACPSessionInfo
 	if err := json.Unmarshal(body, &out); err != nil {
-		return "", "", false, fmt.Errorf("Failed to decode ACP session response: %w", err)
+		return ACPSessionInfo{}, fmt.Errorf("Failed to decode ACP session response: %w", err)
 	}
 	if out.SessionID == "" || out.RelayURL == "" {
-		return "", "", false, fmt.Errorf("ACP session create returned no session: %s", truncate(string(body), 300))
+		return ACPSessionInfo{}, fmt.Errorf("ACP session create returned no session: %s", truncate(string(body), 300))
 	}
-	return out.SessionID, out.RelayURL, out.Reused, nil
+	return out, nil
 }
 
 // DeleteSession terminates a cloud terminal/ACP relay session, which also

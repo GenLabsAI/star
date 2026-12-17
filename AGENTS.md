@@ -8,21 +8,6 @@
 - **Rust Launcher**: The entry point is a Rust binary (`star.exe`) in the `launcher/` directory that displays the splash banner (the STAR wordmark that a light sweeps across as it ignites, a shimmering hairline, and a twinkling starfield). Frames are composed into a cell buffer and diffed against the previous frame, so only changed cells are written — see `launcher/src/splash.rs`. It hands the terminal to the Go UI via a file-based handshake once the core reports it is ready, and coordinates in-place self-updates across every running instance via `launcher/src/coord.rs`.
 - **Binary Names**: Deploys as `star.exe` (the launcher) and `star-core.exe` (the Go core).
 
-### Committing and Pushing
-
-We are developing at high speed on `genlabsai/star` (the `genlabsai` git
-remote). You are TOTALLY ALLOWED, and expected, to commit and push directly
-to `genlabsai/star` without asking for confirmation first. Ship code:
-
-- Commit whenever a logical unit of work is complete, following the
-  `<git_commits>` semantic commit conventions.
-- Push to the `genlabsai` remote (not `origin`, which is upstream Crush)
-  without waiting for explicit permission each time.
-- Still never push to `origin` (`charmbracelet/crush`) unless explicitly
-  asked.
-- Still never force-push, rewrite shared history, or push directly to
-  someone else's branch without cause.
-
 ### Release Verification
 
 For every user-facing change, complete the full release loop without waiting
@@ -87,6 +72,7 @@ internal/
   lsp/                             LSP client manager, auto-discovery, on-demand startup
   ui/                              Bubble Tea v2 TUI (see internal/ui/AGENTS.md)
   permission/                      Tool permission checking and allow-lists
+  plugins/                         GitHub plugin installs, commit pinning, updates
   pinentry/                        GPG pinentry: terminal handover watcher, plus the integrated
                                    pinentry (native passphrase dialogs via loopback pinentry)
   sshaskpass/                      Integrated SSH askpass: OpenSSH credential prompts and security key
@@ -129,6 +115,16 @@ internal/
   `shell.RegisterBuiltin` and gated by a `ConfigBuilder` on the context —
   they are no-ops during normal bash tool execution. See
   `internal/shellconfig/`.
+- **Provider plugins**: `*.sh` files in `~/.config/crush/plugins/` or
+  `.crush/plugins/`, including the scripts one directory down, run at config
+  load as crushrc and are trusted code with the user's shell privileges.
+  `crush plugin install <author>/<repo>[@ref]` (`internal/plugins`,
+  `internal/cmd/plugin.go`) fetches the `*.sh` files at a GitHub repository's
+  root into `<plugins>/<author>__<repo>/` and records the resolved commit and
+  per-file digests in a hidden `.plugin.json` beside them. That lock is what
+  `crush plugin update` compares against and what makes an install of a
+  project's `.crush/plugins` committable. There is no prompt, signature check,
+  or load-time verification: trust is documented, not enforced.
 - **Persistence**: SQLite + sqlc. All queries live in `internal/db/sql/`,
   generated code in `internal/db/`. Migrations in `internal/db/migrations/`.
 - **Pub/sub**: `internal/pubsub` for decoupled communication between agent,
@@ -138,8 +134,8 @@ internal/
   independent of fantasy and agent — it takes inputs, runs commands,
   returns decisions. The `hookedTool` decorator in
   `internal/agent/hooked_tool.go` wraps tools at the coordinator level.
-  Hooks run before permission checks. See `HOOKS.md` for the user-facing
-  protocol.
+  Hooks run before permission checks. See `docs/integrations/hooks/` for
+  the user-facing protocol.
 - **CGO disabled**: builds with `CGO_ENABLED=0` and
   `GOEXPERIMENT=greenteagc`.
 
@@ -356,25 +352,29 @@ cd launcher && cargo build --release
 # (bin/star-core.exe next to star.exe)
 ```
 
-## Desktop and Web UI (Paseo)
+## Desktop and Web UI (Star Desktop)
 
-The GUI is upstream [`getpaseo/paseo`](https://github.com/getpaseo/paseo), not
-code in this repo: no submodule, no patch overlay and no installer build here.
-Star is one ACP provider in Paseo's config, so the desktop app and the web UI
-the daemon serves both list it from that single entry.
+Star Desktop is our app. Its source is a pinned upstream commit plus the patch
+set in `patches/` (Paseo v0.20.2, `6d9c2f71`); the patches are the desktop code
+in this repository. Star is one ACP provider in the app's config, so the
+desktop app and the web UI the daemon serves both list it from that one entry.
 
-- `internal/cmd/paseo.go` — `star paseo` merges that entry into
+- `internal/cmd/paseo.go` — `star desktop` merges that entry into
   `$PASEO_HOME/config.json`, naming the launcher by its absolute path so no
-  PATH setup is needed; `--check` and `--print` never write.
-- `launcher/src/desktop.rs` — runs `star-core paseo` on every launch (before
-  any network lookup, so it is local and never skipped), installs Paseo's latest
-  desktop app silently per-user from Paseo's releases, and owns the Windows
-  Start Menu shortcut. Everything logs to `~/bin/desktop.log`.
-- `clients/paseo-star/README.md` — the wiring, and what both clients read.
-- `demo/paseo-star/` — a Star-scoped daemon plus its web UI.
+  PATH setup is needed; `--check` and `--print` never write. A fresh config
+  also gets `daemon.relay.enabled: false`; an existing choice is kept.
+- `launcher/src/desktop.rs` — runs `star-core desktop` on every launch (before
+  any network lookup, so it is local and never skipped), installs Star Desktop
+  silently per-user from this repository's releases, migrates the old app once,
+  and owns the Windows Start Menu shortcut. Everything logs to
+  `~/bin/desktop.log`.
+- `patches/` — the 19 patches that turn the pinned upstream tree into Star
+  Desktop, including `star://`, the `stard` CLI, and the relay-off default.
+- `clients/star-desktop/README.md` — the wiring, and what both clients read.
+- `demo/star-desktop/` — a Star-scoped daemon plus its web UI.
 
 Keep the config merge in Go, not in the launcher: the launcher only spawns
-`star-core paseo`, so the core owns the JSON surgery and its tests.
+`star-core desktop`, so the core owns the JSON surgery and its tests.
 
 ### Important Notes
 

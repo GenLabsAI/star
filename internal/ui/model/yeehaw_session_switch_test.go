@@ -34,7 +34,7 @@ func TestYeehawFollowsSessionSwitch(t *testing.T) {
 		agentBusy: true,
 		sessionModes: map[string]permission.Mode{
 			"A": permission.ModeYeehaw,
-			"B": permission.ModeNormal,
+			"B": "",
 		},
 	}
 	m := newBusyUI(ws)
@@ -49,7 +49,7 @@ func TestYeehawFollowsSessionSwitch(t *testing.T) {
 	// Switch to a normal session: the horse must not follow.
 	m.session = &session.Session{ID: "B"}
 	m.switchYeehawSession("A", "B")
-	yeehawProbe(m, "B", permission.ModeNormal)
+	yeehawProbe(m, "B", "")
 	require.False(t, m.yeehawActive, "the horse must not show on a normal session")
 	require.Equal(t, uiFocusEditor, m.focus, "a normal session must restore the editor")
 
@@ -99,7 +99,7 @@ func TestDoubleEscOnOtherSessionLeavesYeehawAlone(t *testing.T) {
 		agentBusy: true,
 		sessionModes: map[string]permission.Mode{
 			"A": permission.ModeYeehaw,
-			"B": permission.ModeNormal,
+			"B": "",
 		},
 	}
 	m := newBusyUI(ws)
@@ -111,7 +111,7 @@ func TestDoubleEscOnOtherSessionLeavesYeehawAlone(t *testing.T) {
 	// Switch to B and stop it with double esc.
 	m.session = &session.Session{ID: "B"}
 	m.switchYeehawSession("A", "B")
-	yeehawProbe(m, "B", permission.ModeNormal)
+	yeehawProbe(m, "B", "")
 	require.False(t, m.yeehawActive, "B is a normal session")
 
 	m.cancelAgent()
@@ -120,7 +120,7 @@ func TestDoubleEscOnOtherSessionLeavesYeehawAlone(t *testing.T) {
 	require.Equal(t, 1, ws.cancelCalls, "double esc must cancel the session in view")
 	require.Equal(t, permission.ModeYeehaw, ws.sessionModes["A"],
 		"stopping another session must leave A's autopilot mode alone")
-	require.Equal(t, permission.ModeNormal, ws.sessionModes["B"],
+	require.Empty(t, ws.sessionModes["B"],
 		"the session in view must not be promoted to yeehaw")
 	require.False(t, m.yeehawActive, "B must not inherit the horse")
 }
@@ -137,7 +137,7 @@ func TestLeavingYeehawClearsTheStaleHorseCells(t *testing.T) {
 		agentBusy: true,
 		sessionModes: map[string]permission.Mode{
 			"A": permission.ModeYeehaw,
-			"B": permission.ModeNormal,
+			"B": "",
 		},
 	}
 	m := newBusyUI(ws)
@@ -155,7 +155,7 @@ func TestLeavingYeehawClearsTheStaleHorseCells(t *testing.T) {
 	// Switch to a normal session: the horse must leave the screen.
 	m.session = &session.Session{ID: "B"}
 	m.switchYeehawSession("A", "B")
-	yeehawProbe(m, "B", permission.ModeNormal)
+	yeehawProbe(m, "B", "")
 	require.False(t, m.yeehawActive)
 	// Every frame composes onto a blank canvas, so the next frame cannot
 	// inherit the cells the lane used to occupy.
@@ -170,7 +170,7 @@ func TestArmingYeehawStaysOnItsSession(t *testing.T) {
 
 	ws := &countingWorkspace{
 		ready:        true,
-		permMode:     permission.ModeNormal,
+		permMode:     "",
 		sessionModes: map[string]permission.Mode{},
 	}
 	m := newBusyUI(ws)
@@ -181,8 +181,8 @@ func TestArmingYeehawStaysOnItsSession(t *testing.T) {
 
 	require.True(t, m.yeehawActive)
 	require.Equal(t, permission.ModeYeehaw, ws.sessionModes["A"], "the armed session is the one on yeehaw")
-	require.Equal(t, permission.ModeNormal, ws.PermissionMode(),
+	require.Empty(t, ws.PermissionMode(),
 		"arming yeehaw must not set the workspace-wide mode")
-	require.Equal(t, permission.ModeNormal, ws.PermissionSessionMode("B"),
+	require.Empty(t, ws.PermissionSessionMode("B"),
 		"a session that was never armed must keep its own mode")
 }

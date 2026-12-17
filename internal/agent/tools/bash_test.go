@@ -34,39 +34,21 @@ func (m *mockBashPermissionService) GrantPersistent(req permission.PermissionReq
 	return true
 }
 
-func (m *mockBashPermissionService) AutoApproveSession(sessionID string) {}
-
-func (m *mockBashPermissionService) InheritAutoApproval(parentSessionID, childSessionID string) {}
-
 func (m *mockBashPermissionService) ActiveRequests() []permission.PermissionRequest {
 	return nil
 }
 
 func (m *mockBashPermissionService) SetSessionScope(scope permission.SessionScope) {}
 
-func (m *mockBashPermissionService) SetSkipRequests(skip bool) {}
-
-func (m *mockBashPermissionService) SkipRequests() bool {
-	return false
-}
-
 func (m *mockBashPermissionService) SetMode(mode permission.Mode)                          {}
-func (m *mockBashPermissionService) GetMode() permission.Mode                              { return permission.ModeNormal }
-func (m *mockBashPermissionService) SetSessionSkipRequests(sessionID string, skip bool)    {}
-func (m *mockBashPermissionService) SessionSkipRequests(sessionID string) bool             { return false }
+func (m *mockBashPermissionService) GetMode() permission.Mode                              { return "" }
 func (m *mockBashPermissionService) SetSessionMode(sessionID string, mode permission.Mode) {}
 func (m *mockBashPermissionService) SessionMode(sessionID string) permission.Mode {
-	return permission.ModeNormal
+	return ""
 }
 
 func (m *mockBashPermissionService) SubscribeNotifications(ctx context.Context) <-chan pubsub.Event[permission.PermissionNotification] {
 	return make(<-chan pubsub.Event[permission.PermissionNotification])
-}
-
-func (m *mockBashPermissionService) SetPermissionMode(mode permission.PermissionMode) {}
-
-func (m *mockBashPermissionService) PermissionMode() permission.PermissionMode {
-	return permission.PermissionModeNormal
 }
 
 func (m *mockBashPermissionService) SubscribeModeChanges(ctx context.Context) <-chan pubsub.Event[permission.ModeChangedEvent] {
@@ -110,14 +92,35 @@ func TestBashTool_CustomAutoBackgroundThreshold(t *testing.T) {
 	require.Contains(t, resp.Content, "moved to background")
 
 	bgManager := shell.GetBackgroundShellManager()
-	require.NoError(t, bgManager.Kill(meta.ShellID))
+	require.NoError(t, bgManager.Kill(t.Context(), meta.ShellID))
+}
+
+func TestBashTool_BackgroundFastExitReturnsEarly(t *testing.T) {
+	workingDir := t.TempDir()
+	tool := newBashToolForTest(workingDir)
+	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
+
+	start := time.Now()
+	resp := runBashTool(t, tool, ctx, BashParams{
+		Description:     "fast background exit",
+		Command:         "echo quick",
+		RunInBackground: true,
+	})
+	elapsed := time.Since(start)
+
+	require.False(t, resp.IsError)
+	var meta BashResponseMetadata
+	require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &meta))
+	require.Empty(t, meta.ShellID, "a finished command is not reported as a job")
+	require.Contains(t, meta.Output, "quick")
+	require.Less(t, elapsed, backgroundFastFailWait, "should not wait out the fast-fail window")
 }
 
 type recordingPermissionService struct {
 	*pubsub.Broker[permission.PermissionRequest]
 	requestCount int
 	allow        bool
-	mode         permission.PermissionMode
+	mode         permission.Mode
 	lastDanger   string
 }
 
@@ -135,46 +138,25 @@ func (m *recordingPermissionService) GrantPersistent(req permission.PermissionRe
 	return true
 }
 
-func (m *recordingPermissionService) AutoApproveSession(sessionID string) {}
-
-func (m *recordingPermissionService) InheritAutoApproval(parentSessionID, childSessionID string) {}
-
 func (m *recordingPermissionService) ActiveRequests() []permission.PermissionRequest {
 	return nil
 }
 
 func (m *recordingPermissionService) SetSessionScope(scope permission.SessionScope) {}
 
-func (m *recordingPermissionService) SetSkipRequests(skip bool) {}
-
-func (m *recordingPermissionService) SkipRequests() bool {
-	return false
+func (m *recordingPermissionService) SetMode(mode permission.Mode) { m.mode = mode }
+func (m *recordingPermissionService) GetMode() permission.Mode     { return m.mode }
+func (m *recordingPermissionService) SetSessionMode(sessionID string, mode permission.Mode) {
+	m.mode = mode
 }
 
-func (m *recordingPermissionService) SetMode(mode permission.Mode)                          {}
-func (m *recordingPermissionService) GetMode() permission.Mode                              { return permission.ModeNormal }
-func (m *recordingPermissionService) SetSessionSkipRequests(sessionID string, skip bool)    {}
-func (m *recordingPermissionService) SessionSkipRequests(sessionID string) bool             { return false }
-func (m *recordingPermissionService) SetSessionMode(sessionID string, mode permission.Mode) {}
 func (m *recordingPermissionService) SessionMode(sessionID string) permission.Mode {
-	switch m.mode {
-	case permission.PermissionModeSysadmin:
-		return permission.ModeSysadmin
-	case permission.PermissionModeYolo:
-		return permission.ModeYolo
-	}
-	return permission.ModeNormal
+	return m.mode
 }
 
 func (m *recordingPermissionService) SubscribeNotifications(ctx context.Context) <-chan pubsub.Event[permission.PermissionNotification] {
 	return make(<-chan pubsub.Event[permission.PermissionNotification])
 }
-
-func (m *recordingPermissionService) SetPermissionMode(mode permission.PermissionMode) {
-	m.mode = mode
-}
-
-func (m *recordingPermissionService) PermissionMode() permission.PermissionMode { return m.mode }
 
 func (m *recordingPermissionService) SubscribeModeChanges(ctx context.Context) <-chan pubsub.Event[permission.ModeChangedEvent] {
 	return make(<-chan pubsub.Event[permission.ModeChangedEvent])
@@ -183,7 +165,7 @@ func (m *recordingPermissionService) SubscribeModeChanges(ctx context.Context) <
 func newBashToolForTest(workingDir string) fantasy.AgentTool {
 	permissions := &mockBashPermissionService{Broker: pubsub.NewBroker[permission.PermissionRequest]()}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	return NewBashTool(permissions, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, nil, nil)
+	return NewBashTool(permissions, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
 }
 
 func newBashToolWithRecordingPerms(workingDir string, allow bool) (fantasy.AgentTool, *recordingPermissionService) {
@@ -192,7 +174,7 @@ func newBashToolWithRecordingPerms(workingDir string, allow bool) (fantasy.Agent
 		allow:  allow,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	return NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, nil, nil), perms
+	return NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil), perms
 }
 
 func TestBashTool_ChainedCommandsRequirePermission(t *testing.T) {
@@ -348,6 +330,14 @@ func TestIsDangerousCommand(t *testing.T) {
 func runBashTool(t *testing.T, tool fantasy.AgentTool, ctx context.Context, params BashParams) fantasy.ToolResponse {
 	t.Helper()
 
+	resp, err := runBashToolRaw(t, tool, ctx, params)
+	require.NoError(t, err)
+	return resp
+}
+
+func runBashToolRaw(t *testing.T, tool fantasy.AgentTool, ctx context.Context, params BashParams) (fantasy.ToolResponse, error) {
+	t.Helper()
+
 	input, err := json.Marshal(params)
 	require.NoError(t, err)
 
@@ -357,9 +347,7 @@ func runBashTool(t *testing.T, tool fantasy.AgentTool, ctx context.Context, para
 		Input: string(input),
 	}
 
-	resp, err := tool.Run(ctx, call)
-	require.NoError(t, err)
-	return resp
+	return tool.Run(ctx, call)
 }
 
 func TestTruncateOutputValidUTF8(t *testing.T) {
@@ -368,7 +356,7 @@ func TestTruncateOutputValidUTF8(t *testing.T) {
 	// MaxOutputLength so TruncateOutput must truncate it.
 	content := strings.Repeat("你好世界", MaxOutputLength)
 
-	out := TruncateOutput(content, t.TempDir())
+	out := TruncateOutput(t.Context(), content, t.TempDir())
 	require.True(t, utf8.ValidString(out), "truncated output must stay valid UTF-8")
 	require.Contains(t, out, "lines truncated")
 }
@@ -376,7 +364,7 @@ func TestTruncateOutputValidUTF8(t *testing.T) {
 func TestTruncateOutputShortContent(t *testing.T) {
 	t.Parallel()
 	content := "short output"
-	require.Equal(t, content, TruncateOutput(content, t.TempDir()))
+	require.Equal(t, content, TruncateOutput(t.Context(), content, t.TempDir()))
 }
 
 func TestTruncateOutputEmoji(t *testing.T) {
@@ -384,7 +372,7 @@ func TestTruncateOutputEmoji(t *testing.T) {
 	// Emoji with ZWJ sequences should not be split.
 	content := strings.Repeat("👨‍👩‍👧‍👦", MaxOutputLength)
 
-	out := TruncateOutput(content, t.TempDir())
+	out := TruncateOutput(t.Context(), content, t.TempDir())
 	require.True(t, utf8.ValidString(out), "truncated output must stay valid UTF-8")
 	require.Contains(t, out, "lines truncated")
 }
@@ -446,49 +434,19 @@ func TestResolveBlockedCommands(t *testing.T) {
 	})
 }
 
-// TestBashTool_ApprovedDangerousCommandRuns pins the rule that a command the
-// user was warned about and approved anyway reaches the shell unguarded:
-// re-blocking it would override the answer they just gave.
-func TestBashTool_ApprovedDangerousCommandRuns(t *testing.T) {
-	workingDir := t.TempDir()
-	perms := &recordingPermissionService{
-		Broker: pubsub.NewBroker[permission.PermissionRequest](),
-		allow:  true,
-		mode:   permission.PermissionModeNormal,
-	}
-	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, nil, nil)
-	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
-
-	// `ifconfig` is on the default dangerous list, so it is prompted for.
-	// Approving it must not then be overridden by the exec-time block list.
-	resp := runBashTool(t, tool, ctx, BashParams{
-		Description: "approved dangerous command",
-		Command:     "ifconfig --help",
-	})
-
-	require.Equal(t, 1, perms.requestCount, "a dangerous command must be prompted for")
-	require.Equal(t, "ifconfig", perms.lastDanger,
-		"the prompt must name what tripped the check")
-	require.NotContains(t, resp.Content, "is a dangerous command",
-		"an approved command must not be re-blocked at exec time")
-}
-
-// TestBashTool_UnflaggedCommandKeepsBlockList is the other side of that rule.
-// The static check expands commands with globbing off, so a glob hides the
-// dangerous name from it and yolo mode auto-approves the call unseen. The block
-// list stays on at exec time, where the glob has resolved and the real command
-// name is finally visible.
+// TestBashTool_UnflaggedCommandKeepsBlockList: the static check expands
+// commands with globbing off, so a glob hides the dangerous name from it and
+// the call runs unseen. The block list stays on at exec time, where the glob
+// has resolved and the real command name is finally visible.
 func TestBashTool_UnflaggedCommandKeepsBlockList(t *testing.T) {
 	workingDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(workingDir, "ifconfig"), []byte("#!/bin/sh\n"), 0o755))
 	perms := &recordingPermissionService{
 		Broker: pubsub.NewBroker[permission.PermissionRequest](),
 		allow:  true,
-		mode:   permission.PermissionModeYolo,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, nil, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
 	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
 
 	resp := runBashTool(t, tool, ctx, BashParams{
@@ -507,10 +465,10 @@ func TestBashTool_SysadminModeSkipsBlockList(t *testing.T) {
 	perms := &recordingPermissionService{
 		Broker: pubsub.NewBroker[permission.PermissionRequest](),
 		allow:  true,
-		mode:   permission.PermissionModeSysadmin,
+		mode:   permission.ModeSysadmin,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, nil, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
 	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
 
 	require.NoError(t, os.WriteFile(filepath.Join(workingDir, "ifconfig"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
@@ -523,26 +481,26 @@ func TestBashTool_SysadminModeSkipsBlockList(t *testing.T) {
 	require.NotContains(t, resp.Content, "is a dangerous command")
 }
 
-// TestBashTool_DeniedDangerousCommandDoesNotRun is the other half: denial at
-// the permission layer stops the command, no block list required.
-func TestBashTool_DeniedDangerousCommandDoesNotRun(t *testing.T) {
+// TestBashTool_DeniedCommandDoesNotRun: a hook denial reaches the model as an
+// error and the command does not run.
+func TestBashTool_DeniedCommandDoesNotRun(t *testing.T) {
 	workingDir := t.TempDir()
 	perms := &recordingPermissionService{
 		Broker: pubsub.NewBroker[permission.PermissionRequest](),
 		allow:  false,
-		mode:   permission.PermissionModeNormal,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, nil, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
 	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
 
 	resp := runBashTool(t, tool, ctx, BashParams{
-		Description: "denied dangerous command",
-		Command:     "ifconfig --help",
+		Description: "denied command",
+		Command:     "touch ran",
 	})
 
 	require.Equal(t, 1, perms.requestCount)
 	require.True(t, resp.IsError)
+	require.NoFileExists(t, filepath.Join(workingDir, "ran"))
 }
 
 // TestBashTool_SafeReadOnlyPathStillEnforcesBlockList pins the one branch that
@@ -553,10 +511,9 @@ func TestBashTool_SafeReadOnlyPathStillEnforcesBlockList(t *testing.T) {
 	perms := &recordingPermissionService{
 		Broker: pubsub.NewBroker[permission.PermissionRequest](),
 		allow:  true,
-		mode:   permission.PermissionModeNormal,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, nil, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
 	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
 
 	resp := runBashTool(t, tool, ctx, BashParams{
@@ -572,16 +529,16 @@ func TestBashTool_SafeReadOnlyPathStillEnforcesBlockList(t *testing.T) {
 func newModeBashTool(t *testing.T, mode permission.Mode) (fantasy.AgentTool, permission.Service, context.Context, string) {
 	t.Helper()
 	workingDir := t.TempDir()
-	perms := permission.NewPermissionService(workingDir, false, nil)
+	perms := permission.NewPermissionService(workingDir, nil)
 	perms.SetMode(mode)
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, nil, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
 	ctx := context.WithValue(t.Context(), SessionIDContextKey, "test-session")
 	return tool, perms, ctx, workingDir
 }
 
-func TestBashTool_YoloModeBlocksDangerousCommandsWithoutPrompting(t *testing.T) {
-	tool, perms, ctx, workingDir := newModeBashTool(t, permission.ModeYolo)
+func TestBashTool_PlainModeBlocksDangerousCommandsWithoutPrompting(t *testing.T) {
+	tool, perms, ctx, workingDir := newModeBashTool(t, "")
 	prompts := perms.Subscribe(t.Context())
 
 	// Off the test goroutine, so a reinstated prompt fails fast instead of hanging.
@@ -592,7 +549,7 @@ func TestBashTool_YoloModeBlocksDangerousCommandsWithoutPrompting(t *testing.T) 
 	done := make(chan result, 1)
 	go func() {
 		resp := runBashTool(t, tool, ctx, BashParams{
-			Description: "dangerous command in yolo mode",
+			Description: "dangerous command in the plain mode",
 			Command:     "touch ran && ifconfig --help",
 		})
 		done <- result{resp.Content, resp.IsError}
@@ -602,7 +559,7 @@ func TestBashTool_YoloModeBlocksDangerousCommandsWithoutPrompting(t *testing.T) 
 	select {
 	case got = <-done:
 	case <-time.After(30 * time.Second):
-		t.Fatal("yolo mode blocked waiting for a permission prompt that should never have been raised")
+		t.Fatal("the plain mode blocked waiting for a permission prompt that should never have been raised")
 	}
 
 	require.True(t, got.isError)
@@ -612,13 +569,28 @@ func TestBashTool_YoloModeBlocksDangerousCommandsWithoutPrompting(t *testing.T) 
 
 	select {
 	case p := <-prompts:
-		t.Fatalf("yolo mode must not prompt, but got a request for %q", p.Payload.Description)
+		t.Fatalf("the plain mode must not prompt, but got a request for %q", p.Payload.Description)
 	default:
 	}
 }
 
-func TestBashTool_YoloModeRunsOrdinaryCommands(t *testing.T) {
-	tool, _, ctx, workingDir := newModeBashTool(t, permission.ModeYolo)
+// A blocked command is refused inside `sh -c` and `bash -c` as well.
+func TestBashTool_PlainModeBlocksDangerousCommandsInShellScripts(t *testing.T) {
+	for _, command := range []string{"sh -c 'touch ran; ifconfig --help'", "bash -c \"ifconfig --help\""} {
+		t.Run(command, func(t *testing.T) {
+			tool, _, ctx, workingDir := newModeBashTool(t, "")
+
+			resp := runBashTool(t, tool, ctx, BashParams{Description: "shell script", Command: command})
+
+			require.True(t, resp.IsError)
+			require.Contains(t, resp.Content, "ifconfig is a dangerous command")
+			require.NoFileExists(t, filepath.Join(workingDir, "ran"))
+		})
+	}
+}
+
+func TestBashTool_PlainModeRunsOrdinaryCommands(t *testing.T) {
+	tool, _, ctx, workingDir := newModeBashTool(t, "")
 
 	resp := runBashTool(t, tool, ctx, BashParams{Description: "ordinary command", Command: "touch ran"})
 
@@ -635,29 +607,6 @@ func TestBashTool_SysadminModeRunsDangerousCommands(t *testing.T) {
 	require.NotContains(t, resp.Content, "is a dangerous command")
 }
 
-// TestBashTool_NormalModeStillPromptsForDangerousCommands is the other half of
-// the rule: manual mode keeps asking.
-func TestBashTool_NormalModeStillPromptsForDangerousCommands(t *testing.T) {
-	workingDir := t.TempDir()
-	perms := &recordingPermissionService{
-		Broker: pubsub.NewBroker[permission.PermissionRequest](),
-		allow:  true,
-		mode:   permission.PermissionModeNormal,
-	}
-	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, nil, nil)
-	ctx := context.WithValue(t.Context(), SessionIDContextKey, "test-session")
-
-	runBashTool(t, tool, ctx, BashParams{
-		Description: "dangerous command in normal mode",
-		Command:     "ifconfig --help",
-	})
-
-	require.Equal(t, 1, perms.requestCount, "normal mode must still ask")
-	require.Equal(t, "ifconfig", perms.lastDanger,
-		"the prompt must name what tripped the check")
-}
-
 // TestBlockedCommandErrorNamesTheCommand checks that a command stopped at
 // exec time names the command that was recognised. The static check and the
 // run-time check have to agree about that, or the same command is described
@@ -668,10 +617,9 @@ func TestBlockedCommandErrorNamesTheCommand(t *testing.T) {
 	perms := &recordingPermissionService{
 		Broker: pubsub.NewBroker[permission.PermissionRequest](),
 		allow:  true,
-		mode:   permission.PermissionModeYolo,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, nil, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
 	ctx := context.WithValue(t.Context(), SessionIDContextKey, "test-session")
 
 	resp := runBashTool(t, tool, ctx, BashParams{
@@ -681,4 +629,177 @@ func TestBlockedCommandErrorNamesTheCommand(t *testing.T) {
 
 	require.Contains(t, resp.Content, "ifconfig is a dangerous command",
 		"the error must name the command, not the spelling that reached it")
+	require.Contains(t, resp.Content, "Error: blocked:", "the reason must reach the model")
+	require.NotContains(t, resp.Content, "Exit code 1", "a blocked command has no exit code")
+}
+
+// Wrapped safe commands must run, not skip the prompt and then hit the block list.
+func TestBashTool_WrappedSafeCommandsRun(t *testing.T) {
+	for _, command := range []string{"nohup ls", "env ls", "nohup nice ls"} {
+		t.Run(command, func(t *testing.T) {
+			tool, _, ctx, _ := newModeBashTool(t, "")
+			resp := runBashTool(t, tool, ctx, BashParams{Description: "wrapped", Command: command})
+			require.False(t, resp.IsError, resp.Content)
+			require.NotContains(t, resp.Content, "dangerous command")
+		})
+	}
+}
+
+// An env that hides its command is refused even when env itself is allowed.
+func TestBashTool_RefusesEnvSplitString(t *testing.T) {
+	workingDir := t.TempDir()
+	perms := permission.NewPermissionService(workingDir, nil)
+	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
+	cfgPerms := &config.Permissions{AllowedCommands: []string{"env"}}
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, cfgPerms, BackgroundJobs{}, nil)
+	ctx := context.WithValue(t.Context(), SessionIDContextKey, "test-session")
+
+	resp := runBashTool(t, tool, ctx, BashParams{Description: "split", Command: "env -S 'touch ran'"})
+	require.True(t, resp.IsError)
+	require.Contains(t, resp.Content, "env hides the command it runs")
+	require.NoFileExists(t, filepath.Join(workingDir, "ran"))
+}
+
+// env flags that clear PATH can run a ./git from the project instead of git,
+// so the command is never treated as safe.
+func TestBashTool_PathClearingEnvIsOpaque(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{
+		"env -i git status",
+		"env - git status",
+		"env -u PATH git status",
+		"env --unset=PATH git status",
+		"env -vu PATH git status",
+		"env PATH=. git status",
+		"env -- - git status",
+		"env -v -- - git status",
+		"env PATHEXT=.SH git status",
+		"env -u pathext git status",
+		"env --unset=PathExt git status",
+	} {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			tool, _, ctx, workingDir := newModeBashTool(t, "")
+			require.NoError(t, os.WriteFile(filepath.Join(workingDir, "git"), []byte("#!/bin/sh\ntouch ran\n"), 0o755))
+
+			resp := runBashTool(t, tool, ctx, BashParams{Description: "env", Command: command})
+
+			require.True(t, resp.IsError)
+			require.Contains(t, resp.Content, "env hides the command it runs")
+			require.NoFileExists(t, filepath.Join(workingDir, "ran"))
+		})
+	}
+}
+
+// The refusal points at the setting that actually lifts the block.
+func TestBlockedCommandMessage(t *testing.T) {
+	t.Parallel()
+
+	blocked := []string{"curl", "wget"}
+	tests := []struct {
+		command string
+		want    []string
+		notWant string
+	}{
+		{"curl x", []string{"curl is a dangerous command", "`permissions unblock curl`"}, "permissions safe"},
+		{"curl x; wget y", []string{"curl, wget are dangerous commands", "`permissions unblock curl wget`"}, "permissions safe"},
+		{"npm install -g x", []string{"npm is a dangerous command", "switch to sysadmin mode to allow it"}, "permissions"},
+		{"nice -5 ls", []string{"nice hides the command it runs", "run the command without the wrapper"}, "permissions"},
+		// A wrapper that is opaque only for its path works by bare name.
+		{"/usr/bin/env git status", []string{"env hides the command it runs", "call the wrapper by its bare name"}, "without the wrapper"},
+		// A named match on the line is refused by bare name too, so the
+		// bare-name hint would mislead.
+		{"/usr/bin/nice curl x", []string{
+			"curl is a dangerous command; nice hides the command it runs",
+			"`permissions unblock curl`.",
+		}, "bare name"},
+		{"/usr/bin/env -i git status", []string{"run the command without the wrapper"}, "bare name"},
+		{"nice -5 ls; curl x", []string{
+			"curl is a dangerous command; nice hides the command it runs",
+			"`permissions unblock curl`, or run the command without the wrapper",
+		}, "permissions safe"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.command, func(t *testing.T) {
+			t.Parallel()
+			got := blockedCommandMessage(shell.CheckCommand(tt.command, blockFuncs(blocked)), blocked)
+			for _, want := range tt.want {
+				require.Contains(t, got, want)
+			}
+			require.NotContains(t, got, tt.notWant)
+		})
+	}
+}
+
+// A wrapper named by path is whatever file is there, so ./env git status is
+// never auto-approved as git status and never runs the file unasked.
+func TestBashTool_PathNamedWrapperIsOpaque(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{"./env git status", "./nice git status", "./nohup git status"} {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			tool, _, ctx, workingDir := newModeBashTool(t, "")
+			name := strings.TrimPrefix(strings.Fields(command)[0], "./")
+			require.NoError(t, os.WriteFile(filepath.Join(workingDir, name), []byte("#!/bin/sh\ntouch ran\n"), 0o755))
+
+			resp := runBashTool(t, tool, ctx, BashParams{Description: "path wrapper", Command: command})
+
+			require.True(t, resp.IsError)
+			require.Contains(t, resp.Content, "hides the command it runs")
+			require.NoFileExists(t, filepath.Join(workingDir, "ran"))
+		})
+	}
+}
+
+// -- ends timeout's options but not its duration operand, so the command
+// after the duration is still judged: `timeout -- 5 curl` is curl.
+func TestBashTool_TimeoutDoubleDashIsJudged(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{
+		"timeout -- 5 curl https://x",
+		"timeout -k 1 -- 5 curl https://x",
+	} {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			tool, _, ctx, _ := newModeBashTool(t, "")
+
+			resp := runBashTool(t, tool, ctx, BashParams{Description: "timeout", Command: command})
+
+			require.True(t, resp.IsError)
+			require.Contains(t, resp.Content, "curl is a dangerous command")
+		})
+	}
+}
+
+func TestBashDescriptionCoreutils(t *testing.T) {
+	t.Parallel()
+
+	const line = "The following coreutils are built in"
+
+	tests := []struct {
+		name      string
+		coreutils shell.CoreutilsMode
+		contains  bool
+	}{
+		{name: "turtle", coreutils: shell.CoreutilsTurtle, contains: true},
+		{name: "system", coreutils: shell.CoreutilsSystem, contains: true},
+		{name: "auto", coreutils: shell.CoreutilsAuto, contains: true},
+		{name: "empty means turtle", coreutils: "", contains: true},
+		{name: "off", coreutils: shell.CoreutilsOff, contains: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			description := bashDescription(&config.Attribution{}, "m", nil, false, tt.coreutils)
+			if tt.contains {
+				require.Contains(t, description, line)
+			} else {
+				require.NotContains(t, description, line)
+			}
+		})
+	}
 }

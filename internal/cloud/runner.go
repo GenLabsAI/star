@@ -32,6 +32,40 @@ import (
 // promptResultID is the JSON-RPC id the runner uses for session/prompt.
 const promptResultID = 3
 
+// cloudProjectKey derives the memory project key from a repository:
+// host/owner/name, lowercased. Empty when the turn has no repository.
+func cloudProjectKey(repo Repo) string {
+	if !repo.Known() {
+		return ""
+	}
+	return strings.ToLower(repo.Host + "/" + repo.FullName())
+}
+
+// acpInitFrame is the session config frame sent to the cloud runner. It
+// carries the model, git and memory credentials, plus the repository
+// brief, over the relay only.
+func (o RunOptions) acpInitFrame(sessionID string) map[string]any {
+	return map[string]any{
+		"type":        "acp_init",
+		"model":       o.Model,
+		"base_url":    o.ModelBaseURL,
+		"api_key":     o.ModelAPIKey,
+		"git_token":   o.GitToken,
+		"repo_url":    o.Repo.URL,
+		"repo_branch": o.Repo.Branch,
+		"repo_commit": o.Repo.Commit,
+		// Same id as the chat_session_id above: the bridge persists and
+		// resumes its conversation under this key.
+		"resume_key":         sessionID,
+		"setup_script":       o.SetupScript,
+		"setup_hash":         o.SetupHash,
+		"resume_script":      o.ResumeScript,
+		"memory_token":       o.MemoryToken,
+		"memory_project_key": o.MemoryProjectKey,
+		"memory_api_base":    o.MemoryAPIBase,
+	}
+}
+
 // relayReadLimit caps one relay frame. The websocket library defaults to 32
 // KiB, which is smaller than a single base64 screenshot, so an agent that
 // sends an image would kill the turn before the frame could be decoded. 16 MiB
@@ -108,6 +142,16 @@ type RunOptions struct {
 	// Pricing is the selected model's price per million tokens, when the
 	// local config carries it. Empty means the gateway is asked instead.
 	Pricing Pricing
+	// Memory is the same 16-note / 2.5 KB index the local prompt gets. It
+	// travels in a labelled <project_memory> block so the cloud agent
+	// starts informed with no API call.
+	Memory string
+	// MemoryToken, MemoryProjectKey and MemoryAPIBase are filled from the
+	// session-create response and forwarded to the runner next to the git
+	// token. The token is short-lived, bound to one user and one project.
+	MemoryToken      string
+	MemoryProjectKey string
+	MemoryAPIBase    string
 	// ReportUsage records what the turn consumed so a cloud turn moves the
 	// session's token and cost meter exactly like a local one.
 	ReportUsage func(Usage, float64)
@@ -210,9 +254,19 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 	// Star's own chat session id travels as the cloud chat id (the same
 	// chat_session_id the jobs API uses on the classic runner path), so
 	// the runner's stashed state is keyed by chat, not by turn.
-	cloudSessionID, relayURL, reused, err := c.CreateACPSession(ctx, starSessionID)
+	projectKey := cloudProjectKey(opts.Repo)
+	sessionInfo, err := c.CreateACPSessionWithInfo(ctx, starSessionID, projectKey)
 	if err != nil {
 		return err
+	}
+	cloudSessionID, relayURL, reused := sessionInfo.SessionID, sessionInfo.RelayURL, sessionInfo.Reused
+	opts.MemoryToken = sessionInfo.MemoryToken
+	opts.MemoryProjectKey = sessionInfo.MemoryProjectKey
+	if opts.MemoryProjectKey == "" {
+		opts.MemoryProjectKey = projectKey
+	}
+	if opts.MemoryAPIBase == "" {
+		opts.MemoryAPIBase = c.baseURL
 	}
 	slog.Info("Cloud session created", "cloudSession", cloudSessionID)
 	if opts.OnCloudSession != nil {
@@ -229,9 +283,15 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 		// chat stash, so no history is lost.
 		slog.Warn("Cloud reused runner did not answer; replacing it", "cloudSession", cloudSessionID)
 		_ = c.DeleteSession(ctx, cloudSessionID)
-		if cloudSessionID, relayURL, reused, err = c.CreateACPSession(ctx, starSessionID); err != nil {
+		if sessionInfo, err = c.CreateACPSessionWithInfo(ctx, starSessionID, projectKey); err != nil {
 			turnErr = err
 		} else {
+			cloudSessionID, relayURL, reused = sessionInfo.SessionID, sessionInfo.RelayURL, sessionInfo.Reused
+			turn.opts.MemoryToken = sessionInfo.MemoryToken
+			turn.opts.MemoryProjectKey = sessionInfo.MemoryProjectKey
+			if turn.opts.MemoryProjectKey == "" {
+				turn.opts.MemoryProjectKey = projectKey
+			}
 			slog.Info("Cloud session recreated", "cloudSession", cloudSessionID, "reused", reused)
 			if opts.OnCloudSession != nil {
 				opts.OnCloudSession(cloudSessionID)
@@ -460,22 +520,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 				continue
 			}
 
-			if err := stream.write(map[string]any{
-				"type":        "acp_init",
-				"model":       turn.opts.Model,
-				"base_url":    turn.opts.ModelBaseURL,
-				"api_key":     turn.opts.ModelAPIKey,
-				"git_token":   turn.opts.GitToken,
-				"repo_url":    turn.opts.Repo.URL,
-				"repo_branch": turn.opts.Repo.Branch,
-				"repo_commit": turn.opts.Repo.Commit,
-				// Same id as the chat_session_id above: the bridge persists and
-				// resumes its conversation under this key.
-				"resume_key":    turn.sessionID,
-				"setup_script":  turn.opts.SetupScript,
-				"setup_hash":    turn.opts.SetupHash,
-				"resume_script": turn.opts.ResumeScript,
-			}); err != nil {
+			if err := stream.write(turn.opts.acpInitFrame(turn.sessionID)); err != nil {
 				stream.close()
 				if ctx.Err() != nil {
 					return ctx.Err()
@@ -727,11 +772,12 @@ func (t *cloudTurn) applyImage(img *acp.ContentBlockImage) error {
 	return t.msgs.Update(context.Background(), *assistant)
 }
 
-// saveToolImages stores image blocks a tool call returned. They stay
-// unclaimed on purpose: the agent usually names the picture in the prose of a
-// later step, and that reference is where the link belongs. Anything still
-// unclaimed when the turn ends is shown by showUnlinkedImages.
-func (t *cloudTurn) saveToolImages(content []acp.ToolCallContent) []string {
+// toolCallImage returns the first image block a tool call returned, after
+// saving it under the session's image directory and marking it shown. It is
+// drawn on the tool result in the transcript, so it must not also come back as
+// a stray link at the end of the turn (showUnlinkedImages only collects images
+// nothing has claimed).
+func (t *cloudTurn) toolCallImage(content []acp.ToolCallContent) *acp.ContentBlockImage {
 	if t.images == nil || len(content) == 0 {
 		return nil
 	}
@@ -739,9 +785,14 @@ func (t *cloudTurn) saveToolImages(content []acp.ToolCallContent) []string {
 		if c.Content == nil || c.Content.Content.Image == nil {
 			continue
 		}
-		if _, err := t.images.save(c.Content.Content.Image); err != nil {
+		img := c.Content.Content.Image
+		saved, err := t.images.save(img)
+		if err != nil {
 			slog.Warn("Failed to save cloud tool image", "error", err)
+			continue
 		}
+		t.images.claim([]cloudImage{saved})
+		return img
 	}
 	return nil
 }
@@ -888,7 +939,11 @@ func (t *cloudTurn) applyToolCallUpdate(tu *acp.SessionToolCallUpdate) error {
 
 	call.Finished = true
 	text, _ := toolCallContentText(tu.Content)
-	t.saveToolImages(tu.Content)
+	// A screenshot travels as an image block beside the text. It is kept on
+	// the tool result, which is what the transcript draws as a picture on
+	// the user's machine, and on disk under the session's image directory so
+	// the reference the agent wrote keeps working later.
+	image := t.toolCallImage(tu.Content)
 	if text == "" {
 		text = string(*tu.Status)
 	}
@@ -897,9 +952,14 @@ func (t *cloudTurn) applyToolCallUpdate(tu *acp.SessionToolCallUpdate) error {
 	if call.Name == "" {
 		call.Name = toolCallName(strOrEmpty(tu.Title), tu.Meta)
 	}
+	result := message.ToolResult{ToolCallID: callID, Name: call.Name, Content: text, IsError: isErr}
+	if image != nil {
+		result.Data = image.Data
+		result.MIMEType = image.MimeType
+	}
 	if _, err := t.msgs.Create(ctx, t.sessionID, message.CreateMessageParams{
 		Role:  message.Tool,
-		Parts: []message.ContentPart{message.ToolResult{ToolCallID: callID, Name: call.Name, Content: text, IsError: isErr}},
+		Parts: []message.ContentPart{result},
 	}); err != nil {
 		return err
 	}

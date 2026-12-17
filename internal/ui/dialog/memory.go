@@ -19,6 +19,20 @@ const MemoryID = "memory"
 // grow it past the screen.
 const memoryVisibleRows = 12
 
+// Memory notes are prose, not key-value rows, so the dialog is not held to
+// the narrow dialog default: at 80 columns it uses what fits, and on a wide
+// terminal it takes most of the width instead of wrapping a sentence every
+// 66 cells.
+const (
+	memoryDialogMinWidth = 46
+	memoryDialogMaxWidth = 160
+	memoryDialogMargin   = 8
+)
+
+func memoryDialogWidth(areaWidth, frame int) int {
+	return max(memoryDialogMinWidth, min(memoryDialogMaxWidth, areaWidth-frame-memoryDialogMargin))
+}
+
 // Memory shows what the agent remembers: the durable notes it kept from
 // earlier sessions, in both scopes. Enter opens one in full, d forgets it.
 // Editing is deliberately not here: a note is a file, and the agent that
@@ -73,6 +87,21 @@ func (m *Memory) ID() string { return MemoryID }
 
 // Items returns the entries currently listed, for tests.
 func (m *Memory) Items() []memory.Item { return m.items }
+
+// AccountStatus returns the account-sync line shown in the dialog.
+func (m *Memory) AccountStatus() string {
+	if m.stores == nil {
+		return ""
+	}
+	return m.stores.AccountStatus()
+}
+
+func (m *Memory) accountStatus() string {
+	if m.detail {
+		return ""
+	}
+	return m.AccountStatus()
+}
 
 // Status returns the last action's message, for tests.
 func (m *Memory) Status() string { return m.status }
@@ -133,6 +162,7 @@ func (m *Memory) HandleMsg(msg tea.Msg) Action {
 		m.body = strings.Split(strings.TrimRight(body, "\n"), "\n")
 		m.bodyOffset = 0
 		m.detail = true
+		m.reload()
 	case key.Matches(press, m.keyMap.Forget):
 		if m.cursor < 0 || m.cursor >= len(m.items) {
 			return nil
@@ -153,7 +183,7 @@ func (m *Memory) HandleMsg(msg tea.Msg) Action {
 // Draw implements Dialog.
 func (m *Memory) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := m.com.Styles
-	m.width = max(30, min(defaultDialogMaxWidth, area.Dx()-t.Dialog.View.GetHorizontalFrameSize()))
+	m.width = memoryDialogWidth(area.Dx(), t.Dialog.View.GetHorizontalFrameSize())
 	DrawCenter(scr, area, m.dialogContent())
 	return nil
 }
@@ -167,6 +197,9 @@ func (m *Memory) dialogContent() string {
 		rc.TitleInfo = t.Dialog.SecondaryText.Render(memoryScopeLabel(m.items[m.cursor]))
 	}
 	rc.AddPart(m.innerContent(innerWidth))
+	if account := m.accountStatus(); account != "" {
+		rc.AddPart(t.Dialog.SecondaryText.Width(innerWidth).Padding(0, 1).Render(account))
+	}
 	if m.status != "" {
 		rc.AddPart(t.Dialog.SecondaryText.Width(innerWidth).Padding(0, 1).Render(m.status))
 	}
@@ -261,8 +294,8 @@ func truncateToWidth(line string, width int) string {
 	return string(runes[:width-3]) + "..."
 }
 
-// memoryScopeLabel renders an entry's name, scope and age for the detail
-// header, so a stale note is recognisable before it is trusted.
+// memoryScopeLabel renders an entry's name, scope and date for the detail
+// header, so a note can be recognised before it is trusted.
 func memoryScopeLabel(item memory.Item) string {
 	return fmt.Sprintf("%s [%s], updated %s", item.Name, item.Scope, item.Updated.Format("2006-01-02"))
 }

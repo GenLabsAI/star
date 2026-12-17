@@ -13,6 +13,7 @@ import (
 	"charm.land/catwalk/v3/pkg/catwalk"
 	mcptools "github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/commands"
+	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/lsp"
@@ -115,8 +116,20 @@ type LSPEvent struct {
 	DiagnosticCount int
 }
 
-// AgentModel holds the model information exposed to the UI.
+// AgentStatus is the agent's readiness, busy state and model taken from a
+// single snapshot. Busy and Model are only set when ReadyErr is nil.
+type AgentStatus struct {
+	ReadyErr error
+	Busy     bool
+	Model    AgentModel
+}
+
+// AgentModel holds the active agent and its model, as exposed to the UI.
 type AgentModel struct {
+	// Agent names the active agent (config.AgentCoder or config.AgentPlan),
+	// which every client of a server workspace shares. Empty when unknown,
+	// as with a server too old to report it.
+	Agent      string
 	CatwalkCfg catwalk.Model
 	ModelCfg   config.SelectedModel
 }
@@ -160,6 +173,10 @@ type Workspace interface {
 
 	// Agent
 	AgentRun(ctx context.Context, sessionID, prompt string, attachments ...message.Attachment) error
+	// AgentRunQueued submits a prompt that must wait for the running turn
+	// to end instead of steering it. On an idle session it starts a turn
+	// like AgentRun.
+	AgentRunQueued(ctx context.Context, sessionID, prompt string, attachments ...message.Attachment) error
 	AgentRunChannel(ctx context.Context, channel, sessionID, prompt string, attachments ...message.Attachment) error
 	AgentRunShellCommand(ctx context.Context, sessionID, command string, termWidth int, onProgress func(string), isFirstMessage bool) (proto.ShellCommandResponse, error)
 	AgentCancel(sessionID string)
@@ -179,10 +196,29 @@ type Workspace interface {
 	AgentReadyErr() error
 	AgentQueuedPrompts(sessionID string) int
 	AgentQueuedPromptsList(sessionID string) []string
+	// AgentRunningBackgroundJobs reports how many background shells the
+	// agent has running for the session's tree.
+	AgentRunningBackgroundJobs(sessionID string) int
 	AgentClearQueue(sessionID string)
+	// AgentRemoveQueuedPrompt removes one queued prompt by the position
+	// the user sees and returns its text, so a waiting prompt can be
+	// dropped or edited before it runs.
+	AgentRemoveQueuedPrompt(ctx context.Context, sessionID string, index int) (string, error)
 	AgentSetMain(agentID string) error
-	AgentSummarize(ctx context.Context, sessionID string) error
+	AgentSummarize(ctx context.Context, sessionID, instructions string) error
+	// AgentRestoreSummarize undoes the session's most recent compaction,
+	// bringing back the messages its checkpoint replaced.
+	AgentRestoreSummarize(ctx context.Context, sessionID string) error
+	// AgentSummarizePreview writes a checkpoint the user can accept or discard.
+	AgentSummarizePreview(ctx context.Context, sessionID, instructions string) (compaction.Preview, error)
+	AgentConfirmSummarize(ctx context.Context, sessionID string, preview compaction.Preview) error
+	AgentDiscardSummarize(ctx context.Context, sessionID, checkpointID string) error
 	UpdateAgentModel(ctx context.Context) error
+	SetSessionModel(ctx context.Context, sessionID string, model config.SelectedModel) error
+	// AgentSessionStatus reports whether a session is busy and the model
+	// it runs on, which may differ from AgentModel's default. The model is
+	// zero when unknown.
+	AgentSessionStatus(sessionID string) (busy bool, model AgentModel)
 	InitCoderAgent(ctx context.Context) error
 	InitCoderAgentNonInteractive(ctx context.Context) error
 	GetDefaultSmallModel(providerID string) config.SelectedModel
@@ -199,12 +235,8 @@ type Workspace interface {
 	PermissionGrant(perm permission.PermissionRequest) bool
 	PermissionGrantPersistent(perm permission.PermissionRequest) bool
 	PermissionDeny(perm permission.PermissionRequest) bool
-	PermissionSkipRequests() bool
-	PermissionSetSkipRequests(skip bool)
 	PermissionMode() permission.Mode
 	PermissionSetMode(mode permission.Mode)
-	PermissionSessionSkipRequests(sessionID string) bool
-	PermissionSetSessionSkipRequests(sessionID string, skip bool)
 	PermissionSessionMode(sessionID string) permission.Mode
 	PermissionSetSessionMode(sessionID string, mode permission.Mode)
 
@@ -237,6 +269,12 @@ type Workspace interface {
 	// is pending.
 	SSHRespond(id, secret string) bool
 	SSHCancel(id string) bool
+	// Terminal
+	//
+	// PersistShellCommand stores a user-run shell command result as a user
+	// message, like bang-mode commands. Remote workspaces send it to the
+	// server, where the session database lives.
+	PersistShellCommand(ctx context.Context, sessionID, command, output string, exitCode int) error
 
 	// FileTracker
 	FileTrackerRecordRead(ctx context.Context, sessionID, path string)
@@ -254,6 +292,7 @@ type Workspace interface {
 
 	// Config (read-only data)
 	Config() *config.Config
+	ShouldOnboard() bool
 	WorkingDir() string
 	GitBranch(ctx context.Context) (string, error)
 	Resolver() config.VariableResolver

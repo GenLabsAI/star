@@ -1,0 +1,52 @@
+Browser tool calls and results from the recorded turn.
+Read back from Star's message store (crush.db) after the run.
+Screenshot bytes are omitted here; the image is signed-in-dashboard.png.
+
+tool_call call_1: browser {"action": "navigate", "url": "http://127.0.0.1:8799/login"}
+  status: ok
+  | navigate ok at http://127.0.0.1:8799/login
+  | 
+  | ✓ Acme Console
+  |   http://127.0.0.1:8799/login
+
+tool_call call_2: browser {"action": "snapshot"}
+  status: ok
+  | snapshot
+  | 
+  | - heading "Acme Console" [level=1, ref=e1]
+  | - textbox "Email" [ref=e2]
+  | - textbox "Password" [ref=e3]
+  | - button "Sign in" [ref=e4]
+
+tool_call call_3: browser {"action": "fill", "ref": "#email", "text": "ada@example.com"}
+  status: ok
+  | fill
+  | 
+  | ✓ Done
+
+tool_call call_4: browser {"action": "fill", "ref": "#password", "text": "correct horse battery staple"}
+  status: ok
+  | fill
+  | 
+  | ✓ Done
+
+tool_call call_5: browser {"action": "click", "ref": "#submit"}
+  status: ok
+  | click
+  | 
+  | ✓ Done
+
+tool_call call_6: browser {"action": "wait", "text": "Signed in"}
+  status: ok
+  | wait
+  | 
+  | Signed in
+
+tool_call call_7: browser {"action": "screenshot"}
+  status: ok
+  | screenshot
+  | 
+  | Screenshot saved: /tmp/star-proof/data/browser/2d241dea-4929-4a61-950d-c31710fa00a2/shot-20261206-235042-069.png
+  | 
+  | The screenshot is saved on disk and can be opened by the user.
+

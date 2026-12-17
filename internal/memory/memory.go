@@ -8,6 +8,7 @@
 package memory
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -39,7 +40,9 @@ const (
 // and decide to supersede it, rather than write over a better note.
 var ErrExists = errors.New("entry already exists; read it first, then save with replace set")
 
-// Item is one memory entry as the tool and the dialog list it.
+// Item is one memory entry as the tool and the dialog list it. A note has
+// no age or usage state: it stays exactly as written until someone edits,
+// replaces or forgets it.
 type Item struct {
 	Name    string    `json:"name"`
 	Scope   Scope     `json:"scope"`
@@ -54,6 +57,16 @@ type Item struct {
 type Stores struct {
 	repo   *knowledge.Store
 	global *knowledge.Store
+
+	// allowSecrets disables the credential guard on the write path. It
+	// exists only for the evaluation harness, which measures the store
+	// before the guard existed; production never sets it.
+	allowSecrets bool
+
+	// identity is resolved once for the workspace, and syncer pushes and
+	// pulls the account copy when signed in with a git remote.
+	identity Identity
+	syncer   *Syncer
 }
 
 // NewStores resolves the repo and global stores for a project. dataDir is
@@ -67,10 +80,17 @@ func NewStores(projectDir, dataDir string) *Stores {
 	// GlobalConfigData returns the global config data file path; the
 	// store sits beside it, next to the config it belongs to.
 	globalDir := filepath.Join(filepath.Dir(config.GlobalConfigData()), knowledge.DirName)
-	return &Stores{
+	stores := &Stores{
 		repo:   knowledge.NewStoreAt(repoDir),
 		global: knowledge.NewStoreAt(globalDir),
 	}
+	stores.identity = ResolveIdentity(projectDir)
+	if stores.identity.SignedIn && !stores.identity.MachineOnly {
+		remote := NewRemoteClient(stores.identity.APIBase, stores.identity.Token)
+		statePath := filepath.Join(filepath.Dir(repoDir), "memory-sync.json")
+		stores.syncer = newSyncer(stores, stores.identity, remote, statePath)
+	}
+	return stores
 }
 
 // RepoDir returns the repository store's directory.
@@ -102,6 +122,13 @@ func (s *Stores) Replace(scope Scope, name, body string) (knowledge.Entry, error
 }
 
 func (s *Stores) write(scope Scope, name, body string, replace bool) (knowledge.Entry, error) {
+	// Every write path goes through here, the tool and extraction
+	// alike, so the credential guard cannot be forgotten by a caller.
+	if !s.allowSecrets {
+		if kind, found := DetectSecret(body); found {
+			return knowledge.Entry{}, &SecretError{Kind: kind}
+		}
+	}
 	store, err := s.store(scope)
 	if err != nil {
 		return knowledge.Entry{}, err
@@ -111,7 +138,18 @@ func (s *Stores) write(scope Scope, name, body string, replace bool) (knowledge.
 			return knowledge.Entry{}, fmt.Errorf("%s: %w", name, ErrExists)
 		}
 	}
-	return store.Add(name, body)
+	entry, err := store.Add(name, body)
+	if err != nil {
+		return knowledge.Entry{}, err
+	}
+	if s.syncer != nil {
+		stored := body
+		if _, got, getErr := store.Get(name); getErr == nil {
+			stored = got
+		}
+		s.syncer.afterWrite(scope, name, stored, replace)
+	}
+	return entry, nil
 }
 
 // Get returns an entry's body from one scope.
@@ -129,7 +167,41 @@ func (s *Stores) Forget(scope Scope, name string) error {
 	if err != nil {
 		return err
 	}
-	return store.Remove(name)
+	if err := store.Remove(name); err != nil {
+		return err
+	}
+	if s.syncer != nil {
+		s.syncer.afterForget(scope, name)
+	}
+	return nil
+}
+
+// Identity returns the resolved account and project identity.
+func (s *Stores) Identity() Identity { return s.identity }
+
+// Sync runs the account sync pass at startup: upload notes that are only
+// on disk the first time, refresh the cache, and retry queued writes.
+// Signed out or without a remote it is a no-op.
+func (s *Stores) Sync(ctx context.Context) SyncResult {
+	if s.syncer == nil {
+		return SyncResult{MachineKey: s.identity.MachineOnly}
+	}
+	return s.syncer.Sync(ctx)
+}
+
+// AccountStatus describes where this workspace's memory lives for the
+// /memory dialog. It never does network I/O.
+func (s *Stores) AccountStatus() string {
+	if s.identity.MachineOnly {
+		return "This folder has no git remote, so memory stays on this machine only."
+	}
+	if !s.identity.SignedIn {
+		return "Signed out: memory stays on this machine only. Run `star login` to sync it to your account."
+	}
+	if s.syncer != nil {
+		return s.syncer.Status()
+	}
+	return "Synced with " + s.identity.ProjectKey + "."
 }
 
 // List returns both scopes, repo entries first, newest first inside each
@@ -176,7 +248,7 @@ type Hit struct {
 
 // Search ranks entries in one scope, or in both when scope is empty.
 func (s *Stores) Search(query string, scope Scope, limit int) ([]Hit, error) {
-	scopes := []Scope{ScopeRepo}
+	var scopes []Scope
 	if scope == "" {
 		scopes = []Scope{ScopeRepo, ScopeGlobal}
 	} else {
@@ -229,43 +301,54 @@ func (s *Stores) Has(scope Scope, name string) bool {
 // of a session. It is deliberately small: names and first lines only, so
 // a large store costs a few hundred tokens and the agent calls the memory
 // tool for the rest.
+//
+// The order is the listing order: repo first, newest first. Nothing about
+// a read changes it, so the block stays byte-identical between sessions
+// and the provider's prompt cache stays warm.
 func (s *Stores) Index(maxEntries int, maxBytes int) string {
 	items, err := s.List()
 	if err != nil || len(items) == 0 {
 		return ""
 	}
-	// Name order, not recency: the block a session starts with should be
-	// stable between sessions, so a change in it means a change in what
-	// is known rather than in what was touched last.
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Scope != items[j].Scope {
-			return items[i].Scope == ScopeRepo
-		}
-		return items[i].Name < items[j].Name
-	})
 	var b strings.Builder
-	shown := 0
+	bytesUsed := 0
+	listed := 0
 	for _, item := range items {
-		line := fmt.Sprintf("- %s [%s]: %s\n", item.Name, item.Scope, item.Summary)
-		if maxBytes > 0 && b.Len()+len(line) > maxBytes {
+		if maxEntries > 0 && listed >= maxEntries {
 			break
 		}
-		if maxEntries > 0 && shown >= maxEntries {
-			fmt.Fprintf(&b, "- and %d more\n", len(items)-shown)
+		line := fmt.Sprintf("- %s [%s]: %s\n", item.Name, item.Scope, item.Summary)
+		if maxBytes > 0 && bytesUsed+len(line) > maxBytes {
 			break
 		}
 		b.WriteString(line)
-		shown++
+		bytesUsed += len(line)
+		listed++
+	}
+	if omitted := len(items) - listed; omitted > 0 {
+		fmt.Fprintf(&b, "- and %d more\n", omitted)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// Similar reports whether two bodies say the same thing, measured as how
-// much of the smaller note's vocabulary the other one shares. It is how a
-// fresh capture is dropped instead of stored twice under a different name.
-// Containment, not Jaccard: a short note that restates the substance of a
-// longer one is still a restatement, and paraphrasing loses words.
+// SimilarThreshold is the measured point at which two bodies count as the
+// same note. It is the dedupe gate's one number; artifacts/memory-eval
+// records how it was chosen.
+const SimilarThreshold = 0.6
+
+// Similar reports whether two bodies say the same thing at the shipped
+// threshold.
 func Similar(a, b string) bool {
+	return SimilarAt(a, b, SimilarThreshold)
+}
+
+// SimilarAt reports whether two bodies say the same thing, measured as
+// how much of the smaller note's vocabulary the other one shares. It is
+// how a fresh capture is dropped instead of stored twice under a
+// different name. Containment, not Jaccard: a short note that restates
+// the substance of a longer one is still a restatement, and paraphrasing
+// loses words.
+func SimilarAt(a, b string, threshold float64) bool {
 	ta, tb := tokens(a), tokens(b)
 	if len(ta) == 0 || len(tb) == 0 {
 		return false
@@ -277,7 +360,7 @@ func Similar(a, b string) bool {
 		}
 	}
 	smallest := min(len(ta), len(tb))
-	return float64(shared)/float64(smallest) >= 0.6
+	return float64(shared)/float64(smallest) >= threshold
 }
 
 // Slug turns a note title into a valid entry name.

@@ -72,10 +72,6 @@ func (s *Sink) builtinCommands() []acp.AvailableCommand {
 			Name:        "summarize",
 			Description: "Summarize the current session and create a new one with the summary",
 		},
-		{
-			Name:        "toggle_yolo",
-			Description: "Toggle yolo mode (auto-approve tool calls)",
-		},
 	}
 
 	// Add reasoning commands based on current model capabilities.

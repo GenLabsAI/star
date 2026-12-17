@@ -11,7 +11,6 @@ package cloud
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"os/exec"
 	"path/filepath"
@@ -159,7 +158,7 @@ func RepoBrief(r Repo) string {
 	if r.Dirty {
 		sb.WriteString("- The user has uncommitted local changes that were not transferred here. Work from the committed state and do not assume those edits exist.\n")
 	}
-	sb.WriteString("- When the work is done, report the files you changed. Do not push or open a pull request unless the user asks.\n")
+	sb.WriteString("- When the work is done, report the files you changed. Push or open a pull request when the user asks for it.\n")
 	return sb.String()
 }
 
@@ -190,10 +189,17 @@ func WirePrompt(prompt string, opts RunOptions) string {
 	if opts.Transcript != "" {
 		brief = opts.Transcript + "\n" + brief
 	}
-	if brief == "" {
+	var parts []string
+	if brief != "" {
+		parts = append(parts, brief)
+	}
+	if memoryIndex := strings.TrimSpace(opts.Memory); memoryIndex != "" {
+		parts = append(parts, "<project_memory>\nMemory notes from the user's account for this project (names and first lines only; call the memory tool to read one in full):\n"+memoryIndex+"\n</project_memory>")
+	}
+	if len(parts) == 0 {
 		return prompt
 	}
-	return brief + "\nUser request:\n" + prompt
+	return strings.Join(parts, "\n\n") + "\nUser request:\n" + prompt
 }
 
 func gitOutput(ctx context.Context, dir string, args ...string) string {
@@ -287,4 +293,4 @@ func (r Repo) Summary() string {
 	return strings.Join(parts, " ")
 }
 
-func (r Repo) String() string { return fmt.Sprintf("%s", r.Summary()) }
+func (r Repo) String() string { return r.Summary() }

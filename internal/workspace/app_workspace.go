@@ -13,7 +13,9 @@ import (
 	mcptools "github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/app"
 	"github.com/charmbracelet/crush/internal/commands"
+	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/gitutil"
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/lsp"
@@ -23,6 +25,8 @@ import (
 	"github.com/charmbracelet/crush/internal/pinentry"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/question"
+	"github.com/charmbracelet/crush/internal/redact"
+	"github.com/charmbracelet/crush/internal/review"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/shell"
@@ -62,18 +66,15 @@ func (w *AppWorkspace) CreateSession(ctx context.Context, title string) (session
 	return w.app.CreateSession(ctx, title)
 }
 
+// ForkSession copies a session up to upToMessageID into a new session in
+// this workspace. An empty upToMessageID means the end of the last turn, the
+// same point Star Desktop and `star run --fork` use (see internal/fork).
 func (w *AppWorkspace) ForkSession(ctx context.Context, sessionID, upToMessageID string) (session.Session, error) {
-	// Settle any in-flight state before copying: the fork reads the persisted
-	// transcript, and a streaming turn may still be buffered in memory.
-	if w.app.AgentCoordinator != nil {
-		if _, err := w.app.AgentCoordinator.ListSettledMessages(ctx, sessionID); err != nil {
-			return session.Session{}, err
-		}
+	stores := fork.New(w.app.Sessions, w.app.Messages)
+	if coord := w.app.AgentCoordinator; coord != nil {
+		stores = stores.WithMonitor(coord)
 	}
-	if err := w.app.Messages.FlushAll(ctx); err != nil {
-		return session.Session{}, err
-	}
-	return w.app.Sessions.Fork(ctx, sessionID, upToMessageID, "")
+	return fork.Thread(ctx, stores, sessionID, upToMessageID)
 }
 
 func (w *AppWorkspace) GetSession(ctx context.Context, sessionID string) (session.Session, error) {
@@ -152,18 +153,26 @@ func (w *AppWorkspace) SearchMessages(ctx context.Context, query string, opts se
 // -- Agent --
 
 func (w *AppWorkspace) AgentRun(ctx context.Context, sessionID, prompt string, attachments ...message.Attachment) error {
+	if w.app.Agent() == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	_, err := w.app.Agent().Run(ctx, sessionID, prompt, attachments...)
+	return err
+}
+
+func (w *AppWorkspace) AgentRunQueued(ctx context.Context, sessionID, prompt string, attachments ...message.Attachment) error {
 	if w.app.AgentCoordinator == nil {
 		return errors.New("agent coordinator not initialized")
 	}
-	_, err := w.app.AgentCoordinator.Run(ctx, sessionID, prompt, attachments...)
+	_, err := w.app.AgentCoordinator.Run(agent.WithDelivery(ctx, agent.DeliveryQueue), sessionID, prompt, attachments...)
 	return err
 }
 
 func (w *AppWorkspace) AgentRunChannel(ctx context.Context, channel, sessionID, prompt string, attachments ...message.Attachment) error {
-	if w.app.AgentCoordinator == nil {
+	if w.app.Agent() == nil {
 		return errors.New("agent coordinator not initialized")
 	}
-	_, err := w.app.AgentCoordinator.Run(agent.WithChannel(ctx, channel), sessionID, prompt, attachments...)
+	_, err := w.app.Agent().Run(agent.WithChannel(ctx, channel), sessionID, prompt, attachments...)
 	return err
 }
 
@@ -171,7 +180,9 @@ func (w *AppWorkspace) AgentRunShellCommand(ctx context.Context, sessionID, comm
 	var persist shell.PersistFunc
 	if sessionID != "" {
 		persist = func(cmd, output string, exitCode int) error {
-			return shell.PersistOutput(ctx, w.app.Messages, sessionID, cmd, output, exitCode, w.store.Config().Options.DataDirectory)
+			opts := w.store.Config().Options
+			ctx := redact.WithEnabled(ctx, opts.SecretsRedacted())
+			return shell.PersistOutput(ctx, w.app.Messages, sessionID, cmd, output, exitCode, opts.DataDirectory)
 		}
 	}
 
@@ -179,6 +190,7 @@ func (w *AppWorkspace) AgentRunShellCommand(ctx context.Context, sessionID, comm
 		Command:   command,
 		Cwd:       w.store.WorkingDir(),
 		TermWidth: termWidth,
+		Coreutils: w.store.Config().Options.GetCoreutils(),
 	}
 
 	var result shell.CaptureResult
@@ -202,9 +214,9 @@ func (w *AppWorkspace) AgentRunShellCommand(ctx context.Context, sessionID, comm
 	}
 
 	// Generate a title from the shell command if it was the first message.
-	if isFirstMessage && w.app.AgentCoordinator != nil {
+	if isFirstMessage && w.app.Agent() != nil {
 		titleCtx := context.WithoutCancel(ctx)
-		w.app.AgentCoordinator.GenerateTitle(titleCtx, sessionID, "$ "+command)
+		w.app.Agent().GenerateTitle(titleCtx, sessionID, "$ "+command)
 	}
 
 	return proto.ShellCommandResponse{
@@ -220,8 +232,8 @@ func (w *AppWorkspace) AgentCancel(sessionID string) {
 	if ok && cancel != nil {
 		cancel()
 	}
-	if w.app.AgentCoordinator != nil {
-		w.app.AgentCoordinator.Cancel(sessionID)
+	if w.app.Agent() != nil {
+		w.app.Agent().Cancel(sessionID)
 	}
 }
 
@@ -235,28 +247,29 @@ func (w *AppWorkspace) AgentIsBusy() bool {
 	if w.AgentIsCloudBusy() {
 		return true
 	}
-	if w.app.AgentCoordinator == nil {
+	if w.app.Agent() == nil {
 		return false
 	}
-	return w.app.AgentCoordinator.IsBusy()
+	return w.app.Agent().IsBusy()
 }
 
 func (w *AppWorkspace) AgentIsSessionBusy(sessionID string) bool {
 	if w.AgentIsCloudSessionBusy(sessionID) {
 		return true
 	}
-	if w.app.AgentCoordinator == nil {
+	if w.app.Agent() == nil {
 		return false
 	}
-	return w.app.AgentCoordinator.IsSessionBusy(sessionID)
+	return w.app.Agent().IsSessionBusy(sessionID)
 }
 
 func (w *AppWorkspace) AgentModel() AgentModel {
-	if w.app.AgentCoordinator == nil {
+	if w.app.Agent() == nil {
 		return AgentModel{}
 	}
-	m := w.app.AgentCoordinator.Model()
+	m := w.app.Agent().Model()
 	return AgentModel{
+		Agent:      w.app.Agent().MainAgent(),
 		CatwalkCfg: m.CatwalkCfg,
 		ModelCfg:   m.ModelCfg,
 	}
@@ -266,7 +279,10 @@ func (w *AppWorkspace) AgentSessionModel(sessionID string) AgentModel {
 	if w.app.AgentCoordinator == nil {
 		return AgentModel{}
 	}
-	m := w.app.AgentCoordinator.SessionModel(sessionID)
+	m, err := w.app.AgentCoordinator.SessionModel(context.Background(), sessionID)
+	if err != nil {
+		return AgentModel{}
+	}
 	return AgentModel{
 		CatwalkCfg: m.CatwalkCfg,
 		ModelCfg:   m.ModelCfg,
@@ -281,52 +297,133 @@ func (w *AppWorkspace) AgentSetSessionModels(ctx context.Context, sessionID stri
 }
 
 func (w *AppWorkspace) AgentIsReady() bool {
-	return w.app.AgentCoordinator != nil
+	return w.app.Agent() != nil
 }
 
 func (w *AppWorkspace) AgentReadyErr() error {
-	if w.app.AgentCoordinator == nil {
+	if w.app.Agent() == nil {
 		return ErrAgentNotInitialized
 	}
 	return nil
 }
 
-func (w *AppWorkspace) AgentQueuedPrompts(sessionID string) int {
+// AgentRemoveQueuedPrompt removes one queued prompt by the position the
+// user sees and returns its text.
+func (w *AppWorkspace) AgentRemoveQueuedPrompt(_ context.Context, sessionID string, index int) (string, error) {
 	if w.app.AgentCoordinator == nil {
+		return "", errors.New("agent coordinator not initialized")
+	}
+	prompt, ok := w.app.AgentCoordinator.RemoveQueuedPrompt(sessionID, index)
+	if !ok {
+		return "", errors.New("no queued message at that position")
+	}
+	return prompt, nil
+}
+
+func (w *AppWorkspace) AgentQueuedPrompts(sessionID string) int {
+	if w.app.Agent() == nil {
 		return 0
 	}
-	return w.app.AgentCoordinator.QueuedPrompts(sessionID)
+	return w.app.Agent().QueuedPrompts(sessionID)
+}
+
+func (w *AppWorkspace) AgentRunningBackgroundJobs(sessionID string) int {
+	return w.app.RunningBackgroundJobs(context.Background(), sessionID)
 }
 
 func (w *AppWorkspace) AgentQueuedPromptsList(sessionID string) []string {
-	if w.app.AgentCoordinator == nil {
+	if w.app.Agent() == nil {
 		return nil
 	}
-	return w.app.AgentCoordinator.QueuedPromptsList(sessionID)
+	return w.app.Agent().QueuedPromptsList(sessionID)
 }
 
 func (w *AppWorkspace) AgentClearQueue(sessionID string) {
-	if w.app.AgentCoordinator != nil {
-		w.app.AgentCoordinator.ClearQueue(sessionID)
+	if w.app.Agent() != nil {
+		w.app.Agent().ClearQueue(sessionID)
 	}
 }
 
 func (w *AppWorkspace) AgentSetMain(agentID string) error {
-	if w.app.AgentCoordinator == nil {
+	if w.app.Agent() == nil {
 		return errors.New("agent coordinator not initialized")
 	}
-	return w.app.AgentCoordinator.SetMainAgent(agentID)
+	return w.app.Agent().SetMainAgent(agentID)
 }
 
-func (w *AppWorkspace) AgentSummarize(ctx context.Context, sessionID string) error {
-	if w.app.AgentCoordinator == nil {
+func (w *AppWorkspace) AgentSummarizePreview(ctx context.Context, sessionID, instructions string) (compaction.Preview, error) {
+	if w.app.Agent() == nil {
+		return compaction.Preview{}, errors.New("agent coordinator not initialized")
+	}
+	return w.app.Agent().SummarizePreview(ctx, sessionID, instructions)
+}
+
+func (w *AppWorkspace) AgentConfirmSummarize(ctx context.Context, sessionID string, preview compaction.Preview) error {
+	if w.app.Agent() == nil {
 		return errors.New("agent coordinator not initialized")
 	}
-	return w.app.AgentCoordinator.Summarize(ctx, sessionID)
+	return w.app.Agent().ConfirmSummarize(ctx, sessionID, preview)
+}
+
+func (w *AppWorkspace) AgentDiscardSummarize(ctx context.Context, sessionID, checkpointID string) error {
+	if w.app.Agent() == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	return w.app.Agent().DiscardSummarize(ctx, sessionID, checkpointID)
+}
+
+func (w *AppWorkspace) AgentRestoreSummarize(ctx context.Context, sessionID string) error {
+	if w.app.Agent() == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	return w.app.Agent().RestoreSummarize(ctx, sessionID)
+}
+
+func (w *AppWorkspace) AgentSummarize(ctx context.Context, sessionID, instructions string) error {
+	if w.app.Agent() == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	return w.app.Agent().Summarize(ctx, sessionID, instructions)
+}
+
+// StartReview prepares the read-only review agent over the working tree
+// and returns its live run. It is deliberately not part of the Workspace
+// interface: the TUI discovers it by type assertion, so an implementation
+// without it (client/server mode) says review is unavailable instead of
+// failing at the call site.
+func (w *AppWorkspace) StartReview(ctx context.Context, sessionID string, kind review.Kind) (agent.ReviewRun, error) {
+	if w.app.AgentCoordinator == nil {
+		return nil, errors.New("agent coordinator not initialized")
+	}
+	// Review is optional on a coordinator (see agent.Reviewer), so a fake
+	// or a future implementation without it is a clear error here rather
+	// than a compile failure in every test double.
+	reviewer, ok := w.app.AgentCoordinator.(agent.Reviewer)
+	if !ok {
+		return nil, errors.New("this agent coordinator cannot run reviews")
+	}
+	return reviewer.StartReview(ctx, sessionID, kind)
 }
 
 func (w *AppWorkspace) UpdateAgentModel(ctx context.Context) error {
 	return w.app.UpdateAgentModel(ctx)
+}
+
+func (w *AppWorkspace) SetSessionModel(ctx context.Context, sessionID string, model config.SelectedModel) error {
+	coord := w.app.Agent()
+	if coord == nil {
+		return errors.New("agent coordinator not initialized")
+	}
+	return coord.SetSessionModel(ctx, sessionID, model)
+}
+
+func (w *AppWorkspace) AgentSessionStatus(sessionID string) (busy bool, model AgentModel) {
+	coord := w.app.Agent()
+	if coord == nil {
+		return false, AgentModel{}
+	}
+	m, _ := coord.SessionModel(context.Background(), sessionID)
+	return coord.IsSessionBusy(sessionID), AgentModel{CatwalkCfg: m.CatwalkCfg, ModelCfg: m.ModelCfg}
 }
 
 func (w *AppWorkspace) InitCoderAgent(ctx context.Context) error {
@@ -364,28 +461,12 @@ func (w *AppWorkspace) HostContext(_ context.Context) (proto.HostContext, error)
 	return w.app.AgentCoordinator.HostContext(), nil
 }
 
-func (w *AppWorkspace) PermissionSkipRequests() bool {
-	return w.app.Permissions.SkipRequests()
-}
-
-func (w *AppWorkspace) PermissionSetSkipRequests(skip bool) {
-	w.app.Permissions.SetSkipRequests(skip)
-}
-
 func (w *AppWorkspace) PermissionMode() permission.Mode {
 	return w.app.Permissions.GetMode()
 }
 
 func (w *AppWorkspace) PermissionSetMode(mode permission.Mode) {
 	w.app.Permissions.SetMode(mode)
-}
-
-func (w *AppWorkspace) PermissionSessionSkipRequests(sessionID string) bool {
-	return w.app.Permissions.SessionSkipRequests(sessionID)
-}
-
-func (w *AppWorkspace) PermissionSetSessionSkipRequests(sessionID string, skip bool) {
-	w.app.Permissions.SetSessionSkipRequests(sessionID, skip)
 }
 
 func (w *AppWorkspace) PermissionSessionMode(sessionID string) permission.Mode {
@@ -424,6 +505,14 @@ func (w *AppWorkspace) SSHRespond(id, secret string) bool {
 
 func (w *AppWorkspace) SSHCancel(id string) bool {
 	return sshaskpass.DefaultPrompts().Cancel(id)
+}
+
+// -- Terminal --
+
+func (w *AppWorkspace) PersistShellCommand(ctx context.Context, sessionID, command, output string, exitCode int) error {
+	opts := w.store.Config().Options
+	ctx = redact.WithEnabled(ctx, opts.SecretsRedacted())
+	return shell.PersistOutput(ctx, w.app.Messages, sessionID, command, output, exitCode, opts.DataDirectory)
 }
 
 // -- FileTracker --
@@ -483,6 +572,10 @@ func (w *AppWorkspace) LSPGetDiagnosticCounts(name string) lsp.DiagnosticCounts 
 
 func (w *AppWorkspace) Config() *config.Config {
 	return w.store.Config()
+}
+
+func (w *AppWorkspace) ShouldOnboard() bool {
+	return w.store.ShouldOnboard()
 }
 
 func (w *AppWorkspace) WorkingDir() string {
@@ -685,13 +778,19 @@ func (w *AppWorkspace) SkillsEnabled(ctx context.Context) ([]string, error) {
 
 // SkillSetDisabled adds or removes a repository-scoped skill override.
 func (w *AppWorkspace) SkillSetDisabled(ctx context.Context, name string, disabled bool) error {
-	return w.app.Sessions.SetSkillDisabled(ctx, name, disabled, w.store.SkillConfigDisabled(name))
+	if err := w.app.Sessions.SetSkillDisabled(ctx, name, disabled, w.store.SkillConfigDisabled(name)); err != nil {
+		return err
+	}
+	return w.app.RefreshSkills(ctx)
 }
 
 // SkillSetConfigDisabled toggles a skill's disabled flag in the global
 // config's options.disabled_skills list.
 func (w *AppWorkspace) SkillSetConfigDisabled(ctx context.Context, name string, disabled bool) error {
-	return w.store.SetSkillDisabledConfig(config.ScopeGlobal, name, disabled)
+	if err := w.store.SetSkillDisabledConfig(config.ScopeGlobal, name, disabled); err != nil {
+		return err
+	}
+	return w.app.RefreshSkills(ctx)
 }
 
 func (w *AppWorkspace) MCPAuthenticate(ctx context.Context, name string) error {

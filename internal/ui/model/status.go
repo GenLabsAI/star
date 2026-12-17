@@ -2,6 +2,7 @@ package model
 
 import (
 	"fmt"
+	"image"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/ui/common"
+	"github.com/charmbracelet/crush/internal/ui/keyhint"
 	"github.com/charmbracelet/crush/internal/ui/util"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -17,6 +19,10 @@ import (
 
 // DefaultStatusTTL is the default time-to-live for status messages.
 const DefaultStatusTTL = 5 * time.Second
+
+// keyedStatusTTL backstops messages shown with [Status.ShowKeyed], which
+// normally stay up until their owner dismisses them.
+const keyedStatusTTL = time.Hour
 
 // badgeLeftInset is the number of cells between the status bar's left edge
 // and the mode badge.
@@ -48,20 +54,77 @@ type Status struct {
 
 	// msgSeq identifies the message on screen; expiry timers carry it.
 	msgSeq uint64
+	// keyed maps the key of each message shown with ShowKeyed to its seq,
+	// so Dismiss only clears it while it is still the one on screen.
+	keyed map[string]uint64
 
-	// inputMode, yolo and yeehaw drive the mode badge shown before the help
-	// hints. Yeehaw is a distinct badge from YOLO so an unattended yeehaw
-	// run is visually obvious when you return, and the upstream three-mode
-	// protocol is tracked alongside for sysadmin.
+	// submitHint names what the submit keys do with the next prompt while
+	// a turn is running, so the composer says whether a message will steer
+	// the turn or wait behind it. It sits where the badge does.
+	submitHint string
+
+	// inputMode, yeehaw and permMode drive the mode badge shown before the
+	// help hints. Server mode sets nothing: the plain behaviour has no
+	// badge, because it is not a mode you enter or leave.
 	inputMode uiInputMode
-	yolo      bool
 	yeehaw    bool
-	place     SessionPlace
+	place    SessionPlace
 	// machine labels the cloud machine a cloud session is attached to,
 	// so the badge answers "which machine" and not just "cloud".
 	machine  string
 	previews int
 	permMode permission.Mode
+	cloud    bool
+	// modeMenu is set where a badge opens the mode menu; modeMenuOpen is
+	// set while that menu is open.
+	modeMenu, modeMenuOpen bool
+	// badgeArea is where the last Draw put a mode badge that opens the
+	// mode menu, or empty when it drew none or a message covered it.
+	badgeArea image.Rectangle
+
+	// reviewing is the live review indicator. Unlike a toast it does not
+	// expire: it is on screen exactly as long as the review runs, and the
+	// elapsed time comes from the clock, so a repaint is enough to move it.
+	reviewing     bool
+	reviewLabel   string
+	reviewStarted time.Time
+}
+
+// reviewSpinnerFrames animate the review badge.
+var reviewSpinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+// SetReview turns the review indicator on or off. label names what is
+// being reviewed, e.g. "changes".
+func (s *Status) SetReview(label string, running bool) {
+	if running && !s.reviewing {
+		s.reviewStarted = time.Now()
+	}
+	s.reviewing = running
+	s.reviewLabel = label
+	if !running {
+		s.reviewStarted = time.Time{}
+	}
+}
+
+// Reviewing reports whether the review indicator is on, which tests use to
+// assert the running state without reading the screen.
+func (s *Status) Reviewing() bool { return s.reviewing }
+
+// reviewBadge renders the running review indicator, or nothing.
+func (s *Status) reviewBadge() string {
+	if !s.reviewing {
+		return ""
+	}
+	frame := reviewSpinnerFrames[time.Now().UnixNano()/int64(80*time.Millisecond)%int64(len(reviewSpinnerFrames))]
+	label := strings.ToUpper(s.reviewLabel)
+	if label == "" {
+		label = "CHANGES"
+	}
+	text := frame + " REVIEWING " + label
+	if !s.reviewStarted.IsZero() {
+		text += " " + time.Since(s.reviewStarted).Round(time.Second).String()
+	}
+	return s.com.Styles.Status.ModeBadgeReview.Render(text)
 }
 
 // NewStatus creates a new status bar and help model.
@@ -96,11 +159,35 @@ func (s *Status) ClearInfoMsg(seq uint64) {
 	}
 }
 
+// ShowKeyed puts msg on screen until [Status.Dismiss] is called with the
+// same key, with an hour as a backstop when msg carries no TTL.
+func (s *Status) ShowKeyed(key string, msg util.InfoMsg) tea.Cmd {
+	if msg.TTL <= 0 {
+		msg.TTL = keyedStatusTTL
+	}
+	cmd := s.Show(msg)
+	if s.keyed == nil {
+		s.keyed = make(map[string]uint64)
+	}
+	s.keyed[key] = s.msgSeq
+	return cmd
+}
+
+// Dismiss clears the message shown under key, unless another message has
+// replaced it since.
+func (s *Status) Dismiss(key string) {
+	seq, ok := s.keyed[key]
+	if !ok {
+		return
+	}
+	delete(s.keyed, key)
+	s.ClearInfoMsg(seq)
+}
+
 // SetMode sets the input mode and permission mode used for the mode badge.
 func (s *Status) SetMode(mode uiInputMode, permMode permission.Mode) {
 	s.inputMode = mode
 	s.permMode = permMode
-	s.yolo = permMode == permission.ModeYolo && !s.yeehaw
 	s.yeehaw = permMode == permission.ModeYeehaw
 }
 
@@ -118,14 +205,39 @@ func (s *Status) SetPreviews(n int) {
 	s.previews = n
 }
 
+// SetSubmitHint sets the steer/queue hint shown before the help hints.
+// Empty hides it.
+func (s *Status) SetSubmitHint(hint string) {
+	s.submitHint = hint
+}
+
+// SetCloudMode reports whether the current session's prompts run on a
+// cloud machine; when true the status bar shows a CLOUD badge.
+func (s *Status) SetCloudMode(cloud bool) {
+	s.cloud = cloud
+}
+
 // SetYeehaw sets the yeehaw state used for the mode badge. It is
 // orthogonal to the input mode and YOLO state.
 func (s *Status) SetYeehaw(yeehaw bool) {
 	s.yeehaw = yeehaw
 }
 
-// modeBadge renders the badge for the current mode, or an empty string in
-// the default coding mode.
+// SetModeMenu sets whether the mode badge opens the mode menu, and whether
+// that menu is open.
+func (s *Status) SetModeMenu(enabled, open bool) {
+	s.modeMenu = enabled
+	s.modeMenuOpen = open
+}
+
+// ModeBadgeContains reports whether x, y lies on the mode badge as last
+// drawn, where that badge opens the mode menu.
+func (s *Status) ModeBadgeContains(x, y int) bool {
+	return image.Pt(x, y).In(s.badgeArea)
+}
+
+// modeBadge renders the badge for the current mode. The plain behaviour has
+// none: there is no permission mode to announce.
 func (s *Status) modeBadge() string {
 	t := s.com.Styles
 	// Mirror the editor prompt precedence: planning wins over YOLO, which
@@ -136,20 +248,19 @@ func (s *Status) modeBadge() string {
 	// autonomy state. It is always shown when known, because "local" and
 	// "cloud" are otherwise indistinguishable in the TUI.
 	cloud := s.placeBadge()
+	if s.cloud && cloud == "" {
+		cloud = t.Status.ModeBadgeCloud.String()
+	}
 	if s.previews > 0 {
 		cloud += fmt.Sprintf(" %d", s.previews)
 	}
-	if s.inputMode == uiInputModePlan {
-		return t.Status.ModeBadgePlan.String() + cloud
-	}
-	if s.yeehaw || s.permMode == permission.ModeYeehaw {
-		return t.Status.ModeBadgeYeehaw.String() + cloud
-	}
-	if s.yolo || s.permMode == permission.ModeYolo {
-		return t.Status.ModeBadgeYolo.String() + cloud
-	}
-	if s.permMode == permission.ModeSysadmin {
-		return t.Status.ModeBadgeSysadmin.String() + cloud
+	switch {
+	case s.inputMode == uiInputModePlan:
+		return s.renderBadge(t.Status.ModeBadgePlan) + cloud
+	case s.yeehaw || s.permMode == permission.ModeYeehaw:
+		return s.renderBadge(t.Status.ModeBadgeYeehaw) + cloud
+	case s.permMode == permission.ModeSysadmin:
+		return s.renderBadge(t.Status.ModeBadgeSysadmin) + cloud
 	}
 	return cloud
 }
@@ -169,6 +280,19 @@ func (s *Status) placeBadge() string {
 		return t.Status.ModeBadgeLocal.String()
 	default:
 		return ""
+	}
+}
+
+// renderBadge renders a mode badge. Where the badge opens the mode menu it
+// leads with a caret that points down, and up at the menu while it is open.
+func (s *Status) renderBadge(badge lipgloss.Style) string {
+	switch {
+	case !s.modeMenu:
+		return badge.String()
+	case s.modeMenuOpen:
+		return badge.SetString("▲", badge.Value()).String()
+	default:
+		return badge.SetString("▼", badge.Value()).String()
 	}
 }
 
@@ -196,23 +320,43 @@ func (s *Status) SetHideHelp(hideHelp bool) {
 
 // Draw draws the status bar onto the screen.
 func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
+	s.badgeArea = image.Rectangle{}
+	badgeX := area.Min.X + badgeLeftInset
 	if !s.hideHelp {
 		helpStyle := s.com.Styles.Status.Help
 		helpWidth := area.Dx() - helpStyle.GetPaddingLeft() - helpStyle.GetPaddingRight()
 		badge := s.modeBadge()
-		if badge != "" {
-			// Shrink the hints so the badge does not push them past the
+		if review := s.reviewBadge(); review != "" {
+			badge = review + badge
+		}
+		// The submit hint shares the badge's slot: while a turn runs it
+		// answers the one question the composer leaves open, whether the
+		// next message steers the turn or waits behind it.
+		lead := badge
+		if s.submitHint != "" {
+			hint := s.com.Styles.Help.ShortKey.Render(s.submitHint)
+			if lead != "" {
+				lead = hint + " " + lead
+			} else {
+				lead = hint
+			}
+		}
+		if lead != "" {
+			// Shrink the hints so the lead does not push them past the
 			// status area.
-			helpWidth -= lipgloss.Width(badge) + 1 + badgeLeftInset
+			helpWidth -= lipgloss.Width(lead) + 1 + badgeLeftInset
+			if s.modeMenu {
+				s.badgeArea = image.Rect(badgeX, area.Min.Y, badgeX+lipgloss.Width(badge), area.Min.Y+1)
+			}
 		}
 		s.help.SetWidth(max(0, helpWidth))
-		helpView := helpStyle.Render(s.help.View(s.helpKm))
-		if badge != "" {
+		helpView := helpStyle.Render(s.help.View(keyhint.Wrap(s.helpKm)))
+		if lead != "" {
 			// Indent the rows after the first so the expanded help lines up
-			// with the hints on the badge row.
-			indent := strings.Repeat(" ", badgeLeftInset+lipgloss.Width(badge)+1)
+			// with the hints on the lead row.
+			indent := strings.Repeat(" ", badgeLeftInset+lipgloss.Width(lead)+1)
 			helpView = strings.ReplaceAll(helpView, "\n", "\n"+indent)
-			helpView = strings.Repeat(" ", badgeLeftInset) + badge + " " + helpView
+			helpView = strings.Repeat(" ", badgeLeftInset) + lead + " " + helpView
 		}
 		s.helpBlit.draw(scr, area, helpView)
 	}
@@ -222,43 +366,43 @@ func (s *Status) Draw(scr uv.Screen, area uv.Rectangle) {
 		return
 	}
 
-	var indStyle lipgloss.Style
-	var msgStyle lipgloss.Style
-	// Mode banners show the same badge that sits next to the help hints, so
-	// they honor the same left inset to keep the indicator from jumping when
-	// the banner appears or expires.
-	indInset := 0
+	t := s.com.Styles
+	var indStyle, msgStyle lipgloss.Style
+	// Mode banners lead with the mode badge, drawn where the badge next to
+	// the help hints sits so it does not jump when the banner appears or
+	// expires.
+	modeBanner := false
 	switch s.msg.Type {
 	case util.InfoTypePlan:
-		indStyle = s.com.Styles.Status.ModeBannerPlanBadge
-		msgStyle = s.com.Styles.Status.ModeBannerPlan
-		indInset = badgeLeftInset
-	case util.InfoTypeYolo:
-		indStyle = s.com.Styles.Status.ModeBannerYoloBadge
-		msgStyle = s.com.Styles.Status.ModeBannerYolo
-		indInset = badgeLeftInset
+		indStyle, msgStyle, modeBanner = t.Status.ModeBannerPlanBadge, t.Status.ModeBannerPlan, true
 	case util.InfoTypeSysadmin:
-		indStyle = s.com.Styles.Status.ModeBannerSysadminBadge
-		msgStyle = s.com.Styles.Status.ModeBannerSysadmin
-		indInset = badgeLeftInset
+		indStyle, msgStyle, modeBanner = t.Status.ModeBannerSysadminBadge, t.Status.ModeBannerSysadmin, true
+	case util.InfoTypeCode:
+		indStyle, msgStyle, modeBanner = t.Status.ModeBannerCodeBadge, t.Status.ModeBannerCode, true
 	case util.InfoTypeError:
-		indStyle = s.com.Styles.Status.ErrorIndicator
-		msgStyle = s.com.Styles.Status.ErrorMessage
+		indStyle, msgStyle = t.Status.ErrorIndicator, t.Status.ErrorMessage
 	case util.InfoTypeWarn:
-		indStyle = s.com.Styles.Status.WarnIndicator
-		msgStyle = s.com.Styles.Status.WarnMessage
+		indStyle, msgStyle = t.Status.WarnIndicator, t.Status.WarnMessage
 	case util.InfoTypeUpdate:
-		indStyle = s.com.Styles.Status.UpdateIndicator
-		msgStyle = s.com.Styles.Status.UpdateMessage
+		indStyle, msgStyle = t.Status.UpdateIndicator, t.Status.UpdateMessage
 	case util.InfoTypeInfo:
-		indStyle = s.com.Styles.Status.InfoIndicator
-		msgStyle = s.com.Styles.Status.InfoMessage
+		indStyle, msgStyle = t.Status.InfoIndicator, t.Status.InfoMessage
 	case util.InfoTypeSuccess:
-		indStyle = s.com.Styles.Status.SuccessIndicator
-		msgStyle = s.com.Styles.Status.SuccessMessage
+		indStyle, msgStyle = t.Status.SuccessIndicator, t.Status.SuccessMessage
 	}
 
 	ind := indStyle.String()
+	indInset := 0
+	// The message covers the badge next to the help hints; a mode banner
+	// brings its own, which opens the menu the same way.
+	s.badgeArea = image.Rectangle{}
+	if modeBanner {
+		ind = s.renderBadge(indStyle)
+		indInset = badgeLeftInset
+		if s.modeMenu {
+			s.badgeArea = image.Rect(badgeX, area.Min.Y, badgeX+lipgloss.Width(ind), area.Min.Y+1)
+		}
+	}
 	indWidth := lipgloss.Width(ind)
 	msgPad := msgStyle.GetPaddingLeft() + msgStyle.GetPaddingRight()
 	// The message takes the row the place badge normally sits on. Keep the

@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/crush/internal/agent"
 	"github.com/charmbracelet/crush/internal/app"
 	"github.com/charmbracelet/crush/internal/backend"
+	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/proto"
@@ -46,20 +47,43 @@ func (s *stubCoordinator) IsBusy() bool        { return false }
 func (s *stubCoordinator) IsSessionBusy(id string) bool {
 	return s.busy[id]
 }
-func (s *stubCoordinator) QueuedPrompts(string) int          { return 0 }
-func (s *stubCoordinator) QueuedPromptsList(string) []string { return nil }
-func (s *stubCoordinator) ClearQueue(string)                 {}
-func (s *stubCoordinator) AddNote(string, string)            {}
-func (s *stubCoordinator) Summarize(context.Context, string) error {
+func (s *stubCoordinator) QueuedPrompts(string) int                      { return 0 }
+func (s *stubCoordinator) QueuedPromptsList(string) []string             { return nil }
+func (s *stubCoordinator) ClearQueue(string)                             {}
+func (s *stubCoordinator) RemoveQueuedPrompt(string, int) (string, bool) { return "", false }
+func (s *stubCoordinator) AddNote(string, string)                        {}
+func (s *stubCoordinator) ListSettledMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
+	return nil, nil
+}
+
+func (s *stubCoordinator) SummarizePreview(context.Context, string, string) (compaction.Preview, error) {
+	return compaction.Preview{}, nil
+}
+
+func (s *stubCoordinator) ConfirmSummarize(context.Context, string, compaction.Preview) error {
 	return nil
 }
-func (s *stubCoordinator) Model() agent.Model              { return agent.Model{} }
-func (s *stubCoordinator) SessionModel(string) agent.Model { return agent.Model{} }
+func (s *stubCoordinator) DiscardSummarize(context.Context, string, string) error { return nil }
+func (s *stubCoordinator) RestoreSummarize(context.Context, string) error         { return nil }
+func (s *stubCoordinator) Summarize(context.Context, string, string) error {
+	return nil
+}
+func (s *stubCoordinator) Model() agent.Model      { return agent.Model{} }
+func (s *stubCoordinator) SmallModel() agent.Model { return agent.Model{} }
+func (s *stubCoordinator) SessionModel(context.Context, string) (agent.Model, error) {
+	return agent.Model{}, nil
+}
+
 func (s *stubCoordinator) SetSessionModels(context.Context, string, map[config.SelectedModelType]config.SelectedModel) error {
+	return nil
+}
+
+func (s *stubCoordinator) SetSessionModel(context.Context, string, config.SelectedModel) error {
 	return nil
 }
 func (s *stubCoordinator) UpdateModels(context.Context) error            { return nil }
 func (s *stubCoordinator) SetMainAgent(string) error                     { return nil }
+func (s *stubCoordinator) MainAgent() string                             { return "" }
 func (s *stubCoordinator) GenerateTitle(context.Context, string, string) {}
 func (s *stubCoordinator) SetHostContext(proto.HostContext)              {}
 func (s *stubCoordinator) HostContext() proto.HostContext                { return proto.HostContext{} }
@@ -341,8 +365,4 @@ func TestSessionGetIncludesAttachedClients(t *testing.T) {
 	var got proto.Session
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	require.Equal(t, 1, got.AttachedClients)
-}
-
-func (*stubCoordinator) ListSettledMessages(context.Context, string) ([]message.Message, error) {
-	return nil, nil
 }

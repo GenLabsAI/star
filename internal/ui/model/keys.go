@@ -5,12 +5,15 @@ import "charm.land/bubbles/v2/key"
 type KeyMap struct {
 	Editor struct {
 		SendMessage key.Binding
-		OpenEditor  key.Binding
-		Newline     key.Binding
-		AddImage    key.Binding
-		PasteImage  key.Binding
-		MentionFile key.Binding
-		Commands    key.Binding
+		// QueueMessage submits the prompt behind the running turn
+		// instead of steering it into the turn.
+		QueueMessage key.Binding
+		OpenEditor   key.Binding
+		Newline      key.Binding
+		AddImage     key.Binding
+		PasteImage   key.Binding
+		MentionFile  key.Binding
+		Commands     key.Binding
 
 		// Attachments key maps
 		AttachmentDeleteMode key.Binding
@@ -38,15 +41,19 @@ type KeyMap struct {
 	}
 
 	Chat struct {
-		NewSession     key.Binding
-		AddAttachment  key.Binding
-		Cancel         key.Binding
-		Tab            key.Binding
-		Details        key.Binding
-		TogglePills    key.Binding
-		ToggleSidebar  key.Binding
-		PillLeft       key.Binding
-		PillRight      key.Binding
+		NewSession    key.Binding
+		AddAttachment key.Binding
+		Cancel        key.Binding
+		Tab           key.Binding
+		Details       key.Binding
+		TogglePills   key.Binding
+		ToggleSidebar key.Binding
+		PillLeft      key.Binding
+		PillRight     key.Binding
+		// QueueRemove and QueueEdit act on the selected prompt in the
+		// expanded queue list, before it runs.
+		QueueRemove    key.Binding
+		QueueEdit      key.Binding
 		Down           key.Binding
 		Up             key.Binding
 		UpDown         key.Binding
@@ -77,15 +84,19 @@ type KeyMap struct {
 	}
 
 	// Global key maps
-	Quit       key.Binding
-	Help       key.Binding
-	Commands   key.Binding
-	Models     key.Binding
-	Suspend    key.Binding
-	Sessions   key.Binding
-	Tab        key.Binding
-	ToggleYolo key.Binding
-	ShiftTab   key.Binding
+	Quit     key.Binding
+	Help     key.Binding
+	Commands key.Binding
+	Models   key.Binding
+	Suspend  key.Binding
+	Sessions key.Binding
+	// CopySelection copies a selected range of text to the clipboard. It
+	// never quits.
+	CopySelection key.Binding
+	Tab           key.Binding
+
+	ShiftTab key.Binding
+	ModeMenu key.Binding
 }
 
 func DefaultKeyMap() KeyMap {
@@ -114,17 +125,21 @@ func DefaultKeyMap() KeyMap {
 			key.WithKeys("ctrl+s"),
 			key.WithHelp("ctrl+s", "sessions"),
 		),
+		CopySelection: key.NewBinding(
+			key.WithKeys("ctrl+insert"),
+			key.WithHelp("ctrl+insert", "copy selection"),
+		),
 		Tab: key.NewBinding(
 			key.WithKeys("tab"),
 			key.WithHelp("tab", "change focus"),
 		),
-		ToggleYolo: key.NewBinding(
-			key.WithKeys("ctrl+y"),
-			key.WithHelp("ctrl+y", "toggle yolo"),
-		),
 		ShiftTab: key.NewBinding(
 			key.WithKeys("shift+tab"),
 			key.WithHelp("shift+tab", "mode"),
+		),
+		ModeMenu: key.NewBinding(
+			key.WithKeys("alt+m"),
+			key.WithHelp("alt+m", "modes"),
 		),
 	}
 
@@ -132,12 +147,16 @@ func DefaultKeyMap() KeyMap {
 		key.WithKeys("enter"),
 		key.WithHelp("enter", "send"),
 	)
+	km.Editor.QueueMessage = key.NewBinding(
+		key.WithKeys("alt+enter"),
+		key.WithHelp("alt+enter", "queue"),
+	)
 	km.Editor.OpenEditor = key.NewBinding(
 		key.WithKeys("ctrl+o"),
 		key.WithHelp("ctrl+o", "open editor"),
 	)
 	km.Editor.Newline = key.NewBinding(
-		key.WithKeys("shift+enter", "ctrl+j"),
+		key.WithKeys("shift+enter", "alt+enter", "ctrl+j"),
 		// "ctrl+j" is a common keybinding for newline in many editors. If
 		// the terminal supports "shift+enter", we substitute the help tex
 		// to reflect that.
@@ -229,6 +248,14 @@ func DefaultKeyMap() KeyMap {
 	km.Chat.PillRight = key.NewBinding(
 		key.WithKeys("right"),
 		key.WithHelp("←/→", "switch section"),
+	)
+	km.Chat.QueueRemove = key.NewBinding(
+		key.WithKeys("x", "delete"),
+		key.WithHelp("x", "remove queued"),
+	)
+	km.Chat.QueueEdit = key.NewBinding(
+		key.WithKeys("e"),
+		key.WithHelp("e", "edit queued"),
 	)
 
 	km.Chat.Down = key.NewBinding(

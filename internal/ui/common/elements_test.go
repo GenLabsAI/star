@@ -33,3 +33,51 @@ func TestFormatTokensAndCostOmitsEstimatedPrefix(t *testing.T) {
 	require.Contains(t, actual, "12%")
 	require.NotContains(t, actual, "~12%")
 }
+
+// A real cloud turn cost $0.0002932. Two decimals showed $0.00, which reads
+// as free; under a cent the figure keeps enough digits to show the amount.
+func TestFormatCostShowsSmallAmounts(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, "$0.08", formatCost(0.0776608))
+	require.Equal(t, "$0.0003", formatCost(0.0002932))
+	require.Equal(t, "$0.000029", formatCost(0.000029))
+	require.Equal(t, "$0.00", formatCost(0))
+	require.NotEqual(t, "$0.00", formatCost(0.0000004))
+}
+
+func TestFormatTokensAndCostShowsSmallSpend(t *testing.T) {
+	t.Parallel()
+
+	sty := styles.CharmtonePantera()
+
+	actual := ansi.Strip(formatTokensAndCost(&sty, 1_431, 1_000_000, 0.0002932, false))
+
+	require.Contains(t, actual, "$0.0003")
+	require.NotContains(t, actual, "$0.00 ")
+}
+
+func TestStatusFitsNarrowWidth(t *testing.T) {
+	t.Parallel()
+
+	sty := styles.CharmtonePantera()
+
+	for _, tc := range []struct {
+		name string
+		opts StatusOpts
+		want string
+	}{
+		{"long title", StatusOpts{Icon: "●", Title: "thermo-nuclear-code-review"}, "● thermo-nucl…"},
+		{"title squeezes description", StatusOpts{Icon: "●", Title: "cloudflare-mcp", Description: "error"}, "● cloudflare-…"},
+		{"fits", StatusOpts{Icon: "●", Title: "jj", Description: "2 tools"}, "● jj 2 tools"},
+		{"extra content keeps its room", StatusOpts{Icon: "●", Title: "typescript-lsp", ExtraContent: "E3"}, "● typescri… E3"},
+		{"extra content dropped when it crowds the title", StatusOpts{Icon: "●", Title: "typescript-lsp", ExtraContent: "E3 W12 I4 H9"}, "● typescript-…"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := Status(&sty, tc.opts, 14)
+			require.Equal(t, tc.want, ansi.Strip(got))
+			require.LessOrEqual(t, ansi.StringWidth(got), 14)
+		})
+	}
+}

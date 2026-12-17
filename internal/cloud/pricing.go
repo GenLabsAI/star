@@ -11,14 +11,18 @@ import (
 // Usage is what one cloud turn consumed, as reported by the ACP prompt
 // result. InputTokens is the last step's prompt size (the context that was
 // actually sent), OutputTokens is the turn's total generation: the same
-// shape a local turn records in the sidebar.
+// shape a local turn records in the sidebar. The cache buckets are the
+// prompt tokens a provider served from, or wrote to, its prompt cache.
 type Usage struct {
-	InputTokens  int64
-	OutputTokens int64
+	InputTokens       int64
+	OutputTokens      int64
+	CacheReadTokens   int64
+	CacheCreateTokens int64
 }
 
 func (u Usage) Empty() bool {
-	return u.InputTokens == 0 && u.OutputTokens == 0
+	return u.InputTokens == 0 && u.OutputTokens == 0 &&
+		u.CacheReadTokens == 0 && u.CacheCreateTokens == 0
 }
 
 // Pricing is USD per million tokens, matching both catwalk's model config
@@ -34,8 +38,15 @@ func (p Pricing) Empty() bool {
 	return p.Input == 0 && p.Output == 0 && p.CacheRead == 0 && p.CacheCreate == 0
 }
 
+// Cost is the same sum a local turn makes (usageCost in
+// internal/agent/agent.go): every token bucket times its price per million
+// tokens. A cache price the gateway does not publish counts as zero, so the
+// figure is never larger than the published prices allow.
 func (p Pricing) Cost(u Usage) float64 {
-	return p.Input/1e6*float64(u.InputTokens) + p.Output/1e6*float64(u.OutputTokens)
+	return p.Input/1e6*float64(u.InputTokens) +
+		p.Output/1e6*float64(u.OutputTokens) +
+		p.CacheRead/1e6*float64(u.CacheReadTokens) +
+		p.CacheCreate/1e6*float64(u.CacheCreateTokens)
 }
 
 // ModelPricing looks up a model's published price on an OpenAI-compatible
@@ -160,8 +171,19 @@ func usageFromResult(result any) Usage {
 		}
 		return 0
 	}
+	// Cache reads also travel inside the OpenAI-style details object.
+	cacheRead := num("cacheReadTokens", "cachedReadTokens", "cache_read_input_tokens")
+	if cacheRead == 0 {
+		if details, ok := u["prompt_tokens_details"].(map[string]any); ok {
+			if cached, ok := details["cached_tokens"].(float64); ok {
+				cacheRead = int64(cached)
+			}
+		}
+	}
 	return Usage{
-		InputTokens:  num("inputTokens", "prompt_tokens", "promptTokens"),
-		OutputTokens: num("outputTokens", "completion_tokens", "completionTokens"),
+		InputTokens:       num("inputTokens", "prompt_tokens", "promptTokens"),
+		OutputTokens:      num("outputTokens", "completion_tokens", "completionTokens"),
+		CacheReadTokens:   cacheRead,
+		CacheCreateTokens: num("cacheCreateTokens", "cachedWriteTokens", "cache_creation_input_tokens"),
 	}
 }

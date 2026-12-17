@@ -1,12 +1,12 @@
 package common
 
 import (
-	"errors"
 	"fmt"
 	"image"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/clipboard"
@@ -19,103 +19,6 @@ import (
 
 // MaxAttachmentSize defines the maximum allowed size for file attachments (5 MB).
 const MaxAttachmentSize = int64(5 * 1024 * 1024)
-
-// PlanStartMarker is the sentinel the plan agent emits on its own line at the
-// very start of its final response, so the UI can tell the plan document
-// apart from the agent's intermediate exploratory replies while it streams.
-const PlanStartMarker = "<!-- CRUSH_PLAN_START -->"
-
-// PlanReadyMarker is the sentinel the plan agent emits on its own line at the
-// end of its final response to signal that the plan is ready for execution.
-const PlanReadyMarker = "<!-- CRUSH_PLAN_READY -->"
-
-// PlanStartMarkerPresent reports whether text contains the plan-start
-// sentinel on a line by itself. See [PlanReadyMarkerPresent] for why the
-// check is line-scoped.
-func PlanStartMarkerPresent(text string) bool {
-	return planMarkerPresent(text, PlanStartMarker)
-}
-
-// PlanReadyMarkerPresent reports whether text contains the plan-ready sentinel
-// on a line by itself. An own-line check (rather than a substring match) avoids
-// a false positive when the agent merely mentions the marker inside explanatory
-// prose, while still tolerating trailing whitespace or notes after it. Inline
-// code backticks around the marker count as a marker line too: some models wrap
-// the marker despite the prompt asking for plain text.
-func PlanReadyMarkerPresent(text string) bool {
-	return planMarkerPresent(text, PlanReadyMarker)
-}
-
-func planMarkerPresent(text, marker string) bool {
-	for line := range strings.SplitSeq(text, "\n") {
-		if planMarkerLine(line, marker) {
-			return true
-		}
-	}
-	return false
-}
-
-// planMarkerLine reports whether the line consists solely of the given plan
-// sentinel, optionally wrapped in inline-code backticks and whitespace.
-func planMarkerLine(line, marker string) bool {
-	trimmed := strings.TrimSpace(strings.Trim(strings.TrimSpace(line), "`"))
-	return trimmed == marker
-}
-
-// StripPlanReadyMarker removes lines that consist solely of the plan-ready
-// sentinel (matching the detection rule of [PlanReadyMarkerPresent]) so the
-// marker never shows up in rendered chat output. Mentions of the marker
-// inside prose are left untouched. When the marker was wrapped in its own
-// code fence — ``` markers on the lines directly before and after — the
-// fence pair is removed with it so an empty code block is not left behind.
-func StripPlanReadyMarker(text string) string {
-	return stripPlanMarker(text, PlanReadyMarker)
-}
-
-// StripPlanMarkers removes both the plan-start and plan-ready sentinel lines.
-// Use it wherever rendered text could contain either marker, such as the plan
-// card (which strips the trailing ready marker and the leading start marker)
-// or an interrupted plan whose start marker never got its ready companion.
-func StripPlanMarkers(text string) string {
-	return stripPlanMarker(stripPlanMarker(text, PlanStartMarker), PlanReadyMarker)
-}
-
-func stripPlanMarker(text, marker string) string {
-	lines := strings.Split(text, "\n")
-	kept := lines[:0]
-	inFence := false
-	for i := 0; i < len(lines); i++ {
-		if planMarkerLine(lines[i], marker) {
-			// When the marker sits in a block fenced on the lines directly
-			// before and after, drop the whole block so an empty code
-			// block is not left behind. inFence guards against eating the
-			// closing fence of a real code block above the marker.
-			if inFence && len(kept) > 0 && isCodeFenceLine(kept[len(kept)-1]) &&
-				i+1 < len(lines) && isCodeFenceLine(lines[i+1]) {
-				kept = kept[:len(kept)-1]
-				i++
-				inFence = false
-			}
-			continue
-		}
-		if isCodeFenceLine(lines[i]) {
-			inFence = !inFence
-		}
-		kept = append(kept, lines[i])
-	}
-	return strings.Join(kept, "\n")
-}
-
-// isCodeFenceLine reports whether the line opens or closes a fenced code
-// block, e.g. ``` or ```go.
-func isCodeFenceLine(line string) bool {
-	trimmed := strings.TrimSpace(line)
-	if !strings.HasPrefix(trimmed, "```") {
-		return false
-	}
-	info := strings.TrimLeft(trimmed[3:], "`")
-	return !strings.ContainsAny(info, "` ")
-}
 
 // AllowedImageTypes defines the permitted image file types.
 var AllowedImageTypes = []string{".jpg", ".jpeg", ".png"}
@@ -269,22 +172,126 @@ func CopyToClipboard(text, successMessage string) tea.Cmd {
 // The callback and the success message only run when the copy is believed to
 // have worked, so callers can safely use the callback to discard the copied
 // state (a selection, say) without losing it on a failed copy.
+//
+// The terminal copy path cannot be checked, so when the system clipboard is
+// missing or does not hold the text, the text is also saved to a file and the
+// user is told where that file is, once per session. A bare "copied" would be
+// a guess in that case.
 func CopyToClipboardWithCallback(text, successMessage string, callback tea.Cmd) tea.Cmd {
+	// An empty copy is not a copy: both channels erase what the user had,
+	// and the terminal treats an empty OSC 52 payload as a reset, so a
+	// blank selection would wipe the clipboard and still be reported as
+	// copied.
+	if strings.TrimSpace(text) == "" {
+		return util.ReportWarn("Nothing to copy")
+	}
 	return func() tea.Msg {
-		// The native write goes first and is verified before OSC 52 goes out,
-		// because the terminal handles OSC 52 by writing the very same
-		// clipboard on its own schedule. Verifying afterwards means reading
-		// back in the middle of somebody else's write, which reports a good
-		// copy as lost.
-		err := clipboard.WriteText(text)
-		// OSC 52 is fire and forget: the terminal never answers, so a platform
-		// without a native clipboard (an SSH session, say) gets the benefit of
-		// the doubt. Only a native clipboard that accepted the write and then
-		// does not hold the text is a real failure.
+		outcome, path := copyText(text)
+		// OSC 52 is fire and forget: the terminal never answers, so it goes out
+		// on every path. Only the system clipboard can prove a copy landed.
 		osc52 := tea.SetClipboard(text)
-		if errors.Is(err, clipboard.ErrWriteFailed) {
+		switch outcome {
+		case copyConfirmed:
+			return tea.Sequence(osc52, callback, util.ReportInfo(successMessage))()
+		case copyUnconfirmed:
+			// The terminal may well have taken the text, but nothing here can
+			// prove it. The spare copy in the file is the part that cannot be
+			// lost, so name it once and show the usual line after that.
+			if copyFallbackWarnOnce() {
+				return tea.Sequence(osc52, callback, util.ReportWarn(copyFallbackNotice(path)))()
+			}
+			return tea.Sequence(osc52, callback, util.ReportInfo(successMessage))()
+		default:
 			return tea.Sequence(osc52, util.ReportWarn("Failed to copy to clipboard"))()
 		}
-		return tea.Sequence(osc52, callback, util.ReportInfo(successMessage))()
 	}
+}
+
+// copyOutcome says what a copy attempt proved.
+type copyOutcome int
+
+const (
+	// copyConfirmed: the system clipboard holds the text afterwards.
+	copyConfirmed copyOutcome = iota
+	// copyUnconfirmed: the text went to the terminal and to a file, and there
+	// is no way to check the terminal took it.
+	copyUnconfirmed
+	// copyFailed: no clipboard and no file, so the copy is lost.
+	copyFailed
+)
+
+// These two are variables so tests can drive every path. A machine without a
+// clipboard cannot produce a confirmed copy, and the terminal copy path cannot
+// be observed from here at all.
+var (
+	writeNativeClipboard = clipboard.WriteText
+	saveCopyFile         = saveCopyToTempFile
+)
+
+// copyText writes the text to the system clipboard. When that clipboard is
+// missing or does not hold the text, it also saves the text to a file, because
+// the terminal copy path gives no answer to check.
+func copyText(text string) (copyOutcome, string) {
+	// The native write goes first and is verified before OSC 52 goes out,
+	// because the terminal handles OSC 52 by writing the very same clipboard on
+	// its own schedule. Verifying afterwards means reading back in the middle
+	// of somebody else's write, which reports a good copy as lost.
+	if err := writeNativeClipboard(text); err == nil {
+		return copyConfirmed, ""
+	}
+	// A second way out that works on a Windows terminal and over SSH: a plain
+	// file the user can open with any editor.
+	path, saveErr := saveCopyFile(text)
+	if saveErr != nil {
+		return copyFailed, ""
+	}
+	return copyUnconfirmed, path
+}
+
+// saveCopyToTempFile keeps a copy of the text in the temp directory and returns
+// its path.
+func saveCopyToTempFile(text string) (string, error) {
+	f, err := os.CreateTemp("", "star-copy-*.txt")
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.WriteString(text); err != nil {
+		f.Close()
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+// copyFallbackNotice is the one line the user gets when a copy cannot be
+// confirmed. It says where the text went, so the copy is not a dead end.
+func copyFallbackNotice(path string) string {
+	return "Copied to the terminal. Spare copy saved at " + path
+}
+
+var (
+	copyFallbackMu   sync.Mutex
+	copyFallbackTold bool
+)
+
+// copyFallbackWarnOnce reports true the first time a copy cannot be confirmed
+// in this session, and false for every copy after it, so the user is told where
+// the spare copies go once instead of on every copy.
+func copyFallbackWarnOnce() bool {
+	copyFallbackMu.Lock()
+	defer copyFallbackMu.Unlock()
+	if copyFallbackTold {
+		return false
+	}
+	copyFallbackTold = true
+	return true
+}
+
+// resetCopyFallbackNotice clears the once-per-session notice. Tests use it.
+func resetCopyFallbackNotice() {
+	copyFallbackMu.Lock()
+	defer copyFallbackMu.Unlock()
+	copyFallbackTold = false
 }

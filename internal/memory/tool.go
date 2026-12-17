@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -87,6 +88,12 @@ func save(stores *Stores, scope Scope, params ToolParams) (fantasy.ToolResponse,
 	}
 	entry, err := write(scope, name, params.Body)
 	if err != nil {
+		// A credential is refused to the caller, not swallowed: the
+		// agent must know the note did not reach the store and why.
+		var secretErr *SecretError
+		if errors.As(err, &secretErr) {
+			return fantasy.NewTextErrorResponse(secretErr.Error()), nil
+		}
 		if existing, body, getErr := stores.Get(scope, name); getErr == nil && strings.Contains(err.Error(), ErrExists.Error()) {
 			return fantasy.NewTextErrorResponse(fmt.Sprintf(
 				"A %s note named %q already exists (updated %s), so it was not overwritten. If your note is better, call save again with replace set; otherwise update that note.\n\n%s",

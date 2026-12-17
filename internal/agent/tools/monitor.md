@@ -1,13 +1,14 @@
 # monitor
 
-Runs a background command and streams its output back to the agent in real time.
+Runs a background command and watches it. The thread shows "Star is monitoring a command" with the command, and you are woken when it exits, with its exit status and output.
 
-Use this tool when you need to continuously monitor a long-running process, tail logs, or listen for events. Instead of polling with `job_output`, the monitor tool captures each new line of output and automatically injects it into the conversation as a new message, waking you up so you can react immediately.
+Use this tool when the user wants something long-running started and watched, for example "start the dev server and tell me if it crashes". You do not need to poll with `job_output`.
 
 ## Usage Notes
 
-- The tool returns immediately with a Monitor ID.
-- The background command continues to run and stream output until terminated or the session ends.
-- Output lines are batched slightly to avoid flooding the conversation.
-- You can use the `job_kill` tool to terminate the monitor using its Monitor ID when you are done.
-- This is best for open-ended, continuous processes (like `tail -f`, a server with request logs, or a watcher).
+- The tool returns immediately with a Monitor ID. The command keeps running.
+- The thread shows a "Star is monitoring a command" line with the command and its output. That line is Star's own status, not a message from the user or from you.
+- When the command finishes, fails or crashes, Star wakes you with its exit status and recent output as a job report. Report that result to the user.
+- The user can keep talking to you while the command runs. Answer their questions normally; the monitor keeps running.
+- Use the `job_kill` tool with the Monitor ID to stop the command.
+- This is best for open-ended processes: a server, a watcher, `tail -f`.

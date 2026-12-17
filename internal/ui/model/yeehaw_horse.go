@@ -223,7 +223,7 @@ func (m *UI) yeehawBadgeRow(row string, width int) string {
 	// The placeholder style carries a set " ! " icon value and a right
 	// margin for textarea prompts; strip both so badge runs render
 	// exactly the cells placed above.
-	badge := m.com.Styles.Editor.PromptYoloIconBlurred.UnsetString().UnsetMargins()
+	badge := m.com.Styles.Editor.PromptYeehawIconBlurred.UnsetString().UnsetMargins()
 	var out strings.Builder
 	var run []rune
 	flush := func(styled bool) {

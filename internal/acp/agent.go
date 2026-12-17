@@ -9,14 +9,20 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
+	"time"
 
 	"charm.land/catwalk/v3/pkg/catwalk"
 	"charm.land/fantasy"
 	"github.com/charmbracelet/crush/internal/agent/hyper"
 	"github.com/charmbracelet/crush/internal/app"
+	"github.com/charmbracelet/crush/internal/attention"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/csync"
+	"github.com/charmbracelet/crush/internal/filepathext"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/version"
 	"github.com/coder/acp-go-sdk"
@@ -28,6 +34,14 @@ type Agent struct {
 	conn         *acp.AgentSideConnection
 	sinks        *csync.Map[string, *Sink]
 	sessionModes *csync.Map[string, acp.SessionModeId]
+
+	// presence records which sessions Star Desktop shows, so the terminal
+	// leaves their notices to Paseo. It is set up by enablePresence and
+	// refreshed on a ticker while this process runs.
+	presenceMu   sync.Mutex
+	presenceDir  string
+	presenceStop chan struct{}
+	presenceOnce sync.Once
 }
 
 // Compile-time interface checks.
@@ -149,6 +163,7 @@ func (a *Agent) NewSession(ctx context.Context, params acp.NewSessionRequest) (a
 	sink := NewSink(context.Background(), a.conn, sess.ID, a.app.Store())
 	sink.Start(a.app.Messages, a.app.Permissions, a.app.Sessions)
 	a.sinks.Set(sess.ID, sink)
+	a.announcePresence(sess.ID)
 
 	return acp.NewSessionResponse{
 		SessionId: acp.SessionId(sess.ID),
@@ -185,6 +200,7 @@ func (a *Agent) LoadSession(ctx context.Context, params acp.LoadSessionRequest) 
 	sink := NewSink(context.Background(), a.conn, session.ID, a.app.Store())
 	sink.Start(a.app.Messages, a.app.Permissions, a.app.Sessions)
 	a.sinks.Set(session.ID, sink)
+	a.announcePresence(session.ID)
 
 	// Load and replay historical messages to the client.
 	messages, err := a.app.Messages.List(ctx, sessionID)
@@ -202,6 +218,24 @@ func (a *Agent) LoadSession(ctx context.Context, params acp.LoadSessionRequest) 
 		Models: a.buildSessionModelState(),
 		Modes:  a.buildSessionModeState(sessionID),
 	}, nil
+}
+
+// ForkSession copies a session into a new session and returns the copy's
+// id. It is the work behind the ACP `session/fork` call (see
+// fork_bridge.go), and it runs the same fork as the terminal's Fork key and
+// `star run --fork`, so Desktop makes the same copy and refuses in the same
+// words (see internal/fork).
+func (a *Agent) ForkSession(ctx context.Context, sourceSessionID string) (string, error) {
+	stores := fork.New(a.app.Sessions, a.app.Messages)
+	if coord := a.app.AgentCoordinator; coord != nil {
+		stores = stores.WithMonitor(coord)
+	}
+
+	forked, err := fork.Thread(ctx, stores, sourceSessionID, "")
+	if err != nil {
+		return "", err
+	}
+	return forked.ID, nil
 }
 
 // SetSessionMode handles mode switching for ACP sessions.
@@ -312,6 +346,7 @@ func (a *Agent) Prompt(ctx context.Context, params acp.PromptRequest) (acp.Promp
 	if err := a.requireCoordinator(); err != nil {
 		return acp.PromptResponse{}, err
 	}
+	a.announcePresence(sessionID)
 	result, err := a.app.AgentCoordinator.Run(ctx, string(params.SessionId), prompt, attachments...)
 	if err != nil {
 		// Permission denials no longer surface as errors here: tools return
@@ -468,9 +503,15 @@ func uriToPath(uri string) string {
 		if err != nil {
 			return ""
 		}
-		return parsed.Path
+		p := parsed.Path
+		if runtime.GOOS == "windows" && len(p) >= 3 && p[0] == '/' && p[2] == ':' {
+			// A file URI spells a drive letter as "/C:/dir/file"; the
+			// leading slash is not part of the Windows path.
+			p = filepath.FromSlash(p[1:])
+		}
+		return p
 	}
-	if filepath.IsAbs(uri) {
+	if filepathext.SmartIsAbs(uri) {
 		return uri
 	}
 	return ""
@@ -512,8 +553,6 @@ func (a *Agent) handleCommand(ctx context.Context, sessionID, prompt string) (ac
 	var err error
 
 	switch cmd {
-	case "toggle_yolo":
-		response = a.cmdToggleYolo()
 	case "toggle_thinking":
 		response, err = a.cmdToggleThinking(ctx)
 	case "set_reasoning_effort":
@@ -582,16 +621,6 @@ func (a *Agent) sendCommandResponse(ctx context.Context, sessionID, text string)
 	}
 }
 
-// cmdToggleYolo toggles auto-approve mode for tool calls.
-func (a *Agent) cmdToggleYolo() string {
-	current := a.app.Permissions.SkipRequests()
-	a.app.Permissions.SetSkipRequests(!current)
-	if !current {
-		return "YOLO mode enabled: tool calls will be auto-approved."
-	}
-	return "YOLO mode disabled: tool calls will require approval."
-}
-
 // cmdToggleThinking toggles thinking mode for Anthropic/Hyper reasoning models.
 func (a *Agent) cmdToggleThinking(ctx context.Context) (string, error) {
 	cfg := a.app.Config()
@@ -636,7 +665,7 @@ func (a *Agent) cmdSummarize(ctx context.Context, sessionID string) (string, err
 	if err := a.requireCoordinator(); err != nil {
 		return "", err
 	}
-	if err := a.app.AgentCoordinator.Summarize(ctx, sessionID); err != nil {
+	if err := a.app.AgentCoordinator.Summarize(ctx, sessionID, ""); err != nil {
 		return "", fmt.Errorf("summarization failed: %w", err)
 	}
 	return "Session summarized successfully.", nil
@@ -850,7 +879,71 @@ func (a *Agent) requireCoordinator() error {
 
 // Shutdown stops all active sinks.
 func (a *Agent) Shutdown() {
+	a.presenceMu.Lock()
+	stop := a.presenceStop
+	a.presenceStop = nil
+	a.presenceMu.Unlock()
+	if stop != nil {
+		close(stop)
+	}
+	for id := range a.sinks.Seq2() {
+		a.withdrawPresence(id)
+	}
 	for sink := range a.sinks.Seq() {
 		sink.Stop()
 	}
+}
+
+// enablePresence starts recording the sessions Star Desktop shows. The
+// terminal reads those records so it does not repeat a notice Paseo, the
+// desktop app, already sends. It runs once; the ACP server calls it before
+// it accepts requests.
+func (a *Agent) enablePresence() {
+	a.presenceOnce.Do(func() {
+		a.presenceMu.Lock()
+		a.presenceDir = attention.Dir()
+		stop := make(chan struct{})
+		a.presenceStop = stop
+		dir := a.presenceDir
+		a.presenceMu.Unlock()
+
+		go func() {
+			ticker := time.NewTicker(attention.PresenceRefresh)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-ticker.C:
+					for id := range a.sinks.Seq2() {
+						attention.AnnounceDesktop(dir, id)
+					}
+				}
+			}
+		}()
+	})
+}
+
+// announcePresence states that Star Desktop is showing sessionID. It does
+// nothing until enablePresence ran, so tests and other embedders write
+// nothing.
+func (a *Agent) announcePresence(sessionID string) {
+	a.presenceMu.Lock()
+	dir := a.presenceDir
+	a.presenceMu.Unlock()
+	if dir == "" {
+		return
+	}
+	attention.AnnounceDesktop(dir, sessionID)
+}
+
+// withdrawPresence states that Star Desktop no longer shows sessionID.
+func (a *Agent) withdrawPresence(sessionID string) {
+	a.presenceMu.Lock()
+	dir := a.presenceDir
+	a.presenceMu.Unlock()
+	if dir == "" {
+		return
+	}
+	attention.WithdrawDesktop(dir, sessionID)
 }

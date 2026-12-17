@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/list"
 	"github.com/charmbracelet/crush/internal/ui/styles"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // skillInvocation represents the XML structure for a loaded skill.
@@ -20,6 +21,21 @@ type skillInvocation struct {
 	Location     string `xml:"location"`
 	Instructions string `xml:"instructions"`
 }
+
+// channelMessage represents the XML structure for a channel-originated
+// message pushed by an MCP channel server.
+type channelMessage struct {
+	XMLName    xml.Name `xml:"channel"`
+	Source     string   `xml:"source,attr"`
+	Sender     string   `xml:"sender,attr"`
+	SenderName string   `xml:"sender_name,attr"`
+	Time       string   `xml:"time,attr"`
+	Content    string   `xml:",chardata"`
+}
+
+// AutomatedBadgeLabel is the badge drawn on prompts an automated system sent,
+// so the sender still shows with no colour at all.
+const AutomatedBadgeLabel = "Automated"
 
 // UserMessageItem represents a user message in the chat UI.
 type UserMessageItem struct {
@@ -31,6 +47,12 @@ type UserMessageItem struct {
 	attachments *attachments.Renderer
 	message     *message.Message
 	sty         *styles.Styles
+
+	// links indexes the OSC 8 hyperlink spans in the last rendered
+	// content, so a plain click on a link opens it in the browser
+	// (terminals defer link clicks to the app under mouse reporting;
+	// see parseHyperlinkSpans).
+	links hyperlinkIndex
 }
 
 // newAttachmentRenderer builds the renderer user messages use to draw their
@@ -65,6 +87,7 @@ func (m *UserMessageItem) RawRender(width int) string {
 	content, height, ok := m.getCachedRender(cappedWidth)
 	// cache hit
 	if ok {
+		m.links.index(content)
 		return m.renderHighlighted(content, cappedWidth, height)
 	}
 
@@ -73,6 +96,15 @@ func (m *UserMessageItem) RawRender(width int) string {
 	// Check if this is a skill invocation (loaded_skill XML)
 	if strings.HasPrefix(msgContent, "<loaded_skill>") {
 		content = m.renderSkillInvocation(msgContent, cappedWidth)
+		height = lipgloss.Height(content)
+		m.setCachedRender(content, cappedWidth, height)
+		m.links.index(content)
+		return m.renderHighlighted(content, cappedWidth, height)
+	}
+
+	// Check if this is a channel-originated message.
+	if strings.HasPrefix(msgContent, "<channel") {
+		content = m.renderChannelMessage(msgContent, cappedWidth)
 		height = lipgloss.Height(content)
 		m.setCachedRender(content, cappedWidth, height)
 		return m.renderHighlighted(content, cappedWidth, height)
@@ -100,8 +132,13 @@ func (m *UserMessageItem) RawRender(width int) string {
 		}
 	}
 
+	if m.message.IsAutomated() {
+		content = m.renderAutomated(content, cappedWidth)
+	}
+
 	height = lipgloss.Height(content)
 	m.setCachedRender(content, cappedWidth, height)
+	m.links.index(content)
 	return m.renderHighlighted(content, cappedWidth, height)
 }
 
@@ -126,6 +163,59 @@ func (m *UserMessageItem) renderSkillInvocation(content string, width int) strin
 	return toolOutputSkillContent(m.sty, skill.Name, skill.Description)
 }
 
+// renderChannelMessage parses a <channel source="..." ...>body</channel>
+// element and renders only the body as markdown. The metadata
+// (sender, channel source, timestamp) is rendered separately by
+// ChannelInfoItem so it appears outside the message body, mirroring
+// the assistant info line.
+func (m *UserMessageItem) renderChannelMessage(raw string, width int) string {
+	var ch channelMessage
+	if err := xml.Unmarshal([]byte(raw), &ch); err != nil {
+		return m.fallbackRender(raw, width)
+	}
+
+	body := strings.TrimSpace(ch.Content)
+	if body == "" {
+		return ""
+	}
+
+	renderer := common.UserMarkdownRenderer(m.sty, width)
+	mu := common.LockMarkdownRenderer(renderer)
+	mu.Lock()
+	result, err := renderer.Render(body)
+	mu.Unlock()
+	if err != nil {
+		return body
+	}
+	return strings.TrimSuffix(result, "\n")
+}
+
+// fallbackRender renders text as plain markdown when XML parsing fails.
+func (m *UserMessageItem) fallbackRender(content string, width int) string {
+	renderer := common.UserMarkdownRenderer(m.sty, width)
+	mu := common.LockMarkdownRenderer(renderer)
+	mu.Lock()
+	result, err := renderer.Render(content)
+	mu.Unlock()
+	if err != nil {
+		return content
+	}
+	return strings.TrimSuffix(result, "\n")
+}
+
+// HandleMouseClickCmd implements [list.MouseClickCommandable]. A plain
+// click on a hyperlink span opens the URL in the system browser; all
+// other clicks fall through unhandled.
+func (m *UserMessageItem) HandleMouseClickCmd(btn ansi.MouseButton, x, y int) (bool, tea.Cmd) {
+	if btn != ansi.MouseLeft {
+		return false, nil
+	}
+	if url := spanAt(m.links.spans, y, x-MessageLeftPaddingTotal); url != "" {
+		return true, openURL(url)
+	}
+	return false, nil
+}
+
 // Render implements MessageItem.
 func (m *UserMessageItem) Render(width int) string {
 	// Bypass the prefix cache while a highlight range is active so
@@ -143,16 +233,17 @@ func (m *UserMessageItem) Render(width int) string {
 		}
 	}
 	var prefix string
-	if m.focused {
+	switch {
+	case m.focused && m.message.IsAutomated():
+		prefix = m.sty.Messages.AutomatedFocused.Render()
+	case m.focused:
 		prefix = m.sty.Messages.UserFocused.Render()
-	} else {
+	case m.message.IsAutomated():
+		prefix = m.sty.Messages.AutomatedBlurred.Render()
+	default:
 		prefix = m.sty.Messages.UserBlurred.Render()
 	}
-	lines := strings.Split(m.RawRender(width), "\n")
-	for i, line := range lines {
-		lines[i] = prefix + line
-	}
-	out := strings.Join(lines, "\n")
+	out := prefixLines(m.RawRender(width), prefix)
 	if useCache {
 		m.setCachedPrefixedRender(out, width, key)
 	}
@@ -167,6 +258,33 @@ func (m *UserMessageItem) ID() string {
 // ForkMessageID implements [MessageItem] for the fork affordance.
 func (m *UserMessageItem) ForkMessageID() string {
 	return m.message.ID
+}
+
+// renderAutomated draws a prompt an automated system sent: muted, with the
+// badge on its first line so the sender survives a screenshot and a
+// colour-blind reading.
+func (m *UserMessageItem) renderAutomated(content string, width int) string {
+	body := m.sty.Messages.AutomatedText.Render(ansi.Strip(content))
+	badge := automatedBadge(m.sty, width)
+	if badge == "" {
+		return body
+	}
+	return badge + "\n" + body
+}
+
+// automatedBadge draws the badge right-aligned inside width. It never takes
+// more columns than width, so on a narrow terminal it truncates instead of
+// pushing the prompt text off the block.
+func automatedBadge(sty *styles.Styles, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	tag := sty.Messages.AutomatedBadge.Render(AutomatedBadgeLabel)
+	tagWidth := ansi.StringWidth(tag)
+	if tagWidth > width {
+		return ansi.Truncate(tag, width, "")
+	}
+	return strings.Repeat(" ", width-tagWidth) + tag
 }
 
 // renderAttachments renders attachments.

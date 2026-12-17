@@ -17,6 +17,10 @@ const (
 	MonitorToolName = "monitor"
 )
 
+// monitorOutputTail is how much of a watched command's output is kept for
+// the thread line and for the exit report.
+const monitorOutputTail = 2000
+
 //go:embed monitor.md
 var monitorDescription string
 
@@ -32,9 +36,13 @@ type MonitorResponseMetadata struct {
 	Description string `json:"description"`
 }
 
-// NewMonitorTool creates a tool that starts a background process and streams its output
-// back to the agent via wakeup events.
-func NewMonitorTool(wakeups pubsub.Publisher[pubsub.WakeupEvent]) fantasy.AgentTool {
+// NewMonitorTool creates a tool that starts a background command, reports its
+// state on the monitor broker for the transcript line, and reports the exit
+// back to the agent as a background job report.
+//
+// The report is the same one a background bash job sends, so a session that
+// is already busy folds it into the running turn instead of losing it.
+func NewMonitorTool(monitors pubsub.Publisher[pubsub.MonitorEvent], jobs BackgroundJobs) fantasy.AgentTool {
 	return fantasy.NewAgentTool(
 		MonitorToolName,
 		monitorDescription,
@@ -47,16 +55,38 @@ func NewMonitorTool(wakeups pubsub.Publisher[pubsub.WakeupEvent]) fantasy.AgentT
 				return fantasy.ToolResponse{}, fmt.Errorf("missing command")
 			}
 
-			bgManager := shell.GetBackgroundShellManager()
-
-			// Start the process in the background.
-			bgShell, err := bgManager.Start(context.Background(), nil, params.WorkingDir, nil, params.Command, params.Description, config.DefaultMaxBackgroundJobs)
+			// Resolve the job scope first, so a run that cannot report the
+			// exit says so before it starts anything.
+			scope, err := jobs.Scope(ctx)
 			if err != nil {
-				return fantasy.ToolResponse{}, fmt.Errorf("failed to start monitor: %w", err)
+				return fantasy.ToolResponse{}, fmt.Errorf("Star cannot watch this command: %w", err)
 			}
 
-			// Start a goroutine to poll and stream new lines as wakeups.
-			go streamMonitorOutput(bgShell, sessionID, wakeups)
+			bgManager := shell.GetBackgroundShellManager()
+
+			// Start the process in the background. The context is detached
+			// from the turn on purpose: the command keeps running after the
+			// turn that started it ends.
+			bgShell, err := bgManager.Start(context.Background(), scope, &shell.Options{WorkingDir: params.WorkingDir}, params.Command, params.Description, config.DefaultMaxBackgroundJobs)
+			if err != nil {
+				return fantasy.ToolResponse{}, fmt.Errorf("Star cannot watch this command: %w", err)
+			}
+
+			started := time.Now()
+			monitors.Publish(pubsub.CreatedEvent, pubsub.MonitorEvent{
+				SessionID:   sessionID,
+				ToolCallID:  call.ID,
+				MonitorID:   bgShell.ID,
+				Command:     params.Command,
+				Description: params.Description,
+				Started:     started,
+			})
+
+			// Report the exit to the agent exactly as a background job does.
+			jobs.watch(scope, bgShell)
+
+			// Keep the transcript line's output up to date until it exits.
+			go streamMonitorOutput(bgShell, sessionID, call.ID, started, monitors)
 
 			metadata := MonitorResponseMetadata{
 				MonitorID:   bgShell.ID,
@@ -64,52 +94,86 @@ func NewMonitorTool(wakeups pubsub.Publisher[pubsub.WakeupEvent]) fantasy.AgentT
 				Description: params.Description,
 			}
 
-			msg := fmt.Sprintf("Started monitor %s for command `%s`.\nOutput will stream back to you automatically.\nUse `job_kill` with ID %s to stop it.", bgShell.ID, params.Command, bgShell.ID)
+			var msg string
+			if jobs.Reports() {
+				msg = fmt.Sprintf("Star is now watching monitor %s for command `%s`.\nThe thread shows Star is monitoring a command.\nWhen it exits, Star wakes you with its exit status and output; you do not need to poll. Use `job_kill` with ID %s to stop it.", bgShell.ID, params.Command, bgShell.ID)
+			} else {
+				msg = fmt.Sprintf("Star is now watching monitor %s for command `%s`.\nThis run cannot wake you when it exits, so tell the user that plainly; check it with `job_output` and ID %s instead. Use `job_kill` with the same ID to stop it.", bgShell.ID, params.Command, bgShell.ID)
+			}
 
 			return fantasy.WithResponseMetadata(fantasy.NewTextResponse(msg), metadata), nil
 		},
 	)
 }
 
-func streamMonitorOutput(bgShell *shell.BackgroundShell, sessionID string, wakeups pubsub.Publisher[pubsub.WakeupEvent]) {
-	lastPos := 0
+// streamMonitorOutput reports a watched command's output to the transcript
+// line, and reports its exit there too. The agent is woken by the job report
+// that jobs.watch arranges, not by these events.
+func streamMonitorOutput(bgShell *shell.BackgroundShell, sessionID, toolCallID string, started time.Time, monitors pubsub.Publisher[pubsub.MonitorEvent]) {
+	const reportInterval = 2 * time.Second
+
+	lastReported := ""
+	lastReportAt := time.Time{}
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 
-	for {
-		select {
-		case <-ticker.C:
-			stdout, stderr, done, _ := bgShell.GetOutput()
-			combined := stdout
-			if stderr != "" {
-				combined += "\n" + stderr
+	for range ticker.C {
+		stdout, stderr, done, exitErr := bgShell.GetOutput()
+		combined := stdout
+		if stderr != "" {
+			if combined != "" && !strings.HasSuffix(combined, "\n") {
+				combined += "\n"
 			}
-
-			// If we have new output, extract and send the new part.
-			currentLen := len(combined)
-			if currentLen > lastPos {
-				newOutput := combined[lastPos:]
-				// Only send chunks if they have a newline or if the process finished.
-				if done || strings.Contains(newOutput, "\n") {
-					wakeupPrompt := fmt.Sprintf("<monitor_output id=\"%s\">\n%s\n</monitor_output>", bgShell.ID, strings.TrimSpace(newOutput))
-					wakeups.Publish(pubsub.UpdatedEvent, pubsub.WakeupEvent{
-						SessionID: sessionID,
-						Reason:    fmt.Sprintf("Monitor %s output", bgShell.ID),
-						Prompt:    wakeupPrompt,
-					})
-					lastPos = currentLen
-				}
-			}
-
-			// Stop polling if the process exited.
-			if done {
-				wakeups.Publish(pubsub.UpdatedEvent, pubsub.WakeupEvent{
-					SessionID: sessionID,
-					Reason:    fmt.Sprintf("Monitor %s exited", bgShell.ID),
-					Prompt:    fmt.Sprintf("<monitor_exited id=\"%s\" />", bgShell.ID),
-				})
-				return
-			}
+			combined += stderr
 		}
+		output := tail(combined, monitorOutputTail)
+
+		// Report progress at a readable rate; the line recomputes
+		// the elapsed time itself, so output is all that changes.
+		if output != lastReported && (done || time.Since(lastReportAt) >= reportInterval) {
+			monitors.Publish(pubsub.UpdatedEvent, pubsub.MonitorEvent{
+				SessionID:  sessionID,
+				ToolCallID: toolCallID,
+				MonitorID:  bgShell.ID,
+				Started:    started,
+				Output:     output,
+			})
+			lastReported = output
+			lastReportAt = time.Now()
+		}
+
+		// Stop polling when the process exited.
+		if !done {
+			continue
+		}
+
+		status := ""
+		if exitErr != nil {
+			status = shell.Describe(exitErr)
+		}
+		monitors.Publish(pubsub.UpdatedEvent, pubsub.MonitorEvent{
+			SessionID:  sessionID,
+			ToolCallID: toolCallID,
+			MonitorID:  bgShell.ID,
+			Started:    started,
+			Done:       true,
+			ExitStatus: status,
+			Output:     output,
+		})
+		return
 	}
+}
+
+// tail returns the last max bytes of s, starting on a line boundary when one
+// is available.
+func tail(s string, max int) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= max {
+		return s
+	}
+	s = s[len(s)-max:]
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[i+1:]
+	}
+	return "…\n" + s
 }

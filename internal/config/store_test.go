@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -112,31 +113,134 @@ func TestConfigStore_HasConfigField_WorkspaceScopeGuard(t *testing.T) {
 	require.False(t, has)
 }
 
+func TestConfigStore_ShouldOnboard(t *testing.T) {
+	t.Parallel()
+
+	t.Run("fresh install with environment credentials", func(t *testing.T) {
+		t.Parallel()
+
+		providers := csync.NewMap[string, ProviderConfig]()
+		providers.Set("openai", ProviderConfig{APIKey: "env-key"})
+		store := &ConfigStore{
+			config: &Config{Providers: providers},
+		}
+
+		require.True(t, store.ShouldOnboard())
+	})
+
+	t.Run("configured from a global user config", func(t *testing.T) {
+		t.Parallel()
+
+		providers := csync.NewMap[string, ProviderConfig]()
+		providers.Set("openai", ProviderConfig{APIKey: "key"})
+		store := &ConfigStore{
+			config:      &Config{Providers: providers},
+			loadedPaths: []string{GlobalConfigData()},
+		}
+
+		require.False(t, store.ShouldOnboard())
+	})
+
+	t.Run("project config alone does not mark the install onboarded", func(t *testing.T) {
+		t.Parallel()
+
+		providers := csync.NewMap[string, ProviderConfig]()
+		providers.Set("openai", ProviderConfig{APIKey: "env-key"})
+		store := &ConfigStore{
+			config:      &Config{Providers: providers},
+			loadedPaths: []string{"/project/crush.json"},
+		}
+
+		require.True(t, store.ShouldOnboard())
+	})
+
+	t.Run("project config with explicit provider setup marks the install onboarded", func(t *testing.T) {
+		t.Parallel()
+
+		providers := csync.NewMap[string, ProviderConfig]()
+		providers.Set("openai", ProviderConfig{APIKey: "env-key"})
+		store := &ConfigStore{
+			config:             &Config{Providers: providers},
+			loadedPaths:        []string{"/project/crushrc"},
+			configuredFromFile: true,
+		}
+
+		require.False(t, store.ShouldOnboard())
+	})
+
+	t.Run("config file without usable providers", func(t *testing.T) {
+		t.Parallel()
+
+		store := &ConfigStore{
+			config:      &Config{Providers: csync.NewMap[string, ProviderConfig]()},
+			loadedPaths: []string{GlobalConfigData()},
+		}
+
+		require.True(t, store.ShouldOnboard())
+	})
+}
+
 func TestConfigStore_RuntimeOverrides_Independent(t *testing.T) {
 	t.Parallel()
 
 	store1 := &ConfigStore{config: &Config{}}
 	store2 := &ConfigStore{config: &Config{}}
 
-	require.Equal(t, permission.PermissionModeNormal, store1.Overrides().PermissionMode)
-	require.Equal(t, permission.PermissionModeNormal, store2.Overrides().PermissionMode)
+	require.Equal(t, permission.Mode(""), store1.Overrides().PermissionMode)
+	require.Equal(t, permission.Mode(""), store2.Overrides().PermissionMode)
 
-	store1.Overrides().PermissionMode = permission.PermissionModeYolo
+	store1.UpdateOverrides(func(o *RuntimeOverrides) {
+		o.PermissionMode = permission.ModeYeehaw
+	})
 
-	require.Equal(t, permission.PermissionModeYolo, store1.Overrides().PermissionMode)
-	require.Equal(t, permission.PermissionModeNormal, store2.Overrides().PermissionMode)
+	require.Equal(t, permission.ModeYeehaw, store1.Overrides().PermissionMode)
+	require.Equal(t, permission.Mode(""), store2.Overrides().PermissionMode)
 }
 
-func TestConfigStore_RuntimeOverrides_MutableViaPointer(t *testing.T) {
+func TestConfigStore_RuntimeOverrides_ReturnsCopy(t *testing.T) {
 	t.Parallel()
 
 	store := &ConfigStore{config: &Config{}}
+	store.UpdateOverrides(func(o *RuntimeOverrides) {
+		o.EnabledChannels = []string{"a"}
+		o.Prompts = PromptPaths{"coder": "/a.md"}
+		o.Models = map[SelectedModelType]SelectedModel{SelectedModelTypeLarge: {Model: "a"}}
+	})
+
 	overrides := store.Overrides()
+	overrides.PermissionMode = permission.ModeYeehaw
+	overrides.EnabledChannels[0] = "b"
+	overrides.Prompts["coder"] = "/b.md"
+	overrides.Models[SelectedModelTypeLarge] = SelectedModel{Model: "b"}
 
-	require.Equal(t, permission.PermissionModeNormal, overrides.PermissionMode)
+	got := store.Overrides()
+	require.Equal(t, permission.Mode(""), got.PermissionMode)
+	require.Equal(t, []string{"a"}, got.EnabledChannels)
+	require.Equal(t, "/a.md", got.Prompts["coder"])
+	require.Equal(t, "a", got.Models[SelectedModelTypeLarge].Model)
+}
 
-	overrides.PermissionMode = permission.PermissionModeYolo
-	require.Equal(t, permission.PermissionModeYolo, store.Overrides().PermissionMode)
+// Reading overrides while a reload replaces them must not race.
+func TestConfigStore_RuntimeOverrides_ConcurrentReadAndReplace(t *testing.T) {
+	t.Parallel()
+
+	store := &ConfigStore{config: &Config{}}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for range 1000 {
+			store.writeMu.Lock()
+			overrides := store.overrides
+			overrides.EnabledChannels = []string{"server:x"}
+			store.overrides = overrides
+			store.writeMu.Unlock()
+		}
+	})
+	wg.Go(func() {
+		for range 1000 {
+			_ = len(store.Overrides().EnabledChannels)
+		}
+	})
+	wg.Wait()
 }
 
 func TestGlobalWorkspaceDir(t *testing.T) {

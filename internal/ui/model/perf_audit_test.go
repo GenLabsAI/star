@@ -132,7 +132,7 @@ func BenchmarkAuditParts(b *testing.B) {
 		b.ReportAllocs()
 		b.ResetTimer()
 		for b.Loop() {
-			_ = u.Draw(canvas, canvas.Bounds())
+			_ = u.drawBackdrop(canvas, canvas.Bounds())
 		}
 	})
 
@@ -140,7 +140,7 @@ func BenchmarkAuditParts(b *testing.B) {
 		u := auditUI(b, 200)
 		u.beginFrameUpdate()
 		canvas := u.frameCanvas()
-		_ = u.Draw(canvas, canvas.Bounds())
+		_ = u.drawBackdrop(canvas, canvas.Bounds())
 		b.ReportAllocs()
 		b.ResetTimer()
 		for b.Loop() {
@@ -199,7 +199,7 @@ func TestFrameContentMatchesLegacy(t *testing.T) {
 // draw and a full render.
 func fullFrame(u *UI) string {
 	scr := uv.NewScreenBuffer(u.width, u.height)
-	_ = u.Draw(scr, scr.Bounds())
+	_ = u.drawBackdrop(scr, scr.Bounds())
 	return frameContent(scr.Render())
 }
 
@@ -247,7 +247,7 @@ func BenchmarkAuditPartsBottomUp(b *testing.B) {
 			u := auditUI(b, 200)
 			u.beginFrameUpdate()
 			canvas := u.frameCanvas()
-			_ = u.Draw(canvas, canvas.Bounds())
+			_ = u.drawBackdrop(canvas, canvas.Bounds())
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {

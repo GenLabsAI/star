@@ -50,12 +50,12 @@ func newSearchItems(sty *styles.Styles, results []search.Result) []list.Filterab
 
 // Filter returns the filterable value.
 func (s *SearchItem) Filter() string {
-	return s.Result.Snippet
+	return s.Snippet
 }
 
 // ID returns the unique identifier.
 func (s *SearchItem) ID() string {
-	return s.Result.MessageID
+	return s.MessageID
 }
 
 // sanitizeLine makes text safe to draw on a single dialog row.
@@ -82,8 +82,8 @@ func sanitizeLine(text string) string {
 
 // Render returns the string representation of the search item.
 func (s *SearchItem) Render(width int) string {
-	snippet := sanitizeLine(s.Result.Snippet)
-	info := sanitizeLine(s.Result.SessionTitle)
+	snippet := sanitizeLine(s.Snippet)
+	info := sanitizeLine(s.SessionTitle)
 
 	style := s.t.Dialog.NormalItem
 	if s.focused {

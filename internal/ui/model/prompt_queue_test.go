@@ -41,19 +41,43 @@ func TestPromptQueue_SettledPrunedOnNextFetch(t *testing.T) {
 	require.Zero(t, queue.Shown())
 }
 
-// queueWorkspace is a countingWorkspace whose AgentRun enqueues the prompt
-// behind the busy turn, or fails with err.
+// queueWorkspace is a countingWorkspace that records how a prompt reached
+// the agent: steered into the running turn, or submitted as an explicit
+// queue request. A held prompt also joins the server queue the pill
+// fetches, or fails with err.
 type queueWorkspace struct {
 	*countingWorkspace
-	err error
+	err     error
+	steered []string
+	held    []string
+	removed []string
 }
 
 func (w *queueWorkspace) AgentRun(_ context.Context, _ string, prompt string, _ ...message.Attachment) error {
 	if w.err != nil {
 		return w.err
 	}
+	w.steered = append(w.steered, prompt)
+	return nil
+}
+
+func (w *queueWorkspace) AgentRunQueued(_ context.Context, _ string, prompt string, _ ...message.Attachment) error {
+	if w.err != nil {
+		return w.err
+	}
+	w.held = append(w.held, prompt)
 	w.queued = append(w.queued, prompt)
 	return nil
+}
+
+func (w *queueWorkspace) AgentRemoveQueuedPrompt(_ context.Context, _ string, index int) (string, error) {
+	if index < 0 || index >= len(w.queued) {
+		return "", errors.New("no queued message at that position")
+	}
+	prompt := w.queued[index]
+	w.queued = append(w.queued[:index], w.queued[index+1:]...)
+	w.removed = append(w.removed, prompt)
+	return prompt, nil
 }
 
 // newQueueUI returns a UI whose session s1 has a turn in flight.
@@ -68,11 +92,11 @@ func newQueueUI(t *testing.T) (*UI, *queueWorkspace) {
 	return m, ws
 }
 
-// submit sends prompt and runs the submission, returning the
-// agentRunSubmittedMsg without applying it.
+// submit sends prompt as an explicit queue request and runs the
+// submission, returning the agentRunSubmittedMsg without applying it.
 func submit(t *testing.T, m *UI, prompt string) agentRunSubmittedMsg {
 	t.Helper()
-	batch, ok := m.sendMessage(prompt)().(tea.BatchMsg)
+	batch, ok := m.queueMessage(prompt)().(tea.BatchMsg)
 	require.True(t, ok)
 	var submitted *agentRunSubmittedMsg
 	for _, cmd := range batch {
@@ -95,7 +119,7 @@ func fetch(m *UI, ws *queueWorkspace) {
 func TestQueuedPrompt_ShowsOnSubmit(t *testing.T) {
 	m, ws := newQueueUI(t)
 
-	batch := m.sendMessage("next")
+	batch := m.queueMessage("next")
 	require.Equal(t, []string{"next"}, m.promptQueue.Items(), "the pill shows before the agent enqueues")
 
 	// The agent enqueues it; the confirming fetch shows it once.
@@ -200,6 +224,6 @@ func TestQueuedPrompt_EscHelpMatchesQueue(t *testing.T) {
 func TestQueuedPrompt_HiddenNeverShows(t *testing.T) {
 	m, _ := newQueueUI(t)
 
-	_ = m.sendMessageInternal("continue the plan", true)
+	_ = m.sendMessageInternal("continue the plan", true, false)
 	require.Zero(t, m.promptQueue.Shown(), "a hidden prompt stays out of the pill")
 }

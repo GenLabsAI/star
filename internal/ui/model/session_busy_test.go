@@ -39,9 +39,7 @@ type countingWorkspace struct {
 
 	ready          bool
 	agentBusy      bool
-	yolo           bool
 	permMode       permission.Mode
-	skip           bool
 	queued         []string
 	model          workspace.AgentModel
 	lspStates      map[string]workspace.LSPClientInfo
@@ -85,6 +83,8 @@ func (w *countingWorkspace) AgentQueuedPrompts(string) int {
 	return len(w.queued)
 }
 
+func (w *countingWorkspace) AgentRunningBackgroundJobs(string) int { return 0 }
+
 func (w *countingWorkspace) AgentQueuedPromptsList(string) []string {
 	w.queueListCalls++
 	return w.queued
@@ -100,34 +100,11 @@ func (w *countingWorkspace) PermissionSetMode(mode permission.Mode) {
 	w.permMode = mode
 }
 
-func (w *countingWorkspace) PermissionSkipRequests() bool {
-	return w.skip
-}
-
-func (w *countingWorkspace) PermissionSetSkipRequests(skip bool) {
-	w.skip = skip
-}
-
-func (w *countingWorkspace) PermissionSessionSkipRequests(sessionID string) bool {
-	return w.PermissionSessionMode(sessionID).SkipsPrompts()
-}
-
-func (w *countingWorkspace) PermissionSetSessionSkipRequests(sessionID string, skip bool) {
-	mode := permission.ModeNormal
-	if skip {
-		mode = permission.ModeYolo
-	}
-	w.PermissionSetSessionMode(sessionID, mode)
-}
-
 func (w *countingWorkspace) PermissionSessionMode(sessionID string) permission.Mode {
 	if sessionID != "" {
 		if mode, ok := w.sessionModes[sessionID]; ok {
 			return mode
 		}
-	}
-	if w.permMode == "" {
-		return permission.ModeNormal
 	}
 	return w.permMode
 }
@@ -151,8 +128,10 @@ func (w *countingWorkspace) AgentModel() workspace.AgentModel {
 	return w.model
 }
 
-func (w *countingWorkspace) AgentSessionModel(string) workspace.AgentModel {
-	return w.AgentModel()
+// AgentSessionStatus reports the default model, as for a session not yet
+// pinned.
+func (w *countingWorkspace) AgentSessionStatus(string) (bool, workspace.AgentModel) {
+	return w.agentBusy, w.AgentModel()
 }
 
 func (w *countingWorkspace) LSPGetStates() map[string]workspace.LSPClientInfo {
@@ -223,7 +202,7 @@ func (w *countingWorkspace) resetCounters() {
 
 // newBusyUI builds a UI wired to the stub workspace with an active session
 // "s1", enough state for Update to run end to end.
-func newBusyUI(ws *countingWorkspace) *UI {
+func newBusyUI(ws workspace.Workspace) *UI {
 	com := common.DefaultCommon(ws)
 	return &UI{
 		com:         com,
@@ -260,7 +239,7 @@ func pinTTLs(t *testing.T) {
 // invalidation (not startup staleness) can trigger refresh dispatches.
 func warmCaches(m *UI, busy bool) {
 	m.agentBusyCache.set(busy)
-	m.modeCache.set(permission.ModeNormal)
+	m.modeCache.set("")
 	m.agentReady = true
 	m.promptQueueCheckedAt = time.Now()
 	m.lspCheckedAt = time.Now()
@@ -312,7 +291,7 @@ func TestUpdateDoesNotProbeWorkspacePerMessage(t *testing.T) {
 }
 
 // TestReadsNeverProbeWorkspace pins the read side of the invariant: the
-// busy/yolo getters used by render paths serve the memoized value and never
+// busy/mode getters used by render paths serve the memoized value and never
 // probe, so View can never block on HTTP.
 func TestReadsNeverProbeWorkspace(t *testing.T) {
 	pinTTLs(t)
@@ -430,39 +409,39 @@ func TestSessionSwitchRefreshesQueueAndBusy(t *testing.T) {
 	require.Equal(t, []string{"a", "b"}, m.promptQueue.Items())
 }
 
-// TestToggleYoloWritesThroughCache: both permission-mode toggle paths share
+// TestToggleModeWritesThroughCache: both permission-mode toggle paths share
 // toggleMode, which must write the known new value through the cache —
 // no invalidation, no re-probe.
-func TestToggleYoloWritesThroughCache(t *testing.T) {
+func TestToggleModeWritesThroughCache(t *testing.T) {
 	pinTTLs(t)
 
-	ws := &countingWorkspace{ready: true, permMode: permission.ModeNormal}
+	ws := &countingWorkspace{ready: true}
 	m := newBusyUI(ws)
 
-	got := m.toggleMode(permission.ModeYolo)
+	got := m.toggleMode(permission.ModeSysadmin)
 	require.True(t, got)
 	require.Equal(t, 1, ws.permSetCalls)
 	readsAfterToggle := ws.permCalls
 	require.Equal(t, 1, readsAfterToggle, "toggle reads the authoritative value exactly once")
 
-	require.Equal(t, permission.ModeYolo, m.permModeCached(), "the new value must be served from the cache")
+	require.Equal(t, permission.ModeSysadmin, m.permModeCached(), "the new value must be served from the cache")
 	require.True(t, m.modeCache.fresh(busyCacheTTL), "write-through must stamp the cache fresh")
 	m.permModeCached()
 	require.Equal(t, readsAfterToggle, ws.permCalls, "reads after the toggle must not re-probe")
 
-	got = m.toggleMode(permission.ModeYolo)
+	got = m.toggleMode(permission.ModeSysadmin)
 	require.False(t, got)
-	require.Equal(t, permission.ModeNormal, m.permModeCached())
+	require.Empty(t, m.permModeCached(), "toggling the active mode off returns to plain coding")
 }
 
-// TestLocalYoloToggleSupersedesInFlightProbe pins the generation bump in
+// TestLocalModeToggleSupersedesInFlightProbe pins the generation bump in
 // toggleMode: a busy/permission probe dispatched before the toggle carries
 // the old generation. Without advancing busyFetchGen its stale result would
 // land with a still-matching generation and clobber the just-toggled value.
-func TestLocalYoloToggleSupersedesInFlightProbe(t *testing.T) {
+func TestLocalModeToggleSupersedesInFlightProbe(t *testing.T) {
 	pinTTLs(t)
 
-	ws := &countingWorkspace{ready: true, permMode: permission.ModeNormal}
+	ws := &countingWorkspace{ready: true}
 	m := newBusyUI(ws)
 	warmCaches(m, false)
 
@@ -470,15 +449,15 @@ func TestLocalYoloToggleSupersedesInFlightProbe(t *testing.T) {
 	m.busyFetchInFlight = true
 	staleGen := m.busyFetchGen
 
-	require.True(t, m.toggleMode(permission.ModeYolo))
+	require.True(t, m.toggleMode(permission.ModeSysadmin))
 	require.NotEqual(t, staleGen, m.busyFetchGen,
 		"toggle must advance the busy generation to supersede in-flight probes")
-	require.Equal(t, permission.ModeYolo, m.permModeCached(), "toggle must write the new value through the cache")
+	require.Equal(t, permission.ModeSysadmin, m.permModeCached(), "toggle must write the new value through the cache")
 
-	// The stale probe (old generation, old mode=normal) lands.
+	// The stale probe (old generation, old plain mode) lands.
 	m.busyFetchInFlight = true
-	cmds := m.applyBusyState(busyStateMsg{gen: staleGen, mode: permission.ModeNormal})
-	require.Equal(t, permission.ModeYolo, m.permModeCached(),
+	cmds := m.applyBusyState(busyStateMsg{gen: staleGen, mode: ""})
+	require.Equal(t, permission.ModeSysadmin, m.permModeCached(),
 		"stale probe must not overwrite the freshly toggled value")
 	require.NotEmpty(t, cmds, "stale probe must re-dispatch an authoritative refresh")
 	require.True(t, m.busyFetchInFlight, "re-dispatched refresh must be in flight")
@@ -525,7 +504,8 @@ func TestCancelAgentClearsQueueFromCachedCount(t *testing.T) {
 	ws.resetCounters()
 
 	cmd := m.cancelAgent()
-	require.Nil(t, cmd)
+	require.Contains(t, statusText(t, cmd), "Cleared 1 queued message",
+		"clearing a queue tells the user what it dropped")
 	require.Equal(t, 1, ws.clearQueueCalls, "esc with a queue must clear it")
 	require.Zero(t, ws.queuedCalls, "the decision must use the cached count, not a probe")
 	require.Zero(t, ws.queueListCalls, "the decision must use the cached count, not a probe")
@@ -593,17 +573,17 @@ func TestSetSessionMessagesGatesAnimationsOnBusy(t *testing.T) {
 	// animation clock so the ghost spinner stays still.
 	cmd := m.setSessionMessages(msgs)
 	require.Nil(t, cmd, "setSessionMessages must not start animations when agent is idle")
-	require.False(t, m.chat.animAllowed, "an idle session reload must freeze the animation clock")
-	require.Nil(t, m.chat.EnsureAnimating(), "a frozen clock must not arm while idle")
-	require.False(t, m.chat.animRunning)
+	require.True(t, m.animClock.frozen, "an idle session reload must freeze the animation clock")
+	require.Nil(t, m.ensureAnimating(), "a frozen clock must not arm while idle")
+	require.False(t, m.animClock.running)
 
 	// When the agent is busy, the clock may run for the same message.
 	warmCaches(m, true)
 	cmd = m.setSessionMessages(msgs)
 	require.Nil(t, cmd, "setSessionMessages must not arm the clock itself")
-	require.True(t, m.chat.animAllowed, "setSessionMessages must allow animations when agent is busy")
-	require.NotNil(t, m.chat.EnsureAnimating(), "a visible spinning message must arm the clock")
-	require.True(t, m.chat.animRunning)
+	require.False(t, m.animClock.frozen, "setSessionMessages must allow animations when agent is busy")
+	require.NotNil(t, m.ensureAnimating(), "a visible spinning message must arm the clock")
+	require.True(t, m.animClock.running)
 }
 
 // TestBusyProbeReEnablesFrozenAnimationClock pins the boot race: a session
@@ -635,21 +615,21 @@ func TestBusyProbeReEnablesFrozenAnimationClock(t *testing.T) {
 	require.False(t, m.isAgentBusy(), "boot: the memoized busy state is not populated yet")
 	cmd := m.setSessionMessages(msgs)
 	require.Nil(t, cmd)
-	require.False(t, m.chat.animAllowed, "the boot reload must freeze the clock off the unpopulated cache")
-	require.Nil(t, m.chat.EnsureAnimating(), "the frozen clock must not arm")
-	require.False(t, m.chat.animRunning)
+	require.True(t, m.animClock.frozen, "the boot reload must freeze the clock off the unpopulated cache")
+	require.Nil(t, m.ensureAnimating(), "the frozen clock must not arm")
+	require.False(t, m.animClock.running)
 
 	// The authoritative probe lands: the agent is busy. The gate must
 	// re-open so the visible spinner ticks.
 	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, ready: true, agentBusy: true})
-	require.True(t, m.chat.animAllowed, "a busy probe must re-enable the animation gate")
-	require.NotNil(t, m.chat.EnsureAnimating(), "a visible spinning item must arm the clock once allowed")
-	require.True(t, m.chat.animRunning)
+	require.False(t, m.animClock.frozen, "a busy probe must re-enable the animation gate")
+	require.NotNil(t, m.ensureAnimating(), "a visible spinning item must arm the clock once allowed")
+	require.True(t, m.animClock.running)
 
 	// An idle probe must not re-freeze the clock on its own: the ghost
 	// guard belongs to the session reload, not to the probe.
 	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, ready: true, agentBusy: false})
-	require.True(t, m.chat.animAllowed, "an idle probe must leave the gate alone")
+	require.False(t, m.animClock.frozen, "an idle probe must leave the gate alone")
 }
 
 // TestStaleBusyRefreshDiscardedAndReDispatched pins the generation guard for
@@ -798,6 +778,85 @@ func TestBusyRefreshCarriesReadyAndModel(t *testing.T) {
 	require.Equal(t, "test-model", sel.ModelCfg.Model, "the probe must land the model in the cache")
 }
 
+// statusWorkspace answers the busy probe's agent questions in one call, as
+// the client/server workspace does.
+type statusWorkspace struct {
+	countingWorkspace
+	status             workspace.AgentStatus
+	statusCalls        int
+	sessionStatusCalls int
+}
+
+func (w *statusWorkspace) AgentStatus() workspace.AgentStatus {
+	w.statusCalls++
+	return w.status
+}
+
+func (w *statusWorkspace) AgentSessionStatus(string) (bool, workspace.AgentModel) {
+	w.sessionStatusCalls++
+	return w.status.Busy, w.status.Model
+}
+
+// TestBusyRefreshUsesSingleAgentStatus: a workspace that reports the
+// agent's status in one round trip is asked once per probe instead of
+// once each for readiness, busy state and model.
+func TestBusyRefreshUsesSingleAgentStatus(t *testing.T) {
+	pinTTLs(t)
+
+	ws := &statusWorkspace{status: workspace.AgentStatus{
+		Busy:  true,
+		Model: workspace.AgentModel{ModelCfg: config.SelectedModel{Model: "test-model", Provider: "prov"}},
+	}}
+	m := newBusyUI(ws)
+
+	_, cmd := m.Update(plainMsg{}) // stale caches: the backstop dispatches
+	runCmds(m, cmd)
+
+	require.Equal(t, 1, ws.statusCalls)
+	require.LessOrEqual(t, ws.sessionStatusCalls, 1)
+	require.Zero(t, ws.agentBusyCalls)
+	require.Zero(t, ws.modelCalls)
+	require.True(t, m.agentReady)
+	sel := m.selectedLargeModel()
+	require.NotNil(t, sel)
+	require.Equal(t, "test-model", sel.ModelCfg.Model)
+}
+
+// sessionModelWorkspace runs its session on a model off the default.
+type sessionModelWorkspace struct {
+	statusWorkspace
+	sessionModel workspace.AgentModel
+}
+
+func (w *sessionModelWorkspace) AgentSessionStatus(string) (bool, workspace.AgentModel) {
+	return false, w.sessionModel
+}
+
+// TestBusyRefreshShowsSessionModel: the probe reports the current session's
+// model in place of the default while keeping the workspace's agent, so
+// the input mode still follows it.
+func TestBusyRefreshShowsSessionModel(t *testing.T) {
+	pinTTLs(t)
+
+	ws := &sessionModelWorkspace{
+		statusWorkspace: statusWorkspace{status: workspace.AgentStatus{Model: workspace.AgentModel{
+			Agent:    config.AgentPlan,
+			ModelCfg: config.SelectedModel{Model: "default-model", Provider: "prov"},
+		}}},
+		sessionModel: workspace.AgentModel{ModelCfg: config.SelectedModel{Model: "session-model", Provider: "prov"}},
+	}
+	m := newBusyUI(ws)
+
+	_, cmd := m.Update(plainMsg{}) // stale caches: the backstop dispatches
+	runCmds(m, cmd)
+
+	sel := m.selectedLargeModel()
+	require.NotNil(t, sel)
+	require.Equal(t, "session-model", sel.ModelCfg.Model)
+	require.Equal(t, config.AgentPlan, sel.Agent)
+	require.Equal(t, uiInputModePlan, m.mode)
+}
+
 // TestAgentModelChangedRefreshesModel: after a model change
 // (selection/thinking/reasoning cmds sequence agentModelChangedCmd), the
 // handler must re-fetch ready/model off-thread — no synchronous probe — and
@@ -907,35 +966,32 @@ func TestLSPEventRefreshIsOffThreadAndDeduped(t *testing.T) {
 	require.Equal(t, 2, ws.lspStateCalls, "one fetch plus the queued re-fetch")
 }
 
-// TestRemoteYoloToggleUpdatesEditorPrompt pins the second fix: when an
-// asynchronous busy-state refresh reports a yolo mode different from the
+// TestRemoteModeToggleUpdatesEditorPrompt pins the second fix: when an
+// asynchronous busy-state refresh reports a named mode different from the
 // cached one (a remote toggle), applyBusyState must update the textarea
 // prompt function too, not just the cache — otherwise the prompt icon/style
 // keeps rendering the old mode.
-func TestRemoteYoloToggleUpdatesEditorPrompt(t *testing.T) {
+func TestRemoteModeToggleUpdatesEditorPrompt(t *testing.T) {
 	pinTTLs(t)
 
 	ws := &countingWorkspace{ready: true}
 	m := newBusyUI(ws)
 	m.textarea.Focus()
 	m.textarea.SetWidth(40)
-	m.yoloCache.set(false)
-	m.modeCache.set(permission.ModeNormal)
-	m.setEditorPrompt(permission.ModeNormal)
-	normalPrompt := ansi.Strip(m.textarea.View())
+	m.modeCache.set("")
+	m.setEditorPrompt("")
+	plainPrompt := ansi.Strip(m.textarea.View())
 
-	// A remote toggle flips yolo on; delivered via an off-thread refresh.
-	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, mode: permission.ModeYolo})
-	require.Equal(t, permission.ModeYolo, m.permModeCached(), "the refresh must write the new mode through the cache")
-	yoloPrompt := ansi.Strip(m.textarea.View())
-	require.NotEqual(t, normalPrompt, yoloPrompt,
-		"a remote yolo toggle must change the rendered editor prompt")
-	require.Contains(t, yoloPrompt, "!",
-		"the yolo prompt icon must render after a remote toggle")
+	// A remote toggle picks sysadmin; delivered via an off-thread refresh.
+	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, mode: permission.ModeSysadmin})
+	require.Equal(t, permission.ModeSysadmin, m.permModeCached(), "the refresh must write the new mode through the cache")
+	sysadminPrompt := ansi.Strip(m.textarea.View())
+	require.NotEqual(t, plainPrompt, sysadminPrompt,
+		"a remote mode toggle must change the rendered editor prompt")
 
-	// Flipping back off must restore the normal prompt.
-	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, mode: permission.ModeNormal})
-	require.Equal(t, permission.ModeNormal, m.permModeCached())
-	require.Equal(t, normalPrompt, ansi.Strip(m.textarea.View()),
-		"toggling yolo off must restore the normal editor prompt")
+	// Flipping back off must restore the plain prompt.
+	m.applyBusyState(busyStateMsg{gen: m.busyFetchGen, mode: ""})
+	require.Empty(t, m.permModeCached())
+	require.Equal(t, plainPrompt, ansi.Strip(m.textarea.View()),
+		"toggling the named mode off must restore the plain editor prompt")
 }

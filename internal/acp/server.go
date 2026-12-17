@@ -34,10 +34,17 @@ func NewServer(ctx context.Context) *Server {
 func (s *Server) Run(agent *Agent) error {
 	s.agent = agent
 	slog.Info("Starting ACP server")
+	// Record the sessions this desktop client shows before any request
+	// arrives, so the terminal never repeats a notice Paseo sends.
+	agent.enablePresence()
 
-	conn := acp.NewAgentSideConnection(agent, os.Stdout, os.Stdin)
+	// The pinned ACP library has no `session/fork` method, so the bridge
+	// answers that one call and passes everything else through untouched.
+	bridge := newForkBridge(agent, os.Stdout)
+	conn := acp.NewAgentSideConnection(agent, bridge, bridge.reader())
 	conn.SetLogger(slog.Default())
 	agent.SetAgentConnection(conn)
+	go bridge.Run(os.Stdin)
 
 	select {
 	case <-conn.Done():

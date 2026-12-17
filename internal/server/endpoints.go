@@ -38,6 +38,14 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Tags("system").
 			Handle(c.handleGetConfig),
 
+		apigen.Delete("/v1/workspaces/{id}/agent/sessions/{sid}/summarize").
+			Summary("Undo a session compaction").
+			Tags("agent").
+			PathParam("id", "Workspace ID").
+			PathParam("sid", "Session ID").
+			Description("Restores the messages the session's latest checkpoint replaced and discards the checkpoint. A session with nothing to undo reports an error.").
+			Fails(400, 404, 500).
+			Handle(c.handleDeleteWorkspaceAgentSessionSummarize),
 		apigen.Delete("/v1/clients/{client_id}").
 			Summary("Retire a client").
 			Description("Releases every claim the client holds.").
@@ -161,13 +169,15 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 				"question prompts are scoped to the session the client currently "+
 				"views (see POST current-session): they are only delivered to clients "+
 				"viewing the session that raised them, and clients viewing no session "+
-				"receive none. All other events are workspace-wide. A client that "+
+				"receive none. Terminal calls go to one client that hosts terminals "+
+				"(terminal_host=1), and all other events are workspace-wide. A client that "+
 				"falls so far behind that events are dropped for it has its stream "+
 				"closed; it should reconnect, re-report its current session, which "+
 				"re-delivers pending prompts, and re-read the state it shows.").
 			Tags("workspaces").
 			PathParam("id", "Workspace ID").
 			RequiredQueryParam("client_id", "Client ID (UUID)").
+			QueryParam("terminal_host", "1 when the client runs a TUI that can open the agent's interactive terminals").
 			SSE().
 			Fails(400, 404, 500).
 			Handle(c.handleGetWorkspaceEvents),
@@ -302,6 +312,15 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Fails(404, 500).
 			Handle(c.handleGetWorkspaceLSPDiagnostics),
 
+		apigen.Get("/v1/workspaces/{id}/lsps/{lsp}/diagnostic-counts").
+			Summary("Get LSP diagnostic counts by severity").
+			Tags("lsp").
+			PathParam("id", "Workspace ID").
+			PathParam("lsp", "LSP client name").
+			Responds(proto.LSPDiagnosticCounts{}).
+			Fails(404, 500).
+			Handle(c.handleGetWorkspaceLSPDiagnosticCounts),
+
 		apigen.Post("/v1/workspaces/{id}/lsps/start").
 			Summary("Start LSP server").
 			Tags("lsp").
@@ -325,6 +344,14 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Fails(400, 404, 500).
 			Handle(c.handlePostWorkspacePermissionsMode),
 
+		apigen.Get("/v1/workspaces/{id}/permissions/mode").
+			Summary("Get permission mode").
+			Tags("permissions").
+			PathParam("id", "Workspace ID").
+			Responds(proto.PermissionSetModeRequest{}).
+			Fails(404, 500).
+			Handle(c.handleGetWorkspacePermissionsMode),
+
 		apigen.Post("/v1/workspaces/{id}/permissions/grant").
 			Summary("Grant permission").
 			Tags("permissions").
@@ -333,18 +360,6 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Responds(proto.PermissionGrantResponse{}).
 			Fails(400, 404, 500).
 			Handle(c.handlePostWorkspacePermissionsGrant),
-
-		apigen.Post("/v1/workspaces/{id}/sessions/{sid}/auto-approve").
-			Summary("Auto-approve a session's permissions").
-			Description("Grants every permission request the session raises from "+
-				"now on without prompting, as `crush run` does for its own session. "+
-				"Other sessions keep prompting. The approval lasts while the "+
-				"workspace is hosted.").
-			Tags("permissions").
-			PathParam("id", "Workspace ID").
-			PathParam("sid", "Session ID").
-			Fails(404, 500).
-			Handle(c.handlePostWorkspaceSessionAutoApprove),
 
 		apigen.Post("/v1/workspaces/{id}/questions/answer").
 			Summary("Answer question batch").
@@ -402,6 +417,17 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Fails(400, 404, 500).
 			Handle(c.handlePostWorkspaceSSHCancel),
 
+		apigen.Post("/v1/workspaces/{id}/terminal/result").
+			Summary("Answer terminal call").
+			Description("Resolves a terminal call the agent forwarded to the calling client.").
+			Tags("terminal").
+			PathParam("id", "Workspace ID").
+			RequiredQueryParam("client_id", "Client ID (UUID)").
+			Accepts(proto.TerminalResult{}).
+			Responds(proto.TerminalResponse{}).
+			Fails(400, 404, 500).
+			Handle(c.handlePostWorkspaceTerminalResult),
+
 		apigen.Get("/v1/workspaces/{id}/agent").
 			Summary("Get agent info").
 			Tags("agent").
@@ -447,6 +473,16 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Fails(400, 404, 409, 500).
 			Handle(c.handlePostWorkspaceAgentMain),
 
+		apigen.Post("/v1/workspaces/{id}/agent/sessions/{sid}/model").
+			Summary("Set session model").
+			Description("Pins a session to a model selection, applying from its next turn without changing the default for other sessions.").
+			Tags("agent").
+			PathParam("id", "Workspace ID").
+			PathParam("sid", "Session ID").
+			Accepts(proto.AgentSetSessionModelRequest{}).
+			Fails(400, 404, 500).
+			Handle(c.handlePostWorkspaceSessionModel),
+
 		apigen.Get("/v1/workspaces/{id}/agent/sessions/{sid}").
 			Summary("Get agent session").
 			Tags("agent").
@@ -474,6 +510,16 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Fails(404, 500).
 			Handle(c.handleGetWorkspaceAgentSessionPromptQueued),
 
+		apigen.Get("/v1/workspaces/{id}/agent/sessions/{sid}/jobs/running").
+			Summary("Get running background jobs").
+			Description("Returns the number of background shells the agent has running for the session's tree.").
+			Tags("agent").
+			PathParam("id", "Workspace ID").
+			PathParam("sid", "Session ID").
+			Responds(0).
+			Fails(404, 500).
+			Handle(c.handleGetWorkspaceAgentSessionRunningJobs),
+
 		apigen.Get("/v1/workspaces/{id}/agent/sessions/{sid}/prompts/list").
 			Summary("List queued prompts").
 			Tags("agent").
@@ -491,6 +537,17 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Fails(404, 500).
 			Handle(c.handlePostWorkspaceAgentSessionPromptClear),
 
+		apigen.Post("/v1/workspaces/{id}/agent/sessions/{sid}/prompts/remove").
+			Summary("Remove a queued prompt").
+			Description("Removes one queued prompt by the position the user sees and returns its text.").
+			Tags("agent").
+			PathParam("id", "Workspace ID").
+			PathParam("sid", "Session ID").
+			Accepts(proto.QueuedPromptRemoveRequest{}).
+			Responds(proto.QueuedPromptRemoveResponse{}).
+			Fails(400, 404, 500).
+			Handle(c.handlePostWorkspaceAgentSessionPromptRemove),
+
 		apigen.Post("/v1/workspaces/{id}/agent/sessions/{sid}/notes").
 			Summary("Add a note for the next prompt").
 			Description("Keeps text for the session's next prompt, which the agent reads "+
@@ -507,8 +564,41 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Tags("agent").
 			PathParam("id", "Workspace ID").
 			PathParam("sid", "Session ID").
-			Fails(404, 500).
+			Description("The request body is optional, and so is its emphasis. A body left empty, or an instructions field left empty, keeps the default summarization.").
+			Accepts(proto.SessionSummarizeRequest{}).
+			Fails(400, 404, 500).
 			Handle(c.handlePostWorkspaceAgentSessionSummarize),
+
+		apigen.Post("/v1/workspaces/{id}/agent/sessions/{sid}/summarize/preview").
+			Summary("Preview a session compaction").
+			Tags("agent").
+			PathParam("id", "Workspace ID").
+			PathParam("sid", "Session ID").
+			Description("Writes a checkpoint without adopting it. The session keeps its full history until the preview is accepted. The request body and its instructions are optional.").
+			Accepts(proto.SessionSummarizeRequest{}).
+			Responds(proto.SummarizePreview{}).
+			Fails(400, 404, 500).
+			Handle(c.handlePostWorkspaceAgentSessionSummarizePreview),
+
+		apigen.Post("/v1/workspaces/{id}/agent/sessions/{sid}/summarize/preview/accept").
+			Summary("Accept a previewed compaction").
+			Tags("agent").
+			PathParam("id", "Workspace ID").
+			PathParam("sid", "Session ID").
+			Description("Adopts a checkpoint written by a preview. The body is the preview exactly as the server returned it.").
+			Accepts(proto.SummarizePreview{}).
+			Fails(400, 404, 500).
+			Handle(c.handlePostWorkspaceAgentSessionSummarizePreviewAccept),
+
+		apigen.Delete("/v1/workspaces/{id}/agent/sessions/{sid}/summarize/preview/{cid}").
+			Summary("Discard a previewed compaction").
+			Tags("agent").
+			PathParam("id", "Workspace ID").
+			PathParam("sid", "Session ID").
+			PathParam("cid", "Checkpoint ID").
+			Description("Throws away a checkpoint written by a preview and leaves the session unchanged.").
+			Fails(400, 404, 500).
+			Handle(c.handleDeleteWorkspaceAgentSessionSummarizePreview),
 
 		apigen.Post("/v1/workspaces/{id}/agent/sessions/{sid}/shell").
 			Summary("Run shell command").
@@ -520,6 +610,16 @@ func (c *controllerV1) endpoints() []apigen.Endpoint {
 			Responds(proto.ShellCommandResponse{}).
 			Fails(400, 404, 500).
 			Handle(c.handlePostWorkspaceAgentSessionShell),
+
+		apigen.Post("/v1/workspaces/{id}/agent/sessions/{sid}/shell/record").
+			Summary("Record shell command").
+			Description("Stores a shell command the user ran on the client's machine as a message in the session.").
+			Tags("agent").
+			PathParam("id", "Workspace ID").
+			PathParam("sid", "Session ID").
+			Accepts(proto.ShellCommandRecord{}).
+			Fails(400, 404, 500).
+			Handle(c.handlePostWorkspaceAgentSessionShellRecord),
 
 		apigen.Get("/v1/workspaces/{id}/agent/default-small-model").
 			Summary("Get default small model").

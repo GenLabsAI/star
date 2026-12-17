@@ -1,0 +1,138 @@
+diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
+index 3b378e8..25c3fbb 100644
+--- a/packages/desktop/electron-builder.yml
++++ b/packages/desktop/electron-builder.yml
+@@ -1,9 +1,9 @@
+ npmRebuild: false
+ appId: sh.paseo.desktop
+-productName: Paseo
+-executableName: Paseo
++productName: Star Desktop
++executableName: Star Desktop
+ protocols:
+-  - name: Paseo agent link
++  - name: Star Desktop agent link
+     schemes:
+       - paseo
+ afterPack: ./scripts/after-pack.js
+@@ -40,7 +40,7 @@ publish:
+   owner: getpaseo
+   repo: paseo
+ mac:
+-  artifactName: "Paseo-${version}-${arch}.${ext}"
++  artifactName: "Star-Desktop-${version}-${arch}.${ext}"
+   minimumSystemVersion: "13.0.0"
+   category: public.app-category.developer-tools
+   # An Icon Composer document, compiled by Xcode's actool (26 or later) at build time.
+@@ -64,9 +64,9 @@ dmg:
+ linux:
+   category: Development
+   icon: assets
+-  artifactName: "Paseo-${version}-${arch}.${ext}"
++  artifactName: "Star-Desktop-${version}-${arch}.${ext}"
+   maintainer: "Mohamed Boudra <hello@moboudra.com>"
+-  vendor: "Paseo"
++  vendor: "Star Desktop"
+   extraResources:
+     - from: bin/paseo
+       to: bin/paseo
+@@ -86,15 +86,15 @@ rpm:
+     - "--rpm-rpmbuild-define=_build_id_links none"
+ appImage:
+   # A nonempty argument list replaces builder's hardcoded --no-sandbox default.
+-  executableArgs: ["--class=Paseo"]
++  executableArgs: ["--class=Star-Desktop"]
+   # Keep the AppImage filename stable across versions (no ${version}) so
+   # electron-updater overwrites the file in place instead of renaming it to a new
+   # versioned path. A rename orphans the old binary, breaks desktop shortcuts, and
+   # dangles the ~/.local/bin/paseo CLI symlink, which points at $APPIMAGE. The
+   # version stays discoverable via the release tag and the in-app version.
+-  artifactName: "Paseo-${arch}.${ext}"
++  artifactName: "Star-Desktop-${arch}.${ext}"
+ win:
+-  artifactName: "Paseo-Setup-${version}-${arch}.${ext}"
++  artifactName: "Star-Desktop-Setup-${version}-${arch}.${ext}"
+   icon: assets/icon.ico
+   extraResources:
+     - from: bin/paseo.cmd
+diff --git a/packages/desktop/package.json b/packages/desktop/package.json
+index 66e12eb..e82a7e6 100644
+--- a/packages/desktop/package.json
++++ b/packages/desktop/package.json
+@@ -2,7 +2,7 @@
+   "name": "@getpaseo/desktop",
+   "version": "0.20.2",
+   "private": true,
+-  "description": "Paseo desktop app (Electron wrapper)",
++  "description": "Star Desktop app (Electron wrapper)",
+   "homepage": "https://paseo.sh",
+   "license": "Apache-2.0",
+   "author": {
+@@ -15,7 +15,7 @@
+   },
+   "main": "dist/main.js",
+   "scripts": {
+-    "build": "npm --prefix ../.. run build:server:clean && npm run build:main && electron-builder --config electron-builder.yml",
++    "build": "node ../../assets/brand/build-app-icons.mjs && npm --prefix ../.. run build:server:clean && npm run build:main && electron-builder --config electron-builder.yml",
+     "build:main": "tsc -p tsconfig.json",
+     "capture-harness": "npm run build:main && ./capture-harness/run.sh",
+     "dev": "./scripts/dev.sh",
+@@ -47,5 +47,5 @@
+     "vitest": "^4.1.6",
+     "wait-on": "8.0.5"
+   },
+-  "desktopName": "Paseo.desktop"
++  "desktopName": "star-desktop.desktop"
+ }
+diff --git a/packages/desktop/scripts/after-pack.js b/packages/desktop/scripts/after-pack.js
+index 9826a6a..d9b5f87 100644
+--- a/packages/desktop/scripts/after-pack.js
++++ b/packages/desktop/scripts/after-pack.js
+@@ -5,7 +5,7 @@ const { smokePackagedDesktopApp } = require("../e2e/packaged-app-smoke.js");
+ 
+ const { installLinuxLauncher } = require("./linux-sandbox");
+ 
+-const EXECUTABLE_NAME = "Paseo";
++const EXECUTABLE_NAME = "Star Desktop";
+ 
+ // electron-builder arch enum → Node.js arch string
+ const ARCH_MAP = { 0: "ia32", 1: "x64", 2: "armv7l", 3: "arm64", 4: "universal" };
+diff --git a/packages/desktop/scripts/after-sign.js b/packages/desktop/scripts/after-sign.js
+index 25a0a14..7de32b8 100644
+--- a/packages/desktop/scripts/after-sign.js
++++ b/packages/desktop/scripts/after-sign.js
+@@ -2,7 +2,7 @@ const path = require("node:path");
+ 
+ const { smokePackagedDesktopApp } = require("../e2e/packaged-app-smoke.js");
+ 
+-const EXECUTABLE_NAME = "Paseo";
++const EXECUTABLE_NAME = "Star Desktop";
+ 
+ exports.default = async function afterSign(context) {
+   if (process.env.PASEO_DESKTOP_SMOKE !== "1") {
+diff --git a/packages/desktop/src/main.ts b/packages/desktop/src/main.ts
+index d227ae3..fbd08ae 100644
+--- a/packages/desktop/src/main.ts
++++ b/packages/desktop/src/main.ts
+@@ -135,7 +135,7 @@ const DEV_SERVER_URL = process.env.EXPO_DEV_URL ?? "http://localhost:8081";
+ const APP_SCHEME = "paseo";
+ const PASEO_DEBUG = process.env.PASEO_DEBUG === "1";
+ const DISABLE_SINGLE_INSTANCE_LOCK = process.env.PASEO_DISABLE_SINGLE_INSTANCE_LOCK === "1";
+-const APP_NAME = process.env.PASEO_TEST_APP_NAME?.trim() || "Paseo";
++const APP_NAME = process.env.PASEO_TEST_APP_NAME?.trim() || "Star Desktop";
+ const DESKTOP_WINDOW_CHROME_MODE = resolveDesktopWindowChromeMode({
+   platform: process.platform,
+   override: process.env.PASEO_DESKTOP_WINDOW_CONTROLS,
+diff --git a/packages/desktop/src/window/window-manager.ts b/packages/desktop/src/window/window-manager.ts
+index aec1a85..64b1209 100644
+--- a/packages/desktop/src/window/window-manager.ts
++++ b/packages/desktop/src/window/window-manager.ts
+@@ -328,7 +328,7 @@ export interface StandardContextMenuOptions {
+ 
+ function getContextMenuOpenLinkLabel(kind: "web" | "external-protocol" | "internal"): string {
+   if (kind === "internal") {
+-    return "Open Link in Paseo";
++    return "Open Link in Star Desktop";
+   }
+   if (kind === "external-protocol") {
+     return "Open Link in External App";

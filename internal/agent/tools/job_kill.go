@@ -27,7 +27,7 @@ type JobKillResponseMetadata struct {
 	Description string `json:"description"`
 }
 
-func NewJobKillTool() fantasy.AgentTool {
+func NewJobKillTool(jobs BackgroundJobs) fantasy.AgentTool {
 	return fantasy.NewAgentTool(
 		JobKillToolName,
 		jobKillDescription,
@@ -38,7 +38,11 @@ func NewJobKillTool() fantasy.AgentTool {
 
 			bgManager := shell.GetBackgroundShellManager()
 
-			bgShell, ok := bgManager.Get(params.ShellID)
+			scope, err := jobs.Scope(ctx)
+			if err != nil {
+				return fantasy.NewTextErrorResponse(err.Error()), nil
+			}
+			bgShell, ok := bgManager.Lookup(scope, params.ShellID)
 			if !ok {
 				return fantasy.NewTextErrorResponse(fmt.Sprintf("background shell not found: %s", params.ShellID)), nil
 			}
@@ -53,17 +57,17 @@ func NewJobKillTool() fantasy.AgentTool {
 			// outlives the kill (a detached child holding its output pipe
 			// open) would otherwise block this tool, and a tool that ignores
 			// cancellation leaves the turn stuck with no way to stop it.
-			err := bgManager.KillContext(ctx, params.ShellID)
+			err = bgManager.KillContext(ctx, params.ShellID)
 			if err != nil && !errors.Is(err, shell.ErrJobStillRunning) {
 				return fantasy.NewTextErrorResponse(err.Error()), nil
 			}
 
 			result := fmt.Sprintf("Background shell %s terminated successfully", params.ShellID)
 			if err != nil {
-				// The job is untracked and was signalled; only its exit is
-				// unconfirmed. Reporting this as a failure would send the
-				// model chasing a job that no longer exists.
-				result = fmt.Sprintf("Background shell %s was signalled to stop and is no longer tracked; some of its processes have not exited yet", params.ShellID)
+				// The job was signalled; only its exit is unconfirmed. Reporting
+				// this as a failure would send the model chasing a job it
+				// cannot stop any harder.
+				result = fmt.Sprintf("Background shell %s was signalled to stop; some of its processes have not exited yet", params.ShellID)
 			}
 			return fantasy.WithResponseMetadata(fantasy.NewTextResponse(result), metadata), nil
 		},

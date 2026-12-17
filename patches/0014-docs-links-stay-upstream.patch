@@ -1,0 +1,145 @@
+diff --git a/packages/app/src/agent-skills/index.tsx b/packages/app/src/agent-skills/index.tsx
+index 0a3b9d5..1de0802 100644
+--- a/packages/app/src/agent-skills/index.tsx
++++ b/packages/app/src/agent-skills/index.tsx
+@@ -23,7 +23,7 @@ const OP_KIND_ORDER: Record<AgentSkillOperation["kind"], number> = {
+   delete: 2,
+ };
+ const ThemedSettings = withUnistyles(Settings2);
+-const SKILLS_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++const SKILLS_DOCS_URL = "https://paseo.sh/docs/skills";
+ const mutedMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
+ 
+ function formatUpdateMessage(ops: readonly AgentSkillOperation[], t: TFunction): string {
+diff --git a/packages/app/src/desktop/components/desktop-updates-section.tsx b/packages/app/src/desktop/components/desktop-updates-section.tsx
+index 7e8ee91..f19afc0 100644
+--- a/packages/app/src/desktop/components/desktop-updates-section.tsx
++++ b/packages/app/src/desktop/components/desktop-updates-section.tsx
+@@ -484,7 +484,7 @@ export function LocalDaemonSection() {
+   );
+ }
+ 
+-const ADVANCED_DAEMON_SETTINGS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++const ADVANCED_DAEMON_SETTINGS_URL = "https://paseo.sh/docs/updates";
+ 
+ const styles = StyleSheet.create((theme) => ({
+   actionGroup: {
+diff --git a/packages/app/src/desktop/components/integrations-section.tsx b/packages/app/src/desktop/components/integrations-section.tsx
+index 4edf4d3..2c47247 100644
+--- a/packages/app/src/desktop/components/integrations-section.tsx
++++ b/packages/app/src/desktop/components/integrations-section.tsx
+@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
+ import { useCliInstall } from "@/desktop/hooks/use-install-status";
+ import { SettingsCard, SettingsRow, SettingsSection } from "@/components/settings";
+ 
+-const CLI_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++const CLI_DOCS_URL = "https://paseo.sh/docs";
+ 
+ export function IntegrationsSection() {
+   const { t } = useTranslation();
+diff --git a/packages/app/src/devices/connected-devices-view.tsx b/packages/app/src/devices/connected-devices-view.tsx
+index 054f18e..b3de859 100644
+--- a/packages/app/src/devices/connected-devices-view.tsx
++++ b/packages/app/src/devices/connected-devices-view.tsx
+@@ -30,7 +30,7 @@ import {
+ import { formatConnectedDuration, summarizePermissions } from "./scope-summary";
+ import { DaemonPasswordSheet } from "./daemon-password-sheet";
+ 
+-const UPDATES_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++const UPDATES_DOCS_URL = "https://paseo.sh/docs/connectivity";
+ const RELATIVE_TIME_REFRESH_MS = 60_000;
+ 
+ type StatusDotTone = "online" | "warning" | "error" | "offline";
+diff --git a/packages/app/src/devices/pair-device-section.tsx b/packages/app/src/devices/pair-device-section.tsx
+index 9ab710b..96eabdc 100644
+--- a/packages/app/src/devices/pair-device-section.tsx
++++ b/packages/app/src/devices/pair-device-section.tsx
+@@ -25,8 +25,8 @@ import type { Theme } from "@/styles/theme";
+ import { FormTextInput } from "@/components/ui/form-field";
+ import type { EditingTextInputHandle } from "@/components/ui/text-input";
+ 
+-const RELAY_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
+-export const CONNECTIVITY_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++const RELAY_DOCS_URL = "https://paseo.sh/docs/security";
++export const CONNECTIVITY_DOCS_URL = "https://paseo.sh/docs/connectivity";
+ const TAILSCALE_DOCS_URL = `${CONNECTIVITY_DOCS_URL}#tailscale`;
+ const FLEX_ONE_STYLE = { flex: 1 } as const;
+ const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
+diff --git a/packages/app/src/devices/tailscale-row.tsx b/packages/app/src/devices/tailscale-row.tsx
+index e1d3b41..abf5924 100644
+--- a/packages/app/src/devices/tailscale-row.tsx
++++ b/packages/app/src/devices/tailscale-row.tsx
+@@ -22,7 +22,7 @@ import { copyToClipboard } from "@/utils/copy-to-clipboard";
+ import { describeTailscale } from "./tailscale-hint";
+ import { resolveTailscaleControlState } from "./tailscale-state";
+ 
+-const UPDATES_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++const UPDATES_DOCS_URL = "https://paseo.sh/docs/connectivity#tailscale";
+ const TAILSCALE_DOWNLOAD_URL = "https://tailscale.com/download";
+ // A product name, the same in every language.
+ const LABEL = "Tailscale";
+diff --git a/packages/app/src/plugins/gallery/install-sheet.tsx b/packages/app/src/plugins/gallery/install-sheet.tsx
+index 727f2c3..4af01fc 100644
+--- a/packages/app/src/plugins/gallery/install-sheet.tsx
++++ b/packages/app/src/plugins/gallery/install-sheet.tsx
+@@ -22,7 +22,7 @@ import { pluginDisplayName } from "@/plugins/plugin-list";
+ import { listingAuthor, listingSource, listingText, listingVersion } from "./listing";
+ import { dismissFailedOperation, installPlugin, usePluginOperation } from "./operations";
+ 
+-const PLUGIN_SOURCE_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++const PLUGIN_SOURCE_DOCS_URL = "https://paseo.sh/docs/plugins/reference";
+ const SOURCE_SUBJECT = "source";
+ 
+ /** What the sheet installs: a directory listing, or a source the user types. */
+diff --git a/packages/app/src/screens/project-settings-screen.tsx b/packages/app/src/screens/project-settings-screen.tsx
+index d8d378e..73ba8d8 100644
+--- a/packages/app/src/screens/project-settings-screen.tsx
++++ b/packages/app/src/screens/project-settings-screen.tsx
+@@ -90,7 +90,7 @@ const METADATA_PROMPT_FIELDS: Record<MetadataPromptKey, MetadataPromptField> = {
+   },
+ };
+ 
+-const WORKTREE_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++const WORKTREE_DOCS_URL = "https://paseo.sh/docs/worktrees";
+ 
+ type ReadProjectConfigData = Awaited<ReturnType<DaemonClient["readProjectConfig"]>>;
+ 
+diff --git a/packages/app/src/screens/schedules-screen.tsx b/packages/app/src/screens/schedules-screen.tsx
+index 3c012aa..ee97adb 100644
+--- a/packages/app/src/screens/schedules-screen.tsx
++++ b/packages/app/src/screens/schedules-screen.tsx
+@@ -315,7 +315,7 @@ function SchedulesEmptyState({
+       <View style={styles.emptyTextStack}>
+         <Text style={styles.emptyTitle}>No active schedules</Text>
+         <Text style={styles.emptyDescription}>Schedules run agents on a cadence.</Text>
+-        <ExternalLink href="https://github.com/GenLabsAI/star/tree/main/docs" label="See docs" />
++        <ExternalLink href="https://paseo.sh/docs" label="See docs" />
+       </View>
+       <Button variant="outline" leftIcon={Plus} onPress={onCreate} testID="schedules-empty-new">
+         New schedule
+diff --git a/packages/app/src/screens/settings/metadata-generation-page.tsx b/packages/app/src/screens/settings/metadata-generation-page.tsx
+index f6de25c..7578c33 100644
+--- a/packages/app/src/screens/settings/metadata-generation-page.tsx
++++ b/packages/app/src/screens/settings/metadata-generation-page.tsx
+@@ -22,7 +22,7 @@ import { buildSelectableProviderSelectorProviders } from "@/provider-selection/p
+ import { useHostFeature } from "@/runtime/host-features";
+ import { settingsStyles } from "@/styles/settings";
+ 
+-const METADATA_GENERATION_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++const METADATA_GENERATION_DOCS_URL = "https://paseo.sh/docs";
+ type SelectionMode = "automatic" | "preferred";
+ 
+ function MetadataInstructionsSheet({
+diff --git a/packages/app/src/screens/startup-splash-screen.tsx b/packages/app/src/screens/startup-splash-screen.tsx
+index 6c346e2..9919a2c 100644
+--- a/packages/app/src/screens/startup-splash-screen.tsx
++++ b/packages/app/src/screens/startup-splash-screen.tsx
+@@ -34,7 +34,7 @@ interface StartupSplashScreenProps {
+ }
+ 
+ const GITHUB_ISSUE_URL = "https://github.com/GenLabsAI/star/issues/new";
+-const DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++const DOCS_URL = "https://paseo.sh/docs";
+ 
+ // On native this screen sits under the launch splash and takes over when it fades, so its logo
+ // matches the launch logo: 135dp wide, which the glyph reaches at this SVG size.

@@ -125,8 +125,8 @@ func parseCronField(field string, min, max int, names map[string]int) (map[int]b
 			}
 		}
 		lo, hi := min, max
-		switch {
-		case base == "*" || base == "":
+		switch base {
+		case "*", "":
 			// Whole range with the step.
 		default:
 			bounds := strings.SplitN(base, "-", 2)

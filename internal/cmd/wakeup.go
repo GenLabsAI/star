@@ -53,7 +53,7 @@ var wakeupScheduleCmd = &cobra.Command{
 		if wakeupPrompt == "" {
 			return fmt.Errorf("Provide --prompt")
 		}
-		ws, cleanup, err := setupLocalWorkspace(cmd)
+		ws, cleanup, err := setupLocalWorkspace(cmd, nil)
 		if err != nil {
 			return err
 		}
@@ -88,7 +88,7 @@ var wakeupListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List durable wakeup schedules",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, cleanup, err := setupLocalWorkspace(cmd)
+		ws, cleanup, err := setupLocalWorkspace(cmd, nil)
 		if err != nil {
 			return err
 		}
@@ -127,7 +127,7 @@ var wakeupCancelCmd = &cobra.Command{
 		if wakeupSession == "" && wakeupID == "" {
 			return fmt.Errorf("Provide --session or --id")
 		}
-		ws, cleanup, err := setupLocalWorkspace(cmd)
+		ws, cleanup, err := setupLocalWorkspace(cmd, nil)
 		if err != nil {
 			return err
 		}
@@ -159,7 +159,7 @@ directly, so webhooks and CI can wake the agent without pre-arming.`,
 		if wakeupEvent == "" {
 			return fmt.Errorf("Provide --event")
 		}
-		ws, cleanup, err := setupLocalWorkspace(cmd)
+		ws, cleanup, err := setupLocalWorkspace(cmd, nil)
 		if err != nil {
 			return err
 		}
@@ -196,7 +196,7 @@ workflow) and no process ever needs to outlive a job limit — a wakeup
 24h out simply waits through the no-op sweeps and fires within one
 sweep interval of its due time.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, cleanup, err := setupLocalWorkspace(cmd)
+		ws, cleanup, err := setupLocalWorkspace(cmd, nil)
 		if err != nil {
 			return err
 		}
@@ -221,7 +221,7 @@ var wakeupServeCmd = &cobra.Command{
 as their time comes and event schedules wait for 'star wakeup trigger'.
 Run under systemd (or any supervisor) for machine-level wakeups.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, cleanup, err := setupLocalWorkspace(cmd)
+		ws, cleanup, err := setupLocalWorkspace(cmd, nil)
 		if err != nil {
 			return err
 		}

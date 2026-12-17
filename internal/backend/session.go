@@ -3,8 +3,11 @@ package backend
 import (
 	"context"
 
+	"github.com/charmbracelet/crush/internal/agent"
 	mcptools "github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/fork"
+	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/session"
@@ -20,25 +23,21 @@ func (b *Backend) CreateSession(ctx context.Context, workspaceID, title string) 
 	return ws.CreateSession(ctx, title)
 }
 
-// ForkSession copies a session's transcript up to messageID into a new
-// session in the same workspace.
+// ForkSession copies a session up to messageID into a new session in the
+// same workspace. An empty messageID means the end of the last turn. It is
+// the same fork the terminal's Fork key, `star run --fork` and Star Desktop
+// make (see internal/fork).
 func (b *Backend) ForkSession(ctx context.Context, workspaceID, sessionID, messageID string) (session.Session, error) {
 	ws, err := b.GetWorkspace(workspaceID)
 	if err != nil {
 		return session.Session{}, err
 	}
 
-	// Settle in-flight state so the copy reads the same transcript the
-	// attached client sees.
-	if ws.AgentCoordinator != nil {
-		if _, err := ws.AgentCoordinator.ListSettledMessages(ctx, sessionID); err != nil {
-			return session.Session{}, err
-		}
+	stores := fork.New(ws.Sessions, ws.Messages)
+	if coord := ws.Coordinator(); coord != nil {
+		stores = stores.WithMonitor(coord)
 	}
-	if err := ws.Messages.FlushAll(ctx); err != nil {
-		return session.Session{}, err
-	}
-	return ws.Sessions.Fork(ctx, sessionID, messageID, "")
+	return fork.Thread(ctx, stores, sessionID, messageID)
 }
 
 // GetSession retrieves a session by workspace and session ID.
@@ -74,13 +73,15 @@ func (b *Backend) GetAgentSession(ctx context.Context, workspaceID, sessionID st
 		return proto.AgentSession{}, err
 	}
 
-	var model proto.AgentSession
-	var isSessionBusy bool
+	var (
+		isSessionBusy bool
+		model         agent.Model
+	)
 	if coord := ws.Coordinator(); coord != nil {
 		isSessionBusy = coord.IsSessionBusy(sessionID)
-		m := coord.SessionModel(sessionID)
-		model.Model = m.CatwalkCfg
-		model.ModelCfg = m.ModelCfg
+		// A model that fails to build is reported as unknown, not as an
+		// error, so the busy state still reads.
+		model, _ = coord.SessionModel(ctx, sessionID)
 	}
 
 	return proto.AgentSession{
@@ -89,7 +90,7 @@ func (b *Backend) GetAgentSession(ctx context.Context, workspaceID, sessionID st
 			Title: se.Title,
 		},
 		IsBusy:   isSessionBusy,
-		Model:    model.Model,
+		Model:    model.CatwalkCfg,
 		ModelCfg: model.ModelCfg,
 	}, nil
 }
@@ -128,7 +129,7 @@ func (b *Backend) ListSessionMessages(ctx context.Context, workspaceID, sessionI
 }
 
 // ListSessionHistory returns the history items for a session.
-func (b *Backend) ListSessionHistory(ctx context.Context, workspaceID, sessionID string) (any, error) {
+func (b *Backend) ListSessionHistory(ctx context.Context, workspaceID, sessionID string) ([]history.File, error) {
 	ws, err := b.GetWorkspace(workspaceID)
 	if err != nil {
 		return nil, err
@@ -195,7 +196,11 @@ func (b *Backend) SetMCPServerConfigDisabled(ctx context.Context, workspaceID, n
 	if err != nil {
 		return err
 	}
-	return mcptools.SetConfigDisabled(ctx, ws.Cfg, config.ScopeGlobal, name, disabled, override)
+	if err := mcptools.SetConfigDisabled(ctx, ws.Cfg, config.ScopeGlobal, name, disabled, override); err != nil {
+		return err
+	}
+	announceConfigChanged(ws)
+	return nil
 }
 
 // SkillsDisabled returns the skills disabled for the given workspace's
@@ -217,7 +222,10 @@ func (b *Backend) SetSkillDisabled(ctx context.Context, workspaceID, name string
 		return err
 	}
 
-	return ws.Sessions.SetSkillDisabled(ctx, name, disabled, ws.Cfg.SkillConfigDisabled(name))
+	if err := ws.Sessions.SetSkillDisabled(ctx, name, disabled, ws.Cfg.SkillConfigDisabled(name)); err != nil {
+		return err
+	}
+	return ws.RefreshSkills(ctx)
 }
 
 // SkillsEnabled returns the skills with a repository-scoped enabled
@@ -239,7 +247,11 @@ func (b *Backend) SetSkillConfigDisabled(ctx context.Context, workspaceID, name 
 		return err
 	}
 
-	return ws.Cfg.SetSkillDisabledConfig(config.ScopeGlobal, name, disabled)
+	if err := ws.Cfg.SetSkillDisabledConfig(config.ScopeGlobal, name, disabled); err != nil {
+		return err
+	}
+	announceConfigChanged(ws)
+	return ws.RefreshSkills(ctx)
 }
 
 // StartMCPServer starts the named MCP server for the given workspace even

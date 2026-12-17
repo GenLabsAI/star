@@ -1,0 +1,7 @@
+[PASS] typed prompt renders
+[PASS] scheduled wakeup prompt renders
+[PASS] exactly one Automated badge in the wakeup frame
+[PASS] yeehaw prompt renders
+[PASS] exactly one Automated badge in the yeehaw frame
+[PASS] narrow frame keeps the badge
+[PASS] no narrow line exceeds 80 columns

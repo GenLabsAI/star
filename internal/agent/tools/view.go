@@ -2,11 +2,16 @@ package tools
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	_ "embed"
 	"errors"
 	"fmt"
 	"html/template"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"io/fs"
 	"net/http"
@@ -19,10 +24,16 @@ import (
 	"charm.land/fantasy"
 	"github.com/charmbracelet/crush/internal/filepathext"
 	"github.com/charmbracelet/crush/internal/filetracker"
+	"github.com/charmbracelet/crush/internal/fsext"
 	"github.com/charmbracelet/crush/internal/lsp"
 	"github.com/charmbracelet/crush/internal/permission"
+	"github.com/charmbracelet/crush/internal/redact"
 	"github.com/charmbracelet/crush/internal/skills"
+	_ "golang.org/x/image/webp"
 )
+
+// maxImagePixels caps the decoded size of images accepted by the view tool.
+const maxImagePixels int64 = 50_000_000
 
 //go:embed view.md.tpl
 var viewDescriptionTmpl []byte
@@ -93,8 +104,9 @@ func NewViewTool(
 	filetracker filetracker.Service,
 	skillTracker *skills.Tracker,
 	workingDir string,
-	skillsPaths ...string,
+	skillsRoots ...string,
 ) fantasy.AgentTool {
+	root := fsext.NewRoot(workingDir)
 	return fantasy.NewAgentTool(
 		ViewToolName,
 		viewDescription(),
@@ -112,42 +124,33 @@ func NewViewTool(
 			// Handle relative paths
 			filePath := filepathext.SmartJoin(workingDir, params.FilePath)
 
-			// Check if file is outside working directory and request permission if needed
-			absWorkingDir, err := filepath.Abs(workingDir)
-			if err != nil {
-				return fantasy.ToolResponse{}, fmt.Errorf("error resolving working directory: %w", err)
-			}
-
-			absFilePath, err := filepath.Abs(filePath)
-			if err != nil {
-				return fantasy.ToolResponse{}, fmt.Errorf("error resolving file path: %w", err)
-			}
-
-			relPath, err := filepath.Rel(absWorkingDir, absFilePath)
-			isOutsideWorkDir := err != nil || strings.HasPrefix(relPath, "..")
-			isSkillFile := isInSkillsPath(absFilePath, skillsPaths)
-
 			sessionID := GetSessionFromContext(ctx)
 			if sessionID == "" {
 				return fantasy.ToolResponse{}, fmt.Errorf("session ID is required for accessing files outside working directory")
 			}
 
-			// Request permission for files outside working directory, unless it's a skill file.
-			if isOutsideWorkDir && !isSkillFile {
-				granted, permReqErr := permissions.Request(
-					ctx,
-					permission.CreatePermissionRequest{
-						SessionID:   sessionID,
-						Path:        absFilePath,
-						ToolCallID:  call.ID,
-						ToolName:    ViewToolName,
-						Action:      "read",
-						Description: fmt.Sprintf("Read file outside working directory: %s", absFilePath),
-						Params:      ViewPermissionsParams(params),
+			// Skill files are read without asking; anything else outside the working directory asks.
+			realPath, inside := root.Resolve(filePath)
+			isSkillFile := isInSkillsPath(realPath, skillsRoots)
+			if !inside && !isSkillFile {
+				granted, err := askOutside(ctx, permissions, permission.CreatePermissionRequest{
+					// Key on the stable parent directory, as the service would
+					// for an existing file, and narrow the grant to the file.
+					Path:        filepath.Dir(realPath),
+					GrantKey:    realPath,
+					ToolCallID:  call.ID,
+					ToolName:    ViewToolName,
+					Action:      "read",
+					Description: "Read file outside working directory: " + realPath,
+					// The dialog shows FilePath, so name the file actually read, not a link to it.
+					Params: ViewPermissionsParams{
+						FilePath: realPath,
+						Offset:   params.Offset,
+						Limit:    params.Limit,
 					},
-				)
-				if permReqErr != nil {
-					return fantasy.ToolResponse{}, permReqErr
+				})
+				if err != nil {
+					return fantasy.ToolResponse{}, err
 				}
 				if !granted {
 					return NewPermissionDeniedResponse(ctx), nil
@@ -155,7 +158,7 @@ func NewViewTool(
 			}
 
 			// Check if file exists
-			fileInfo, err := os.Stat(filePath)
+			fileInfo, err := os.Stat(realPath)
 			if err != nil {
 				if os.IsNotExist(err) {
 					// Try to offer suggestions for similarly named files
@@ -210,7 +213,7 @@ func NewViewTool(
 					return UnsupportedMediaResponse(GetModelNameFromContext(ctx)), nil
 				}
 
-				imageData, readErr := os.ReadFile(filePath)
+				imageData, readErr := os.ReadFile(realPath)
 				if readErr != nil {
 					return fantasy.NewTextErrorResponse(fmt.Sprintf("Failed to read image file: %s", readErr)), nil
 				}
@@ -223,6 +226,22 @@ func NewViewTool(
 				// it identifies a supported image format.
 				mimeType = sniffImageMimeType(imageData, mimeType)
 
+				// A corrupt image that reaches the history is rejected by
+				// the provider on every later request, so refuse it here.
+				cfg, _, cfgErr := image.DecodeConfig(bytes.NewReader(imageData))
+				if cfgErr != nil {
+					return fantasy.NewTextErrorResponse(fmt.Sprintf("Image file is corrupt or not a valid image: %s", cfgErr)), nil
+				}
+				// A tiny file can claim huge dimensions, so check them
+				// before a full decode allocates the pixel buffer.
+				if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxImagePixels {
+					return fantasy.NewTextErrorResponse(fmt.Sprintf("Image dimensions %dx%d are invalid or too large. Maximum is %d pixels",
+						cfg.Width, cfg.Height, maxImagePixels)), nil
+				}
+				if _, _, decodeErr := image.Decode(bytes.NewReader(imageData)); decodeErr != nil {
+					return fantasy.NewTextErrorResponse(fmt.Sprintf("Image file is corrupt or not a valid image: %s", decodeErr)), nil
+				}
+
 				return fantasy.NewImageResponse(imageData, mimeType), nil
 			}
 
@@ -231,7 +250,7 @@ func NewViewTool(
 			if isSkillFile {
 				maxContentSize = 0
 			}
-			content, hasMore, err := readTextFile(filePath, params.Offset, params.Limit, maxContentSize)
+			content, hasMore, err := readTextFile(ctx, realPath, params.Offset, params.Limit, maxContentSize)
 			if err != nil {
 				var tooLarge contentTooLargeError
 				if errors.As(err, &tooLarge) {
@@ -244,8 +263,8 @@ func NewViewTool(
 				return fantasy.NewTextErrorResponse("File content is not valid UTF-8"), nil
 			}
 
-			openInLSPs(ctx, lspManager, filePath)
-			waitForLSPDiagnostics(ctx, lspManager, filePath, 300*time.Millisecond)
+			opened := openInLSPs(ctx, lspManager, filePath)
+			waitForLSPDiagnostics(ctx, opened, 300*time.Millisecond)
 			output := "<file>\n"
 			output += addLineNumbers(content, params.Offset+1)
 
@@ -262,7 +281,7 @@ func NewViewTool(
 				Content:  content,
 			}
 			if isSkillFile {
-				if skill, err := skills.Parse(filePath); err == nil {
+				if skill, err := skills.Parse(realPath); err == nil {
 					meta.ResourceType = ViewResourceSkill
 					meta.ResourceName = skill.Name
 					meta.ResourceDescription = skill.Description
@@ -303,7 +322,7 @@ func addLineNumbers(content string, startLine int) string {
 	return strings.Join(result, "\n")
 }
 
-func readTextFile(filePath string, offset, limit, maxContentSize int) (string, bool, error) {
+func readTextFile(ctx context.Context, filePath string, offset, limit, maxContentSize int) (string, bool, error) {
 	file, err := os.Open(filePath)
 	if err != nil {
 		return "", false, err
@@ -333,6 +352,11 @@ func readTextFile(filePath string, offset, limit, maxContentSize int) (string, b
 		}
 		lineText = strings.TrimSuffix(lineText, "\n")
 		lineText = strings.TrimSuffix(lineText, "\r")
+		if len(lineText) > MaxLineLength {
+			// Hide secrets before the cut can leave a piece of one too
+			// short to recognize.
+			lineText = redact.Window(ctx, lineText, MaxLineLength)
+		}
 		if len(lineText) > MaxLineLength {
 			// Truncate at a rune boundary to avoid splitting
 			// multi-byte characters.
@@ -398,44 +422,13 @@ func sniffImageMimeType(data []byte, fallback string) string {
 	return fallback
 }
 
-// isInSkillsPath checks if filePath is within any of the configured skills
-// directories. Returns true for files that can be read without permission
-// prompts and without size limits.
-//
-// Note that symlinks are resolved to prevent path traversal attacks via
-// symbolic links.
-func isInSkillsPath(filePath string, skillsPaths []string) bool {
-	if len(skillsPaths) == 0 {
-		return false
-	}
-
-	absFilePath, err := filepath.Abs(filePath)
-	if err != nil {
-		return false
-	}
-
-	evalFilePath, err := filepath.EvalSymlinks(absFilePath)
-	if err != nil {
-		return false
-	}
-
-	for _, skillsPath := range skillsPaths {
-		absSkillsPath, err := filepath.Abs(skillsPath)
-		if err != nil {
-			continue
-		}
-
-		evalSkillsPath, err := filepath.EvalSymlinks(absSkillsPath)
-		if err != nil {
-			continue
-		}
-
-		relPath, err := filepath.Rel(evalSkillsPath, evalFilePath)
-		if err == nil && !strings.HasPrefix(relPath, "..") {
+// isInSkillsPath reports whether the physical filePath is inside one of the physical skillsRoots pinned at load.
+func isInSkillsPath(filePath string, skillsRoots []string) bool {
+	for _, root := range skillsRoots {
+		if fsext.HasPrefix(filePath, root) {
 			return true
 		}
 	}
-
 	return false
 }
 

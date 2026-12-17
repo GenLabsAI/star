@@ -1,0 +1,45 @@
+                                                                                                                                                                          
+ │ Ship the fix for the flaky release job.                                                                                                ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   Fixed the flaky job and pushed the branch. The release workflow is running now.                                                        de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+ │                                                                                                               Automated                ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+ │ Check the release build status and summarize any failures.                                                                             ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                                                          
+                                                                                                                                          Release check                   
+                                                                                                                                                                          
+                                                                                                                                          ~/work                          
+                                                                                                                                                                          
+                                                                                                                                          ◇ Proof Model via Local         
+                                                                                                                                            0% (0) $0.00                  
+                                                                                                                                                                          
+                                                                                                                                          Modified Files ──────────────   
+                                                                                                                                                                          
+                                                                                                                                          None                            
+                                                                                                                                                                          
+                                                                                                                                          LSPs ────────────────────────   
+                                                                                                                                                                          
+                                                                                                                                          None                            
+                                                                                                                                                                          
+                                                                                                                                          MCPs ────────────────────────   
+                                                                                                                                                                          
+                                                                                                                                          None                            
+                                                                                                                                                                          
+                                                                                                                                          Skills ──────────────────────   
+                                                                                                                                                                          
+                                                                                                                                          ● crush-config                  
+                                                                                                                                          ● crush-hooks                   
+                                                                                                                                          ● jq                            
+                                                                                                                                                                          
+                                                                                                                                                                          
+                                                                                                                                                                          
+                                                                                                                                                                          
+                                                                                                                                                                          
+                                                                                                                                                                          
+   > Ready?                                                                                                                                                               
+ :::                                                                                                                                                                      
+ :::                                                                                                                                                                      
+                                                                                                                                                                          
+ tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar • ctrl+j newline • ctrl+c quit …                                          
+                                                                                                                                                                          

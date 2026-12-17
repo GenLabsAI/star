@@ -8,9 +8,11 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"charm.land/x/nerdfont"
 	"github.com/charmbracelet/crush/internal/agent/hyper"
 	"github.com/charmbracelet/crush/internal/home"
 	"github.com/charmbracelet/crush/internal/ui/styles"
+	"github.com/charmbracelet/crush/internal/usage"
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -40,9 +42,9 @@ func PrettyPathWithBranch(t *styles.Styles, path, branch string, width int) stri
 func PrettyPathInline(t *styles.Styles, path, branch string, width int) string {
 	formatted := home.Short(path)
 	if branch != "" {
-		combined := branch + " " + formatted
-		formatted = ansi.Truncate(combined, width, "…")
+		formatted = branch + " " + formatted
 	}
+	formatted = ansi.Truncate(formatted, width, "…")
 	return t.Sidebar.WorkingDir.Width(width).Render(formatted)
 }
 
@@ -64,9 +66,9 @@ type ModelContextInfo struct {
 
 // ModelInfo renders model information including name, provider, reasoning
 // settings, and optional context usage/cost.
-func ModelInfo(t *styles.Styles, modelName, providerName, reasoningInfo string, context *ModelContextInfo, width int, hyperCredits *int) string {
+func ModelInfo(t *styles.Styles, modelName, providerName, reasoningInfo string, context *ModelContextInfo, width int, hyperCredits *int, usageMeters []usage.Meter) string {
 	modelIcon := t.ModelInfo.Icon.Render(styles.ModelIcon)
-	modelName = t.ModelInfo.Name.Render(modelName)
+	modelName = t.ModelInfo.Name.Render(ansi.Truncate(modelName, max(0, width-lipgloss.Width(modelIcon)-1), "…"))
 
 	// Build first line with model name and optionally provider on the same line
 	var firstLine string
@@ -109,6 +111,15 @@ func ModelInfo(t *styles.Styles, modelName, providerName, reasoningInfo string, 
 		parts = append(parts, "", hcInfo)
 	}
 
+	// One line per limit the model in use draws from, spelled out with the
+	// refill time, since the sidebar has the room the header does not.
+	for _, meter := range usageMeters {
+		info := t.ModelInfo.HypercreditIcon.Render(styles.HypercreditIcon)
+		info += " "
+		info += t.ModelInfo.HypercreditText.Render(meter.Summary())
+		parts = append(parts, "", info)
+	}
+
 	return lipgloss.NewStyle().Width(width).Render(
 		lipgloss.JoinVertical(lipgloss.Left, parts...),
 	)
@@ -139,7 +150,7 @@ func formatTokensAndCost(t *styles.Styles, tokens, contextWindow int64, cost flo
 		percentage = (float64(tokens) / float64(contextWindow)) * 100
 	}
 
-	formattedCost := t.ModelInfo.Cost.Render(fmt.Sprintf("$%.2f", cost))
+	formattedCost := t.ModelInfo.Cost.Render(formatCost(cost))
 
 	formattedTokens = t.ModelInfo.TokenCount.Render(fmt.Sprintf("(%s)", formattedTokens))
 	percentageText := fmt.Sprintf("%d%%", int(percentage))
@@ -149,10 +160,32 @@ func formatTokensAndCost(t *styles.Styles, tokens, contextWindow int64, cost flo
 	formattedPercentage := t.ModelInfo.TokenPercentage.Render(percentageText)
 	formattedTokens = fmt.Sprintf("%s %s", formattedPercentage, formattedTokens)
 	if percentage > 80 {
-		formattedTokens = fmt.Sprintf("%s %s", styles.LSPWarningIcon, formattedTokens)
+		formattedTokens = fmt.Sprintf("%s %s", nerdfont.Glyph(styles.LSPWarningIcon, "W"), formattedTokens)
 	}
 
 	return fmt.Sprintf("%s %s", formattedTokens, formattedCost)
+}
+
+// formatCost renders a session's spend. Normal amounts keep two decimals, as
+// in $0.08. An amount under one cent keeps enough digits to show it: a real
+// cloud turn cost $0.0002932, and two decimals would read $0.00, as if the
+// turn were free.
+func formatCost(cost float64) string {
+	if cost <= 0 {
+		return "$0.00"
+	}
+	if cost >= 0.01 {
+		return fmt.Sprintf("$%.2f", cost)
+	}
+	// Fine enough to show the first nonzero digit, so a real turn never
+	// reads as free.
+	for _, digits := range []int{4, 6, 8} {
+		amount := strconv.FormatFloat(cost, 'f', digits, 64)
+		if strings.Trim(amount, "0.") != "" {
+			return "$" + amount
+		}
+	}
+	return "<$0.00000001"
 }
 
 // FormatCredits formats an integer with comma separators for thousands.
@@ -198,15 +231,32 @@ func Status(t *styles.Styles, opts StatusOpts, width int) string {
 	titleColor := cmp.Or(opts.TitleColor, t.Resource.DefaultTitleFg)
 	descriptionColor := cmp.Or(opts.DescriptionColor, t.Resource.DefaultDescFg)
 
+	// The title gets first claim on the row after the icon and any extra
+	// content; truncating it keeps long names from wrapping inside narrow
+	// columns. Extra content that cannot fit beside a title is dropped.
+	iconWidth := 0
+	if icon != "" {
+		iconWidth = lipgloss.Width(icon) + 1
+	}
+	extra := opts.ExtraContent
+	extraContentWidth := 0
+	if extra != "" {
+		extraContentWidth = lipgloss.Width(extra) + 1
+		if width-iconWidth-extraContentWidth < 2 {
+			extra, extraContentWidth = "", 0
+		}
+	}
+	title = ansi.Truncate(title, max(0, width-iconWidth-extraContentWidth), "…")
 	title = t.Resource.RowTitleBase.Foreground(titleColor).Render(title)
 
 	if description != "" {
-		extraContentWidth := lipgloss.Width(opts.ExtraContent)
-		if extraContentWidth > 0 {
-			extraContentWidth += 1
+		descWidth := width - iconWidth - lipgloss.Width(title) - 1 - extraContentWidth
+		if descWidth < 2 {
+			description = ""
+		} else {
+			description = ansi.Truncate(description, descWidth, "…")
+			description = t.Resource.RowDescBase.Foreground(descriptionColor).Render(description)
 		}
-		description = ansi.Truncate(description, width-lipgloss.Width(icon)-lipgloss.Width(title)-2-extraContentWidth, "…")
-		description = t.Resource.RowDescBase.Foreground(descriptionColor).Render(description)
 	}
 
 	var content []string
@@ -217,8 +267,8 @@ func Status(t *styles.Styles, opts StatusOpts, width int) string {
 	if description != "" {
 		content = append(content, description)
 	}
-	if opts.ExtraContent != "" {
-		content = append(content, opts.ExtraContent)
+	if extra != "" {
+		content = append(content, extra)
 	}
 
 	return strings.Join(content, " ")

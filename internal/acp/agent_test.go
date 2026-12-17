@@ -3,6 +3,7 @@ package acp
 import (
 	"encoding/base64"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,7 +35,7 @@ func TestAuthenticate_AcceptsTheHistoricalLocalMethod(t *testing.T) {
 func TestNewSession_NeedsNoAuthentication(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	resp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
+	resp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: t.TempDir()})
 	require.NoError(t, err)
 	require.NotEmpty(t, resp.SessionId)
 	require.NotNil(t, resp.Modes)
@@ -57,7 +58,7 @@ func TestLoadSession_NeedsNoAuthentication(t *testing.T) {
 
 	resp, err := agent.LoadSession(t.Context(), acp.LoadSessionRequest{
 		SessionId: acp.SessionId(sess.ID),
-		Cwd:       "/tmp",
+		Cwd:       t.TempDir(),
 	})
 	require.NoError(t, err)
 	require.NotNil(t, resp.Modes)
@@ -76,7 +77,7 @@ func TestLoadSession_RequiresAbsoluteCwd(t *testing.T) {
 func TestSetSessionMode_ValidatesAndSwitches(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	sessResp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
+	sessResp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: t.TempDir()})
 	require.NoError(t, err)
 
 	_, err = agent.SetSessionMode(t.Context(), acp.SetSessionModeRequest{
@@ -92,7 +93,7 @@ func TestSetSessionMode_ValidatesAndSwitches(t *testing.T) {
 func TestSetSessionMode_RejectsUnsupportedMode(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	sessResp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
+	sessResp, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: t.TempDir()})
 	require.NoError(t, err)
 
 	_, err = agent.SetSessionMode(t.Context(), acp.SetSessionModeRequest{
@@ -184,7 +185,7 @@ func TestAuthenticate_RejectsEmptyMethodId(t *testing.T) {
 func TestShutdown_StopsSinks(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	_, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: "/tmp"})
+	_, err := agent.NewSession(t.Context(), acp.NewSessionRequest{Cwd: t.TempDir()})
 	require.NoError(t, err)
 
 	require.Equal(t, 1, agent.sinks.Len())
@@ -260,7 +261,7 @@ func TestExtractPromptContent_ResourceLink(t *testing.T) {
 		acp.TextBlock("read this file"),
 		{ResourceLink: &acp.ContentBlockResourceLink{
 			Name:     "data.txt",
-			Uri:      "file://" + filePath,
+			Uri:      fileURI(filePath),
 			MimeType: &mimeType,
 		}},
 	}
@@ -332,7 +333,7 @@ func TestExtractPromptContent_MixedBlocks(t *testing.T) {
 		}),
 		{ResourceLink: &acp.ContentBlockResourceLink{
 			Name:     "config.yaml",
-			Uri:      "file://" + filePath,
+			Uri:      fileURI(filePath),
 			MimeType: &textMime,
 		}},
 		{Image: &acp.ContentBlockImage{
@@ -395,6 +396,23 @@ func TestURIToPath(t *testing.T) {
 	}
 }
 
+// fileURI spells a local path as a file URI. A plain "file://" prefix is not
+// enough on Windows: the drive letter must come after a slash, as in
+// "file:///C:/dir/file".
+func fileURI(path string) string {
+	p := filepath.ToSlash(path)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
+}
+
+func TestURIToPath_FileURIResolvesToNativePath(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "file.txt")
+	require.Equal(t, path, uriToPath(fileURI(path)))
+}
+
 func TestFilenameFromURI(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -423,8 +441,7 @@ func setupAgentTestEnv(t *testing.T) (*Agent, *app.App) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 
-	application, err := app.New(t.Context(), conn, cfgStore, skills.NewManager(nil, nil, nil))
-	require.NoError(t, err)
+	application := app.New(t.Context(), conn, cfgStore, skills.NewManager(nil, nil, nil))
 	t.Cleanup(application.Shutdown)
 
 	agent := NewAgent(application)

@@ -86,7 +86,6 @@ func charmtoneOpts() quickStyleOpts {
 		success:           tone.Julep,
 		successMoreSubtle: tone.Bok,
 		successMostSubtle: tone.Guac,
-		yolo:              tone.Zest,
 		plan:              tone.Charple,
 		planMoreSubtle:    tone.Hazy,
 		yeehaw:            tone.Paprika,
@@ -212,7 +211,6 @@ func gruvboxDarkOpts() quickStyleOpts {
 		successMoreSubtle: lipgloss.Color("#b8bb26"), // green bright
 		successMostSubtle: lipgloss.Color("#8ec07c"), // aqua bright
 
-		yolo:           lipgloss.Color("#fabd2f"), // yellow bright
 		plan:           lipgloss.Color("#d3869b"), // purple
 		planMoreSubtle: lipgloss.Color("#665c54"), // bg3
 		yeehaw:         lipgloss.Color("#ff5555"), // red
@@ -296,7 +294,6 @@ func rosePineOpts() quickStyleOpts {
 		successMoreSubtle: lipgloss.Color("#4c6e84"),
 		successMostSubtle: lipgloss.Color("#485f72"),
 
-		yolo:           lipgloss.Color("#f6c177"), // gold
 		plan:           lipgloss.Color("#c4a7e7"), // iris
 		planMoreSubtle: lipgloss.Color("#3f3d4c"),
 
@@ -369,7 +366,6 @@ func rosePineMoonOpts() quickStyleOpts {
 		successMoreSubtle: lipgloss.Color("#467490"),
 		successMostSubtle: lipgloss.Color("#516d86"),
 
-		yolo:           lipgloss.Color("#f6c177"), // gold
 		plan:           lipgloss.Color("#c4a7e7"), // iris
 		planMoreSubtle: lipgloss.Color("#47455a"),
 
@@ -447,7 +443,6 @@ func rosePineDawnOpts() quickStyleOpts {
 		successMoreSubtle: lipgloss.Color("#56949f"), // foam
 		successMostSubtle: lipgloss.Color("#56949f"), // foam
 
-		yolo:           lipgloss.Color("#ea9d34"), // gold
 		plan:           lipgloss.Color("#907aa9"), // iris
 		planMoreSubtle: lipgloss.Color("#cecacd"), // highlight_high
 
@@ -522,7 +517,6 @@ func keanuOpts() quickStyleOpts {
 		successMoreSubtle: lipgloss.Color("#00c443"), // mid green
 		successMostSubtle: lipgloss.Color("#009637"), // dark green
 
-		yolo:           lipgloss.Color("#c8ff4d"), // electric lime
 		plan:           lipgloss.Color("#4dffb8"), // bright teal-green
 		planMoreSubtle: lipgloss.Color("#0d332b"), // deep teal
 		yeehaw:         lipgloss.Color("#ff5555"), // red
@@ -619,14 +613,7 @@ func rosePineDawnOverrides(s Styles) Styles {
 		Background(lipgloss.Color("#a7856d"))
 	s.Tool.WarnTag = s.Tool.WarnTag.Background(gold)
 
-	// The YOLO badge keeps the muted ink on its gold fill, and the banner
-	// body behind it takes the brighter gold so the two don't blend.
-	yoloBadge := s.Status.ModeBadgeYolo.Foreground(ink)
-	s.Status.ModeBadgeYolo = yoloBadge
-	s.Status.ModeBannerYoloBadge = yoloBadge
-	s.Status.ModeBannerYolo = s.Status.ModeBannerYolo.Foreground(ink).
-		Background(lipgloss.Color("#f6c177"))
-	s.Editor.PromptYoloIconFocused = s.Editor.PromptYoloIconFocused.Foreground(ink)
+	s.Editor.PromptYeehawIconBlurred = s.Editor.PromptYeehawIconBlurred.Foreground(ink)
 
 	// Tool call names pop in foam, bold so they still lead the muted
 	// params and descriptions around them.
@@ -655,6 +642,108 @@ func rosePineDawnOverrides(s Styles) Styles {
 	return s
 }
 
+// kittOpts returns the quickStyleOpts for the KITT theme, a near-black
+// dashboard lit by the red scanner bar and amber gauges of the Knight
+// Rider car. Success and diff inserts stay green so they remain distinct
+// from the red-heavy chrome.
+func kittOpts() quickStyleOpts {
+	return quickStyleOpts{
+		primary:   lipgloss.Color("#ff3535"), // scanner red
+		secondary: lipgloss.Color("#ffbf47"), // dash amber
+		accent:    lipgloss.Color("#ff8a38"), // ember orange
+		keyword:   lipgloss.Color("#ff6969"), // soft red
+
+		fgBase:       lipgloss.Color("#f7f4f2"), // warm white
+		fgSubtle:     lipgloss.Color("#d0c2c2"), // rose gray
+		fgMoreSubtle: lipgloss.Color("#a18989"), // dusty rose
+		fgMostSubtle: lipgloss.Color("#806565"), // dim rose
+
+		onPrimary: lipgloss.Color("#160000"), // near-black ink on red chips
+
+		bgBase:         lipgloss.Color("#080609"), // dashboard black
+		bgLeastVisible: lipgloss.Color("#1e1015"), // darkest maroon surface
+		bgLessVisible:  lipgloss.Color("#35151c"), // elevated maroon surface
+		bgMostVisible:  lipgloss.Color("#592028"), // brightest maroon surface
+
+		separator: lipgloss.Color("#7a2933"), // maroon rule
+
+		destructive:       lipgloss.Color("#ff4545"), // bright red
+		destructiveSubtle: lipgloss.Color("#7a1620"), // deep scanner red
+		error:             lipgloss.Color("#ff6565"), // light red
+		warningSubtle:     lipgloss.Color("#df932b"), // dark amber
+		warning:           lipgloss.Color("#ffc247"), // amber
+		attention:         lipgloss.Color("#ff8a38"), // ember orange
+		busy:              lipgloss.Color("#ffc247"), // amber
+		info:              lipgloss.Color("#ffbf47"), // dash amber
+		infoMoreSubtle:    lipgloss.Color("#d58a2d"), // mid amber
+		infoMostSubtle:    lipgloss.Color("#875624"), // deep amber
+		success:           lipgloss.Color("#6ee5a4"), // mint green
+		successMoreSubtle: lipgloss.Color("#37b879"), // mid green
+		successMostSubtle: lipgloss.Color("#2e8558"), // deep green
+
+		plan:           lipgloss.Color("#6ee5a4"), // mint green
+		planMoreSubtle: lipgloss.Color("#19402b"), // forest green
+
+		diffInsertFg:       lipgloss.Color("#8aefb4"), // pale mint
+		diffInsertCodeBg:   lipgloss.Color("#10291d"), // deep green
+		diffInsertGutterBg: lipgloss.Color("#19402b"), // forest green
+		diffDeleteFg:       lipgloss.Color("#ff7777"), // pale red
+		diffDeleteCodeBg:   lipgloss.Color("#391319"), // deep maroon
+		diffDeleteGutterBg: lipgloss.Color("#572028"), // maroon
+
+		button:         lipgloss.Color("#ff3535"), // scanner red
+		buttonSubtle:   lipgloss.Color("#35151c"), // elevated maroon surface
+		buttonInactive: lipgloss.Color("#806565"), // dim rose
+		buttonHovered:  lipgloss.Color("#ffbf47"), // dash amber
+
+		// ANSI 16-color palette for remapping raw terminal output
+		// (e.g. bang-mode shell commands) onto legible KITT colors.
+		ansiBlack:   lipgloss.Color("#080609"),
+		ansiRed:     lipgloss.Color("#e51b35"),
+		ansiGreen:   lipgloss.Color("#37b879"),
+		ansiYellow:  lipgloss.Color("#df932b"),
+		ansiBlue:    lipgloss.Color("#9e8496"),
+		ansiMagenta: lipgloss.Color("#ce506f"),
+		ansiCyan:    lipgloss.Color("#d58a2d"),
+		ansiWhite:   lipgloss.Color("#d0c2c2"),
+
+		ansiBrightBlack:   lipgloss.Color("#806565"),
+		ansiBrightRed:     lipgloss.Color("#ff4545"),
+		ansiBrightGreen:   lipgloss.Color("#6ee5a4"),
+		ansiBrightYellow:  lipgloss.Color("#ffc247"),
+		ansiBrightBlue:    lipgloss.Color("#dfc5d4"),
+		ansiBrightMagenta: lipgloss.Color("#ff6969"),
+		ansiBrightCyan:    lipgloss.Color("#ffbf47"),
+		ansiBrightWhite:   lipgloss.Color("#f7f4f2"),
+	}
+}
+
+// kittOverrides applies KITT tweaks that don't fit the token model.
+func kittOverrides(s Styles) Styles {
+	// The markdown H1 badge pairs the dark amber warningSubtle foreground
+	// with the scanner red primary background, far below WCAG AA.
+	// legibleBadges switches it to the dark onPrimary ink, and keeps the
+	// white text on the bold red badges, which clears the bold-text floor.
+	s = legibleBadges(s, kittOpts())
+
+	// The file picker selection is not bold, so white on scanner red is
+	// too faint for regular text. Use the dark ink instead.
+	ink := lipgloss.Color("#160000")
+	s.FilePicker.Selected = s.FilePicker.Selected.Foreground(ink)
+
+	// The plan prompt and badge are filled with primary by default, which
+	// would make Plan, Yeehaw and Sysadmin all read as scanner red. Light
+	// Plan mode in green instead, so Yeehaw stays amber and Sysadmin red.
+	// The banner badge is a copy made inside quickStyle, so re-copy it.
+	planGreen := kittOpts().plan
+	s.Editor.PromptPlanIconFocused = s.Editor.PromptPlanIconFocused.Foreground(ink).Background(planGreen)
+	s.Editor.PromptPlanDotsFocused = s.Editor.PromptPlanDotsFocused.Foreground(planGreen)
+	s.Status.ModeBadgePlan = s.Status.ModeBadgePlan.Foreground(ink).Background(planGreen)
+	s.Status.ModeBannerPlanBadge = s.Status.ModeBadgePlan
+
+	return s
+}
+
 // builtinThemes maps theme names to their quickStyleOpts palette definitions.
 var builtinThemes = map[string]func() quickStyleOpts{
 	"charmtone-panther": charmtoneOpts,
@@ -663,6 +752,7 @@ var builtinThemes = map[string]func() quickStyleOpts{
 	"rose-pine":         rosePineOpts,
 	"rose-pine-moon":    rosePineMoonOpts,
 	"rose-pine-dawn":    rosePineDawnOpts,
+	"kitt":              kittOpts,
 }
 
 // builtinThemeOverrides maps theme names to functions that apply
@@ -673,6 +763,7 @@ var builtinThemeOverrides = map[string]func(Styles) Styles{
 	"gruvbox-dark":      gruvboxDarkOverrides,
 	"keanu":             keanuOverrides,
 	"rose-pine-dawn":    rosePineDawnOverrides,
+	"kitt":              kittOverrides,
 }
 
 // deprecatedThemeNames maps legacy built-in theme names to their current

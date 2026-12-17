@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/crush/internal/client"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/event"
+	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/format"
 	"github.com/charmbracelet/crush/internal/herdr"
 	"github.com/charmbracelet/crush/internal/proto"
@@ -64,6 +65,9 @@ star run --session {session-id} "Follow up on your last response"
 # Continue the most recent session
 star run --continue "Follow up on your last response"
 
+# Fork a session and try another direction in the copy
+star run --fork {session-id} "Try the other approach instead"
+
   `,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		var (
@@ -74,6 +78,7 @@ star run --continue "Follow up on your last response"
 			reasoningEffort, _ = cmd.Flags().GetString("reasoning-effort")
 			sessionID, _       = cmd.Flags().GetString("session")
 			useLast, _         = cmd.Flags().GetBool("continue")
+			forkID, _          = cmd.Flags().GetString("fork")
 		)
 
 		// Stop on Ctrl+C, SIGTERM and SIGHUP: Execute cancels the command's
@@ -82,7 +87,7 @@ star run --continue "Follow up on your last response"
 
 		prompt := strings.Join(args, " ")
 
-		prompt, err := MaybePrependStdin(prompt)
+		prompt, err := MaybePrependStdin(ctx, prompt)
 		if err != nil {
 			slog.Error("Failed to read from stdin", "error", err)
 			return err
@@ -101,9 +106,14 @@ star run --continue "Follow up on your last response"
 			event.SetContinueLastSession(true)
 		}
 
+		clientServer, store, err := clientServerMode(cmd)
+		if err != nil {
+			return err
+		}
+
 		// Only attach to a server that is already running; a one-shot
 		// run should not leave a detached server behind.
-		if useClientServer() && serverRunning(ctx) {
+		if clientServer && serverRunning(ctx) {
 			c, ws, cleanup, err := connectToServer(cmd)
 			if err != nil {
 				return err
@@ -124,6 +134,13 @@ star run --continue "Follow up on your last response"
 			if err := clientWs.InitCoderAgentNonInteractive(ctx); err != nil {
 				return fmt.Errorf("failed to initialize agent: %w", err)
 			}
+			// A headless run never hands a plan over, so it always runs on the
+			// coder agent and puts a server's plan mode back afterward.
+			restore, err := useCoderAgent(ctx, c, ws.ID)
+			if err != nil {
+				return err
+			}
+			defer restore()
 
 			if sessionID != "" {
 				sess, err := resolveSessionByID(ctx, c, ws.ID, sessionID)
@@ -131,6 +148,13 @@ star run --continue "Follow up on your last response"
 					return err
 				}
 				sessionID = sess.ID
+			}
+			if forkID != "" {
+				forked, err := forkSessionWithClient(ctx, c, ws.ID, forkID)
+				if err != nil {
+					return err
+				}
+				sessionID = forked
 			}
 
 			if verbose {
@@ -140,7 +164,7 @@ star run --continue "Follow up on your last response"
 			return runNonInteractive(ctx, c, ws, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose, sessionID, useLast)
 		}
 
-		ws, cleanup, err := setupLocalWorkspace(cmd)
+		ws, cleanup, err := setupLocalWorkspace(cmd, store)
 		if err != nil {
 			return err
 		}
@@ -159,15 +183,78 @@ star run --continue "Follow up on your last response"
 		appWs := ws.(*workspace.AppWorkspace)
 
 		if sessionID != "" {
-			sess, err := resolveSessionID(ctx, appWs.App().Sessions, sessionID)
+			sess, err := resolveSessionID(ctx, appWs, sessionID)
 			if err != nil {
 				return err
 			}
 			sessionID = sess.ID
 		}
+		if forkID != "" {
+			forked, err := forkSessionInWorkspace(ctx, appWs, forkID)
+			if err != nil {
+				return err
+			}
+			sessionID = forked
+		}
 
 		return appWs.App().RunNonInteractive(ctx, os.Stdout, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose, sessionID, useLast)
 	},
+}
+
+// forkSessionWithClient copies a session through the server and returns the
+// id of the copy. The prompt then runs in the copy, so the source keeps its
+// transcript and its own later turns. The copy is the same one the terminal
+// and Star Desktop make: the daemon runs the shared fork (see
+// internal/fork), so the end of the last turn is the fork point and the
+// refusals read the same.
+func forkSessionWithClient(ctx context.Context, c *client.Client, wsID, sourceID string) (string, error) {
+	sess, err := resolveSessionByID(ctx, c, wsID, sourceID)
+	if err != nil {
+		return "", err
+	}
+	forked, err := c.ForkSession(ctx, wsID, sess.ID, "")
+	if err != nil {
+		return "", errors.New(fork.Message(err))
+	}
+	fmt.Fprintf(os.Stderr, "Forked session %s\n", forked.ID)
+	return forked.ID, nil
+}
+
+// forkSessionInWorkspace forks a session in a local workspace and returns the
+// id of the copy. It is the same fork the terminal's Fork key makes, because
+// both call the workspace's shared fork.
+func forkSessionInWorkspace(ctx context.Context, ws *workspace.AppWorkspace, sourceID string) (string, error) {
+	sess, err := resolveSessionID(ctx, ws, sourceID)
+	if err != nil {
+		return "", err
+	}
+	forked, err := ws.ForkSession(ctx, sess.ID, "")
+	if err != nil {
+		return "", errors.New(fork.Message(err))
+	}
+	fmt.Fprintf(os.Stderr, "Forked session %s\n", forked.ID)
+	return forked.ID, nil
+}
+
+// useCoderAgent switches a workspace that is in plan mode to the coder for a
+// headless run: the plan mode belongs to the interactive client that set it,
+// and a one-shot run has nobody to hand the plan over to. The returned func
+// puts plan mode back for that client once the run is over.
+func useCoderAgent(ctx context.Context, c *client.Client, workspaceID string) (func(), error) {
+	info, err := c.GetAgentInfo(ctx, workspaceID)
+	if err != nil || info.MainAgent != config.AgentPlan {
+		return func() {}, nil
+	}
+	if err := c.SetMainAgent(ctx, workspaceID, config.AgentCoder); err != nil {
+		return nil, fmt.Errorf("the project is in plan mode on the server and could not switch to code mode: %w", err)
+	}
+	return func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if err := c.SetMainAgent(ctx, workspaceID, config.AgentPlan); err != nil {
+			slog.Warn("Failed to switch the project back to plan mode", "error", err)
+		}
+	}, nil
 }
 
 func init() {
@@ -178,7 +265,8 @@ func init() {
 	runCmd.Flags().String("reasoning-effort", "", "Reasoning effort for the model (e.g. low, medium, high). Levels depend on the model; unsupported values are rejected with the accepted values listed")
 	runCmd.Flags().StringP("session", "s", "", "Continue a previous session by ID")
 	runCmd.Flags().BoolP("continue", "C", false, "Continue the most recent session")
-	runCmd.MarkFlagsMutuallyExclusive("session", "continue")
+	runCmd.Flags().String("fork", "", "Fork a session by ID and run this prompt in the copy")
+	runCmd.MarkFlagsMutuallyExclusive("session", "continue", "fork")
 }
 
 // runNonInteractive executes the agent via the server and streams output
@@ -280,19 +368,6 @@ func runNonInteractive(
 		}
 	}
 
-	// Automatically approve all permission requests for this
-	// non-interactive session, as local mode does: nothing here answers a
-	// prompt, so the run would wait on the first one forever. A server
-	// that predates the endpoint answers 404; carry on regardless, since
-	// runs that need no permission still work there.
-	if err := c.AutoApproveSession(ctx, ws.ID, sess.ID); err != nil {
-		if !errors.Is(err, client.ErrNotFound) {
-			return err
-		}
-		slog.Warn("Server cannot auto-approve permissions; tool calls that need permission will wait for approval",
-			"session_id", sess.ID, "error", err)
-	}
-
 	events, err := c.SubscribeEvents(ctx, ws.ID)
 	if err != nil {
 		return fmt.Errorf("failed to subscribe to events: %w", err)
@@ -326,7 +401,7 @@ func runNonInteractive(
 	// loop would exit on whichever RunComplete arrived first for
 	// the same session and drop the queued prompt's output.
 	runID := uuid.New().String()
-	if err := c.SendMessage(ctx, ws.ID, sess.ID, runID, "", prompt); err != nil {
+	if err := c.SendMessage(ctx, ws.ID, sess.ID, runID, "", "", prompt); err != nil {
 		return fmt.Errorf("failed to send message: %w", err)
 	}
 
@@ -334,7 +409,7 @@ func runNonInteractive(
 		sessionID: sess.ID,
 		runID:     runID,
 		out:       os.Stdout,
-		read:      make(map[string]int),
+		seen:      make(map[string]string),
 	}
 
 	// Start herdr integration when running inside a herdr pane.
@@ -432,7 +507,7 @@ type runStream struct {
 	sessionID string
 	runID     string
 	out       io.Writer
-	read      map[string]int
+	seen      map[string]string // text of each message as last seen, by ID
 	printed   bool
 	cancelled bool // the terminal RunComplete reported a cancelled run
 }
@@ -459,28 +534,15 @@ func (s *runStream) handle(ev any, stopSpinner func()) (done bool, err error) {
 		if msg.SessionID != s.sessionID || msg.Role != proto.Assistant || len(msg.Parts) == 0 {
 			return false, nil
 		}
+		// A compaction summary is not part of the answer.
+		if msg.IsSummaryMessage {
+			return false, nil
+		}
 		if s.runID != "" {
 			return false, nil
 		}
 		stop()
-
-		content := msg.Content().String()
-		readBytes := s.read[msg.ID]
-		if len(content) < readBytes {
-			slog.Error("Non-interactive: message content shorter than read bytes",
-				"message_length", len(content), "read_bytes", readBytes)
-			return false, fmt.Errorf("message content is shorter than read bytes: %d < %d", len(content), readBytes)
-		}
-
-		part := content[readBytes:]
-		if readBytes == 0 {
-			part = strings.TrimLeft(part, " \t")
-		}
-		if s.printed || strings.TrimSpace(part) != "" {
-			s.printed = true
-			fmt.Fprint(s.out, part)
-		}
-		s.read[msg.ID] = len(content)
+		s.write(msg.ID, msg.Content().String())
 		return false, nil
 
 	case pubsub.Event[proto.RunComplete]:
@@ -516,18 +578,7 @@ func (s *runStream) handle(ev any, stopSpinner func()) (done bool, err error) {
 		// yet; the embedded Text field is the backstop that
 		// guarantees the full final text always appears on stdout.
 		if e.Payload.MessageID != "" {
-			full := e.Payload.Text
-			readBytes := s.read[e.Payload.MessageID]
-			if readBytes < len(full) {
-				tail := full[readBytes:]
-				if readBytes == 0 {
-					tail = strings.TrimLeft(tail, " \t")
-				}
-				if s.printed || strings.TrimSpace(tail) != "" {
-					s.printed = true
-					fmt.Fprint(s.out, tail)
-				}
-			}
+			s.write(e.Payload.MessageID, e.Payload.Text)
 		}
 		return true, nil
 
@@ -555,6 +606,49 @@ func (s *runStream) handle(ev any, stopSpinner func()) (done bool, err error) {
 		return true, fmt.Errorf("agent error: %w", e.Payload.Error)
 	}
 	return false, nil
+}
+
+// write prints the text that content adds to what has been seen of the
+// message with the given ID. A message's text normally only grows. Text
+// that is a prefix of what was seen is an out-of-date update and adds
+// nothing. Text that no longer starts with what was seen has been
+// replaced, which happens when a provider request is retried after part
+// of the reply has streamed. The new text is then printed in full, on a
+// new line if the old text was not blank.
+func (s *runStream) write(id, content string) {
+	if s.seen == nil {
+		s.seen = make(map[string]string)
+	}
+	old := s.seen[id]
+	part, ok := strings.CutPrefix(content, old)
+	switch {
+	case ok:
+		// The text grew or is unchanged, and part is what is new.
+	case strings.HasPrefix(old, content):
+		return
+	default:
+		// Non-blank old text was printed, so start a new line.
+		if strings.TrimSpace(old) != "" {
+			fmt.Fprintln(s.out)
+		}
+		part, old = content, ""
+	}
+
+	// Trim leading whitespace. Sometimes the LLM includes leading
+	// formatting and indentation, which we don't want here. Until
+	// something has been printed, leading newlines are trimmed too.
+	switch {
+	case !s.printed:
+		part = strings.TrimLeft(part, " \t\r\n")
+	case strings.TrimLeft(old, " \t") == "":
+		part = strings.TrimLeft(part, " \t")
+	}
+	// Ignore initial whitespace-only messages.
+	if s.printed || strings.TrimSpace(part) != "" {
+		s.printed = true
+		fmt.Fprint(s.out, part)
+	}
+	s.seen[id] = content
 }
 
 // waitForAgent polls GetAgentInfo until the agent is ready, with a
@@ -852,7 +946,7 @@ func resolveSessionByID(ctx context.Context, c *client.Client, wsID, id string) 
 
 	switch len(matches) {
 	case 0:
-		return nil, fmt.Errorf("session %q not found", id)
+		return nil, fork.NotFound(id)
 	case 1:
 		return &matches[0], nil
 	default:

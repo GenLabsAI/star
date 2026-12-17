@@ -44,6 +44,9 @@ func (r *recordingNotifier) Send(n notification.Notification) tea.Cmd {
 func newQuestionUI(t *testing.T, piped string) (*UI, *questionWorkspace, *recordingNotifier) {
 	t.Helper()
 	t.Setenv("CRUSH_QUESTIONS_PIPED", piped)
+	// Notices are coordinated through the data directory; keep that state
+	// out of the real one and out of sibling tests.
+	t.Setenv("CRUSH_GLOBAL_DATA", t.TempDir())
 
 	u := newProgramStatusUI(t)
 	ws := &questionWorkspace{countingWorkspace: u.com.Workspace.(*countingWorkspace)}

@@ -8,10 +8,12 @@ import (
 	"github.com/charmbracelet/crush/internal/agent"
 	"github.com/charmbracelet/crush/internal/agent/notify"
 	mcptools "github.com/charmbracelet/crush/internal/agent/tools/mcp"
+	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/pubsub"
+	"github.com/charmbracelet/crush/internal/redact"
 	"github.com/charmbracelet/crush/internal/shell"
 )
 
@@ -34,7 +36,17 @@ func (b *Backend) SendMessage(workspaceID string, msg proto.AgentMessage) error 
 	if err != nil {
 		return err
 	}
+	return b.dispatchRun(ws, msg, "")
+}
 
+// dispatchRun validates and accepts a prompt for the workspace's agent
+// and dispatches the run. channel names the MCP server that originated
+// the turn when the run was dispatched by the server-side channel
+// injection path (injectChannelMessage); it is empty for every
+// client-initiated run because proto.AgentMessage cannot carry a
+// channel from the wire, so only this package can bind a channel to a
+// run.
+func (b *Backend) dispatchRun(ws *Workspace, msg proto.AgentMessage, channel string) error {
 	coord := ws.Coordinator()
 	if coord == nil {
 		return ErrAgentNotInitialized
@@ -59,7 +71,7 @@ func (b *Backend) SendMessage(workspaceID string, msg proto.AgentMessage) error 
 	ws.runWG.Add(1)
 	ws.runMu.Unlock()
 
-	go b.runAgent(ws, coord, msg, accept)
+	go b.runAgent(ws, coord, msg, channel, accept)
 	return nil
 }
 
@@ -88,7 +100,7 @@ func (b *Backend) SendMessage(workspaceID string, msg proto.AgentMessage) error 
 // notify.RunComplete event with that correlator. A run-complete marker
 // is also attached so the coordinator can report whether it published
 // the terminal event, letting runAgent avoid a duplicate fallback.
-func (b *Backend) runAgent(ws *Workspace, coord agent.Coordinator, msg proto.AgentMessage, accept *agent.AcceptedRun) {
+func (b *Backend) runAgent(ws *Workspace, coord agent.Coordinator, msg proto.AgentMessage, channel string, accept *agent.AcceptedRun) {
 	defer ws.runWG.Done()
 	defer accept.Close()
 
@@ -101,8 +113,11 @@ func (b *Backend) runAgent(ws *Workspace, coord agent.Coordinator, msg proto.Age
 	}
 	ctx = agent.WithRunCompleteMarker(ctx)
 
-	if msg.Channel != "" {
-		ctx = agent.WithChannel(ctx, msg.Channel)
+	if channel != "" {
+		ctx = agent.WithChannel(ctx, channel)
+	}
+	if msg.Delivery != "" {
+		ctx = agent.WithDelivery(ctx, agent.ParseDelivery(msg.Delivery))
 	}
 	_, err := coord.RunAccepted(ctx, accept, msg.SessionID, msg.Prompt, proto.AttachmentsToMessage(msg.Attachments)...)
 	if err == nil || errors.Is(err, context.Canceled) {
@@ -131,7 +146,7 @@ func (b *Backend) runAgent(ws *Workspace, coord agent.Coordinator, msg proto.Age
 	}
 }
 
-// GetAgentInfo returns the agent's model and busy status.
+// GetAgentInfo returns the agent's model, busy status, and active agent.
 func (b *Backend) GetAgentInfo(workspaceID string) (proto.AgentInfo, error) {
 	ws, err := b.GetWorkspace(workspaceID)
 	if err != nil {
@@ -142,10 +157,11 @@ func (b *Backend) GetAgentInfo(workspaceID string) (proto.AgentInfo, error) {
 	if coord := ws.Coordinator(); coord != nil {
 		m := coord.Model()
 		agentInfo = proto.AgentInfo{
-			Model:    m.CatwalkCfg,
-			ModelCfg: m.ModelCfg,
-			IsBusy:   coord.IsBusy(),
-			IsReady:  true,
+			Model:     m.CatwalkCfg,
+			ModelCfg:  m.ModelCfg,
+			IsBusy:    coord.IsBusy(),
+			IsReady:   true,
+			MainAgent: coord.MainAgent(),
 		}
 	}
 	return agentInfo, nil
@@ -229,6 +245,21 @@ func (b *Backend) UpdateAgent(ctx context.Context, workspaceID string) error {
 	return coord.UpdateModels(ctx)
 }
 
+// SetSessionModel pins a session to a model selection, applying from its
+// next turn. The default other sessions run on is untouched.
+func (b *Backend) SetSessionModel(ctx context.Context, workspaceID, sessionID string, model config.SelectedModel) error {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return err
+	}
+
+	coord := ws.Coordinator()
+	if coord == nil {
+		return errors.New("agent configuration is missing")
+	}
+	return coord.SetSessionModel(ctx, sessionID, model)
+}
+
 // SetMainAgent switches the workspace's active agent (coder or plan). It
 // is rejected while the agent is running so a switch can never strand a
 // run's queued prompts on the previous agent — the same protection the
@@ -266,7 +297,7 @@ func (b *Backend) CancelSession(workspaceID, sessionID string) error {
 }
 
 // SummarizeSession triggers a session summarization.
-func (b *Backend) SummarizeSession(ctx context.Context, workspaceID, sessionID string) error {
+func (b *Backend) SummarizeSession(ctx context.Context, workspaceID, sessionID, instructions string) error {
 	ws, err := b.GetWorkspace(workspaceID)
 	if err != nil {
 		return err
@@ -277,7 +308,61 @@ func (b *Backend) SummarizeSession(ctx context.Context, workspaceID, sessionID s
 		return ErrAgentNotInitialized
 	}
 
-	return coord.Summarize(ctx, sessionID)
+	return coord.Summarize(ctx, sessionID, instructions)
+}
+
+// RestoreSummarizeSession undoes a session's most recent compaction.
+func (b *Backend) RestoreSummarizeSession(ctx context.Context, workspaceID, sessionID string) error {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return err
+	}
+
+	if ws.AgentCoordinator == nil {
+		return ErrAgentNotInitialized
+	}
+
+	return ws.AgentCoordinator.RestoreSummarize(ctx, sessionID)
+}
+
+// SummarizePreviewSession writes a checkpoint for a session without adopting
+// it.
+func (b *Backend) SummarizePreviewSession(ctx context.Context, workspaceID, sessionID, instructions string) (compaction.Preview, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return compaction.Preview{}, err
+	}
+	coord := ws.Coordinator()
+	if coord == nil {
+		return compaction.Preview{}, ErrAgentNotInitialized
+	}
+	return coord.SummarizePreview(ctx, sessionID, instructions)
+}
+
+// ConfirmSummarizeSession adopts a previewed checkpoint.
+func (b *Backend) ConfirmSummarizeSession(ctx context.Context, workspaceID, sessionID string, preview compaction.Preview) error {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return err
+	}
+	coord := ws.Coordinator()
+	if coord == nil {
+		return ErrAgentNotInitialized
+	}
+	return coord.ConfirmSummarize(ctx, sessionID, preview)
+}
+
+// DiscardSummarizeSession throws away a previewed checkpoint.
+func (b *Backend) DiscardSummarizeSession(ctx context.Context, workspaceID, sessionID, checkpointID string) error {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return err
+	}
+	coord := ws.Coordinator()
+	if coord == nil {
+		return ErrAgentNotInitialized
+	}
+	return coord.DiscardSummarize(ctx, sessionID, checkpointID)
 }
 
 // QueuedPrompts returns the number of queued prompts for the session.
@@ -295,6 +380,19 @@ func (b *Backend) QueuedPrompts(workspaceID, sessionID string) (int, error) {
 	return coord.QueuedPrompts(sessionID), nil
 }
 
+// RunningBackgroundJobs returns the number of background shells the agent
+// has running for the session's tree.
+func (b *Backend) RunningBackgroundJobs(ctx context.Context, workspaceID, sessionID string) (int, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return 0, err
+	}
+	if ws.App == nil {
+		return 0, nil
+	}
+	return ws.RunningBackgroundJobs(ctx, sessionID), nil
+}
+
 // ClearQueue clears the prompt queue for the session.
 func (b *Backend) ClearQueue(workspaceID, sessionID string) error {
 	ws, err := b.GetWorkspace(workspaceID)
@@ -306,6 +404,24 @@ func (b *Backend) ClearQueue(workspaceID, sessionID string) error {
 		coord.ClearQueue(sessionID)
 	}
 	return nil
+}
+
+// RemoveQueued removes one queued prompt by the position the user sees and
+// returns its text.
+func (b *Backend) RemoveQueued(workspaceID, sessionID string, index int) (string, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return "", err
+	}
+	coord := ws.Coordinator()
+	if coord == nil {
+		return "", ErrAgentNotInitialized
+	}
+	prompt, ok := coord.RemoveQueuedPrompt(sessionID, index)
+	if !ok {
+		return "", errors.New("no queued message at that position")
+	}
+	return prompt, nil
 }
 
 // AddNote keeps text for the session's next prompt. It does not start a run.
@@ -349,7 +465,8 @@ func (b *Backend) GetDefaultSmallModel(workspaceID, providerID string) (config.S
 }
 
 // RunShellCommand runs a shell command in the workspace directory and
-// persists the command + output as a user message in the session.
+// persists the command + output as a user message in the session. When
+// the command started the session, the session is titled after it.
 func (b *Backend) RunShellCommand(ctx context.Context, workspaceID string, req proto.ShellCommandRequest) (proto.ShellCommandResponse, error) {
 	ws, err := b.GetWorkspace(workspaceID)
 	if err != nil {
@@ -361,7 +478,9 @@ func (b *Backend) RunShellCommand(ctx context.Context, workspaceID string, req p
 	// system temp directory.
 	var dataDir string
 	if ws.Cfg != nil {
-		dataDir = ws.Cfg.Config().Options.DataDirectory
+		opts := ws.Cfg.Config().Options
+		dataDir = opts.DataDirectory
+		ctx = redact.WithEnabled(ctx, opts.SecretsRedacted())
 	}
 
 	var persist shell.PersistFunc
@@ -376,13 +495,32 @@ func (b *Backend) RunShellCommand(ctx context.Context, workspaceID string, req p
 		Cwd:       ws.Path,
 		Env:       append(os.Environ(), ws.Env...),
 		TermWidth: req.TermWidth,
+		Coreutils: wsCoreutils(ws),
 	}, persist)
 	if err != nil {
 		return proto.ShellCommandResponse{}, err
+	}
+
+	if req.IsFirstMessage && req.SessionID != "" {
+		if coord := ws.Coordinator(); coord != nil {
+			// In the background, so the output is not held back for the
+			// title, and bound to the workspace rather than the request: a
+			// client hanging up must not cut the title short, teardown must.
+			go coord.GenerateTitle(ws.ctx, req.SessionID, "$ "+req.Command)
+		}
 	}
 
 	return proto.ShellCommandResponse{
 		Output:   result.Output,
 		ExitCode: result.ExitCode,
 	}, nil
+}
+
+// wsCoreutils returns the workspace's coreutils mode, or the shell default
+// for the test workspaces built without a config store.
+func wsCoreutils(ws *Workspace) shell.CoreutilsMode {
+	if ws == nil || ws.Cfg == nil {
+		return shell.CoreutilsTurtle
+	}
+	return ws.Cfg.Config().Options.GetCoreutils()
 }

@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/mcpname"
 	"github.com/charmbracelet/crush/internal/message"
 )
 
@@ -96,8 +96,9 @@ func resolveChannelReply(reply *config.MCPChannelReply, meta map[string]string, 
 
 // channelReplyDelivered reports whether the model already delivered a reply
 // through the channel itself during the turn: completedTools holds the full
-// names (mcp_<server>_<tool>) of tool calls that finished without error, and
-// a call to either route tool or any configured suppress tool counts.
+// wire names (see mcpname.Tool) of tool calls that finished without
+// error, and a call to either route tool or any configured suppress tool
+// counts.
 func channelReplyDelivered(reply *config.MCPChannelReply, channel string, completedTools map[string]struct{}) bool {
 	names := make([]string, 0, 2+len(reply.SuppressTools))
 	if reply.User != nil {
@@ -111,7 +112,7 @@ func channelReplyDelivered(reply *config.MCPChannelReply, channel string, comple
 		if name == "" {
 			continue
 		}
-		if _, ok := completedTools[fmt.Sprintf("mcp_%s_%s", channel, name)]; ok {
+		if _, ok := completedTools[mcpname.Tool(channel, name)]; ok {
 			return true
 		}
 	}
@@ -232,11 +233,12 @@ func autoReplyDelivered(reply *config.MCPChannelReply, channel string, completed
 	return channelReplyDelivered(reply, channel, completedTools)
 }
 
-// skipsPermissionPrompts reports whether tool calls are being auto-approved
-// rather than put in front of the user, which is what makes an
-// auto-discovered reply route safe to use unasked.
+// skipsPermissionPrompts reports whether tool calls run without being put in
+// front of the user, which is what makes an auto-discovered reply route safe
+// to use unasked. Star never prompts, so it is true whenever the agent has a
+// permission service at all.
 func (a *sessionAgent) skipsPermissionPrompts() bool {
-	return a.permissions != nil && a.permissions.PermissionMode().SkipsPrompts()
+	return a.permissions != nil
 }
 
 // channelReplyText is the assistant text a channel recipient gets back for
@@ -301,11 +303,12 @@ func (a *sessionAgent) sendChannelReply(ctx context.Context, call SessionAgentCa
 	if text == "" {
 		return
 	}
-	if call.channelMeta == nil {
+	meta, _ := parseChannelMeta(call.Prompt)
+	if meta == nil {
 		slog.Warn("Channel reply skipped: prompt has no channel metadata", "channel", call.Channel)
 		return
 	}
-	tool, args, ok := resolveChannelReply(reply, call.channelMeta, text)
+	tool, args, ok := resolveChannelReply(reply, meta, text)
 	if !ok {
 		slog.Warn("Channel reply skipped: no reply route matches the push metadata", "channel", call.Channel)
 		return
@@ -313,11 +316,11 @@ func (a *sessionAgent) sendChannelReply(ctx context.Context, call SessionAgentCa
 	// An explicit channel_reply config is itself the consent to use the
 	// tool for replies. An auto-discovered route, however, was not
 	// explicitly opted into — only proceed when the user has turned tool
-	// prompts off altogether (yolo or sysadmin mode), so someone who has
+	// every clear of the old prompt, so someone who has
 	// declined the tool in a normal turn does not get a message sent on
 	// their behalf without consent.
 	if autoDiscovered && !a.skipsPermissionPrompts() {
-		slog.Info("Channel reply skipped: auto-discovered route requires yolo or sysadmin mode, or explicit channel_reply config",
+		slog.Info("Channel reply skipped: auto-discovered route requires an explicit channel_reply config",
 			"channel", call.Channel, "tool", tool)
 		return
 	}
@@ -330,8 +333,13 @@ func (a *sessionAgent) sendChannelReply(ctx context.Context, call SessionAgentCa
 	// racing this send must not lose the reply.
 	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), channelReplyTimeout)
 	defer cancel()
-	if _, err := mcp.RunTool(sendCtx, a.cfg, call.Channel, tool, string(input)); err != nil {
+	result, err := mcp.RunTool(sendCtx, a.cfg, call.Channel, tool, string(input))
+	if err != nil {
 		slog.Error("Channel reply failed", "channel", call.Channel, "tool", tool, "error", err)
+		return
+	}
+	if result.IsError {
+		slog.Error("Channel reply failed", "channel", call.Channel, "tool", tool, "error", result.Content)
 		return
 	}
 	slog.Info("Routed reply to originating channel", "channel", call.Channel, "tool", tool)
