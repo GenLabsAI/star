@@ -49,6 +49,12 @@ type handoffRunner interface {
 	AgentHandoffToCloud(ctx context.Context, sessionID string) (handoff.Summary, error)
 }
 
+// cloudTranscriptChecker is the workspace capability behind the pre-move
+// transcript check. AppWorkspace implements it; remote workspaces do not.
+type cloudTranscriptChecker interface {
+	CloudTranscriptCheck(ctx context.Context, sessionID string) error
+}
+
 // handoffDoneMsg reports a finished tree publish. The export and push run
 // off the UI goroutine, so typing stays responsive.
 type handoffDoneMsg struct {
@@ -85,6 +91,13 @@ func (m *UI) handoffToCloud() tea.Cmd {
 		cmds = append(cmds, loadCmd)
 	}
 	cmds = append(cmds, func() tea.Msg {
+		// Refuse the move before anything is published or written when
+		// the whole thread cannot travel. The laptop tree stays untouched.
+		if checker, ok := m.com.Workspace.(cloudTranscriptChecker); ok {
+			if cerr := checker.CloudTranscriptCheck(context.Background(), sessionID); cerr != nil {
+				return handoffDoneMsg{sessionID: sessionID, err: cerr}
+			}
+		}
 		summary, herr := runner.AgentHandoffToCloud(context.Background(), sessionID)
 		return handoffDoneMsg{sessionID: sessionID, summary: summary, err: herr}
 	})
@@ -365,12 +378,6 @@ func (m *UI) openCloudWorkItem(threadID, title string) tea.Cmd {
 		sess, err := lister.OpenCloudWork(context.Background(), threadID, title)
 		return cloudWorkOpenedMsg{sessionID: sess.ID, err: err}
 	}
-}
-
-// cloudTranscriptChecker is the workspace capability behind the pre-switch
-// transcript check. AppWorkspace implements it; remote workspaces do not.
-type cloudTranscriptChecker interface {
-	CloudTranscriptCheck(ctx context.Context, sessionID string) error
 }
 
 // cloudTokenCheckMsg asks whether a cloud prompt needs a GitHub token
