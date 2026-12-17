@@ -1,0 +1,43 @@
+{
+  "events": [
+    {
+      "created_at": "2026-12-17T22:07:25.609436+00:00",
+      "id": 101,
+      "kind": "message",
+      "payload": {
+        "api_key": "[redacted]",
+        "env": "[redacted]",
+        "message_id": "share-proof-1",
+        "parts": [
+          {
+            "text": "Please share this thread. token=[redacted]",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      "sequence": 1,
+      "thread_id": "1949a6df-b655-4a7f-88c2-3cda119c60d8"
+    }
+  ],
+  "last_sequence": 1,
+  "role": "view",
+  "share": {
+    "created_at": "2026-12-17T22:07:27.467817+00:00",
+    "revoked_at": null,
+    "role": "view",
+    "thread_id": "1949a6df-b655-4a7f-88c2-3cda119c60d8",
+    "token": "7d227009-7bfb-4bd9-9603-5a3d6049f134",
+    "url": "https://api.genlabs.dev/deca/v1/shared/threads/7d227009-7bfb-4bd9-9603-5a3d6049f134"
+  },
+  "thread": {
+    "created_at": "2026-12-17T22:07:23.515443+00:00",
+    "id": "1949a6df-b655-4a7f-88c2-3cda119c60d8",
+    "last_event_at": "2026-12-17T22:07:25.609436+00:00",
+    "project_key": "github.com/genlabsai/star",
+    "source": "local",
+    "state": "active",
+    "title": "Share link live proof (star#44)",
+    "updated_at": "2026-12-17T22:07:25.609436+00:00"
+  }
+}

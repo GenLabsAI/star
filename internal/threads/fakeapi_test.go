@@ -30,6 +30,7 @@ type fakeAPI struct {
 	threads  map[string]Thread
 	events   map[string][]Event
 	runs     map[string]Run
+	shares   map[string]Share
 	history  map[string][]string
 	secret   []byte
 	auth     []string
@@ -48,6 +49,7 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		threads: map[string]Thread{},
 		events:  map[string][]Event{},
 		runs:    map[string]Run{},
+		shares:  map[string]Share{},
 		history: map[string][]string{},
 		secret:  []byte("test-run-secret"),
 		session: "sid-test",
@@ -92,6 +94,10 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.patchRun(w, r, threadScope)
 	case path == runsRoute && r.Method == http.MethodGet:
 		f.listRuns(w, r, identity, threadScope)
+	case strings.HasPrefix(path, threadsRoute+"/") && strings.HasSuffix(path, "/share") && r.Method == http.MethodPut:
+		f.putShare(w, r, threadScope)
+	case strings.HasPrefix(path, threadsRoute+"/") && strings.HasSuffix(path, "/share") && r.Method == http.MethodDelete:
+		f.deleteShare(w, r, threadScope)
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
 	}
@@ -439,6 +445,66 @@ func (f *fakeAPI) listRuns(w http.ResponseWriter, r *http.Request, identity, sco
 	sort.Slice(runs, func(i, j int) bool { return runs[i].ID < runs[j].ID })
 	_ = identity
 	writeJSON(w, http.StatusOK, map[string]any{"runs": runs})
+}
+
+func (f *fakeAPI) putShare(w http.ResponseWriter, r *http.Request, scope string) {
+	threadID, tail := f.threadFor(r.URL.Path)
+	if tail != "share" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+		return
+	}
+	if scope != "" {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Forbidden"})
+		return
+	}
+	if _, ok := f.ownedThread(w, threadID, ""); !ok {
+		return
+	}
+	var body struct {
+		Role string `json:"role"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	role := strings.ToLower(strings.TrimSpace(body.Role))
+	if role == "" {
+		role = ShareRoleView
+	}
+	if !ValidShareRole(role) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "role must be one of: view, comment, prompt"})
+		return
+	}
+	share, ok := f.shares[threadID]
+	if !ok {
+		f.nextID++
+		token := fmt.Sprintf("share-token-%04d", f.nextID)
+		share = Share{
+			ThreadID:  threadID,
+			Token:     token,
+			Role:      role,
+			URL:       "http://api.test/deca/v1/shared/threads/" + token,
+			CreatedAt: "2026-12-09T00:00:00+00:00",
+		}
+	}
+	share.Role = role
+	f.shares[threadID] = share
+	writeJSON(w, http.StatusOK, map[string]any{"share": share})
+}
+
+func (f *fakeAPI) deleteShare(w http.ResponseWriter, r *http.Request, scope string) {
+	threadID, tail := f.threadFor(r.URL.Path)
+	if tail != "share" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+		return
+	}
+	if scope != "" {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Forbidden"})
+		return
+	}
+	if _, ok := f.ownedThread(w, threadID, ""); !ok {
+		return
+	}
+	_, existed := f.shares[threadID]
+	delete(f.shares, threadID)
+	writeJSON(w, http.StatusOK, map[string]any{"revoked": existed})
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {
