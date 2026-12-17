@@ -1,0 +1,30 @@
+Watchtower                                                                 ● live · updated just now
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
+ │Agent 22: migrate schema    │                                          ╭────────────────────╮     
+ │→ Migration failed: permiss…│                                          │● RUNNING     1m 59s│     
+ │cloud · deca-2.6-mini       │                                          │Agent 07: fix retry…│     
+ ╰────────────────────────────╯                                          │▸ Reading payment/s…│     
+                                                                         ╰────────────────────╯     
+                                                                                                    
+                                                                                                    
+                                                                 ╭────────────────────╮             
+────────────────────╮                                            │● RUNNING     7m 05s│             
+nread  ended 21m ago│                                            │Agent 25: fix retry…│             
+: update docs       │                                            │▸ Reading payment/s…│             
+pdated and all 42 t…│                                            ╰────────────────────╯             
+hine · deca-2.5-pro │                                                                               
+────────────────────╯                                                                               
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+──────────────────╮                                                                                 
+unr… ended 30m ago│                                                                                 
+refactor auth     │                                                                                 
+by the owner.     │                                                                                 
+ca-2.5-pro        │                                                                                 
+──────────────────╯                                                                                 
+                                                                                                    
+                                                                                                    
+                                                                                                    
+canvas 2/2 ↔ · 3/3 ↕   enter open • ←↑↓→/hjkl move • shift+←↑↓→/HJKL pan • esc exit • q close

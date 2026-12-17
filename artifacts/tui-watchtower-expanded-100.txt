@@ -1,0 +1,30 @@
+Watchtower  1 running · 2 waiting on you · 1 to read                       ● live · updated just now
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
+       ╔════════════════════════════════════════════════════════════════════════════════════╗       
+       ║○ WAITING ON YOU                                                              1m 20s║       
+       ║Approve release upload                                                              ║       
+       ║this machine · deca-2.6-mini                                                        ║       
+       ║                                                                                    ║       
+       ║ ?  Approve the release upload?                                                     ║       
+       ║                                                                                    ║       
+       ║  The bundle is built and checked. Uploading publishes it to the release channel.   ║       
+       ║                                                                                    ║       
+       ║   Yes       No                                                                     ║       
+       ║                                                                                    ║       
+       ║                                                                                    ║       
+       ║esc closes the card · answers go straight to the agent                              ║       
+       ╚════════════════════════════════════════════════════════════════════════════════════╝       
+                                                                                                    
+                                                                                                    
+ ╭─────────────────────────────────────╮   ╭────────────────────────────╮   ╭────────────────────╮  
+ │○ WAITING ON YOU                  40s│   │✓ DONE unread   ended 8m ago│   │● RUNNING     2m 14s│  
+ │Cloud release check                  │   │Login page copy             │   │Fix checkout retry  │  
+ │genlabsai/deploy                     │   │→ Copy updated and all 42 t…│   │▸ Reading payment/s…│  
+ │cloud · deca-2.5-mini                │   │this machine · deca-2.6-mini│   ╰────────────────────╯  
+ │▸ The bundle is built. I need a huma…│   ╰────────────────────────────╯                           
+ │can't answer from here               │                                                            
+ │                                     │                                                            
+ ╰─────────────────────────────────────╯                                                            
+                                                                                                    
+                                                                                                    
+ [ prev tab • ] next tab • ←/→ switch • enter confirm • y yes • n no • alt+n note • esc close card

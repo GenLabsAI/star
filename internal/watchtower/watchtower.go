@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/crush/internal/cloud"
+	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/threads"
 )
@@ -82,8 +83,12 @@ type Session struct {
 	LastActivity time.Time
 	// Seen is true when the owner already opened this finished run. It is
 	// set by the service from the saved seen state, not by the screen.
-	Seen    bool
-	Helpers []Helper
+	Seen bool
+	// Question is the pending question batch when this agent stopped to
+	// ask on this machine. Nil when no question is known here, including
+	// for an agent waiting on another machine or in the cloud.
+	Question *question.Request
+	Helpers  []Helper
 	// Recent is newest first, for the read-only view of another machine.
 	Recent []Event
 }
@@ -139,6 +144,10 @@ type Service struct {
 	events   map[string]cachedEvents
 	eventsMu sync.Mutex
 	inFlight map[string]bool
+	// pending returns the question batches waiting on this machine, so a
+	// local session that stopped to ask shows as waiting and can be
+	// answered from the screen.
+	pending func() []question.Request
 	// lastAccount is the last account list that was read, kept so a
 	// dropped request shows the last known truth instead of a half-empty
 	// screen.
@@ -198,6 +207,14 @@ func New(account Account, local Local, machine, cursors, seenPath string) *Servi
 	}
 	s.loadSeen()
 	return s
+}
+
+// SetPendingProvider gives the service a way to read this machine's pending
+// question batches. Without one, waiting can only come from the account.
+func (s *Service) SetPendingProvider(fn func() []question.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pending = fn
 }
 
 // loadSeen reads the saved seen state. A missing or broken file means no
@@ -346,6 +363,26 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 			}
 		}
 		byThread["local:"+sess.ID] = s.sessionFromLocal(sess, localSessions)
+	}
+
+	if s.pending != nil {
+		pending := s.pending()
+		for key, row := range byThread {
+			if row.LocalSessionID == "" {
+				continue
+			}
+			for i := range pending {
+				if pending[i].SessionID != row.LocalSessionID {
+					continue
+				}
+				req := pending[i]
+				row.Question = &req
+				row.State = StateWaiting
+				row.LastActivity = newestTime(row.LastActivity, time.Now())
+				break
+			}
+			byThread[key] = row
+		}
 	}
 
 	for _, row := range byThread {
