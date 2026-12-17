@@ -31,6 +31,40 @@ import (
 // promptResultID is the JSON-RPC id the runner uses for session/prompt.
 const promptResultID = 3
 
+// cloudProjectKey derives the memory project key from a repository:
+// host/owner/name, lowercased. Empty when the turn has no repository.
+func cloudProjectKey(repo Repo) string {
+	if !repo.Known() {
+		return ""
+	}
+	return strings.ToLower(repo.Host + "/" + repo.FullName())
+}
+
+// acpInitFrame is the session config frame sent to the cloud runner. It
+// carries the model, git and memory credentials, plus the repository
+// brief, over the relay only.
+func (o RunOptions) acpInitFrame(sessionID string) map[string]any {
+	return map[string]any{
+		"type":        "acp_init",
+		"model":       o.Model,
+		"base_url":    o.ModelBaseURL,
+		"api_key":     o.ModelAPIKey,
+		"git_token":   o.GitToken,
+		"repo_url":    o.Repo.URL,
+		"repo_branch": o.Repo.Branch,
+		"repo_commit": o.Repo.Commit,
+		// Same id as the chat_session_id above: the bridge persists and
+		// resumes its conversation under this key.
+		"resume_key":         sessionID,
+		"setup_script":       o.SetupScript,
+		"setup_hash":         o.SetupHash,
+		"resume_script":      o.ResumeScript,
+		"memory_token":       o.MemoryToken,
+		"memory_project_key": o.MemoryProjectKey,
+		"memory_api_base":    o.MemoryAPIBase,
+	}
+}
+
 // relayReadLimit caps one relay frame. The websocket library defaults to 32
 // KiB, which is smaller than a single base64 screenshot, so an agent that
 // sends an image would kill the turn before the frame could be decoded. 16 MiB
@@ -92,6 +126,16 @@ type RunOptions struct {
 	// Pricing is the selected model's price per million tokens, when the
 	// local config carries it. Empty means the gateway is asked instead.
 	Pricing Pricing
+	// Memory is the same 16-note / 2.5 KB index the local prompt gets. It
+	// travels in a labelled <project_memory> block so the cloud agent
+	// starts informed with no API call.
+	Memory string
+	// MemoryToken, MemoryProjectKey and MemoryAPIBase are filled from the
+	// session-create response and forwarded to the runner next to the git
+	// token. The token is short-lived, bound to one user and one project.
+	MemoryToken      string
+	MemoryProjectKey string
+	MemoryAPIBase    string
 	// ReportUsage records what the turn consumed so a cloud turn moves the
 	// session's token and cost meter exactly like a local one.
 	ReportUsage func(Usage, float64)
@@ -190,9 +234,19 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 	// Star's own chat session id travels as the cloud chat id (the same
 	// chat_session_id the jobs API uses on the classic runner path), so
 	// the runner's stashed state is keyed by chat, not by turn.
-	cloudSessionID, relayURL, reused, err := c.CreateACPSession(ctx, starSessionID)
+	projectKey := cloudProjectKey(opts.Repo)
+	sessionInfo, err := c.CreateACPSessionWithInfo(ctx, starSessionID, projectKey)
 	if err != nil {
 		return err
+	}
+	cloudSessionID, relayURL, reused := sessionInfo.SessionID, sessionInfo.RelayURL, sessionInfo.Reused
+	opts.MemoryToken = sessionInfo.MemoryToken
+	opts.MemoryProjectKey = sessionInfo.MemoryProjectKey
+	if opts.MemoryProjectKey == "" {
+		opts.MemoryProjectKey = projectKey
+	}
+	if opts.MemoryAPIBase == "" {
+		opts.MemoryAPIBase = c.baseURL
 	}
 	slog.Info("Cloud session created", "cloudSession", cloudSessionID)
 
@@ -206,9 +260,15 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 		// chat stash, so no history is lost.
 		slog.Warn("Cloud reused runner did not answer; replacing it", "cloudSession", cloudSessionID)
 		_ = c.DeleteSession(ctx, cloudSessionID)
-		if cloudSessionID, relayURL, reused, err = c.CreateACPSession(ctx, starSessionID); err != nil {
+		if sessionInfo, err = c.CreateACPSessionWithInfo(ctx, starSessionID, projectKey); err != nil {
 			turnErr = err
 		} else {
+			cloudSessionID, relayURL, reused = sessionInfo.SessionID, sessionInfo.RelayURL, sessionInfo.Reused
+			turn.opts.MemoryToken = sessionInfo.MemoryToken
+			turn.opts.MemoryProjectKey = sessionInfo.MemoryProjectKey
+			if turn.opts.MemoryProjectKey == "" {
+				turn.opts.MemoryProjectKey = projectKey
+			}
 			slog.Info("Cloud session recreated", "cloudSession", cloudSessionID, "reused", reused)
 			turnErr = c.relayTurn(ctx, turn, relayURL, blocks)
 		}
@@ -428,22 +488,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 				continue
 			}
 
-			if err := stream.write(map[string]any{
-				"type":        "acp_init",
-				"model":       turn.opts.Model,
-				"base_url":    turn.opts.ModelBaseURL,
-				"api_key":     turn.opts.ModelAPIKey,
-				"git_token":   turn.opts.GitToken,
-				"repo_url":    turn.opts.Repo.URL,
-				"repo_branch": turn.opts.Repo.Branch,
-				"repo_commit": turn.opts.Repo.Commit,
-				// Same id as the chat_session_id above: the bridge persists and
-				// resumes its conversation under this key.
-				"resume_key":    turn.sessionID,
-				"setup_script":  turn.opts.SetupScript,
-				"setup_hash":    turn.opts.SetupHash,
-				"resume_script": turn.opts.ResumeScript,
-			}); err != nil {
+			if err := stream.write(turn.opts.acpInitFrame(turn.sessionID)); err != nil {
 				stream.close()
 				if ctx.Err() != nil {
 					return ctx.Err()

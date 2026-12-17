@@ -10,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/envreport"
+	"github.com/charmbracelet/crush/internal/memory"
 	"github.com/charmbracelet/crush/internal/message"
 )
 
@@ -34,6 +35,14 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 	if opts.Repo.Known() {
 		slog.Debug("Cloud turn targets a repository", "repo", opts.Repo.Summary())
 	}
+	// The cloud agent starts with the same memory index the local prompt
+	// gets, so it knows what the account already remembers about this
+	// project with no API call. The disk cache is refreshed at app start.
+	dataDir := ""
+	if cfg := w.Config(); cfg != nil && cfg.Options != nil {
+		dataDir = cfg.Options.DataDirectory
+	}
+	opts.Memory = memory.NewStores(w.WorkingDir(), dataDir).Index(16, 2500)
 	// The cloud agent gets the same MCP servers this session has.
 	opts.MCPServers = w.cloudMCPServers()
 	// A token pasted for this session wins over discovery. It lives only

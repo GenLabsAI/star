@@ -39,10 +39,17 @@ var cloudSessionCmd = &cobra.Command{
 			return err
 		}
 		client := cloud.NewClient(opts.baseURL, opts.userToken, "")
-		id, relay, reused, err := client.CreateACPSession(cmd.Context(), cloudChatID())
+		projectKey := ""
+		if wd, err := os.Getwd(); err == nil {
+			if repo, ok := cloud.DetectRepo(cmd.Context(), wd); ok {
+				projectKey = strings.ToLower(repo.Host + "/" + repo.FullName())
+			}
+		}
+		info, err := client.CreateACPSessionWithInfo(cmd.Context(), cloudChatID(), projectKey)
 		if err != nil {
 			return fmt.Errorf("Could not start a cloud session: %w", err)
 		}
+		id, relay, reused := info.SessionID, info.RelayURL, info.Reused
 		if cloudSessionJSON {
 			body, err := json.Marshal(cloudSessionResult{
 				SessionID: id,

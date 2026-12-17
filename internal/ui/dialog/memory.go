@@ -88,6 +88,21 @@ func (m *Memory) ID() string { return MemoryID }
 // Items returns the entries currently listed, for tests.
 func (m *Memory) Items() []memory.Item { return m.items }
 
+// AccountStatus returns the account-sync line shown in the dialog.
+func (m *Memory) AccountStatus() string {
+	if m.stores == nil {
+		return ""
+	}
+	return m.stores.AccountStatus()
+}
+
+func (m *Memory) accountStatus() string {
+	if m.detail {
+		return ""
+	}
+	return m.AccountStatus()
+}
+
 // Status returns the last action's message, for tests.
 func (m *Memory) Status() string { return m.status }
 
@@ -182,6 +197,9 @@ func (m *Memory) dialogContent() string {
 		rc.TitleInfo = t.Dialog.SecondaryText.Render(memoryScopeLabel(m.items[m.cursor]))
 	}
 	rc.AddPart(m.innerContent(innerWidth))
+	if account := m.accountStatus(); account != "" {
+		rc.AddPart(t.Dialog.SecondaryText.Width(innerWidth).Padding(0, 1).Render(account))
+	}
 	if m.status != "" {
 		rc.AddPart(t.Dialog.SecondaryText.Width(innerWidth).Padding(0, 1).Render(m.status))
 	}
