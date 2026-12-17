@@ -41,15 +41,19 @@ type KeyMap struct {
 	}
 
 	Chat struct {
-		NewSession     key.Binding
-		AddAttachment  key.Binding
-		Cancel         key.Binding
-		Tab            key.Binding
-		Details        key.Binding
-		TogglePills    key.Binding
-		ToggleSidebar  key.Binding
-		PillLeft       key.Binding
-		PillRight      key.Binding
+		NewSession    key.Binding
+		AddAttachment key.Binding
+		Cancel        key.Binding
+		Tab           key.Binding
+		Details       key.Binding
+		TogglePills   key.Binding
+		ToggleSidebar key.Binding
+		PillLeft      key.Binding
+		PillRight     key.Binding
+		// QueueRemove and QueueEdit act on the selected prompt in the
+		// expanded queue list, before it runs.
+		QueueRemove    key.Binding
+		QueueEdit      key.Binding
 		Down           key.Binding
 		Up             key.Binding
 		UpDown         key.Binding
@@ -86,7 +90,10 @@ type KeyMap struct {
 	Models   key.Binding
 	Suspend  key.Binding
 	Sessions key.Binding
-	Tab      key.Binding
+	// CopySelection copies a selected range of text to the clipboard. It
+	// never quits.
+	CopySelection key.Binding
+	Tab           key.Binding
 
 	ShiftTab key.Binding
 	ModeMenu key.Binding
@@ -117,6 +124,10 @@ func DefaultKeyMap() KeyMap {
 		Sessions: key.NewBinding(
 			key.WithKeys("ctrl+s"),
 			key.WithHelp("ctrl+s", "sessions"),
+		),
+		CopySelection: key.NewBinding(
+			key.WithKeys("ctrl+insert"),
+			key.WithHelp("ctrl+insert", "copy selection"),
 		),
 		Tab: key.NewBinding(
 			key.WithKeys("tab"),
@@ -237,6 +248,14 @@ func DefaultKeyMap() KeyMap {
 	km.Chat.PillRight = key.NewBinding(
 		key.WithKeys("right"),
 		key.WithHelp("←/→", "switch section"),
+	)
+	km.Chat.QueueRemove = key.NewBinding(
+		key.WithKeys("x", "delete"),
+		key.WithHelp("x", "remove queued"),
+	)
+	km.Chat.QueueEdit = key.NewBinding(
+		key.WithKeys("e"),
+		key.WithHelp("e", "edit queued"),
 	)
 
 	km.Chat.Down = key.NewBinding(

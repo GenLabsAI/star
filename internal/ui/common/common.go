@@ -1,12 +1,12 @@
 package common
 
 import (
-	"errors"
 	"fmt"
 	"image"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/clipboard"
@@ -172,22 +172,126 @@ func CopyToClipboard(text, successMessage string) tea.Cmd {
 // The callback and the success message only run when the copy is believed to
 // have worked, so callers can safely use the callback to discard the copied
 // state (a selection, say) without losing it on a failed copy.
+//
+// The terminal copy path cannot be checked, so when the system clipboard is
+// missing or does not hold the text, the text is also saved to a file and the
+// user is told where that file is, once per session. A bare "copied" would be
+// a guess in that case.
 func CopyToClipboardWithCallback(text, successMessage string, callback tea.Cmd) tea.Cmd {
+	// An empty copy is not a copy: both channels erase what the user had,
+	// and the terminal treats an empty OSC 52 payload as a reset, so a
+	// blank selection would wipe the clipboard and still be reported as
+	// copied.
+	if strings.TrimSpace(text) == "" {
+		return util.ReportWarn("Nothing to copy")
+	}
 	return func() tea.Msg {
-		// The native write goes first and is verified before OSC 52 goes out,
-		// because the terminal handles OSC 52 by writing the very same
-		// clipboard on its own schedule. Verifying afterwards means reading
-		// back in the middle of somebody else's write, which reports a good
-		// copy as lost.
-		err := clipboard.WriteText(text)
-		// OSC 52 is fire and forget: the terminal never answers, so a platform
-		// without a native clipboard (an SSH session, say) gets the benefit of
-		// the doubt. Only a native clipboard that accepted the write and then
-		// does not hold the text is a real failure.
+		outcome, path := copyText(text)
+		// OSC 52 is fire and forget: the terminal never answers, so it goes out
+		// on every path. Only the system clipboard can prove a copy landed.
 		osc52 := tea.SetClipboard(text)
-		if errors.Is(err, clipboard.ErrWriteFailed) {
+		switch outcome {
+		case copyConfirmed:
+			return tea.Sequence(osc52, callback, util.ReportInfo(successMessage))()
+		case copyUnconfirmed:
+			// The terminal may well have taken the text, but nothing here can
+			// prove it. The spare copy in the file is the part that cannot be
+			// lost, so name it once and show the usual line after that.
+			if copyFallbackWarnOnce() {
+				return tea.Sequence(osc52, callback, util.ReportWarn(copyFallbackNotice(path)))()
+			}
+			return tea.Sequence(osc52, callback, util.ReportInfo(successMessage))()
+		default:
 			return tea.Sequence(osc52, util.ReportWarn("Failed to copy to clipboard"))()
 		}
-		return tea.Sequence(osc52, callback, util.ReportInfo(successMessage))()
 	}
+}
+
+// copyOutcome says what a copy attempt proved.
+type copyOutcome int
+
+const (
+	// copyConfirmed: the system clipboard holds the text afterwards.
+	copyConfirmed copyOutcome = iota
+	// copyUnconfirmed: the text went to the terminal and to a file, and there
+	// is no way to check the terminal took it.
+	copyUnconfirmed
+	// copyFailed: no clipboard and no file, so the copy is lost.
+	copyFailed
+)
+
+// These two are variables so tests can drive every path. A machine without a
+// clipboard cannot produce a confirmed copy, and the terminal copy path cannot
+// be observed from here at all.
+var (
+	writeNativeClipboard = clipboard.WriteText
+	saveCopyFile         = saveCopyToTempFile
+)
+
+// copyText writes the text to the system clipboard. When that clipboard is
+// missing or does not hold the text, it also saves the text to a file, because
+// the terminal copy path gives no answer to check.
+func copyText(text string) (copyOutcome, string) {
+	// The native write goes first and is verified before OSC 52 goes out,
+	// because the terminal handles OSC 52 by writing the very same clipboard on
+	// its own schedule. Verifying afterwards means reading back in the middle
+	// of somebody else's write, which reports a good copy as lost.
+	if err := writeNativeClipboard(text); err == nil {
+		return copyConfirmed, ""
+	}
+	// A second way out that works on a Windows terminal and over SSH: a plain
+	// file the user can open with any editor.
+	path, saveErr := saveCopyFile(text)
+	if saveErr != nil {
+		return copyFailed, ""
+	}
+	return copyUnconfirmed, path
+}
+
+// saveCopyToTempFile keeps a copy of the text in the temp directory and returns
+// its path.
+func saveCopyToTempFile(text string) (string, error) {
+	f, err := os.CreateTemp("", "star-copy-*.txt")
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.WriteString(text); err != nil {
+		f.Close()
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+// copyFallbackNotice is the one line the user gets when a copy cannot be
+// confirmed. It says where the text went, so the copy is not a dead end.
+func copyFallbackNotice(path string) string {
+	return "Copied to the terminal. Spare copy saved at " + path
+}
+
+var (
+	copyFallbackMu   sync.Mutex
+	copyFallbackTold bool
+)
+
+// copyFallbackWarnOnce reports true the first time a copy cannot be confirmed
+// in this session, and false for every copy after it, so the user is told where
+// the spare copies go once instead of on every copy.
+func copyFallbackWarnOnce() bool {
+	copyFallbackMu.Lock()
+	defer copyFallbackMu.Unlock()
+	if copyFallbackTold {
+		return false
+	}
+	copyFallbackTold = true
+	return true
+}
+
+// resetCopyFallbackNotice clears the once-per-session notice. Tests use it.
+func resetCopyFallbackNotice() {
+	copyFallbackMu.Lock()
+	defer copyFallbackMu.Unlock()
+	copyFallbackTold = false
 }

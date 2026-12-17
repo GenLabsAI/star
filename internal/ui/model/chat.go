@@ -1098,13 +1098,13 @@ func (m *Chat) RegroupToolItems(msg *message.Message) bool {
 
 	grouped := make([]chat.MessageItem, 0, len(items))
 	for i := 0; i < len(items); {
-		if !chat.GroupableTool(items[i].ToolCall().Name) || !items[i].Finished() {
+		if !chat.GroupableTool(items[i].ToolCall().Name) || !items[i].Finished() || chat.OwnRowTool(items[i]) {
 			grouped = append(grouped, items[i])
 			i++
 			continue
 		}
 		j := i
-		for j < len(items) && chat.GroupableTool(items[j].ToolCall().Name) && items[j].Finished() {
+		for j < len(items) && chat.GroupableTool(items[j].ToolCall().Name) && items[j].Finished() && !chat.OwnRowTool(items[j]) {
 			j++
 		}
 		grouped = append(grouped, chat.NewToolGroupItem(m.com.Styles, items[i:j]))
@@ -1225,11 +1225,61 @@ func (m *Chat) ScrollSelectedShellHorizontal(delta int) {
 // HandleKeyMsg handles key events for the chat component.
 func (m *Chat) HandleKeyMsg(key tea.KeyMsg) (bool, tea.Cmd) {
 	if m.list.Focused() {
+		// A live mouse selection is what the user just marked, so the copy
+		// key takes that instead of the whole item underneath it. Copying
+		// the item would throw the selection away without a word.
+		if k := key.String(); (k == "c" || k == "y") && m.HasHighlight() {
+			text := m.HighlightContent()
+			return true, common.CopyToClipboardWithCallback(
+				text,
+				"Selected text copied to clipboard",
+				func() tea.Msg {
+					m.ClearMouse()
+					return nil
+				},
+			)
+		}
 		if handler, ok := m.list.SelectedItem().(chat.KeyEventHandler); ok {
 			return handler.HandleKeyEvent(key)
 		}
 	}
 	return false, nil
+}
+
+// nearestItemPosition resolves a press or drag point onto an item. A point in
+// the empty space above or below the conversation resolves to the item next
+// to that space, at the row closest to it, so a selection that starts or ends
+// in that space still covers the text beside it. Dragging up from the empty
+// space under the answer is how people take the whole answer, and it used to
+// select nothing at all. When the point lands in the space itself rather than
+// on an item row, the returned column is the end of that row: no column was
+// picked there, and stopping at the old pointer column cut the copied text
+// mid-line.
+func (m *Chat) nearestItemPosition(x, y int) (itemIdx, itemY, col int, ok bool) {
+	if idx, iy := m.list.ItemIndexAtPosition(x, y); idx >= 0 {
+		return idx, iy, x, true
+	}
+	height := m.list.Height()
+	if height <= 0 || m.list.Len() == 0 {
+		return -1, -1, 0, false
+	}
+	y = min(max(y, 0), height-1)
+	for d := 0; d < height; d++ {
+		for _, row := range [2]int{y + d, y - d} {
+			if row < 0 || row >= height {
+				continue
+			}
+			idx, iy := m.list.ItemIndexAtPosition(x, row)
+			if idx < 0 || !m.isSelectable(idx) {
+				continue
+			}
+			if row != y {
+				return idx, iy, m.list.Width(), true
+			}
+			return idx, iy, x, true
+		}
+	}
+	return -1, -1, 0, false
 }
 
 // HandleMouseDown handles mouse down events for the chat component.
@@ -1252,7 +1302,21 @@ func (m *Chat) HandleMouseDown(x, y int) (bool, tea.Cmd) {
 
 	itemIdx, itemY := m.list.ItemIndexAtPosition(x, y)
 	if itemIdx < 0 {
-		return false, nil
+		// A press in the empty space below the last message still anchors
+		// a selection there, so dragging up from it copies the text.
+		idx, iy, col, ok := m.nearestItemPosition(x, y)
+		if !ok {
+			return false, nil
+		}
+		m.list.SetSelected(idx)
+		m.mouseDown = true
+		m.mouseDownItem = idx
+		m.mouseDownX = col
+		m.mouseDownY = iy
+		m.mouseDragItem = idx
+		m.mouseDragX = col
+		m.mouseDragY = iy
+		return true, nil
 	}
 	if !m.isSelectable(itemIdx) {
 		return false, nil
@@ -1305,8 +1369,9 @@ func (m *Chat) HandleMouseDown(x, y int) (bool, tea.Cmd) {
 		// Items that own a double-click gesture (like the Bash group)
 		// consume it instead of selecting a word.
 		if handler, ok := m.list.ItemAt(itemIdx).(chat.MouseDoubleClickHandler); ok {
-			if handler.HandleDoubleClick(x, itemY) {
+			if handled, openCmd := handler.HandleDoubleClick(x, itemY); handled {
 				m.clickCount = 0
+				cmd = openCmd
 				if m.follow {
 					m.ScrollToBottom()
 				}
@@ -1392,7 +1457,15 @@ func (m *Chat) HandleMouseDrag(x, y int) bool {
 
 	itemIdx, itemY := m.list.ItemIndexAtPosition(x, y)
 	if itemIdx < 0 {
-		return false
+		// A drag that leaves the items keeps extending the selection to
+		// the edge of the nearest one instead of freezing where it last
+		// was on the text, so dragging past the end of a message still
+		// copies the rest of it.
+		idx, iy, col, ok := m.nearestItemPosition(x, y)
+		if !ok {
+			return false
+		}
+		itemIdx, itemY, x = idx, iy, col
 	}
 
 	m.mouseDragItem = itemIdx

@@ -48,6 +48,7 @@ func (m *mockSessionAgent) IsBusy() bool                                   { ret
 func (m *mockSessionAgent) QueuedPrompts(sessionID string) int             { return 0 }
 func (m *mockSessionAgent) QueuedPromptsList(sessionID string) []string    { return nil }
 func (m *mockSessionAgent) ClearQueue(sessionID string)                    {}
+func (m *mockSessionAgent) RemoveQueuedPrompt(string, int) (string, bool)  { return "", false }
 func (m *mockSessionAgent) AddNote(sessionID, text string)                 {}
 func (m *mockSessionAgent) RestoreSummarize(context.Context, string) error { return nil }
 func (m *mockSessionAgent) SummarizePreview(context.Context, string, Model, string, fantasy.ProviderOptions, func(context.Context, *fantasy.ProviderError) error) (compaction.Preview, error) {
@@ -226,6 +227,32 @@ func TestRunSubAgent(t *testing.T) {
 			Steps: []fantasy.StepResult{{Response: fantasy.Response{Content: narration, FinishReason: fantasy.FinishReasonContentFilter}}},
 		})
 		assert.Equal(t, subAgentRefused+"\n\nIts last output before stopping:\n\n"+narration.Text(), resp.Content)
+	})
+
+	t.Run("tool-call finish says whether a tool halted the turn", func(t *testing.T) {
+		toolStep := func(stopTurn bool) fantasy.StepResult {
+			return fantasy.StepResult{Response: fantasy.Response{
+				FinishReason: fantasy.FinishReasonToolCalls,
+				Content: fantasy.ResponseContent{fantasy.ToolResultContent{
+					ToolCallID: "call-1",
+					ToolName:   "bash",
+					Result:     fantasy.ToolResultOutputContentError{Error: errors.New("denied")},
+					StopTurn:   stopTurn,
+				}},
+			}}
+		}
+		for _, tc := range []struct {
+			name     string
+			stopTurn bool
+			want     string
+		}{
+			{"step limit or loop", false, subAgentUnfinished},
+			{"denied or halted", true, subAgentHalted},
+		} {
+			resp := subAgentResponse(&fantasy.AgentResult{Steps: []fantasy.StepResult{toolStep(tc.stopTurn)}})
+			assert.True(t, resp.IsError, tc.name)
+			assert.Equal(t, tc.want, resp.Content, tc.name)
+		}
 	})
 
 	t.Run("empty result returns error response", func(t *testing.T) {

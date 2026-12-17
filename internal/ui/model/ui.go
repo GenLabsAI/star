@@ -615,7 +615,10 @@ type UI struct {
 	// promptQueue is what the queue pill shows. Its server side is
 	// event-driven with a TTL backstop, fetched off-thread by
 	// dispatchPromptQueueRefresh (see workspace_cache.go).
-	promptQueue          promptQueue
+	promptQueue promptQueue
+	// queueSelected is the row the queue keys act on in the expanded
+	// queue list.
+	queueSelected        int
 	promptQueueCheckedAt time.Time
 	promptQueueInFlight  bool
 	// promptQueueGen is bumped by every queue state transition; an
@@ -1116,14 +1119,14 @@ func selectNotificationBackend(caps common.Capabilities, cfg *config.Config) not
 		switch cfg.Options.Notifications {
 		case "native":
 			if !notification.NativeSupported {
-				slog.Debug("Native notifications unavailable on this platform; using OSC backend", "osc99_supported", caps.OSC99Notifications)
-				return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+				slog.Debug("Native notifications unavailable on this platform; using OSC backend")
+				return notification.NewOSCBackend(notification.Icon)
 			}
 			slog.Debug("Using native backend (user preference)")
 			return notification.NewNativeBackend(notification.Icon)
 		case "osc":
-			slog.Debug("Using OSC backend (user preference)", "osc99_supported", caps.OSC99Notifications)
-			return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+			slog.Debug("Using OSC backend (user preference)")
+			return notification.NewOSCBackend(notification.Icon)
 		case "bell":
 			slog.Debug("Using bell backend (user preference)")
 			return notification.NewBellBackend()
@@ -1140,19 +1143,19 @@ func selectNotificationBackend(caps common.Capabilities, cfg *config.Config) not
 	// Auto-detect based on environment and capabilities.
 	_, isSSH := caps.Env.LookupEnv("SSH_TTY")
 
-	// SSH sessions use terminal-based notifications (OSC 99 or 777).
+	// SSH sessions use terminal-based notifications.
 	if isSSH {
-		slog.Debug("Selected OSCBackend for SSH session", "osc99_supported", caps.OSC99Notifications)
-		return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+		slog.Debug("Selected OSCBackend for SSH session")
+		return notification.NewOSCBackend(notification.Icon)
 	}
 
 	// Local sessions: prefer OSC on macOS because the native backend (beeep)
 	// uses terminal-notifier or AppleScript, which is slow and doesn't display
 	// icons properly. Also prefer OSC where native notifications are unavailable
-	// (illumos/solaris). OSC 99 provides a polished experience with icon support.
+	// (illumos/solaris).
 	if runtime.GOOS == "darwin" || !notification.NativeSupported {
-		slog.Debug("Selected OSCBackend for local session", "osc99_supported", caps.OSC99Notifications, "native_supported", notification.NativeSupported)
-		return notification.NewOSCBackend(notification.Icon, caps.OSC99Notifications)
+		slog.Debug("Selected OSCBackend for local session", "native_supported", notification.NativeSupported)
+		return notification.NewOSCBackend(notification.Icon)
 	}
 
 	// Non-macOS local sessions use native OS notifications if focus events are supported.
@@ -1266,6 +1269,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.beginFrameUpdate()
 	// Update terminal capabilities
 	m.caps.Update(msg)
+	// An image block draws only what the terminal can paint, so it reads the
+	// same capability record the file picker uses.
+	chat.SetImageCapabilities(&m.caps)
 	m.trackTurnOutcome(msg)
 	if paste, ok := msg.(tea.PasteMsg); ok {
 		// A text input's sanitizer turns \r and \n into separate line
@@ -1332,8 +1338,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, common.QueryCmd(uv.Environ(msg)))
 	case tea.ModeReportMsg:
 		m.updateNotificationBackend()
-	case uv.UnknownOscEvent:
-		m.updateNotificationBackend()
 	case tea.FocusMsg:
 		slowPoll := m.gitBranchPollDelay() == gitBranchBlurredPollInterval
 		m.notifyWindowFocused = true
@@ -1358,6 +1362,13 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 	case pubsub.Event[notify.RunComplete]:
+		// A failed turn leaves its queued prompts in the agent's queue;
+		// say so instead of letting them look sent.
+		if msg.Payload.Error != "" {
+			if n := m.promptQueue.Shown(); n > 0 {
+				cmds = append(cmds, util.ReportWarn(fmt.Sprintf("The turn failed. %d queued message(s) are still waiting; they run after your next message.", n)))
+			}
+		}
 		m.clearCloudTurn(msg.Payload.SessionID)
 		m.endPendingTurn(msg.Payload.SessionID)
 		if cmd := m.handlePlanHandoff(msg.Payload); cmd != nil {
@@ -1388,6 +1399,8 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, m.applyBusyState(msg)...)
 	case promptQueueMsg:
 		cmds = append(cmds, m.applyPromptQueue(msg)...)
+	case queuedPromptRemovedMsg:
+		cmds = append(cmds, m.applyQueuedPromptRemoved(msg)...)
 	case lspStatesMsg:
 		if cmd := m.applyLSPStates(msg); cmd != nil {
 			cmds = append(cmds, cmd)
@@ -1911,6 +1924,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case copyChatHighlightMsg:
 		cmds = append(cmds, m.copyChatHighlight())
+	case chat.ImageOpenResultMsg:
+		// The browser open ran in a cmd; store its one-line result on the
+		// image block that asked for it, so the path shows in the header.
+		if item := m.chat.MessageItem(msg.ItemID); item != nil {
+			if setter, ok := item.(interface{ SetImageNotice(string) }); ok {
+				setter.SetImageNotice(msg.Notice)
+			}
+		}
 	case chat.ForkRequestMsg:
 		if m.session == nil {
 			break
@@ -4307,6 +4328,24 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	}
 
+	// A selection is text the user asked for, so ctrl+c and ctrl+insert copy
+	// it instead of quitting, and no quit warning appears. ctrl+insert always
+	// copies and never quits; ctrl+c with nothing selected keeps the usual
+	// quit path below.
+	if !m.dialog.ContainsDialog(dialog.QuitID) {
+		copyKey := key.Matches(msg, m.keyMap.CopySelection)
+		quitKey := key.Matches(msg, m.keyMap.Quit)
+		if copyKey || quitKey {
+			if cmd, copied := m.copySelection(); copied {
+				cmds = append(cmds, cmd)
+				return tea.Batch(cmds...)
+			}
+			if copyKey {
+				return tea.Batch(cmds...)
+			}
+		}
+	}
+
 	if key.Matches(msg, m.keyMap.Quit) && !m.dialog.ContainsDialog(dialog.QuitID) {
 		// Always handle quit keys first
 		if cmd := m.openQuitDialog(); cmd != nil {
@@ -4396,6 +4435,12 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 		cmds = append(cmds, m.updateInitializeView(msg)...)
 		return tea.Batch(cmds...)
 	case uiChat, uiLanding:
+		if handled, cmd := m.handleQueueListKey(msg); handled {
+			if cmd != nil {
+				cmds = append(cmds, cmd)
+			}
+			return tea.Batch(cmds...)
+		}
 		switch m.focus {
 		case uiFocusEditor:
 			// Handle completions if open.
@@ -5292,6 +5337,9 @@ func (m *UI) ShortHelp() []key.Binding {
 			if m.pillsExpanded && hasIncompleteTodos(m.session.Todos) && m.promptQueue.Shown() > 0 {
 				binds = append(binds, k.Chat.PillLeft)
 			}
+			if m.queueListFocused() {
+				binds = append(binds, k.Chat.QueueRemove, k.Chat.QueueEdit)
+			}
 		}
 	default:
 		// TODO: other states
@@ -5463,6 +5511,9 @@ func (m *UI) FullHelp() [][]key.Binding {
 			)
 			if m.pillsExpanded && hasIncompleteTodos(m.session.Todos) && m.promptQueue.Shown() > 0 {
 				binds = append(binds, []key.Binding{k.Chat.PillLeft})
+			}
+			if m.queueListFocused() {
+				binds = append(binds, []key.Binding{k.Chat.QueueRemove, k.Chat.QueueEdit})
 			}
 		}
 	default:
@@ -7074,12 +7125,12 @@ func (m *UI) handleChannelMessage(ev mcp.Event) tea.Cmd {
 	}
 	loadCmd, err := m.ensureSession()
 	if err != nil {
-		slog.Debug("Failed to create session for channel message", "error", err)
-		return nil
+		slog.Debug("Failed to create session for channel message", "error", err, "channel", ev.Name)
+		return channelErrorCmd(ev.Name, fmt.Errorf("create session: %w", err))
 	}
 	if !m.hasSession() {
 		slog.Debug("Channel message dropped: no active session after ensureSession", "channel", ev.Name)
-		return loadCmd
+		return tea.Batch(loadCmd, channelErrorCmd(ev.Name, errors.New("no active session after creating one")))
 	}
 	// The coordinator sets the channel binding during the turn
 	// (syncSessionChannel), so there is no need to write it here —
@@ -7089,15 +7140,33 @@ func (m *UI) handleChannelMessage(ev mcp.Event) tea.Cmd {
 	channel := ev.Name
 	content := ev.ChannelMessage
 	runCmd := func() tea.Msg {
-		if err := m.com.Workspace.AgentRunChannel(context.Background(), channel, sessionID, content); err != nil {
-			slog.Debug("Failed to inject channel message", "error", err, "session", sessionID)
+		err := m.com.Workspace.AgentRunChannel(context.Background(), channel, sessionID, content)
+		if err == nil {
+			return nil
 		}
-		return nil
+		slog.Debug("Failed to inject channel message", "error", err, "session", sessionID, "channel", channel)
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		// Surface the failure the way a typed prompt's is surfaced.
+		// Otherwise a session driven by channel events that fails every
+		// turn looks healthy in the TUI.
+		return channelErrorCmd(channel, err)()
 	}
 	if loadCmd != nil {
 		return tea.Batch(loadCmd, runCmd)
 	}
 	return runCmd
+}
+
+// channelErrorCmd reports a failure handling a channel event to the UI,
+// prefixed with the channel name so it reads as coming from that channel
+// rather than from something the user typed.
+func channelErrorCmd(channel string, err error) tea.Cmd {
+	if channel == "" {
+		channel = "channel"
+	}
+	return util.ReportError(fmt.Errorf("%s: %w", channel, err))
 }
 
 // runShellCommand executes a shell command server-side without triggering
@@ -7225,6 +7294,9 @@ func (m *UI) cancelAgent() tea.Cmd {
 			m.bangCancel = nil
 		}
 
+		// A cancel clears the agent's queue: remember what was waiting so
+		// the user is told it never ran.
+		queuedAtCancel := m.promptQueue.Shown()
 		m.com.Workspace.AgentCancel(m.session.ID)
 		// Canceling an unattended (yeehaw) run also stands the editor
 		// back up: with the textarea retired there is nowhere to type
@@ -7240,12 +7312,18 @@ func (m *UI) cancelAgent() tea.Cmd {
 		m.todoIsSpinning = false
 		m.invalidateBusyCaches()
 		m.renderPills()
-		return m.dispatchBusyRefresh()
+		var cmds []tea.Cmd
+		if queuedAtCancel > 0 {
+			cmds = append(cmds, util.ReportWarn(fmt.Sprintf("Stopped. %d queued message(s) were not sent.", queuedAtCancel)))
+		}
+		cmds = append(cmds, m.dispatchBusyRefresh())
+		return tea.Batch(cmds...)
 	}
 
 	// Queued prompts pending: esc clears the queue, decided from the cached
 	// queue rather than a synchronous workspace probe.
 	if m.promptQueue.ServerQueued() {
+		cleared := len(m.promptQueue.fetched)
 		m.com.Workspace.AgentClearQueue(m.session.ID)
 		m.promptQueue.ClearServer()
 		m.promptQueueCheckedAt = time.Now()
@@ -7253,7 +7331,7 @@ func (m *UI) cancelAgent() tea.Cmd {
 		// cannot land and repopulate the pill we just emptied.
 		m.invalidatePromptQueue()
 		m.updateLayoutAndSize()
-		return nil
+		return util.ReportInfo(fmt.Sprintf("Cleared %d queued message(s).", cleared))
 	}
 
 	// First escape press - set canceling state and start timer.
@@ -8873,6 +8951,28 @@ func handleMCPResourcesEvent(ws workspace.Workspace, name string) tea.Cmd {
 		ws.MCPRefreshResources(context.Background(), name)
 		return nil
 	}
+}
+
+// copySelection copies the selected text through the copy path the editor and
+// the chat already use. It reports whether there was a selection to copy, so a
+// key that must not quit knows to stay put.
+func (m *UI) copySelection() (tea.Cmd, bool) {
+	chatSelected := m.chat != nil && m.chat.HasHighlight()
+	editorSelected := m.textarea.HasSelection()
+	// The selection in the view the user works in wins, so an editor
+	// selection left behind cannot shadow text just marked in the chat.
+	if chatSelected && m.focus != uiFocusEditor {
+		return m.copyChatHighlight(), true
+	}
+	if editorSelected {
+		text := m.textarea.SelectedText()
+		m.textarea.ClearSelection()
+		return common.CopyToClipboardWithCallback(text, "Selection copied to clipboard", nil), true
+	}
+	if chatSelected {
+		return m.copyChatHighlight(), true
+	}
+	return nil, false
 }
 
 func (m *UI) copyChatHighlight() tea.Cmd {

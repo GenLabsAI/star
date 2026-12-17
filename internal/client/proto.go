@@ -551,6 +551,29 @@ func (c *Client) ClearAgentSessionQueuedPrompts(ctx context.Context, id string, 
 	return nil
 }
 
+// RemoveAgentSessionQueuedPrompt removes one queued prompt by the position
+// the user sees and returns its text.
+func (c *Client) RemoveAgentSessionQueuedPrompt(ctx context.Context, id string, sessionID string, index int) (string, error) {
+	rsp, err := c.post(ctx, fmt.Sprintf("/workspaces/%s/agent/sessions/%s/prompts/remove", id, sessionID), nil, jsonBody(proto.QueuedPromptRemoveRequest{
+		Index: index,
+	}), http.Header{"Content-Type": []string{"application/json"}})
+	if err != nil {
+		return "", fmt.Errorf("failed to remove session agent queued prompt: %w", err)
+	}
+	defer rsp.Body.Close()
+	if rsp.StatusCode != http.StatusOK {
+		if msg := decodeErrorMessage(rsp.Body); msg != "" {
+			return "", fmt.Errorf("failed to remove session agent queued prompt: status code %d: %s", rsp.StatusCode, msg)
+		}
+		return "", fmt.Errorf("failed to remove session agent queued prompt: status code %d", rsp.StatusCode)
+	}
+	var removed proto.QueuedPromptRemoveResponse
+	if err := json.NewDecoder(rsp.Body).Decode(&removed); err != nil {
+		return "", fmt.Errorf("failed to decode removed queued prompt: %w", err)
+	}
+	return removed.Prompt, nil
+}
+
 // GetAgentInfo retrieves the agent status for a workspace.
 func (c *Client) GetAgentInfo(ctx context.Context, id string) (*proto.AgentInfo, error) {
 	rsp, err := c.get(ctx, fmt.Sprintf("/workspaces/%s/agent", id), nil, nil)

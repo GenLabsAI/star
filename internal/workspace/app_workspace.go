@@ -24,6 +24,7 @@ import (
 	"github.com/charmbracelet/crush/internal/pinentry"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/question"
+	"github.com/charmbracelet/crush/internal/redact"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/shell"
@@ -169,7 +170,9 @@ func (w *AppWorkspace) AgentRunShellCommand(ctx context.Context, sessionID, comm
 	var persist shell.PersistFunc
 	if sessionID != "" {
 		persist = func(cmd, output string, exitCode int) error {
-			return shell.PersistOutput(ctx, w.app.Messages, sessionID, cmd, output, exitCode, w.store.Config().Options.DataDirectory)
+			opts := w.store.Config().Options
+			ctx := redact.WithEnabled(ctx, opts.SecretsRedacted())
+			return shell.PersistOutput(ctx, w.app.Messages, sessionID, cmd, output, exitCode, opts.DataDirectory)
 		}
 	}
 
@@ -292,6 +295,19 @@ func (w *AppWorkspace) AgentReadyErr() error {
 		return ErrAgentNotInitialized
 	}
 	return nil
+}
+
+// AgentRemoveQueuedPrompt removes one queued prompt by the position the
+// user sees and returns its text.
+func (w *AppWorkspace) AgentRemoveQueuedPrompt(_ context.Context, sessionID string, index int) (string, error) {
+	if w.app.AgentCoordinator == nil {
+		return "", errors.New("agent coordinator not initialized")
+	}
+	prompt, ok := w.app.AgentCoordinator.RemoveQueuedPrompt(sessionID, index)
+	if !ok {
+		return "", errors.New("no queued message at that position")
+	}
+	return prompt, nil
 }
 
 func (w *AppWorkspace) AgentQueuedPrompts(sessionID string) int {
@@ -465,7 +481,9 @@ func (w *AppWorkspace) SSHCancel(id string) bool {
 // -- Terminal --
 
 func (w *AppWorkspace) PersistShellCommand(ctx context.Context, sessionID, command, output string, exitCode int) error {
-	return shell.PersistOutput(ctx, w.app.Messages, sessionID, command, output, exitCode, w.store.Config().Options.DataDirectory)
+	opts := w.store.Config().Options
+	ctx = redact.WithEnabled(ctx, opts.SecretsRedacted())
+	return shell.PersistOutput(ctx, w.app.Messages, sessionID, command, output, exitCode, opts.DataDirectory)
 }
 
 // -- FileTracker --
@@ -731,13 +749,19 @@ func (w *AppWorkspace) SkillsEnabled(ctx context.Context) ([]string, error) {
 
 // SkillSetDisabled adds or removes a repository-scoped skill override.
 func (w *AppWorkspace) SkillSetDisabled(ctx context.Context, name string, disabled bool) error {
-	return w.app.Sessions.SetSkillDisabled(ctx, name, disabled, w.store.SkillConfigDisabled(name))
+	if err := w.app.Sessions.SetSkillDisabled(ctx, name, disabled, w.store.SkillConfigDisabled(name)); err != nil {
+		return err
+	}
+	return w.app.RefreshSkills(ctx)
 }
 
 // SkillSetConfigDisabled toggles a skill's disabled flag in the global
 // config's options.disabled_skills list.
 func (w *AppWorkspace) SkillSetConfigDisabled(ctx context.Context, name string, disabled bool) error {
-	return w.store.SetSkillDisabledConfig(config.ScopeGlobal, name, disabled)
+	if err := w.store.SetSkillDisabledConfig(config.ScopeGlobal, name, disabled); err != nil {
+		return err
+	}
+	return w.app.RefreshSkills(ctx)
 }
 
 func (w *AppWorkspace) MCPAuthenticate(ctx context.Context, name string) error {

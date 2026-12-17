@@ -856,6 +856,24 @@ func (c *controllerV1) handlePostWorkspaceAgentSessionPromptClear(w http.Respons
 	w.WriteHeader(http.StatusOK)
 }
 
+// handlePostWorkspaceAgentSessionPromptRemove removes one queued prompt by
+// the position the user sees and returns its text.
+func (c *controllerV1) handlePostWorkspaceAgentSessionPromptRemove(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	sid := r.PathValue("sid")
+	var req proto.QueuedPromptRemoveRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, http.StatusBadRequest, "failed to decode request")
+		return
+	}
+	prompt, err := c.backend.RemoveQueued(id, sid, req.Index)
+	if err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	jsonEncode(w, proto.QueuedPromptRemoveResponse{Prompt: prompt})
+}
+
 // handlePostWorkspaceAgentSessionNote keeps a note for the session's next prompt.
 func (c *controllerV1) handlePostWorkspaceAgentSessionNote(w http.ResponseWriter, r *http.Request) {
 	var note proto.SessionNote
@@ -1104,7 +1122,7 @@ func (c *controllerV1) handleError(w http.ResponseWriter, r *http.Request, err e
 		// queued prompts on the previous agent; mirror the TUI's
 		// own busy guard for API callers.
 		status = http.StatusConflict
-	case errors.Is(err, backend.ErrPathRequired):
+	case errors.Is(err, backend.ErrPathRequired), errors.Is(err, backend.ErrInvalidPath):
 		status = http.StatusBadRequest
 	case errors.Is(err, backend.ErrInvalidPermissionAction):
 		status = http.StatusBadRequest

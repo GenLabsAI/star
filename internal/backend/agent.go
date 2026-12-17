@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/pubsub"
+	"github.com/charmbracelet/crush/internal/redact"
 	"github.com/charmbracelet/crush/internal/shell"
 )
 
@@ -405,6 +406,24 @@ func (b *Backend) ClearQueue(workspaceID, sessionID string) error {
 	return nil
 }
 
+// RemoveQueued removes one queued prompt by the position the user sees and
+// returns its text.
+func (b *Backend) RemoveQueued(workspaceID, sessionID string, index int) (string, error) {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return "", err
+	}
+	coord := ws.Coordinator()
+	if coord == nil {
+		return "", ErrAgentNotInitialized
+	}
+	prompt, ok := coord.RemoveQueuedPrompt(sessionID, index)
+	if !ok {
+		return "", errors.New("no queued message at that position")
+	}
+	return prompt, nil
+}
+
 // AddNote keeps text for the session's next prompt. It does not start a run.
 func (b *Backend) AddNote(workspaceID, sessionID, text string) error {
 	ws, err := b.GetWorkspace(workspaceID)
@@ -459,7 +478,9 @@ func (b *Backend) RunShellCommand(ctx context.Context, workspaceID string, req p
 	// system temp directory.
 	var dataDir string
 	if ws.Cfg != nil {
-		dataDir = ws.Cfg.Config().Options.DataDirectory
+		opts := ws.Cfg.Config().Options
+		dataDir = opts.DataDirectory
+		ctx = redact.WithEnabled(ctx, opts.SecretsRedacted())
 	}
 
 	var persist shell.PersistFunc

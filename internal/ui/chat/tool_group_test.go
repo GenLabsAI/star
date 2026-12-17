@@ -97,12 +97,14 @@ func TestToolGroupItem_DoubleClickToggles(t *testing.T) {
 
 	require.False(t, item.HandleMouseClick(ansi.MouseButton1, 4, 0),
 		"a single click must not expand the group")
-	require.True(t, item.HandleDoubleClick(4, 0))
+	handled, _ := item.HandleDoubleClick(4, 0)
+	require.True(t, handled)
 	out := ansi.Strip(item.RawRender(120))
 	require.Contains(t, out, "git status --short")
 	require.Contains(t, out, "double-click to collapse")
 
-	require.True(t, item.HandleDoubleClick(4, 0))
+	handled, _ = item.HandleDoubleClick(4, 0)
+	require.True(t, handled)
 	out = ansi.Strip(item.RawRender(120))
 	require.NotContains(t, out, "git status --short")
 	require.Contains(t, out, "double-click to expand")
