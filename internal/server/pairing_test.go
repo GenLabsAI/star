@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -18,7 +17,7 @@ func pairedTestServer(token string) http.Handler {
 }
 
 func doRequest(handler http.Handler, header, value string) *httptest.ResponseRecorder {
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/v1/health", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/health", nil)
 	if header != "" {
 		req.Header.Set(header, value)
 	}
