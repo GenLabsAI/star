@@ -202,6 +202,8 @@ type coordinator struct {
 	shellOwner      any
 	roots           *session.Roots
 	ledger          ledger.Service
+	// memoryStores is the workspace's one memory store and identity.
+	memoryStores *memory.Stores
 
 	// agentMu guards mainAgent and mainAgentName: SetMainAgent runs on
 	// HTTP handler goroutines while runs, cancels, and probes read the
@@ -342,6 +344,8 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, 
 	wakeupScheduler := NewWakeupSchedulerWithStore(opts.Wakeups, opts.WakeupsScheduled, opts.WakeupsCanceled, NewWakeupStore(dataDir))
 	wakeupScheduler.AttachContext(ctx)
 
+	memoryStores := memory.NewStores(opts.Config.WorkingDir(), dataDir)
+
 	c := &coordinator{
 		cfg:             opts.Config,
 		sessions:        opts.Sessions,
@@ -371,6 +375,7 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, 
 		dispatched:      csync.NewMap[string, *dispatchedAgent](),
 		backgroundAfter: subAgentBackgroundAfter,
 		ledger:          opts.Ledger,
+		memoryStores:    memoryStores,
 	}
 	if c.runComplete != nil {
 		c.planComplete = &planRunCompletePublisher{
@@ -1095,8 +1100,10 @@ func (c *coordinator) promptKey(ctx context.Context) string {
 
 // memoryIndex renders the notes a session starts with.
 func (c *coordinator) memoryIndex() string {
-	stores := memory.NewStores(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory)
-	return stores.Index(16, 2500)
+	if c.memoryStores == nil {
+		c.memoryStores = memory.NewStores(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory)
+	}
+	return c.memoryStores.Index(16, 2500)
 }
 
 // refreshPrompt rebuilds the agent's system prompt when the prompt key
@@ -1323,7 +1330,10 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
 	// Memory is attached like the rest of the built-ins and filtered by
 	// `allowed` below, so the coder gets it and the read-only agents do
 	// not: planning must not rewrite what the project knows.
-	allTools = append(allTools, memory.NewTool(memory.NewStores(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory)))
+	if c.memoryStores == nil {
+		c.memoryStores = memory.NewStores(c.cfg.WorkingDir(), c.cfg.Config().Options.DataDirectory)
+	}
+	allTools = append(allTools, memory.NewTool(c.memoryStores))
 	// Memory recall is only offered where memory exists. A session that records
 	// nothing has nothing to recall, and the tool's description would be prompt
 	// weight paid on every request for no capability.

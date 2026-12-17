@@ -8,6 +8,7 @@
 package memory
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -61,6 +62,11 @@ type Stores struct {
 	// exists only for the evaluation harness, which measures the store
 	// before the guard existed; production never sets it.
 	allowSecrets bool
+
+	// identity is resolved once for the workspace, and syncer pushes and
+	// pulls the account copy when signed in with a git remote.
+	identity Identity
+	syncer   *Syncer
 }
 
 // NewStores resolves the repo and global stores for a project. dataDir is
@@ -74,10 +80,17 @@ func NewStores(projectDir, dataDir string) *Stores {
 	// GlobalConfigData returns the global config data file path; the
 	// store sits beside it, next to the config it belongs to.
 	globalDir := filepath.Join(filepath.Dir(config.GlobalConfigData()), knowledge.DirName)
-	return &Stores{
+	stores := &Stores{
 		repo:   knowledge.NewStoreAt(repoDir),
 		global: knowledge.NewStoreAt(globalDir),
 	}
+	stores.identity = ResolveIdentity(projectDir)
+	if stores.identity.SignedIn && !stores.identity.MachineOnly {
+		remote := NewRemoteClient(stores.identity.APIBase, stores.identity.Token)
+		statePath := filepath.Join(filepath.Dir(repoDir), "memory-sync.json")
+		stores.syncer = newSyncer(stores, stores.identity, remote, statePath)
+	}
+	return stores
 }
 
 // RepoDir returns the repository store's directory.
@@ -129,6 +142,13 @@ func (s *Stores) write(scope Scope, name, body string, replace bool) (knowledge.
 	if err != nil {
 		return knowledge.Entry{}, err
 	}
+	if s.syncer != nil {
+		stored := body
+		if _, got, getErr := store.Get(name); getErr == nil {
+			stored = got
+		}
+		s.syncer.afterWrite(scope, name, stored, replace)
+	}
 	return entry, nil
 }
 
@@ -150,7 +170,38 @@ func (s *Stores) Forget(scope Scope, name string) error {
 	if err := store.Remove(name); err != nil {
 		return err
 	}
+	if s.syncer != nil {
+		s.syncer.afterForget(scope, name)
+	}
 	return nil
+}
+
+// Identity returns the resolved account and project identity.
+func (s *Stores) Identity() Identity { return s.identity }
+
+// Sync runs the account sync pass at startup: upload notes that are only
+// on disk the first time, refresh the cache, and retry queued writes.
+// Signed out or without a remote it is a no-op.
+func (s *Stores) Sync(ctx context.Context) SyncResult {
+	if s.syncer == nil {
+		return SyncResult{MachineKey: s.identity.MachineOnly}
+	}
+	return s.syncer.Sync(ctx)
+}
+
+// AccountStatus describes where this workspace's memory lives for the
+// /memory dialog. It never does network I/O.
+func (s *Stores) AccountStatus() string {
+	if s.identity.MachineOnly {
+		return "This folder has no git remote, so memory stays on this machine only."
+	}
+	if !s.identity.SignedIn {
+		return "Signed out: memory stays on this machine only. Run `star login` to sync it to your account."
+	}
+	if s.syncer != nil {
+		return s.syncer.Status()
+	}
+	return "Synced with " + s.identity.ProjectKey + "."
 }
 
 // List returns both scopes, repo entries first, newest first inside each

@@ -1,0 +1,44 @@
+
+                                                                                                         │  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ line 182                                                                                                │  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                         │  de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ line 183                                                                                                │  ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                         │  ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+ line 184                                                                                                │  ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                         │  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ line 185                                                                                                │
+                                                                                                         │
+ line 186                                                                                                │
+                                                                                                         │  /tmp/TestMemoryAccountScreens
+ line 187                                                                                                │  hots2243613952/001/widget
+                                                                                                         │
+ line 188                                                                                                │  ◇
+                                                                                                         │
+ line 189                                                                                                │  Modified Files ──────────────
+                                                                                                         │
+ line 190                                                                                                │  None
+     ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ line│ Memory ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │──
+     │ [repo] db-port  Local Postgres listens on 5433 because 5432 is taken.                                                          │
+ line│ [repo] ci-quirk  CI runs go test with -count=1; cached results hide failures.                                                  │
+     │ Synced with github.com/acme/widget.                                                                                            │
+ line│ ↑/k up • ↓/j down • enter read • d forget • esc exit                                                                           │──
+     ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ line 194                                                                                                │  None
+                                                                                                         │
+ line 195                                                                                                │  Skills ──────────────────────
+                                                                                                         │
+ line 196                                                                                                │  ● crush-config
+                                                                                                         │  ● crush-hooks
+ line 197                                                                                                │  ● jq
+                                                                                                         ┃
+ line 198                                                                                                ┃
+                                                                                                         ┃
+ line 199
+
+
+ ┃ Refactor the auth module                                                                                
+ ┃                                                                                                         
+ ┃                                                                                                         
+
+ tab focus editor • shift+tab mode • ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar • ↑↓ scroll • 
