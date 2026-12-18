@@ -453,6 +453,20 @@ type UI struct {
 	locations   map[string]sessionLocation
 	cloudActive map[string]bool
 
+	// Hub-backed cloud threads shown in the normal chat view. hubThreads
+	// maps a local session id to the account thread it shows; roles and
+	// blocked reasons are keyed by thread id; actionSeq remembers the
+	// newest thread action event already reported.
+	hubThreads        map[string]string
+	hubRoles          map[string]string
+	hubBlocked        map[string]string
+	hubLastState      map[string]string
+	hubActionSeq      map[string]int64
+	hubStream         hubStreamState
+	hubQuestionBatch  string
+	hubQuestionThread string
+	hubQuestionRun    string
+
 	// interactiveBang tracks whether the bang-mode prompt is set up to run
 	// the command in the embedded interactive terminal (typed with a
 	// second leading "!", or bang mode with an empty command).
@@ -511,6 +525,10 @@ type UI struct {
 
 	// Active inline editor replaces the textarea when non-nil.
 	activeInline dialog.InlineEditor
+	// pendingQuestions tracks question batches still waiting for an answer
+	// on this machine, so the Watchtower screen can answer them in place.
+	pendingQuestionsMu sync.Mutex
+	pendingQuestions   map[string]question.Request
 	// inlineCursor stores the cursor from the last inline editor
 	// Draw call, used by the cursor positioning logic below.
 	inlineCursor *tea.Cursor
@@ -863,6 +881,12 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		locations:           make(map[string]sessionLocation),
 		cloudActive:         make(map[string]bool),
 		previews:            make(map[string][]preview.Record),
+		pendingQuestions:    make(map[string]question.Request),
+		hubThreads:          make(map[string]string),
+		hubRoles:            make(map[string]string),
+		hubBlocked:          make(map[string]string),
+		hubLastState:        make(map[string]string),
+		hubActionSeq:        make(map[string]int64),
 	}
 
 	status := NewStatus(com, ui)
@@ -1526,6 +1550,61 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break
 		}
 		m.applySessionLocation(msg.runtime)
+	case hubOpenedMsg:
+		if msg.err != nil {
+			cmds = append(cmds, util.ReportError(fmt.Errorf("Could not open the cloud thread: %w", msg.err)))
+			break
+		}
+		m.hubThreads[msg.sessionID] = msg.threadID
+		m.setCloudMode(msg.sessionID, true)
+		m.dialog.CloseDialog(dialog.WatchtowerID)
+		m.status.SetSessionPlace(PlaceCloud, m.cloudMachineFor(msg.sessionID))
+		cmds = append(cmds, m.loadSession(msg.sessionID))
+	case hubStateMsg:
+		if msg.err != nil {
+			wasBlocked := m.hubBlocked[msg.threadID] != ""
+			if m.noteHubForbidden(msg.threadID, msg.err) {
+				if !wasBlocked && msg.sessionID == m.currentSessionID() {
+					cmds = append(cmds, m.hubNotice(m.hubPermissionMessage(msg.threadID), util.InfoTypeWarn))
+				}
+				break
+			}
+			if msg.sessionID == m.currentSessionID() {
+				cmds = append(cmds, util.ReportError(fmt.Errorf("Could not read the cloud thread state: %w", msg.err)))
+			}
+			break
+		}
+		if msg.sessionID == m.currentSessionID() {
+			cmds = append(cmds, m.applyHubState(msg.sessionID, msg.threadID, msg.state)...)
+		} else {
+			m.noteHubRole(msg.threadID, msg.state.Role)
+		}
+	case hubStreamMsg:
+		cmds = append(cmds, m.handleHubStreamMsg(msg)...)
+	case hubReconnectMsg:
+		if msg.sessionID == m.currentSessionID() && msg.seq == m.hubStream.seq && m.hubStream.stream != nil {
+			cmds = append(cmds, m.hubStreamStepCmd(&m.hubStream))
+		}
+	case hubActionMsg:
+		cmds = append(cmds, m.handleHubAction(msg)...)
+	case hubSyncedMsg:
+		if msg.role != "" {
+			m.noteHubRole(msg.threadID, msg.role)
+		}
+		if msg.err == nil && msg.threadID == m.hubThreadFor(m.currentSessionID()) {
+			if m.hubActionSeq == nil {
+				m.hubActionSeq = make(map[string]int64)
+			}
+			last := m.hubActionSeq[msg.threadID]
+			for _, act := range msg.actions {
+				if act.sequence <= last {
+					continue
+				}
+				last = act.sequence
+				cmds = append(cmds, m.hubNotice(act.text, util.InfoTypeInfo))
+			}
+			m.hubActionSeq[msg.threadID] = last
+		}
 	case loadSessionMsg:
 		if msg.seq != m.sessionLoad.seq {
 			// A newer load (or leaving the session) superseded this one;
@@ -1534,6 +1613,10 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.forceCompactMode {
 			m.isCompact = true
+		}
+		if m.hubStream.sessionID != "" && m.hubStream.sessionID != msg.session.ID {
+			m.stopHubStream()
+			m.clearHubQuestionIfOpen("")
 		}
 		// Plan mode is scoped to the session it was enabled in: switching
 		// to another session falls back to code mode and drops any pending
@@ -1625,6 +1708,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.todoIsSpinning = true
 			}
 			m.updateLayoutAndSize()
+		}
+		if tid := m.hubThreadFor(msg.session.ID); tid != "" {
+			cmds = append(cmds, m.startHubThread(msg.session.ID, tid))
 		}
 		// Reload prompt history for the new session.
 		m.historyReset()
@@ -1870,6 +1956,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if piped, _ := strconv.ParseBool(os.Getenv("CRUSH_QUESTIONS_PIPED")); piped {
 			break
 		}
+		m.trackPendingQuestion(msg.Payload)
 		if !m.openBatchFormDialog(msg.Payload) {
 			break // a replay of the batch the form already shows
 		}
@@ -1885,6 +1972,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 	case pubsub.Event[question.Notification]:
+		m.clearPendingQuestion(msg.Payload.BatchID)
 		m.handleQuestionNotification(msg.Payload)
 	case pubsub.Event[sshaskpass.PromptRequest]:
 		cmds = append(cmds, m.handleSSHPrompt(msg.Payload)...)
@@ -3328,7 +3416,12 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 				cmds = append(cmds, cmd)
 			}
 		}
+		m.dialog.CloseDialog(dialog.WatchtowerID)
 		cmds = append(cmds, m.loadSession(msg.Session.ID))
+
+	case dialog.ActionOpenCloudThread:
+		m.dialog.CloseDialog(dialog.WatchtowerID)
+		cmds = append(cmds, m.openCloudThread(msg.ThreadID, msg.Title))
 
 	case dialog.ActionOpenCloudWork:
 		m.dialog.CloseDialog(dialog.CloudWorkID)
@@ -6845,6 +6938,12 @@ func (m *UI) submitHintText() string {
 	}
 	sessionID := m.currentSessionID()
 	busy := m.turnInFlight(sessionID) || m.cloudActiveFor(sessionID)
+	if m.hubModeFor(sessionID) {
+		if busy {
+			return "cloud run busy: enter queues a prompt · esc stops"
+		}
+		return ""
+	}
 	if m.cloudModeFor(sessionID) {
 		// A cloud turn streams from a remote runner with no channel back
 		// into it, so a prompt cannot steer it. Say that instead of
@@ -6867,6 +6966,9 @@ func (m *UI) submitHintText() string {
 // value is refreshed off-thread, see workspace_cache.go.
 func (m *UI) isAgentBusy() bool {
 	if m.bangCancel != nil {
+		return true
+	}
+	if sid := m.currentSessionID(); m.hubModeFor(sid) && m.cloudActiveFor(sid) {
 		return true
 	}
 	return m.agentBusyCache.val
@@ -7436,6 +7538,21 @@ func (m *UI) cancelAgent() tea.Cmd {
 			m.bangCancel = nil
 		}
 
+		// Hub-backed cloud threads cancel on the hub, not through the local
+		// agent coordinator. A view/comment role is refused before any call.
+		if hubThread := m.hubThreadFor(m.session.ID); hubThread != "" {
+			m.todoIsSpinning = false
+			m.renderPills()
+			if !m.hubCanPrompt(hubThread) {
+				return m.hubNotice(m.hubPermissionMessage(hubThread), util.InfoTypeWarn)
+			}
+			// Stop any local relay cloud turn watching this session too, so
+			// both the cloud job and the hub cancel see the stop.
+			if m.com != nil && m.com.Workspace != nil {
+				m.com.Workspace.AgentCancel(m.session.ID)
+			}
+			return m.hubCancelCmd(m.session.ID, hubThread)
+		}
 		// A cancel clears the agent's queue: remember what was waiting so
 		// the user is told it never ran.
 		queuedAtCancel := m.promptQueue.Shown()
@@ -7499,6 +7616,10 @@ func (m *UI) openDialog(id string) tea.Cmd {
 		}
 	case dialog.SearchID:
 		if cmd := m.openSearchDialog(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case dialog.WatchtowerID:
+		if cmd := m.openWatchtowerDialog(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	case dialog.MemoryID:
@@ -7685,6 +7806,54 @@ func (m *UI) openSessionsDialog() tea.Cmd {
 
 	m.dialog.OpenDialog(dialog)
 	return dialog.StartBusySpinner()
+}
+
+// openWatchtowerDialog opens the account-wide watchtower dashboard. It
+// stays a dashboard: cards, live status, and answer from a card. Opening a
+// cloud card goes to the normal chat view in cloud mode.
+func (m *UI) openWatchtowerDialog() tea.Cmd {
+	if m.dialog.ContainsDialog(dialog.WatchtowerID) {
+		m.dialog.BringToFront(dialog.WatchtowerID)
+		return nil
+	}
+	watchtowerDialog := dialog.NewWatchtower(m.com, m.pendingQuestionList)
+	m.dialog.OpenDialog(watchtowerDialog)
+	return watchtowerDialog.Start()
+}
+
+// trackPendingQuestion records a question batch waiting on this machine.
+func (m *UI) trackPendingQuestion(req question.Request) {
+	if req.ID == "" {
+		return
+	}
+	m.pendingQuestionsMu.Lock()
+	defer m.pendingQuestionsMu.Unlock()
+	if m.pendingQuestions == nil {
+		m.pendingQuestions = make(map[string]question.Request)
+	}
+	m.pendingQuestions[req.ID] = req
+}
+
+// clearPendingQuestion drops a batch once any client answers or cancels it.
+func (m *UI) clearPendingQuestion(batchID string) {
+	m.pendingQuestionsMu.Lock()
+	defer m.pendingQuestionsMu.Unlock()
+	delete(m.pendingQuestions, batchID)
+}
+
+// pendingQuestionList returns a copy of the question batches waiting on
+// this machine. It is safe to call from the Watchtower refresh goroutine.
+func (m *UI) pendingQuestionList() []question.Request {
+	m.pendingQuestionsMu.Lock()
+	defer m.pendingQuestionsMu.Unlock()
+	if len(m.pendingQuestions) == 0 {
+		return nil
+	}
+	out := make([]question.Request, 0, len(m.pendingQuestions))
+	for _, req := range m.pendingQuestions {
+		out = append(out, req)
+	}
+	return out
 }
 
 // openFilesDialog opens the file picker dialog. A cloud turn sends any file

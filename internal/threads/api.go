@@ -36,6 +36,10 @@ const (
 
 	// Event and run kinds kept in step with the API.
 	EventKindMessage = "message"
+	// EventKindHelper records a helper run's state in the parent thread.
+	EventKindHelper = "helper_run"
+	// EventKindAction records who acted on a thread (prompt, answer, cancel).
+	EventKindAction = "action"
 
 	// RunCreated is the state a run has the instant it is inserted.
 	RunCreated = "created"
@@ -56,6 +60,7 @@ type Thread struct {
 	CreatedAt   string `json:"created_at"`
 	UpdatedAt   string `json:"updated_at"`
 	LastEventAt string `json:"last_event_at"`
+	Role        string `json:"role,omitempty"`
 }
 
 // Run is one agent turn as the API carries it.
@@ -93,6 +98,7 @@ type Snapshot struct {
 	Runs         []Run   `json:"runs"`
 	Events       []Event `json:"events"`
 	LastSequence int64   `json:"last_sequence"`
+	Role         string  `json:"role,omitempty"`
 }
 
 // AppendResult is what a successful append returns.

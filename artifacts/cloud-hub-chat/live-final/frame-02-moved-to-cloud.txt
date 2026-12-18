@@ -1,0 +1,49 @@
+
+ │ Remember the proof word LIMONE-48. Reply with exactly OK.                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   OK                                                                                                                 de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+   ◇ Deca via Deca in 8s • 23:43 ──────────────────────────────────────────────────────────────────────────────────   ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+                                                                                                                      Proof Word Verification
+
+                                                                                                                      main
+                                                                                                                      ~/work/star
+
+                                                                                                                      ◇ Deca via Deca
+                                                                                                                        16% (33.3K) $0.00
+
+                                                                                                                      Modified Files ──────────────
+
+                                                                                                                      None
+
+                                                                                                                      LSPs ────────────────────────
+
+                                                                                                                      ● gopls unstarted
+
+                                                                                                                      MCPs ────────────────────────
+
+                                                                                                                      None
+
+                                                                                                                      Skills ──────────────────────
+
+                                                                                                                      ● builtin-skills
+                                                                                                                      ● crush-config
+                                                                                                                      ● crush-hooks
+                                                                                                                      ● jq
+                                                                                                                      ● shell-builtins
+                                                                                                                      ● tui-walkthrough
+
+
+
+
+
+
+
+   > Ready?
+ :::
+ :::
+
+ OKAY!  This thread moved to the cloud: 0 changed, 0 new, 0 deleted. Keep typing here.                         CLOUD

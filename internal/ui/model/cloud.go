@@ -314,6 +314,9 @@ func (m *UI) handleCloudSubmit(content string, attachments []message.Attachment)
 	if strings.HasPrefix(trimmed, "/cloud ") {
 		return true, util.ReportInfo("Type /cloud to move this thread and its files to the cloud. There is no way back.")
 	}
+	if sid := m.currentSessionID(); m.hubModeFor(sid) {
+		return true, m.handleHubSubmit(sid, m.hubThreadFor(sid), content, attachments)
+	}
 	if m.cloudModeFor(m.currentSessionID()) {
 		return true, m.sendCloudMessage(content, attachments)
 	}
@@ -424,6 +427,9 @@ func (m *UI) handleCloudPush(branch string) tea.Cmd {
 		branch = "star/cloud-" + id
 	}
 	prompt := fmt.Sprintf("Commit all the changes you made on this cloud machine with a clear message, then push them to branch %q, creating it if needed. If the branch already exists, update it. Do not print credentials. Report the branch name, commit SHA, and files changed.", branch)
+	if sid := m.currentSessionID(); m.hubModeFor(sid) {
+		return m.handleHubSubmit(sid, m.hubThreadFor(sid), prompt, nil)
+	}
 	return m.sendCloudMessage(prompt, nil)
 }
 

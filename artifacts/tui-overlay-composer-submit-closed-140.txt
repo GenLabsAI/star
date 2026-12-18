@@ -37,8 +37,8 @@
 
 
 
- ┃ Brrrrr...                                                                                               
+ ┃ Working!                                                                                                
  ┃  
  ┃  
 
- enter steers · alt+enter queues  esc cancel • tab focus chat • shift+tab mode • / or ctrl+p commands …
+ enter steers · alt+enter queues  LOCAL   esc cancel • tab focus chat • shift+tab mode …
