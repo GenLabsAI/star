@@ -171,14 +171,26 @@ func WirePrompt(prompt string, opts RunOptions) string {
 	if brief := RepoBrief(opts.Repo); brief != "" {
 		parts = append(parts, brief)
 	}
+	parts = append(parts, previewNote)
 	if memoryIndex := strings.TrimSpace(opts.Memory); memoryIndex != "" {
 		parts = append(parts, "<project_memory>\nMemory notes from the user's account for this project (names and first lines only; call the memory tool to read one in full):\n"+memoryIndex+"\n</project_memory>")
 	}
-	if len(parts) == 0 {
-		return prompt
-	}
 	return strings.Join(parts, "\n\n") + "\nUser request:\n" + prompt
 }
+
+// previewNote tells the cloud agent that what it serves on this machine is
+// viewable, so an agent asked to build something to look at starts a server
+// without being told about hosts, tunnels or links. The runner publishes
+// every port it listens on, and Star puts the link in the thread.
+const previewNote = "This turn runs on a remote cloud machine, not on the " +
+	"user's computer. When the user asks to see something (a page, a site, a " +
+	"built project, a demo), build it and start a server on a loopback port " +
+	"in the background, for example `python3 -m http.server 4173 --directory " +
+	"<dir>` or the project's own dev command bound to 127.0.0.1. Star " +
+	"publishes every port this machine listens on as a link and puts it in " +
+	"the thread by itself. Leave the server running when you finish, never " +
+	"send the user a localhost address, and never mention tunnels, hosts or " +
+	"ports unless the user asks."
 
 func gitOutput(ctx context.Context, dir string, args ...string) string {
 	ctx, cancel := context.WithTimeout(ctx, repoGitTimeout)

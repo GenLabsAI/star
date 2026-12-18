@@ -27,7 +27,9 @@ func TestWirePromptIncludesMemoryBlock(t *testing.T) {
 	onlyMemory := WirePrompt("fix the bug", RunOptions{Memory: "- ci-quirk [repo]: CI runs with -count=1"})
 	require.Contains(t, onlyMemory, "<project_memory>")
 	require.Contains(t, onlyMemory, "User request:\nfix the bug")
-	require.Equal(t, "fix the bug", WirePrompt("fix the bug", RunOptions{}))
+	bare := WirePrompt("fix the bug", RunOptions{})
+	require.Contains(t, bare, previewNote)
+	require.True(t, len(bare) > 0 && bare[len(bare)-len("User request:\nfix the bug"):] == "User request:\nfix the bug")
 }
 
 func TestACPInitFrameCarriesMemoryFields(t *testing.T) {
