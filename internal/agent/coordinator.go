@@ -483,7 +483,16 @@ func (c *coordinator) SetMainAgent(agentName string) error {
 	c.agentMu.Lock()
 	defer c.agentMu.Unlock()
 	agent, ok := c.agents[agentName]
-	if !ok {
+	if cfgAgent, exists := c.cfg.Config().Agents[agentName]; exists && cfgAgent.Named {
+		// Named agents are rebuilt on each switch so edits to their
+		// definition apply without a restart.
+		built, err := c.buildNamedMainAgent(context.Background(), agentName)
+		if err != nil {
+			return err
+		}
+		c.agents[agentName] = built
+		agent = built
+	} else if !ok {
 		return fmt.Errorf("%w: %s", errMainAgentNotFound, agentName)
 	}
 	c.mainAgent = agent
@@ -552,6 +561,12 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *mess
 	model, err := c.modelForSession(ctx, sessionID)
 	if err != nil {
 		return nil, err
+	}
+	if sel, ok := c.namedMainModel(agentName); ok {
+		model, err = c.selectionModel(sel, false)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if err := c.updateAgentModels(ctx, agent, agentName, model); err != nil {
 		return nil, fmt.Errorf("failed to update models: %w", err)
@@ -2530,6 +2545,9 @@ type subAgentParams struct {
 	ToolCallID     string
 	Prompt         string
 	SessionTitle   string
+	// PermissionMode is the mode a named agent runs in, when set. The
+	// parent's plan mode still wins so a read-only parent stays read-only.
+	PermissionMode permission.Mode
 	// SkipCostRollup leaves billing the parent to the caller. Detached
 	// subagents roll their cost up themselves after every run, including
 	// runs that fail or are stopped part-way.
@@ -2597,8 +2615,14 @@ func (c *coordinator) runSubAgent(ctx context.Context, params subAgentParams) (f
 	// Subagent sessions inherit the parent's named mode. Without this, a
 	// subagent's tool calls (edit, write, bash, etc.) fall back to the
 	// plain behaviour and can lose the parent's sysadmin or yeehaw setting.
+	// A named agent's own permission mode applies unless the parent is in
+	// plan mode, whose read-only promise covers everything it delegates.
 	parentMode := c.permissions.SessionMode(params.SessionID)
-	c.permissions.SetSessionMode(session.ID, parentMode)
+	mode := parentMode
+	if params.PermissionMode != "" && parentMode != permission.ModePlan {
+		mode = params.PermissionMode
+	}
+	c.permissions.SetSessionMode(session.ID, mode)
 
 	call, err := c.subAgentCall(params.Agent, session.ID, params.Prompt)
 	if err != nil {

@@ -1007,6 +1007,15 @@ type Agent struct {
 
 	// Overrides the context paths for this agent
 	ContextPaths []string `json:"context_paths,omitempty"`
+
+	// Instructions is the system prompt of a named agent.
+	Instructions string `json:"-"`
+	// PermissionMode is the permission mode a named agent runs in, when set.
+	PermissionMode permission.Mode `json:"-"`
+	// ModelOverride is the model a named agent asks for, when set.
+	ModelOverride string `json:"-"`
+	// Named marks an agent loaded from an agent definition file.
+	Named bool `json:"-"`
 }
 
 type Tools struct {
@@ -1186,6 +1195,10 @@ type Config struct {
 	Env map[string]string `json:"env,omitempty" jsonschema:"description=Environment variables to set on startup"`
 
 	Agents map[string]Agent `json:"-"`
+
+	// AgentDefinitions are the named agents discovered from project and user
+	// agent directories.
+	AgentDefinitions []AgentDefinition `json:"-"`
 }
 
 // cloneForWrite returns a copy of c that the store's typed field mutators
@@ -1573,6 +1586,32 @@ func (c *Config) SetupAgents() {
 			AllowedTools: resolveReadOnlyTools(allowedTools),
 			AllowedMCP:   map[string][]string{},
 		},
+	}
+
+	for _, def := range c.AgentDefinitions {
+		if _, reserved := agents[def.Name]; reserved {
+			continue
+		}
+		allowed := resolveTaskTools(allowedTools)
+		if len(def.AllowedTools) > 0 {
+			allowed = filterSlice(allowedTools, def.AllowedTools, true)
+		}
+		if def.PermissionMode == permission.ModePlan {
+			allowed = resolveReadOnlyTools(allowed)
+		}
+		agents[def.Name] = Agent{
+			ID:             def.Name,
+			Name:           def.Name,
+			Description:    def.Description,
+			Model:          SelectedModelTypeLarge,
+			ContextPaths:   c.Options.ContextPaths,
+			AllowedTools:   allowed,
+			AllowedMCP:     map[string][]string{},
+			Instructions:   def.Instructions,
+			PermissionMode: def.PermissionMode,
+			ModelOverride:  def.Model,
+			Named:          true,
+		}
 	}
 	c.Agents = agents
 }
