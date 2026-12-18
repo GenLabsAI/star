@@ -705,6 +705,7 @@ type Styles struct {
 		ModeBadgeCode     lipgloss.Style
 		ModeBadgePlan     lipgloss.Style
 		ModeBadgeYeehaw   lipgloss.Style
+		ModeBadgeLocal    lipgloss.Style
 		ModeBadgeCloud    lipgloss.Style
 		ModeBadgeSysadmin lipgloss.Style
 		// ModeBadgeReview is the live review indicator: a spinner and the

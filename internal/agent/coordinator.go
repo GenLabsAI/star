@@ -34,6 +34,7 @@ import (
 	"github.com/charmbracelet/crush/internal/event"
 	"github.com/charmbracelet/crush/internal/filetracker"
 	"github.com/charmbracelet/crush/internal/gateway"
+	"github.com/charmbracelet/crush/internal/handoff"
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/hooks"
 	"github.com/charmbracelet/crush/internal/httpx"
@@ -198,6 +199,7 @@ type coordinator struct {
 	wakeups         pubsub.Publisher[pubsub.WakeupEvent]
 	monitors        pubsub.Publisher[pubsub.MonitorEvent]
 	worktreeMgr     worktree.Manager
+	handoffs        *handoff.Mover
 	interactive     bool
 	shellOwner      any
 	roots           *session.Roots
@@ -316,6 +318,7 @@ type CoordinatorOptions struct {
 	Skills           *skills.Manager
 	HookRunner       *hooks.Runner
 	WorktreeManager  worktree.Manager
+	Handoffs         *handoff.Mover
 	Search           search.Service
 	Interactive      bool
 	// ShellOwner tags the background shells the bash tool starts, so the
@@ -373,6 +376,7 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, 
 		teamStore:       teams.NewStore(opts.Config.WorkingDir()),
 		searchSvc:       opts.Search,
 		worktreeMgr:     opts.WorktreeManager,
+		handoffs:        opts.Handoffs,
 		skillTracker:    skillTracker,
 		interactive:     opts.Interactive,
 		hookRunner:      opts.HookRunner,
@@ -1329,6 +1333,7 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
 		tools.NewTeamTool(c.teamStore),
 		tools.NewEnterWorktreeTool(c.worktreeMgr),
 		tools.NewExitWorktreeTool(c.worktreeMgr),
+		tools.NewMoveSessionTool(c.permissions, c.cfg.WorkingDir(), c.handoffs),
 		tools.NewSearchHistoryTool(c.searchSvc),
 		tools.NewWriteTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir()),
 	)

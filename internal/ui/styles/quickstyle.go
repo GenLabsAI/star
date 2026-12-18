@@ -1321,6 +1321,10 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.Status.ModeBadgeCode = lipgloss.NewStyle().Foreground(badgeInk(o.success, o.bgBase, o.fgBase)).Background(o.success).Padding(0, 1).Bold(true).SetString("CODE")
 	s.Status.ModeBadgePlan = lipgloss.NewStyle().Foreground(o.fgBase).Background(o.primary).Padding(0, 1).Bold(true).SetString("PLAN MODE")
 	s.Status.ModeBadgeYeehaw = lipgloss.NewStyle().Foreground(badgeInk(o.yeehaw, o.bgBase, o.fgBase)).Background(o.yeehaw).Padding(0, 1).Bold(true).SetString("YEEHAW MODE")
+	// The local badge is deliberately quiet: local is the default, and it
+	// exists so "local" and "cloud" are told apart at a glance rather
+	// than inferred from the absence of a cloud badge.
+	s.Status.ModeBadgeLocal = lipgloss.NewStyle().Foreground(badgeInk(o.bgMostVisible, o.bgBase, o.fgBase)).Background(o.bgMostVisible).Padding(0, 1).Bold(true).SetString("LOCAL")
 	s.Status.ModeBadgeCloud = lipgloss.NewStyle().Foreground(badgeInk(o.accent, o.bgBase, o.fgBase)).Background(o.accent).Padding(0, 1).Bold(true).SetString("CLOUD")
 	s.Status.ModeBadgeSysadmin = lipgloss.NewStyle().Foreground(badgeInk(o.destructive, o.bgBase, o.fgBase)).Background(o.destructive).Padding(0, 1).Bold(true).SetString("SYSADMIN MODE")
 	// The review badge carries its own text (spinner and elapsed time), so

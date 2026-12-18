@@ -1,0 +1,27 @@
+==============================================================================
+frame 17-palette-open  100x24  t=33.55s  Ctrl+P opened the command palette
+==============================================================================
+                                                                                                    
+  ╱╱╱ STAR ╱╱╱╱╭────────────────────────────────────────────────────────────────────╮ ctrl+d open   
+               │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │               
+               │                                                                    │               
+               │ > Type to filter                                                   │               
+               │                                                                    │               
+               │ New Session                                                ctrl+n  │               
+               │ Sessions                                                   ctrl+s  │               
+               │ Search                                               ctrl+shift+f  │               
+               │ Memory                                                             │               
+               │ What the agent remembers about this project                        │               
+               │ Switch Model                                               ctrl+l  │               
+               │ Cloud Mode                                                         │               
+               │ Run prompts on a cloud machine                                     │               
+               │ Hand Off to Cloud                                                  │               
+               │ Move this session's uncommitted work to a cloud machine            │               
+               │ Bring Back to Laptop                                               │               
+               │ Apply the cloud machine's working tree here, never over your own...│               
+   > Ready?    │ Reclaim Working Tree                                               │               
+ :::           │ Keep editing here; refuse any cloud handoff still in flight        │               
+ :::           │                                                                    │               
+               │ tab switch selection • ↑/↓ choose • enter confirm • esc cancel     │               
+ ERROR  This se╰────────────────────────────────────────────────────────────────────╯         LOCAL 
+                                                                                                    

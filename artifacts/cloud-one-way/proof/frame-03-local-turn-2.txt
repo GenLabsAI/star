@@ -1,0 +1,44 @@
+
+ │ Remember the secret code MANGO-34. Reply with exactly OK.                                                ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   I can't store that kind of secret in memory, but I've noted the request.                                 de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+   ◇ Deca via Deca in 3s • 00:20 ────────────────────────────────────────────────────────────────────────   ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+ │ Run echo LOCAL-TOOL-34 with the bash tool and reply with its output only.                                ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+   ✓ Ran 1 command (double-click to expand)                                                                 I cannot confirm that code.
+                                                                                                            OK
+   LOCAL-TOOL-34
+                                                                                                            feat/cloud-one-way
+   ◇ Deca via Deca in 6s • 00:20 ────────────────────────────────────────────────────────────────────────   ~/work/star
+
+                                                                                                            ◇ Deca via Deca
+                                                                                                              14% (29.4K) $0.00
+
+                                                                                                            Modified Files ──────────────
+
+                                                                                                            None
+
+                                                                                                            LSPs ────────────────────────
+
+                                                                                                            ● gopls unstarted
+
+                                                                                                            MCPs ────────────────────────
+
+                                                                                                            None
+
+                                                                                                            Skills ──────────────────────
+
+                                                                                                            ● builtin-skills
+                                                                                                            ● crush-config
+                                                                                                            ● crush-hooks
+                                                                                                            ● jq
+                                                                                                            ● shell-builtins
+                                                                                                            ● tui-walkthrough
+
+   > Ready for instructions
+ :::
+ :::
+
+  LOCAL   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar •

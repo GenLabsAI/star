@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/charmbracelet/crush/internal/handoff"
 )
 
 // repoGitTimeout bounds each git call made while describing a
@@ -167,6 +169,10 @@ func RepoBrief(r Repo) string {
 // WirePrompt is what actually travels to the runner: the transcript seed
 // when the thread moved from the laptop, the brief, and the user's
 // request. The local transcript keeps the request alone.
+//
+// When a handoff was published, the brief says the tree travelled instead
+// of repeating the old "your changes were not transferred" warning, and it
+// tells the agent to look at `git status` before touching anything.
 func WirePrompt(prompt string, opts RunOptions) string {
 	var parts []string
 	if opts.Transcript != "" {
@@ -174,7 +180,22 @@ func WirePrompt(prompt string, opts RunOptions) string {
 		// so the cloud agent reads the whole thread before the new request.
 		parts = append(parts, opts.Transcript)
 	}
-	if brief := RepoBrief(opts.Repo); brief != "" {
+	repo := opts.Repo
+	if opts.Handoff != nil {
+		// The tree is on the cloud machine now, so the brief must not
+		// claim it was dropped.
+		repo.Dirty = false
+	}
+	brief := RepoBrief(repo)
+	if opts.Handoff != nil {
+		line := handoff.HandoffBrief(*opts.Handoff, RepoDirName(opts.Repo))
+		if brief == "" {
+			brief = "Cloud workspace brief from Star:\n" + line + "- When the work is done, report the files you changed. Do not push or open a pull request unless the user asks.\n"
+		} else {
+			brief = strings.Replace(brief, "Cloud workspace brief from Star:\n", "Cloud workspace brief from Star:\n"+line, 1)
+		}
+	}
+	if brief != "" {
 		parts = append(parts, brief)
 	}
 	parts = append(parts, previewNote)

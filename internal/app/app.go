@@ -24,11 +24,13 @@ import (
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/clipboard"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/db"
 	"github.com/charmbracelet/crush/internal/event"
 	"github.com/charmbracelet/crush/internal/filetracker"
 	"github.com/charmbracelet/crush/internal/format"
+	"github.com/charmbracelet/crush/internal/handoff"
 	"github.com/charmbracelet/crush/internal/herdr"
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/hooks"
@@ -43,6 +45,7 @@ import (
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/session"
+	"github.com/charmbracelet/crush/internal/sessionruntime"
 	"github.com/charmbracelet/crush/internal/shell"
 	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/charmbracelet/crush/internal/sshaskpass"
@@ -84,6 +87,20 @@ type App struct {
 	// SessionRoots resolves subagent sessions to the top-level session
 	// they serve, remembering each answer.
 	SessionRoots *session.Roots
+	// SessionRuntime records where each session runs (local or a cloud
+	// machine). It survives restarts; the TUI reads it so a cloud
+	// session does not silently become a local one.
+	SessionRuntime *sessionruntime.Store
+
+	// Handoffs publishes a session's working tree for a cloud machine,
+	// brings it back, and enforces the single-writer lease. It is shared
+	// by the TUI actions and the move_session tool.
+	Handoffs *handoff.Mover
+
+	// Leases is the single-writer lease for a session's working tree. The
+	// mover owns it; the UI reads it to say who holds the tree and until
+	// when.
+	Leases *sessionruntime.LeaseStore
 
 	AgentCoordinator agent.Coordinator
 
@@ -198,7 +215,9 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		LSPManager:  lsp.NewManager(store),
 		Skills:      skillsMgr,
 
-		SessionRoots: new(session.Roots),
+		SessionRoots:    new(session.Roots),
+		SessionRuntime: sessionruntime.NewStore(conn),
+		Leases:         sessionruntime.NewLeaseStore(conn),
 
 		globalCtx:  ctx,
 		hookRunner: hookRunner,
@@ -314,6 +333,19 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 	// closes the underlying *sql.DB when the last reference is released.
 	dataDir := cfg.Options.DataDirectory
 	app.worktreeManager = worktree.NewManager(store.WorkingDir(), filepath.Join(dataDir, "worktrees"))
+	app.Handoffs = handoff.NewMover(handoff.MoverOptions{
+		WorkingDir: func(sessionID string) string {
+			if path := app.worktreeManager.Path(sessionID); path != "" {
+				return path
+			}
+			return store.WorkingDir()
+		},
+		Runtime: app.SessionRuntime,
+		Leases:  app.Leases,
+		Token: func(ctx context.Context) string {
+			return cloud.FindGitHubToken(ctx).Token
+		},
+	})
 	app.cleanupFuncs = append(
 		app.cleanupFuncs,
 		func(context.Context) error { return db.Release(dataDir) },
@@ -1030,6 +1062,7 @@ func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
 		WakeupsCanceled:  app.wakeupsCanceled,
 		Skills:           app.Skills,
 		WorktreeManager:  app.worktreeManager,
+		Handoffs:         app.Handoffs,
 		Search:           app.Search,
 		Ledger:           app.Ledger,
 		HookRunner:       app.hookRunner,

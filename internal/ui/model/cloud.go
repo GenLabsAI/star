@@ -7,8 +7,10 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/handoff"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/session"
+	"github.com/charmbracelet/crush/internal/sessionruntime"
 	"github.com/charmbracelet/crush/internal/threads"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/dialog"
@@ -40,17 +42,195 @@ func (m *UI) cloudRunnerFor() cloudRunner {
 	return runner
 }
 
-// setCloudMode writes the session's cloud flag, allocating the map on
-// first use so a UI built without NewUI (tests, embedders) cannot
-// panic on a nil map.
+// handoffRunner is the optional workspace capability behind "move this
+// thread to the cloud". AppWorkspace implements it; a remote workspace
+// does not.
+type handoffRunner interface {
+	AgentHandoffToCloud(ctx context.Context, sessionID string) (handoff.Summary, error)
+}
+
+// cloudTranscriptChecker is the workspace capability behind the pre-move
+// transcript check. AppWorkspace implements it; remote workspaces do not.
+type cloudTranscriptChecker interface {
+	CloudTranscriptCheck(ctx context.Context, sessionID string) error
+}
+
+// handoffDoneMsg reports a finished tree publish. The export and push run
+// off the UI goroutine, so typing stays responsive.
+type handoffDoneMsg struct {
+	sessionID string
+	summary   handoff.Summary
+	err       error
+}
+
+// handoffToCloud is `/cloud`: it publishes the current session's dirty
+// tree, records the move and flips the session to cloud mode. The thread
+// stays the same: the next prompt runs on the cloud machine from exactly
+// this tree and with this conversation as its history.
+//
+// There is no return trip. A second /cloud on a session that already
+// moved says so instead of pretending to bring it back.
+func (m *UI) handoffToCloud() tea.Cmd {
+	loadCmd, err := m.ensureSession()
+	if err != nil {
+		return util.ReportError(err)
+	}
+	if m.com == nil || m.com.Workspace == nil {
+		return util.ReportError(errors.New("Star cannot move this thread without a local workspace."))
+	}
+	runner, _ := m.com.Workspace.(handoffRunner)
+	if runner == nil {
+		return util.ReportError(errors.New("Star cannot move this thread without a local workspace."))
+	}
+	sessionID := m.currentSessionID()
+	if m.cloudModeFor(sessionID) {
+		return util.ReportInfo("This thread already runs in the cloud, and there is no way back.")
+	}
+	var cmds []tea.Cmd
+	if loadCmd != nil {
+		cmds = append(cmds, loadCmd)
+	}
+	cmds = append(cmds, func() tea.Msg {
+		// Refuse the move before anything is published or written when
+		// the whole thread cannot travel. The laptop tree stays untouched.
+		if checker, ok := m.com.Workspace.(cloudTranscriptChecker); ok {
+			if cerr := checker.CloudTranscriptCheck(context.Background(), sessionID); cerr != nil {
+				return handoffDoneMsg{sessionID: sessionID, err: cerr}
+			}
+		}
+		summary, herr := runner.AgentHandoffToCloud(context.Background(), sessionID)
+		return handoffDoneMsg{sessionID: sessionID, summary: summary, err: herr}
+	})
+	return tea.Batch(cmds...)
+}
+
+// shortHandoffID trims a handoff id for the one-line status row. The
+// full id is still in the handoff branch and the log.
+func shortHandoffID(id string) string {
+	if len(id) <= 12 {
+		return id
+	}
+	return id[:12]
+}
+
+// sessionLocation is the UI's cached view of a session's persisted
+// runtime record: which machine its turns run on, and, for a cloud
+// session, the machine it is attached to. A missing entry means the
+// record has not been read yet, which is different from "local".
+type sessionLocation struct {
+	cloud   bool
+	machine string
+}
+
+// sessionRuntimeStore is the optional workspace capability behind the
+// persisted "where it runs" record. AppWorkspace implements it; a remote
+// workspace does not, because the record lives with the session
+// database on the server.
+type sessionRuntimeStore interface {
+	SessionRuntime(ctx context.Context, sessionID string) (sessionruntime.Runtime, error)
+	SetSessionWhere(ctx context.Context, sessionID string, where sessionruntime.Where) error
+}
+
+// sessionRuntimeStoreFor reports the workspace's location-record
+// capability, or nil when this frontend cannot know (client/server mode).
+func (m *UI) sessionRuntimeStoreFor() sessionRuntimeStore {
+	if m.com == nil || m.com.Workspace == nil {
+		return nil
+	}
+	store, _ := m.com.Workspace.(sessionRuntimeStore)
+	return store
+}
+
+// sessionRuntimeMsg carries the persisted record for a session that was
+// just loaded, read off the UI goroutine.
+type sessionRuntimeMsg struct {
+	sessionID string
+	runtime   sessionruntime.Runtime
+	err       error
+}
+
+// loadSessionRuntime reads where the session runs from the session's own
+// record. A session with no record has never run in the cloud and is
+// reported as local, which is what it is.
+func (m *UI) loadSessionRuntime(sessionID string) tea.Cmd {
+	store := m.sessionRuntimeStoreFor()
+	if store == nil || sessionID == "" {
+		return nil
+	}
+	return func() tea.Msg {
+		rt, err := store.SessionRuntime(context.Background(), sessionID)
+		if errors.Is(err, sessionruntime.ErrNotFound) {
+			rt, err = sessionruntime.Runtime{SessionID: sessionID, Where: sessionruntime.WhereLocal}, nil
+		}
+		return sessionRuntimeMsg{sessionID: sessionID, runtime: rt, err: err}
+	}
+}
+
+// applySessionLocation caches a persisted record so the status bar and
+// prompt routing agree with it.
+func (m *UI) applySessionLocation(rt sessionruntime.Runtime) {
+	if rt.SessionID == "" {
+		return
+	}
+	if m.locations == nil {
+		m.locations = make(map[string]sessionLocation)
+	}
+	m.locations[rt.SessionID] = sessionLocation{
+		cloud:   rt.Where == sessionruntime.WhereCloud,
+		machine: cloudMachineLabel(rt),
+	}
+}
+
+// cloudMachineLabel names the machine a cloud session is attached to.
+// Star has no stable host name for an ephemeral orb, so the cloud session
+// id is the identity that is actually known; it is shortened to stay
+// readable in the status bar.
+func cloudMachineLabel(rt sessionruntime.Runtime) string {
+	if rt.Where != sessionruntime.WhereCloud {
+		return ""
+	}
+	id := strings.TrimSpace(rt.CloudSessionID)
+	if len(id) > 8 {
+		id = id[:8]
+	}
+	return id
+}
+
+// setCloudMode writes the session's location in memory, allocating the
+// map on first use so a UI built without NewUI (tests, embedders) cannot
+// panic on a nil map. Persisting the change is persistSessionWhere's job.
 func (m *UI) setCloudMode(sessionID string, on bool) {
 	if sessionID == "" {
 		return
 	}
-	if m.cloudSessions == nil {
-		m.cloudSessions = make(map[string]bool)
+	if m.locations == nil {
+		m.locations = make(map[string]sessionLocation)
 	}
-	m.cloudSessions[sessionID] = on
+	loc := m.locations[sessionID]
+	loc.cloud = on
+	if !on {
+		loc.machine = ""
+	}
+	m.locations[sessionID] = loc
+}
+
+// persistSessionWhere writes the session's new location to the session
+// record, so a restart keeps it.
+func (m *UI) persistSessionWhere(sessionID string, cloud bool) tea.Cmd {
+	store := m.sessionRuntimeStoreFor()
+	if store == nil || sessionID == "" {
+		return nil
+	}
+	where := sessionruntime.WhereLocal
+	if cloud {
+		where = sessionruntime.WhereCloud
+	}
+	return func() tea.Msg {
+		if err := store.SetSessionWhere(context.Background(), sessionID, where); err != nil {
+			return util.NewErrorMsg(err)
+		}
+		return nil
+	}
 }
 
 // markCloudActive records that a cloud turn started for the session.
@@ -69,7 +249,33 @@ func (m *UI) cloudModeFor(sessionID string) bool {
 	if sessionID == "" {
 		return false
 	}
-	return m.cloudSessions[sessionID]
+	return m.locations[sessionID].cloud
+}
+
+// cloudMachineFor reports the cloud machine label recorded for the
+// session, or the empty string when it runs locally or is not known yet.
+func (m *UI) cloudMachineFor(sessionID string) string {
+	if sessionID == "" {
+		return ""
+	}
+	return m.locations[sessionID].machine
+}
+
+// sessionPlaceFor reports where the session's turns run, as far as this
+// frontend can tell. Without a persisted record (remote workspace) it
+// returns PlaceUnknown rather than claiming the wrong machine.
+func (m *UI) sessionPlaceFor(sessionID string) SessionPlace {
+	if sessionID == "" {
+		return PlaceUnknown
+	}
+	loc, ok := m.locations[sessionID]
+	if !ok {
+		return PlaceUnknown
+	}
+	if loc.cloud {
+		return PlaceCloud
+	}
+	return PlaceLocal
 }
 
 // cloudActiveFor reports whether a cloud turn is currently running for
@@ -102,69 +308,16 @@ func (m *UI) handleCloudSubmit(content string, attachments []message.Attachment)
 	if trimmed == "/cloud push" || strings.HasPrefix(trimmed, "/cloud push ") {
 		return true, m.handleCloudPush(strings.TrimSpace(strings.TrimPrefix(trimmed, "/cloud push")))
 	}
-	if trimmed == "/cloud" || strings.HasPrefix(trimmed, "/cloud ") {
-		return true, m.toggleCloudMode(strings.TrimSpace(strings.TrimPrefix(trimmed, "/cloud")))
+	if trimmed == "/cloud" || trimmed == "/cloud move" {
+		return true, m.handoffToCloud()
+	}
+	if strings.HasPrefix(trimmed, "/cloud ") {
+		return true, util.ReportInfo("Type /cloud to move this thread and its files to the cloud. There is no way back.")
 	}
 	if m.cloudModeFor(m.currentSessionID()) {
 		return true, m.sendCloudMessage(content, attachments)
 	}
 	return false, nil
-}
-
-// toggleCloudMode flips cloud mode for the current session. /cloud
-// toggles, /cloud on|off sets explicitly; anything else explains usage.
-func (m *UI) toggleCloudMode(arg string) tea.Cmd {
-	loadCmd, err := m.ensureSession()
-	if err != nil {
-		return util.ReportError(err)
-	}
-	var cmds []tea.Cmd
-	if loadCmd != nil {
-		cmds = append(cmds, loadCmd)
-	}
-	runner := m.cloudRunnerFor()
-	if runner == nil {
-		cmds = append(cmds, util.ReportError(errors.New("Cloud mode needs a local workspace (unavailable in client/server mode)")))
-		return tea.Batch(cmds...)
-	}
-	sessionID := m.currentSessionID()
-	current := m.cloudModeFor(sessionID)
-	next := current
-	switch arg {
-	case "", "toggle":
-		next = !current
-	case "on":
-		next = true
-	case "off":
-		next = false
-	default:
-		cmds = append(cmds, util.ReportInfo("Usage: /cloud [on|off]"))
-		return tea.Batch(cmds...)
-	}
-	// Refuse the move before cloud mode turns on when the whole thread
-	// cannot travel. The error says how large it is; nothing is dropped.
-	if next && !current {
-		if checker, ok := runner.(cloudTranscriptChecker); ok {
-			if err := checker.CloudTranscriptCheck(context.Background(), sessionID); err != nil {
-				cmds = append(cmds, util.ReportError(err))
-				return tea.Batch(cmds...)
-			}
-		}
-	}
-	m.setCloudMode(sessionID, next)
-	on := next
-	m.status.SetCloudMode(on)
-	if on {
-		cmds = append(cmds, util.ReportInfo("Cloud mode on — prompts run on a cloud machine"))
-		// A preview appears by itself when a server starts up there, so
-		// watch from the moment the machine is in use.
-		if cmd := m.startPreviewWatch(); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
-	} else {
-		cmds = append(cmds, util.ReportInfo("Cloud mode off — prompts run locally"))
-	}
-	return tea.Batch(cmds...)
 }
 
 // cloudWorkLister is the workspace capability behind the cloud work
@@ -227,12 +380,6 @@ func (m *UI) openCloudWorkItem(threadID, title string) tea.Cmd {
 	}
 }
 
-// cloudTranscriptChecker is the workspace capability behind the pre-switch
-// transcript check. AppWorkspace implements it; remote workspaces do not.
-type cloudTranscriptChecker interface {
-	CloudTranscriptCheck(ctx context.Context, sessionID string) error
-}
-
 // cloudTokenCheckMsg asks whether a cloud prompt needs a GitHub token
 // before it starts. The check runs off the UI goroutine because
 // discovery may shell out to credential helpers.
@@ -262,11 +409,12 @@ type cloudTokenStore interface {
 }
 
 // handleCloudPush asks the cloud agent to publish its work. Changes stay
-// on the orb; this is how the user accepts them. An empty branch gets a
-// per-session default so the command works without typing an argument.
+// on the cloud machine; this is how the user accepts them. An empty
+// branch gets a per-session default so the command works without typing
+// an argument.
 func (m *UI) handleCloudPush(branch string) tea.Cmd {
 	if !m.cloudModeFor(m.currentSessionID()) {
-		return util.ReportInfo("Turn cloud mode on with /cloud, then use /cloud push <branch> to publish the work.")
+		return util.ReportInfo("Type /cloud to move this thread to the cloud first, then /cloud push <branch> to publish the work.")
 	}
 	if branch == "" {
 		id := m.currentSessionID()
@@ -285,7 +433,7 @@ func (m *UI) handleCloudPush(branch string) tea.Cmd {
 func (m *UI) sendCloudMessage(content string, attachments []message.Attachment) tea.Cmd {
 	runner := m.cloudRunnerFor()
 	if runner == nil {
-		return util.ReportError(errors.New("Cloud mode needs a local workspace (unavailable in client/server mode)"))
+		return util.ReportError(errors.New("Star cannot run this thread in the cloud without a local workspace."))
 	}
 	checker, ok := runner.(cloudTokenChecker)
 	if !ok {
@@ -309,7 +457,7 @@ func (m *UI) sendCloudMessage(content string, attachments []message.Attachment) 
 func (m *UI) startCloudSend(content string, attachments []message.Attachment) tea.Cmd {
 	runner := m.cloudRunnerFor()
 	if runner == nil {
-		return util.ReportError(errors.New("Cloud mode needs a local workspace (unavailable in client/server mode)"))
+		return util.ReportError(errors.New("Star cannot run this thread in the cloud without a local workspace."))
 	}
 
 	// Any new prompt supersedes a pending, unconfirmed plan.

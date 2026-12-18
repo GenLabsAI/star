@@ -49,10 +49,14 @@ proof. Everything else is ours to finish.
    gone. `GenLabsAI/GenlabsAPI` also clones with this token, so relay
    changes can be prepared there. Harness-side work (items 4, 7, 9, 22) is
    no longer blocked on access.
-3. **A decision on item 8 (live previews).** Previously deferred by you;
-   it is in this list again, so we need to know whether it is back in
-   scope and, if so, what the preview networking should look like
-   (authenticated vs shareable, one port vs many).
+3. **Live previews (item 8). — ANSWERED and in progress.** One URL per
+   port, many at once, published automatically when a process listens.
+   The URL is the credential: a 256-bit capability token scoped to that
+   port and session, revoked when the listener exits, when the session
+   ends or when the environment is disposed. The Star side is built and
+   proven locally (`artifacts/preview-proof/`); deploying the edge route
+   and the harness publisher is still to do, and a live cloud recording
+   needs the credentials in blocker 1.
 4. **Prod access policy for item 19.** Whether agents get read-only prod
    logs and monitoring, or may also deploy/rollback, and which changes
    require a human approval gate.
@@ -115,12 +119,27 @@ proof. Everything else is ours to finish.
    whose process runs inside the workspace. Proof:
    `artifacts/orbs-proof/07-ports.txt`. Existing: background jobs and
    streaming via `internal/shell` (`job_output`, `job_kill`, `monitor`),
-   runner self-heal. Missing: mapping a port to an orb-side preview URL and
-   crash supervision with a restart policy; both need write access to the
-   harness repository (blocker 2).
+   runner self-heal. The preview half now exists on the Star side:
+   `internal/preview/publisher` watches the workspace's listeners and
+   publishes each one through `internal/preview/edge`, with no agent
+   action and no command. Still missing: the publisher running inside the
+   harness, and crash supervision with a restart policy.
 8. **Live application previews** exposed as URLs, interactive in the
    browser, shareable, several at once without access to the environment.
-   — **SKIPPED** (explicitly deferred by you; see blocker 3).
+   — **WIP → Star side done, not deployed**. Every listener in the
+   workspace is published automatically: one URL per port, a 256-bit
+   capability token scoped to that port and session, control routes behind
+   the platform bearer token, the public path proxying only to
+   `127.0.0.1:<port>` and stripping `Authorization`. Teardown has three
+   independent ends: the listener closing revokes at once, the session
+   ending revokes all of its previews, disposing the environment kills the
+   edge; a 12h TTL is the backstop. TUI: "Open Preview" / "Stop Previews"
+   in the palette, a preview count beside the CLOUD badge, a status line
+   when a URL appears. Reference edge and publisher:
+   `internal/preview/{edge,publisher}`, `tools/previewedge`. Proof (local,
+   not a cloud machine): `artifacts/preview-proof/`. Still missing: the
+   `/deca/v1/preview/session` route in GenlabsAPI, the publisher in the
+   harness image, and a live cloud recording (blocker 1).
 9. **Full browser automation**: navigate, click, type, submit forms, upload
    files, test authenticated flows, inspect output, capture screenshots and
    record demos. — **WIP**. Headless browsers exist in the orb image and

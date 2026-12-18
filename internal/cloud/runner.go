@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/crush/internal/agent/notify"
+	"github.com/charmbracelet/crush/internal/handoff"
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/coder/acp-go-sdk"
@@ -84,6 +85,12 @@ const relayReadLimit = 16 << 20
 // socket is dead even if the server believed it live.
 const initTimeout = 45 * time.Second
 
+// handoffInitTimeout bounds the wait for initialize when the turn carries a
+// moved tree. The runner runs the handoff setup script (clone, fetch the
+// bundle branch, apply the tree) before it answers initialize, so the reply
+// takes as long as that setup instead of arriving instantly.
+const handoffInitTimeout = 12 * time.Minute
+
 // errInitTimeout marks a runner that never answered initialize, so
 // the caller can cancel it and recreate the session once.
 var errInitTimeout = errors.New("Cloud runner did not answer initialize")
@@ -134,6 +141,10 @@ type RunOptions struct {
 	// moved thread. It rides ahead of the brief on the first cloud turn
 	// after /cloud, and is empty on every turn after that.
 	Transcript string
+	// Handoff, when set, names a published working-tree bundle that the
+	// cloud machine applies before the first model step. It also changes
+	// the repo brief: the local changes were not dropped, they travelled.
+	Handoff *handoff.CloudRef
 	// Pricing is the selected model's price per million tokens, when the
 	// local config carries it. Empty means the gateway is asked instead.
 	Pricing Pricing
@@ -158,7 +169,8 @@ type RunOptions struct {
 	// session's token and cost meter exactly like a local one.
 	ReportUsage func(Usage, float64)
 	// OnCloudSession, when set, receives the cloud ACP session id this
-	// turn runs on. It is called once per created (or recreated) runner.
+	// turn runs on, so the caller can record where the session is
+	// attached. It is called once per created (or recreated) runner.
 	OnCloudSession func(cloudSessionID string)
 }
 
@@ -619,7 +631,11 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 				backoff = nextBackoff(backoff)
 				continue
 			}
-			if _, err := waitResponse(1, initTimeout); err != nil {
+			initWait := initTimeout
+			if turn.opts.Handoff != nil {
+				initWait = handoffInitTimeout
+			}
+			if _, err := waitResponse(1, initWait); err != nil {
 				stream.close()
 				return fmt.Errorf("Cloud ACP initialize failed: %w", err)
 			}
@@ -745,6 +761,12 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 	}
 }
 
+// CloudWorkReadyNote is the end-of-turn instruction appended after a
+// successful cloud turn. It names a command the composer actually
+// handles: `/cloud push`. It used to say `/push`, which nothing routed,
+// so following the advice typed a prompt instead of publishing anything.
+const CloudWorkReadyNote = "\n\n_Cloud work is ready on the cloud machine. Use `/cloud push` to commit and push it, or tell me the branch you want._"
+
 // noteRepoReady tells the user the cloud work is waiting on the orb and
 // how to publish it. Nothing is copied back to this machine: the user
 // reviews the result, then asks for a branch or pull request.
@@ -752,8 +774,7 @@ func (t *cloudTurn) noteRepoReady() {
 	if !t.opts.Repo.Known() {
 		return
 	}
-	hint := "\n\n_Cloud work is ready on the cloud machine. Use the Push Cloud Work command (`/push`) to commit and push it, or tell me the branch you want._"
-	if err := t.appendText(hint); err != nil {
+	if err := t.appendText(CloudWorkReadyNote); err != nil {
 		slog.Warn("Failed to note cloud work on the transcript", "error", err)
 	}
 }

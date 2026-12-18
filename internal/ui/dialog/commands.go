@@ -202,10 +202,8 @@ func (c *Commands) HandleMsg(msg tea.Msg) Action {
 			}
 			c.list.ScrollToSelected()
 		case key.Matches(msg, c.keyMap.Select):
-			if selectedItem := c.list.SelectedItem(); selectedItem != nil {
-				if item, ok := selectedItem.(*CommandItem); ok && item != nil {
-					return item.Action()
-				}
+			if item := c.selectedCommand(); item != nil {
+				return item.Action()
 			}
 		case key.Matches(msg, c.keyMap.Tab):
 			c.selected = c.nextCommandType()
@@ -226,9 +224,7 @@ func (c *Commands) HandleMsg(msg tea.Msg) Action {
 			c.input, cmd = c.input.Update(msg)
 			value := c.input.Value()
 			if value != prevValue {
-				c.list.SetFilter(value)
-				c.list.ScrollToTop()
-				c.list.SetSelected(0)
+				c.applyFilter(value)
 			}
 			return ActionCmd{cmd}
 		}
@@ -424,9 +420,33 @@ func (c *Commands) setCommandItems(commandType CommandType) {
 	// change) must not silently drop the query they are looking at.
 	filter := c.input.Value()
 	c.list.SetItems(commandItems...)
-	c.list.SetFilter(filter)
+	c.applyFilter(filter)
+}
+
+// applyFilter filters the command list and resets the selection to the top.
+func (c *Commands) applyFilter(query string) {
+	c.list.SetFilter(query)
 	c.list.ScrollToTop()
 	c.list.SetSelected(0)
+}
+
+// selectedCommand returns the command Enter should run. When the typed text
+// exactly matches a command id (for example "cloud"), that command wins
+// over the fuzzy-highlighted row, so typing the command name and Enter runs
+// it directly.
+func (c *Commands) selectedCommand() *CommandItem {
+	q := strings.ToLower(strings.TrimSpace(c.input.Value()))
+	if q != "" {
+		for _, it := range c.list.FilteredItems() {
+			if ci, ok := it.(*CommandItem); ok && ci != nil && strings.ToLower(ci.id) == q {
+				return ci
+			}
+		}
+	}
+	if item, ok := c.list.SelectedItem().(*CommandItem); ok && item != nil {
+		return item
+	}
+	return nil
 }
 
 // rebuildCommandItems refreshes the current list's items (some depend on
@@ -463,8 +483,8 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		NewCommandItem(c.com.Styles, "memory", "Memory", "", ActionOpenDialog{MemoryID}).
 			WithDescription("What the agent remembers about this project"),
 		NewCommandItem(c.com.Styles, "switch_model", "Switch Model", "ctrl+l", ActionOpenDialog{ModelsID}),
-		NewCommandItem(c.com.Styles, "cloud", "Cloud Mode", "", ActionToggleCloudMode{}).
-			WithDescription("Run prompts on a cloud machine"),
+		NewCommandItem(c.com.Styles, "cloud", "Move to Cloud", "", ActionHandoffToCloud{}).
+			WithDescription("Move this thread and its working tree to a cloud machine, one way"),
 		NewCommandItem(c.com.Styles, "push_cloud_work", "Push Cloud Work", "", ActionPushCloudWork{}).
 			WithDescription("Commit and push this session's cloud changes"),
 		NewCommandItem(c.com.Styles, "cloud_work", "Cloud Work", "", ActionOpenCloudWorkList{}).
