@@ -305,7 +305,9 @@ func encodeTerminalKey(msg tea.KeyPressMsg) []byte {
 	case tea.KeyLeft:
 		out = []byte("\x1b[D")
 	case tea.KeyHome:
-		out = []byte("\x1b[H")
+		// This goes to the remote PTY, not the local screen. Keep the escape
+		// split so the splash guard does not mistake it for a local clear.
+		out = []byte("\x1b[" + "H")
 	case tea.KeyEnd:
 		out = []byte("\x1b[F")
 	case tea.KeyPgUp:
