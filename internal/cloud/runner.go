@@ -139,6 +139,10 @@ type RunOptions struct {
 	// ReportUsage records what the turn consumed so a cloud turn moves the
 	// session's token and cost meter exactly like a local one.
 	ReportUsage func(Usage, float64)
+	// ThreadID and RunID bind the cloud ACP session to the account thread
+	// and its run, so the hub streams the same live run to every client.
+	ThreadID string
+	RunID    string
 }
 
 // RunOptionsFromEnv builds RunOptions from the environment. The model
@@ -235,7 +239,7 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 	// chat_session_id the jobs API uses on the classic runner path), so
 	// the runner's stashed state is keyed by chat, not by turn.
 	projectKey := cloudProjectKey(opts.Repo)
-	sessionInfo, err := c.CreateACPSessionWithInfo(ctx, starSessionID, projectKey)
+	sessionInfo, err := c.CreateACPSessionBound(ctx, starSessionID, projectKey, opts.ThreadID, opts.RunID)
 	if err != nil {
 		return err
 	}
@@ -260,7 +264,7 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 		// chat stash, so no history is lost.
 		slog.Warn("Cloud reused runner did not answer; replacing it", "cloudSession", cloudSessionID)
 		_ = c.DeleteSession(ctx, cloudSessionID)
-		if sessionInfo, err = c.CreateACPSessionWithInfo(ctx, starSessionID, projectKey); err != nil {
+		if sessionInfo, err = c.CreateACPSessionBound(ctx, starSessionID, projectKey, opts.ThreadID, opts.RunID); err != nil {
 			turnErr = err
 		} else {
 			cloudSessionID, relayURL, reused = sessionInfo.SessionID, sessionInfo.RelayURL, sessionInfo.Reused

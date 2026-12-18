@@ -1,0 +1,45 @@
+Watchtower  ✓ DONE                                                                                                 ● live · updated just now
+ Cloud release check · cloud · deca-2.5-mini · read-only
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ 23:04 you: Build the release bundle.
+
+ 23:05 agent: Bundle built and checksums published.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ↑/↓ scroll • esc back • q close

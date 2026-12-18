@@ -1,0 +1,30 @@
+Watchtower  1 running · 2 waiting on you · 1 to read                       ● live · updated just now
+ ──────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+                                                                                                    
+        ╔═════════════════════════════════════╗                                                     
+        ║○ WAITING ON YOU               1m 20s║   ╭─────────────────────────────────────╮           
+        ║Approve release upload               ║   │○ WAITING ON YOU                  40s│           
+        ║genlabsai/star                       ║   │Cloud release check                  │           
+        ║this machine · deca-2.6-mini         ║   │genlabsai/deploy                     │           
+        ║? Approve the release upload?        ║   │cloud · deca-2.5-mini                │           
+        ║enter to answer here                 ║   │▸ The bundle is built. I need a huma…│           
+        ║                                     ║   │can't answer from here               │           
+        ╚═════════════════════════════════════╝   │                                     │           
+                                                  ╰─────────────────────────────────────╯           
+                                                                                                    
+                                                                                                    
+                                        ╭────────────────────────────╮                              
+                                        │✓ DONE unread   ended 8m ago│                              
+                                        │Login page copy             │                              
+                                        │→ Copy updated and all 42 t…│                              
+                                        │this machine · deca-2.6-mini│       ╭────────────────────╮ 
+                                        ╰────────────────────────────╯       │● RUNNING     2m 14s│ 
+                                                                             │Fix checkout retry  │ 
+                                                                             │▸ Reading payment/s…│ 
+                                                                             ╰────────────────────╯ 
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+ enter open • ←↑↓→/hjkl move • shift+←↑↓→/HJKL pan • esc exit • q close
