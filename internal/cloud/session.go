@@ -101,6 +101,10 @@ func ClearSessionID() error {
 	return nil
 }
 
+// SessionCredential returns the session id Star uses on user-side API
+// calls, or an empty string when the user is signed out.
+func SessionCredential() string { return sessionID() }
+
 // sessionID resolves the credential Star uses on user-side cloud calls: an
 // explicit DECA_SESSION_ID wins, then the one saved at login.
 func sessionID() string {

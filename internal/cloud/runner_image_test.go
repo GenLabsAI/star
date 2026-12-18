@@ -92,7 +92,7 @@ func TestCloudToolImageLandsOnTheToolResult(t *testing.T) {
 	turn := newCloudTurn(msgs, "session-image", RunOptions{})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	require.NoError(t, NewClient(server.URL, "test", "").relayTurn(ctx, turn, relayURL(server.URL), PromptBlocks("screenshot the page", nil)))
+	require.NoError(t, NewClient(server.URL, "test", "").relayTurn(ctx, turn, relayURL(server.URL), PromptBlocks("screenshot the page", nil), relayStart{}))
 
 	result := msgs.toolResult(t)
 	require.Equal(t, "browser", result.Name)

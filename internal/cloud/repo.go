@@ -44,6 +44,10 @@ type Repo struct {
 // Known reports whether a repository was identified.
 func (r Repo) Known() bool { return r.URL != "" }
 
+// ProjectKey returns host/owner/name, lowercased, or empty when the
+// repository is unknown. It is the key memory and account threads use.
+func (r Repo) ProjectKey() string { return cloudProjectKey(r) }
+
 // FullName returns "owner/name" for a parsed repository.
 func (r Repo) FullName() string {
 	if r.Owner == "" || r.Name == "" {

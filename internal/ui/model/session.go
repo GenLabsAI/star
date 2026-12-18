@@ -168,6 +168,12 @@ func (m *UI) finishSessionLoad() {
 // state, so it may be built inside another command.
 func (m *UI) sessionLoadCmd(ctx context.Context, seq uint64, sessionID string) tea.Cmd {
 	load := func() tea.Msg {
+		// A cloud turn belongs to the account: pull anything that finished
+		// while this app was closed before the transcript is read, so the
+		// session opens complete (GenLabsAI/star#42).
+		if sync, ok := m.com.Workspace.(cloudSessionSync); ok {
+			sync.CloudSyncSession(context.Background(), sessionID)
+		}
 		// Off the event loop and in parallel: a long transcript takes hundreds of ms to read.
 		var (
 			sess         session.Session

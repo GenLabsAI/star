@@ -98,12 +98,31 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 			slog.Warn("Failed to record cloud usage", "error", err)
 		}
 	}
+	// The account owns the thread, and this turn is a run in it. The run's
+	// minted deca_run_ token travels to the cloud machine, so it appends to
+	// the same transcript without holding a user credential.
+	detached := false
+	if w.app.Threads != nil {
+		threadID, runID, runToken := w.app.Threads.StartCloudRun(context.Background(), sessionID, model.ModelCfg.Model)
+		opts.ThreadID = threadID
+		opts.RunID = runID
+		opts.RunToken = runToken
+		if opts.Detached() && runToken != "" {
+			// The server records this turn in the account thread; keep this
+			// client from appending the same messages a second time.
+			w.app.Threads.SuspendRecording(sessionID)
+			detached = true
+		}
+	}
 	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
 
 	runCtx, cancel := context.WithCancel(context.Background())
 	w.trackCloudRun(sessionID, cancel)
 	go func() {
 		defer w.untrackCloudRun(sessionID, cancel)
+		if detached {
+			defer w.app.Threads.ResumeRecording(sessionID)
+		}
 		_ = client.RunCloudSession(runCtx, w.app.Messages, w.app.RunCompletions(), sessionID, prompt, attachments, opts)
 	}()
 	return nil

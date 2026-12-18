@@ -1,0 +1,26 @@
+{
+  "thread_id": "thread-1",
+  "sequence": 2,
+  "kind": "message",
+  "message_id": "a103e355-e8c0-4f77-a46d-f5b6140e1160",
+  "role": "assistant",
+  "part_types": [
+    "text"
+  ],
+  "stored_text_bytes": 128834,
+  "stored_text_tail": "  ok  631ms  (cached: false)\n[truncated]",
+  "shortened": {
+    "cuts": [
+      {
+        "bytes_after": 128834,
+        "bytes_before": 257644,
+        "part": 0,
+        "what": "message"
+      }
+    ],
+    "event_bytes_after": 130692,
+    "event_bytes_before": 260814,
+    "limit_bytes": 204800,
+    "what": "message"
+  }
+}

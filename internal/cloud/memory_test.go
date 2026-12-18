@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -70,6 +71,36 @@ func TestCreateACPSessionSendsProjectKeyAndReadsMemoryToken(t *testing.T) {
 	require.Equal(t, "deca_mem_abc", info.MemoryToken)
 	require.Equal(t, "github.com/acme/widget", info.MemoryProjectKey)
 	require.Equal(t, "s1", info.SessionID)
+}
+
+// TestCreateACPSessionSendsDetachedTarget pins the detached-turn fields:
+// the server records the thread by id and settles the run on its own.
+func TestCreateACPSessionSendsDetachedTarget(t *testing.T) {
+	t.Parallel()
+
+	var payload map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&payload))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"session_id":"sess-1","relay_url":"wss://relay.invalid/terminal/browser/sess-1","reused":false,"detached":true}`))
+	}))
+	t.Cleanup(server.Close)
+
+	client := NewClient(server.URL, "user-key", "")
+	info, err := client.CreateACPSessionWithInfo(context.Background(), "chat-1", "github.com/genlabsai/star", ACPSessionTarget{
+		Detached: true,
+		ThreadID: "thread-1",
+		RunID:    "run-1",
+		Model:    "deca-2.6-mini",
+		Provider: "deca",
+	})
+	require.NoError(t, err)
+	require.True(t, info.Detached)
+	require.Equal(t, true, payload["detached"])
+	require.Equal(t, "thread-1", payload["thread_id"])
+	require.Equal(t, "run-1", payload["run_id"])
+	require.Equal(t, "deca-2.6-mini", payload["model"])
+	require.Equal(t, "deca", payload["provider"])
 }
 
 func TestCloudProjectKeyIsLowercaseHostOwnerName(t *testing.T) {
