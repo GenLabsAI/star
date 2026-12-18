@@ -359,7 +359,7 @@ func DefaultKeyMap() KeyMap {
 		key.WithHelp("enter", "select"),
 	)
 	km.CloudTerminal = key.NewBinding(
-		key.WithKeys("alt+t"),
+		key.WithKeys("alt+t", "ctrl+shift+t"),
 		key.WithHelp("alt+t", "cloud terminal"),
 	)
 	km.CloudTerminalClose = key.NewBinding(
