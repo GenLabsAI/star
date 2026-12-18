@@ -85,11 +85,20 @@ type Session struct {
 	// set by the service from the saved seen state, not by the screen.
 	Seen bool
 	// Question is the pending question batch when this agent stopped to
-	// ask on this machine. Nil when no question is known here, including
-	// for an agent waiting on another machine or in the cloud.
+	// ask. Local cards answer it through the workspace; cloud cards answer
+	// the same form through the hub.
 	Question *question.Request
-	Helpers  []Helper
-	// Recent is newest first, for the read-only view of another machine.
+	// HubQuestion is the raw cloud question behind Question, kept so the
+	// answer can be mapped back to the ACP option id or elicitation field.
+	HubQuestion *cloud.HubQuestion
+	// Live, Attached, Queued and SteeringSupported come from the cloud
+	// thread's state route when a hub client is available.
+	Live              bool
+	Attached          bool
+	Queued            []string
+	SteeringSupported bool
+	Helpers           []Helper
+	// Recent is newest first, for the view of another machine.
 	Recent []Event
 }
 
@@ -148,6 +157,12 @@ type Service struct {
 	// local session that stopped to ask shows as waiting and can be
 	// answered from the screen.
 	pending func() []question.Request
+	// hub reads the cloud thread state and question. Nil when signed out.
+	hub *cloud.Client
+	// hubStates caches each active thread's hub state for a moment so a
+	// two-second refresh does not ask twice.
+	hubStates   map[string]cachedHubState
+	hubFetchCur int
 	// lastAccount is the last account list that was read, kept so a
 	// dropped request shows the last known truth instead of a half-empty
 	// screen.
@@ -165,6 +180,12 @@ type cachedEvents struct {
 	at     time.Time
 	events []threads.Event
 	run    []threads.Run
+}
+
+type cachedHubState struct {
+	at    time.Time
+	state cloud.HubState
+	err   string
 }
 
 // eventWant is one thread whose events a refresh may read.
@@ -196,18 +217,34 @@ func New(account Account, local Local, machine, cursors, seenPath string) *Servi
 		machine, _ = os.Hostname()
 	}
 	s := &Service{
-		account:  account,
-		local:    local,
-		machine:  machine,
-		cursors:  cursors,
-		seenPath: seenPath,
-		seen:     map[string]string{},
-		events:   map[string]cachedEvents{},
-		inFlight: map[string]bool{},
+		account:   account,
+		local:     local,
+		machine:   machine,
+		cursors:   cursors,
+		seenPath:  seenPath,
+		seen:      map[string]string{},
+		events:    map[string]cachedEvents{},
+		hubStates: map[string]cachedHubState{},
+		inFlight:  map[string]bool{},
+	}
+	if account != nil {
+		if apiKey := strings.TrimSpace(os.Getenv("DECA_API_KEY")); apiKey != "" || cloud.SessionCredential() != "" {
+			s.hub = cloud.NewClient(cloud.APIBaseURL(), apiKey, "")
+		}
 	}
 	s.loadSeen()
 	return s
 }
+
+// SetHubClient lets tests replace the cloud hub client.
+func (s *Service) SetHubClient(client *cloud.Client) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hub = client
+}
+
+// Hub returns the hub client the screen uses for a cloud thread's live view.
+func (s *Service) Hub() *cloud.Client { return s.hub }
 
 // SetPendingProvider gives the service a way to read this machine's pending
 // question batches. Without one, waiting can only come from the account.
@@ -330,6 +367,7 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 				}
 				accountRows = append(accountRows, s.sessionFromThread(thread, runsByThread[thread.ID]))
 			}
+			s.refreshHub(ctx, accountRows)
 			s.lastAccount = append([]Session(nil), accountRows...)
 		} else {
 			// Keep the last good list: a blip must not look like every
@@ -354,7 +392,7 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 				if row.Title == "" || row.Title == "Untitled Session" {
 					row.Title = firstNonEmpty(sess.Title, row.Title)
 				}
-				if s.local.Busy(sess.ID) {
+				if s.local.Busy(sess.ID) && row.State != StateWaiting {
 					row.State = StateRunning
 					row.LastActivity = newestTime(row.LastActivity, time.Now())
 				}
@@ -376,7 +414,9 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 					continue
 				}
 				req := pending[i]
-				row.Question = &req
+				if row.Question == nil {
+					row.Question = &req
+				}
 				row.State = StateWaiting
 				row.LastActivity = newestTime(row.LastActivity, time.Now())
 				break
@@ -396,6 +436,193 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 	}
 	sortSessions(out.Sessions)
 	return out
+}
+
+// refreshHub reads each active thread's live state from the hub so a card
+// shows a pending cloud question, queued prompts and the real running
+// state. A finished thread keeps its recorded state and costs no call.
+func (s *Service) refreshHub(ctx context.Context, rows []Session) {
+	if s.hub == nil {
+		return
+	}
+	var wants []int
+	for i := range rows {
+		row := &rows[i]
+		if row.ThreadID == "" {
+			continue
+		}
+		cached, ok := s.hubStates[row.ThreadID]
+		if ok && time.Since(cached.at) < 1500*time.Millisecond {
+			applyHubState(row, cached.state)
+			continue
+		}
+		if activeState(row.State) || len(cached.state.QueuedPrompts) > 0 {
+			wants = append(wants, i)
+		}
+	}
+	if len(wants) == 0 {
+		return
+	}
+	// Active threads that changed most recently win; the rest rotate so
+	// a stale background thread still gets read within a few refreshes.
+	sort.SliceStable(wants, func(a, b int) bool {
+		return rows[wants[a]].LastActivity.After(rows[wants[b]].LastActivity)
+	})
+	const maxHubFetches = 8
+	if len(wants) > maxHubFetches {
+		offset := s.hubFetchCur % len(wants)
+		rotated := append(append([]int{}, wants[offset:]...), wants[:offset]...)
+		wants = rotated[:maxHubFetches]
+		s.hubFetchCur++
+	}
+	type result struct {
+		index int
+		state cloud.HubState
+		err   error
+	}
+	results := make(chan result, len(wants))
+	for _, idx := range wants {
+		idx := idx
+		threadID := rows[idx].ThreadID
+		go func() {
+			callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			state, err := s.hub.HubThreadState(callCtx, threadID)
+			results <- result{index: idx, state: state, err: err}
+		}()
+	}
+	for range wants {
+		res := <-results
+		if res.err != nil {
+			// Keep the last known state; the next refresh tries again.
+			continue
+		}
+		s.hubStates[rows[res.index].ThreadID] = cachedHubState{at: time.Now(), state: res.state}
+		applyHubState(&rows[res.index], res.state)
+	}
+}
+
+// applyHubState copies the hub's account of a thread onto a card row.
+func applyHubState(row *Session, state cloud.HubState) {
+	if state.RunID != "" {
+		row.RunID = state.RunID
+	}
+	row.Live = state.Live
+	row.Attached = state.Attached
+	row.SteeringSupported = state.SteeringSupported
+	row.Queued = nil
+	for _, p := range state.QueuedPrompts {
+		text := strings.TrimSpace(p.Text)
+		if text != "" {
+			row.Queued = append(row.Queued, text)
+		}
+	}
+	if st := strings.ToLower(strings.TrimSpace(state.State)); st != "" && st != "unknown" {
+		row.State = normalizeState(st)
+	}
+	if q := cloud.ParseHubQuestion(state.PendingQuestion); q != nil {
+		row.HubQuestion = q
+		row.Question = QuestionFromHub(q, row.ThreadID, row.RunID)
+		row.State = StateWaiting
+		row.LastActivity = newestTime(row.LastActivity, time.Now())
+	} else if row.State != StateWaiting {
+		row.HubQuestion = nil
+		row.Question = nil
+	}
+}
+
+// QuestionFromHub turns a cloud question into the same question.Request a
+// local card uses, so the same inline form answers both.
+func QuestionFromHub(q *cloud.HubQuestion, threadID, runID string) *question.Request {
+	if q == nil {
+		return nil
+	}
+	batchID := q.ID
+	if batchID == "" {
+		batchID = "hub:" + threadID + ":" + runID
+	}
+	text := strings.TrimSpace(q.Prompt)
+	if text == "" {
+		switch {
+		case strings.Contains(q.Method, "permission"):
+			text = "Allow this action on the cloud machine?"
+		case strings.Contains(q.Method, "elicitation"):
+			text = "The cloud agent needs your input."
+		default:
+			text = "The cloud agent is waiting for your answer."
+		}
+	}
+	desc := "This answer goes to the cloud agent on this thread."
+	qq := question.Question{
+		ID:          "answer",
+		Text:        oneLine(text, question.MaxQuestionLength),
+		Description: desc,
+	}
+	if q.ID != "" {
+		qq.ID = q.ID
+	}
+	if len(q.Options) > 0 {
+		qq.Type = question.TypeSingleChoice
+		for i, opt := range q.Options {
+			if i >= question.MaxChoices {
+				break
+			}
+			id := firstNonEmpty(opt.ID, fmt.Sprintf("option-%d", i+1))
+			label := firstNonEmpty(opt.Label, id)
+			qq.Choices = append(qq.Choices, question.Choice{
+				ID:          id,
+				Label:       oneLine(label, question.MaxChoiceLabelLength),
+				Description: oneLine(opt.Description, question.MaxChoiceDescriptionLength),
+			})
+		}
+		if len(qq.Choices) < 2 {
+			// A one-option question still needs the option text in the field.
+			if len(qq.Choices) == 1 {
+				qq.Type = question.TypeFreeText
+				qq.Description = desc + " Option: " + qq.Choices[0].Label + " (" + qq.Choices[0].ID + ")"
+				qq.Choices = nil
+			}
+		}
+	} else {
+		qq.Type = question.TypeFreeText
+	}
+	return &question.Request{
+		ID:        batchID,
+		SessionID: threadID,
+		Questions: []question.Question{qq},
+	}
+}
+
+// HubAnswerFor maps a form answer back to the hub's answer body.
+func HubAnswerFor(q *cloud.HubQuestion, ans question.Answer) map[string]any {
+	optionID := ""
+	text := strings.TrimSpace(ans.FillInText)
+	if len(ans.SelectedIDs) > 0 {
+		optionID = ans.SelectedIDs[0]
+	}
+	if ans.Yes != nil && optionID == "" && text == "" {
+		if *ans.Yes {
+			text = "yes"
+		} else {
+			text = "no"
+		}
+	}
+	if optionID == "" && q != nil {
+		for _, opt := range q.Options {
+			if text != "" && strings.EqualFold(opt.Label, text) {
+				optionID = opt.ID
+				text = ""
+				break
+			}
+		}
+	}
+	action := "select"
+	if optionID == "" && q != nil && len(q.Options) == 0 && q.Method != "" {
+		if strings.Contains(strings.ToLower(q.Method), "elicitation") {
+			action = "accept"
+		}
+	}
+	return q.AnswerPayload(optionID, text, action)
 }
 
 func (s *Service) listThreads(ctx context.Context) ([]threads.Thread, string) {
@@ -682,6 +909,9 @@ func threadState(thread threads.Thread, runs []threads.Run) State {
 	}
 	return normalizeState(thread.State)
 }
+
+// StateFor maps an API state name to the screen's state.
+func StateFor(state string) State { return normalizeState(state) }
 
 func normalizeState(state string) State {
 	switch strings.ToLower(strings.TrimSpace(state)) {

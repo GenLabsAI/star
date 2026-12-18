@@ -287,9 +287,23 @@ func (c *Client) CreateTerminalSession(ctx context.Context) (sessionID, relayURL
 // state is keyed by chat, not by turn; empty preserves the old anonymous
 // call for servers and tools that do not track chats.
 func (c *Client) CreateACPSession(ctx context.Context, chatSessionID string) (sessionID, relayURL string, reused bool, err error) {
+	return c.CreateACPSessionBound(ctx, chatSessionID, "", "")
+}
+
+// CreateACPSessionBound creates the ACP session and binds it to an account
+// thread (and optionally one run) so the hub relays the same live run to
+// every other client: the terminal, Watchtower and the browser all see one
+// stream. Empty threadID keeps the unbound legacy call.
+func (c *Client) CreateACPSessionBound(ctx context.Context, chatSessionID, threadID, runID string) (sessionID, relayURL string, reused bool, err error) {
 	payload := map[string]any{}
 	if chatSessionID != "" {
 		payload["chat_session_id"] = chatSessionID
+	}
+	if threadID != "" {
+		payload["thread_id"] = threadID
+	}
+	if runID != "" {
+		payload["run_id"] = runID
 	}
 	body, status, err := c.do(ctx, http.MethodPost, "/deca/v1/cloud/acp/session", false, payload)
 	if err != nil {
