@@ -1,8 +1,8 @@
 {
   "events": [
     {
-      "created_at": "2026-12-17T22:07:25.609436+00:00",
-      "id": 101,
+      "created_at": "2026-12-18T00:45:29.917398+00:00",
+      "id": 154,
       "kind": "message",
       "payload": {
         "api_key": "[redacted]",
@@ -17,27 +17,27 @@
         "role": "user"
       },
       "sequence": 1,
-      "thread_id": "1949a6df-b655-4a7f-88c2-3cda119c60d8"
+      "thread_id": "accbec42-7510-462d-9e47-9d783ba33ed2"
     }
   ],
   "last_sequence": 1,
   "role": "view",
   "share": {
-    "created_at": "2026-12-17T22:07:27.467817+00:00",
+    "created_at": "2026-12-18T00:45:31.715958+00:00",
     "revoked_at": null,
     "role": "view",
-    "thread_id": "1949a6df-b655-4a7f-88c2-3cda119c60d8",
-    "token": "7d227009-7bfb-4bd9-9603-5a3d6049f134",
-    "url": "https://api.genlabs.dev/deca/v1/shared/threads/7d227009-7bfb-4bd9-9603-5a3d6049f134"
+    "thread_id": "accbec42-7510-462d-9e47-9d783ba33ed2",
+    "token": "4d03eef6-5366-4455-9751-d783629b5949",
+    "url": "https://api.genlabs.dev/deca/v1/shared/threads/4d03eef6-5366-4455-9751-d783629b5949"
   },
   "thread": {
-    "created_at": "2026-12-17T22:07:23.515443+00:00",
-    "id": "1949a6df-b655-4a7f-88c2-3cda119c60d8",
-    "last_event_at": "2026-12-17T22:07:25.609436+00:00",
+    "created_at": "2026-12-18T00:45:28.420907+00:00",
+    "id": "accbec42-7510-462d-9e47-9d783ba33ed2",
+    "last_event_at": "2026-12-18T00:45:29.917398+00:00",
     "project_key": "github.com/genlabsai/star",
     "source": "local",
     "state": "active",
     "title": "Share link live proof (star#44)",
-    "updated_at": "2026-12-17T22:07:25.609436+00:00"
+    "updated_at": "2026-12-18T00:45:29.917398+00:00"
   }
 }

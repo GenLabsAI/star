@@ -1,0 +1,6 @@
+{
+  "share_url": "https://api.genlabs.dev/deca/v1/shared/threads/8395d3df-6202-4d3e-9261-f56204df448f",
+  "public_status": 200,
+  "revoked": true,
+  "old_link_status_after_revoke": 404
+}

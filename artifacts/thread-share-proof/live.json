@@ -1,8 +1,8 @@
 {
-  "thread_id": "1949a6df-b655-4a7f-88c2-3cda119c60d8",
+  "thread_id": "accbec42-7510-462d-9e47-9d783ba33ed2",
   "thread_title": "Share link live proof (star#44)",
-  "share_url": "https://api.genlabs.dev/deca/v1/shared/threads/7d227009-7bfb-4bd9-9603-5a3d6049f134",
-  "share_token": "7d227009-7bfb-4bd9-9603-5a3d6049f134",
+  "share_url": "https://api.genlabs.dev/deca/v1/shared/threads/4d03eef6-5366-4455-9751-d783629b5949",
+  "share_token": "4d03eef6-5366-4455-9751-d783629b5949",
   "same_token_across_roles": true,
   "public_json_status": 200,
   "public_html_status": 200,
@@ -36,8 +36,8 @@
     "kind": "message",
     "payload": {
       "author": "Alex",
-      "created_at": "2026-12-17T22:07:35.491664+00:00",
-      "message_id": "shared-be78cee2-3001-4aff-ac2d-ad5fd1cf14c4",
+      "created_at": "2026-12-18T00:45:40.448800+00:00",
+      "message_id": "shared-ebd71007-7042-4435-9271-ce96aedddc5f",
       "parts": [
         {
           "text": "Please run the share tests next.",

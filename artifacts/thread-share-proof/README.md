@@ -70,3 +70,18 @@ Usage in the TUI:
   thread.
 - Star Desktop and the web client do not show `/share` or the shared view
   yet. They need the same client calls and a shared-thread screen.
+
+## TUI live proof from the real binary
+
+`tui_live_proof.py` drives the rebuilt `star-bin` in a 140x45 PTY with a real
+Deca model. It runs one local turn, types `/share comment`, reads the link
+from the account API, opens the public link with no credential (HTTP 200, the
+turn is in the body), types `/share off`, and confirms the old link returns
+404. Output: `tui-live.txt`, `tui-live.json`, and `frames/tui-live-*.json`.
+
+Run:
+
+```
+go build -o bin/star-share ./main.go
+python3 artifacts/thread-share-proof/tui_live_proof.py bin/star-share
+```
