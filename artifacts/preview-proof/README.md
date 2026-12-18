@@ -58,3 +58,24 @@ instead of offering a link to a browser's remote-debugging port.
   publishing them.
 - One edge process per session, as in `PREVIEW_RELAY.md`: no web socket
   upgrade through a preview (no Vite HMR), HTTP request/response only.
+
+## Fresh live proof on current main (2026-12-18)
+
+`live_check.py` drives the rebuilt `bin/star-preview` (branch
+`feat/cloud-previews-main`, on current `main`) in a real 140x55 PTY against
+the live API. It turns cloud mode on with `/cloud`, asks for a tiny page and a
+background server on port 4173, and waits for the thread to show the link.
+Then it fetches that link with no credential.
+
+Output (`live-run/`):
+
+```
+cloud mode on
+preview prompt submitted
+preview line appeared: https://api.genlabs.dev/p/E6CWQ-PDnVVZMtjcI4yGH-rF7B30q3xghH-Rc_RdgLA/
+preview URL without credential: HTTP 200, 13 bytes, has PREVIEW-OK-42: True
+```
+
+The screenshot text is in `live-run/preview-live.txt`, the result in
+`live-run/preview-live.json`, and the served page copy in
+`live-run/served-preview-live.html`.
