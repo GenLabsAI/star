@@ -310,12 +310,26 @@ type ACPSessionInfo struct {
 // (lowercased) when the turn is repository-backed; empty limits the token
 // to global notes.
 func (c *Client) CreateACPSessionWithInfo(ctx context.Context, chatSessionID, projectKey string) (ACPSessionInfo, error) {
+	return c.CreateACPSessionBound(ctx, chatSessionID, projectKey, "", "")
+}
+
+// CreateACPSessionBound creates the ACP session and binds it to an account
+// thread (and optionally one run) so the hub relays the same live run to
+// every other client: the terminal, Watchtower and the browser all see one
+// stream. Empty threadID keeps the unbound legacy call.
+func (c *Client) CreateACPSessionBound(ctx context.Context, chatSessionID, projectKey, threadID, runID string) (ACPSessionInfo, error) {
 	payload := map[string]any{}
 	if chatSessionID != "" {
 		payload["chat_session_id"] = chatSessionID
 	}
 	if projectKey != "" {
 		payload["project_key"] = projectKey
+	}
+	if threadID != "" {
+		payload["thread_id"] = threadID
+	}
+	if runID != "" {
+		payload["run_id"] = runID
 	}
 	body, status, err := c.do(ctx, http.MethodPost, "/deca/v1/cloud/acp/session", false, payload)
 	if err != nil {

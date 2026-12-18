@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/threads"
@@ -279,6 +282,56 @@ func TestMarkSeenHidesFinishedRunUntilItRunsAgain(t *testing.T) {
 	snap = restarted.Refresh(context.Background())
 	require.Len(t, snap.Sessions, 1)
 	require.False(t, snap.Sessions[0].Seen)
+}
+
+func TestRefreshAppliesHubStateAndPendingCloudQuestion(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/deca/v1/threads/thread-live/state" {
+			_, _ = w.Write([]byte(`{"thread_id":"thread-live","run_id":"run-live","state":"waiting","run_state":"waiting","live":true,"attached":true,"pending_question":{"question_id":"q1","method":"session/request_permission","prompt":"Run echo LIVE?","options":[{"option_id":"allow_once","name":"Allow once","kind":"allow_once"},{"option_id":"reject_once","name":"Reject","kind":"reject_once"}]},"queued_prompts":[{"id":"p1","text":"also do this"}]}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	account := &fakeAccount{
+		threads: []threads.Thread{{ID: "thread-live", Title: "Live cloud agent", Source: "cloud"}},
+		runs:    []threads.Run{{ID: "run-live", ThreadID: "thread-live", State: "running", Machine: "deca cloud"}},
+	}
+	svc := New(account, &fakeLocal{}, "here", "", "")
+	svc.SetHubClient(cloud.NewClient(srv.URL, "test-key", ""))
+	snap := svc.Refresh(context.Background())
+	require.Empty(t, snap.AccountErr)
+	require.Len(t, snap.Sessions, 1)
+	row := snap.Sessions[0]
+	require.Equal(t, StateWaiting, row.State, "the hub state makes the card wait")
+	require.True(t, row.Live)
+	require.True(t, row.Attached)
+	require.Equal(t, []string{"also do this"}, row.Queued)
+	require.NotNil(t, row.Question)
+	require.Equal(t, "q1", row.Question.ID)
+	require.Equal(t, "Run echo LIVE?", row.Question.Questions[0].Text)
+	require.Equal(t, question.TypeSingleChoice, row.Question.Questions[0].Type)
+	require.Len(t, row.Question.Questions[0].Choices, 2)
+	require.NotNil(t, row.HubQuestion)
+
+	body := HubAnswerFor(row.HubQuestion, question.Answer{SelectedIDs: []string{"allow_once"}})
+	require.Equal(t, "q1", body["question_id"])
+	require.Equal(t, "allow_once", body["option_id"])
+	require.Equal(t, "accept", body["action"])
+}
+
+func TestQuestionFromHubElicitationIsFreeText(t *testing.T) {
+	t.Parallel()
+	q := cloud.ParseHubQuestion(json.RawMessage(`{"question_id":"e1","method":"elicitation/create","params":{"message":"Name the branch"}}`))
+	req := QuestionFromHub(q, "thread-1", "run-1")
+	require.NotNil(t, req)
+	require.Equal(t, "e1", req.ID)
+	require.Equal(t, question.TypeFreeText, req.Questions[0].Type)
+	body := HubAnswerFor(q, question.Answer{FillInText: "feat/live"})
+	require.Equal(t, "feat/live", body["answer"])
+	require.Equal(t, "accept", body["action"])
+	require.Equal(t, "e1", body["question_id"])
 }
 
 func TestWaitingAndRunningStayVisibleAfterBeingSeen(t *testing.T) {

@@ -164,7 +164,8 @@ func TestWatchtowerScreenIsFullAndOrganised(t *testing.T) {
 	require.Contains(t, view, "Reading files")
 	require.Contains(t, view, "All tests pass.")
 	require.Contains(t, view, "enter to answer here")
-	require.Contains(t, view, "can't answer from here")
+	require.Contains(t, view, "enter to open live view")
+	require.NotContains(t, view, "can't answer from here")
 }
 
 // TestWatchtowerCanvasScattersCardsAndSizesByState checks the calm scatter:
@@ -301,11 +302,12 @@ func TestWatchtowerOpensReadOnlyForRemoteAndMarksSeen(t *testing.T) {
 
 	selectWatchtowerTitle(t, w, 100, 30, "Finished cloud agent")
 	action := w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-	require.Nil(t, action, "a remote agent opens the read-only view in place")
+	require.Nil(t, action, "a remote agent opens the live view in place")
 
 	detail := drawWatchtower(w, 100, 30)
 	require.Contains(t, detail, "Finished cloud agent")
-	require.Contains(t, detail, "read-only")
+	require.Contains(t, detail, "live view")
+	require.NotContains(t, detail, "read-only")
 	require.Contains(t, detail, "Bundle built.")
 
 	// Esc goes back to the canvas, where the opened finished card is gone.
@@ -315,20 +317,23 @@ func TestWatchtowerOpensReadOnlyForRemoteAndMarksSeen(t *testing.T) {
 	require.Contains(t, grid, "Waiting cloud agent")
 }
 
-func TestWatchtowerRemoteWaitingCannotBeAnsweredHere(t *testing.T) {
+func TestWatchtowerRemoteWaitingOpensLiveView(t *testing.T) {
 	t.Parallel()
 	w := newWatchtowerForTest()
 	w.SetSnapshot(watchtowerTestSnapshot())
 	view := drawWatchtower(w, 140, 45)
-	require.Contains(t, view, "can't answer from here")
+	require.Contains(t, view, "enter to open live view")
+	require.NotContains(t, view, "can't answer from here")
 
 	selectWatchtowerTitle(t, w, 140, 45, "Waiting cloud agent")
 	w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-	require.Equal(t, -1, w.expanded, "a cloud waiting card does not expand a local form")
+	require.Equal(t, -1, w.expanded, "no question is open until the hub sends one")
 	require.Nil(t, w.form)
 	detail := drawWatchtower(w, 140, 45)
-	require.Contains(t, detail, "read-only")
-	require.Contains(t, detail, "can't answer from here")
+	require.Contains(t, detail, "live view")
+	require.Contains(t, detail, "Waiting for the cloud agent's question")
+	require.NotContains(t, detail, "can't answer from here")
+	require.NotContains(t, detail, "read-only")
 }
 
 func TestWatchtowerExpandedWaitingCardShovesOthersAside(t *testing.T) {

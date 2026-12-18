@@ -29,15 +29,21 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 	// thread and its run are created here, before the prompt lands in the
 	// message store, so the thread records its source as cloud. Signed
 	// out this does nothing.
+	var threadID, runID string
 	if recorder := w.app.Threads; recorder != nil {
 		recordCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		recorder.StartCloudTurn(recordCtx, sessionID, model.ModelCfg.Model)
+		threadID, _ = recorder.StartCloudTurn(recordCtx, sessionID, model.ModelCfg.Model)
+		runID = recorder.RunID(sessionID)
 		cancel()
 	}
 	opts, err := cloud.RunOptionsFromEnv(model.ModelCfg.Model, string(model.ModelCfg.Provider))
 	if err != nil {
 		return err
 	}
+	// Bind the cloud ACP session to the account thread and run so the hub
+	// carries the live run to any other client.
+	opts.ThreadID = threadID
+	opts.RunID = runID
 	// Decide what the turn works on: the workspace's repository, unless
 	// the task names a different GitHub repository. An empty Repo means
 	// the turn is not repository-backed.

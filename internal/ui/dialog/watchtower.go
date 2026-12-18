@@ -2,9 +2,12 @@ package dialog
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -15,6 +18,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/ui/common"
@@ -77,10 +81,26 @@ type Watchtower struct {
 	expandedBatch string
 	form          *QuestionForm
 	notice        string
+	noticeUntil   time.Time
+	// queuedCmd is a command a form callback queued for the next key
+	// handler to return (the form's OnAnswer cannot return one itself).
+	queuedCmd tea.Cmd
 
 	detail       bool
+	detailID     string
 	detailRow    watchtower.Session
 	detailScroll int
+	// stream is the live hub SSE stream for the open cloud card. Every
+	// read re-arms itself; seq drops frames from a closed stream.
+	stream       *cloud.HubStream
+	streamCtx    context.Context
+	streamCancel context.CancelFunc
+	streaming    bool
+	streamSeq    uint64
+	streamErr    string
+	// promptOpen is the in-place prompt input in the live view.
+	promptOpen bool
+	promptText string
 
 	loading     bool
 	lastRefresh time.Time
@@ -98,6 +118,9 @@ type Watchtower struct {
 		Close  key.Binding
 		Back   key.Binding
 		Scroll key.Binding
+		Prompt key.Binding
+		Stop   key.Binding
+		Send   key.Binding
 		Quit   key.Binding
 	}
 }
@@ -156,8 +179,26 @@ func newWatchtower(com *common.Common, svc *watchtower.Service) *Watchtower {
 	w.keyMap.Close = CloseKey
 	w.keyMap.Back = escKey("back")
 	w.keyMap.Scroll = upDownKey("scroll")
+	w.keyMap.Prompt = key.NewBinding(key.WithKeys("p"), key.WithHelp("p", "prompt"))
+	w.keyMap.Stop = key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "stop run"))
+	w.keyMap.Send = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "send"))
 	w.keyMap.Quit = key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "close"))
 	return w
+}
+
+// Messages for the live hub stream and async hub actions.
+type watchtowerStreamMsg struct {
+	seq   uint64
+	event cloud.HubStreamEvent
+	err   error
+}
+
+type watchtowerActionResultMsg struct {
+	kind  string
+	rowID string
+	text  string
+	res   cloud.HubActionResult
+	err   error
 }
 
 // ID implements Dialog.
@@ -229,12 +270,23 @@ func (w *Watchtower) HandleMsg(msg tea.Msg) Action {
 		w.loading = false
 		w.err = snap.AccountErr
 		w.lastRefresh = time.Now()
-		w.notice = ""
+		if w.notice != "" && (w.noticeUntil.IsZero() || time.Now().After(w.noticeUntil)) {
+			w.notice = ""
+			w.noticeUntil = time.Time{}
+		}
 		w.afterSnapshot()
 		return nil
+	case watchtowerStreamMsg:
+		return w.handleStreamMsg(msg)
+	case watchtowerActionResultMsg:
+		return w.handleActionResult(msg)
 	case tea.KeyPressMsg:
 		return w.handleKey(msg)
 	case tea.PasteMsg:
+		if w.detail && w.promptOpen {
+			w.promptText += msg.Content
+			return nil
+		}
 		if w.expanded >= 0 && w.form != nil {
 			if cmd := w.form.HandlePaste(msg); cmd != nil {
 				return ActionCmd{Cmd: cmd}
@@ -246,24 +298,18 @@ func (w *Watchtower) HandleMsg(msg tea.Msg) Action {
 
 func (w *Watchtower) handleKey(msg tea.KeyPressMsg) Action {
 	if w.detail {
-		switch msg.String() {
-		case "esc":
-			w.closeDetail()
-		case "q":
-			return ActionClose{}
-		case "up", "k":
-			w.detailScroll = max(0, w.detailScroll-1)
-		case "down", "j":
-			w.detailScroll++
-		case "pgup":
-			w.detailScroll = max(0, w.detailScroll-w.detailPage())
-		case "pgdown":
-			w.detailScroll += w.detailPage()
-		}
-		return nil
+		return w.handleDetailKey(msg)
 	}
 	if w.expanded >= 0 && w.form != nil {
 		_, cmd := w.form.HandleKey(msg)
+		if w.queuedCmd != nil {
+			queued := w.queuedCmd
+			w.queuedCmd = nil
+			if cmd != nil {
+				return ActionCmd{tea.Batch(cmd, queued)}
+			}
+			return ActionCmd{queued}
+		}
 		if cmd != nil {
 			return ActionCmd{Cmd: cmd}
 		}
@@ -271,6 +317,7 @@ func (w *Watchtower) handleKey(msg tea.KeyPressMsg) Action {
 	}
 	switch msg.String() {
 	case "esc", "q":
+		w.stopStream()
 		return ActionClose{}
 	case "up", "k":
 		w.moveSelection(dirUp)
@@ -294,16 +341,482 @@ func (w *Watchtower) handleKey(msg tea.KeyPressMsg) Action {
 	return nil
 }
 
-// closeDetail leaves the read-only transcript and returns to the canvas.
+// closeDetail leaves the live view and returns to the canvas.
 func (w *Watchtower) closeDetail() {
+	w.stopStream()
 	w.detail = false
+	w.detailID = ""
 	w.detailRow = watchtower.Session{}
 	w.detailScroll = 0
+	w.promptOpen = false
+	w.promptText = ""
+	w.streamErr = ""
 	w.needReveal = true
 	w.clampSelection()
 }
 
+// stopStream ends the live hub stream for the open card.
+func (w *Watchtower) stopStream() {
+	w.streamSeq++
+	w.streaming = false
+	if w.streamCancel != nil {
+		w.streamCancel()
+		w.streamCancel = nil
+	}
+	w.streamCtx = nil
+	if w.stream != nil {
+		w.stream.Close()
+		w.stream = nil
+	}
+}
+
+// startStream opens the hub's SSE stream for one cloud thread and returns
+// the first read command, or nil when there is nothing to stream.
+func (w *Watchtower) startStream(row watchtower.Session) tea.Cmd {
+	w.stopStream()
+	if row.ThreadID == "" {
+		return nil
+	}
+	if w.svc == nil || w.svc.Hub() == nil {
+		w.streamErr = "Sign in to watch this cloud thread live."
+		return nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	w.streamCtx = ctx
+	w.streamCancel = cancel
+	w.stream = w.svc.Hub().NewHubStream(row.ThreadID, "")
+	w.streamSeq++
+	w.streaming = true
+	w.streamErr = ""
+	return w.streamReadCmd()
+}
+
+func (w *Watchtower) streamReadCmd() tea.Cmd {
+	stream, ctx, seq := w.stream, w.streamCtx, w.streamSeq
+	if stream == nil || ctx == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		ev, err := stream.Next(ctx)
+		return watchtowerStreamMsg{seq: seq, event: ev, err: err}
+	}
+}
+
+// openDetail opens the live view of a cloud (or other-machine) card.
+func (w *Watchtower) openDetail(row watchtower.Session) Action {
+	w.detail = true
+	w.detailID = row.ID
+	w.detailRow = row
+	w.detailScroll = 1 << 20
+	w.promptOpen = false
+	w.promptText = ""
+	w.streamErr = ""
+	if cmd := w.startStream(row); cmd != nil {
+		return ActionCmd{cmd}
+	}
+	return nil
+}
+
+func (w *Watchtower) handleDetailKey(msg tea.KeyPressMsg) Action {
+	if w.promptOpen {
+		switch msg.String() {
+		case "esc":
+			w.promptOpen = false
+			w.promptText = ""
+		case "enter":
+			text := strings.TrimSpace(w.promptText)
+			if text == "" {
+				return nil
+			}
+			row := w.detailRow
+			if w.svc == nil || w.svc.Hub() == nil {
+				w.notice = "Can't send a prompt: sign in to use cloud threads."
+				return nil
+			}
+			hub := w.svc.Hub()
+			threadID, rowID := row.ThreadID, row.ID
+			w.promptOpen = false
+			return ActionCmd{func() tea.Msg {
+				ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+				defer cancel()
+				res, err := hub.HubPrompt(ctx, threadID, text)
+				return watchtowerActionResultMsg{kind: "prompt", rowID: rowID, text: text, res: res, err: err}
+			}}
+		case "backspace":
+			runes := []rune(w.promptText)
+			if len(runes) > 0 {
+				w.promptText = string(runes[:len(runes)-1])
+			}
+		case "ctrl+u":
+			w.promptText = ""
+		default:
+			if msg.Text != "" {
+				w.promptText += msg.Text
+			}
+		}
+		return nil
+	}
+	switch msg.String() {
+	case "esc":
+		w.closeDetail()
+	case "q":
+		w.stopStream()
+		return ActionClose{}
+	case "p":
+		if w.detailRow.ThreadID == "" {
+			return nil
+		}
+		w.promptOpen = true
+		w.promptText = ""
+	case "x":
+		return w.cancelDetailRun()
+	case "enter":
+		if w.detailRow.ThreadID != "" && w.detailRow.Question != nil {
+			return w.answerFromDetail()
+		}
+	case "up", "k":
+		w.detailScroll = max(0, w.detailScroll-1)
+	case "down", "j":
+		w.detailScroll++
+	case "pgup":
+		w.detailScroll = max(0, w.detailScroll-w.detailPage())
+	case "pgdown":
+		w.detailScroll += w.detailPage()
+	}
+	return nil
+}
+
+// answerFromDetail closes the live view and opens the same inline form a
+// local waiting card uses on this card.
+func (w *Watchtower) answerFromDetail() Action {
+	row := w.detailRow
+	w.selectedID = row.ID
+	idx := w.indexOfID(row.ID)
+	w.closeDetail()
+	if idx < 0 || idx >= len(w.snap.Sessions) {
+		idx = w.indexOfID(row.ID)
+	}
+	if idx >= 0 && idx < len(w.snap.Sessions) {
+		w.selected = idx
+		w.openForm(idx)
+	}
+	return nil
+}
+
+// cancelDetailRun asks the hub to stop the thread's run and reports exactly
+// what the hub said.
+func (w *Watchtower) cancelDetailRun() Action {
+	row := w.detailRow
+	if row.ThreadID == "" {
+		return nil
+	}
+	if w.svc == nil || w.svc.Hub() == nil {
+		w.notice = "Can't stop the run: sign in to use cloud threads."
+		return nil
+	}
+	hub := w.svc.Hub()
+	threadID, rowID := row.ThreadID, row.ID
+	return ActionCmd{func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+		res, err := hub.HubCancel(ctx, threadID)
+		return watchtowerActionResultMsg{kind: "cancel", rowID: rowID, res: res, err: err}
+	}}
+}
+
+// handleStreamMsg applies one SSE frame to the live view and re-arms the
+// next read. A dropped stream reconnects inside HubStream with its cursor.
+func (w *Watchtower) handleStreamMsg(msg watchtowerStreamMsg) Action {
+	if msg.seq != w.streamSeq {
+		return nil
+	}
+	if msg.err != nil {
+		w.streaming = false
+		if errors.Is(msg.err, io.EOF) || errors.Is(msg.err, context.Canceled) {
+			return nil
+		}
+		w.streamErr = msg.err.Error()
+		return nil
+	}
+	ev := msg.event
+	if ev.Event == "end" {
+		if state, ok := cloud.ParseHubState(ev.Data); ok {
+			w.applyDetailState(state)
+		}
+		// Keep the stream armed: HubStream reconnects with its saved cursor
+		// after a short pause, so a later run on this thread stays live too.
+		if w.streaming {
+			return ActionCmd{w.streamReadCmd()}
+		}
+		return nil
+	}
+	if state, ok := cloud.ParseHubState(ev.Data); ok {
+		w.applyDetailState(state)
+		return ActionCmd{w.streamReadCmd()}
+	}
+	if q := hubFrameQuestion(ev); q != nil {
+		w.applyDetailQuestion(q)
+		return ActionCmd{w.streamReadCmd()}
+	}
+	if text := hubFrameText(ev.Data); text != "" {
+		w.appendLiveEvent(watchtower.Event{At: time.Now(), Kind: "live", Role: "assistant", Text: text})
+	}
+	if w.streaming {
+		return ActionCmd{w.streamReadCmd()}
+	}
+	return nil
+}
+
+// hubFrameQuestion extracts a pending question carried on its own stream
+// frame (a permission request or elicitation frame).
+func hubFrameQuestion(ev cloud.HubStreamEvent) *cloud.HubQuestion {
+	lowerEvent := strings.ToLower(ev.Event)
+	if !strings.Contains(lowerEvent, "question") && !strings.Contains(lowerEvent, "permission") && !strings.Contains(lowerEvent, "elicitation") && !strings.Contains(lowerEvent, "request") {
+		// Also look at the payload method: ACP frames arrive as updates.
+		data := strings.ToLower(string(ev.Data))
+		if !strings.Contains(data, "session/request_permission") && !strings.Contains(data, "elicitation/create") {
+			return nil
+		}
+	}
+	q := cloud.ParseHubQuestion(ev.Data)
+	if q == nil || (q.Method == "" && q.Prompt == "" && len(q.Options) == 0) {
+		return nil
+	}
+	if !strings.Contains(q.Method, "permission") && !strings.Contains(q.Method, "elicitation") {
+		return nil
+	}
+	return q
+}
+
+// hubFrameText extracts streamed text from an ACP session/update frame.
+func hubFrameText(data json.RawMessage) string {
+	var frame struct {
+		Method string `json:"method"`
+		Params struct {
+			Update struct {
+				SessionUpdate string `json:"sessionUpdate"`
+				Content       struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"content"`
+				Title  string `json:"title"`
+				Status string `json:"status"`
+			} `json:"update"`
+		} `json:"params"`
+	}
+	if err := json.Unmarshal(data, &frame); err != nil {
+		return ""
+	}
+	u := frame.Params.Update
+	switch u.SessionUpdate {
+	case "agent_message_chunk", "agent_thought_chunk":
+		return u.Content.Text
+	case "tool_call":
+		if u.Title != "" {
+			return "tool: " + u.Title
+		}
+	case "tool_call_update":
+		if u.Title != "" && u.Status != "" {
+			return "tool " + u.Status + ": " + u.Title
+		}
+	}
+	return ""
+}
+
+// appendLiveEvent adds one streamed line to the live view without
+// repeating a line the thread transcript already carries.
+func (w *Watchtower) appendLiveEvent(ev watchtower.Event) {
+	text := strings.Join(strings.Fields(ev.Text), " ")
+	if text == "" {
+		return
+	}
+	ev.Text = text
+	for i := 0; i < len(w.detailRow.Recent) && i < 20; i++ {
+		existing := strings.Join(strings.Fields(w.detailRow.Recent[i].Text), " ")
+		if existing == text || strings.Contains(existing, text) {
+			return
+		}
+	}
+	w.detailRow.Recent = append([]watchtower.Event{ev}, w.detailRow.Recent...)
+	if len(w.detailRow.Recent) > 80 {
+		w.detailRow.Recent = w.detailRow.Recent[:80]
+	}
+}
+
+func (w *Watchtower) applyDetailState(state cloud.HubState) {
+	row := &w.detailRow
+	if state.RunID != "" {
+		row.RunID = state.RunID
+	}
+	row.Live = state.Live
+	row.Attached = state.Attached
+	row.SteeringSupported = state.SteeringSupported
+	row.Queued = nil
+	for _, p := range state.QueuedPrompts {
+		if t := strings.TrimSpace(p.Text); t != "" {
+			row.Queued = append(row.Queued, t)
+		}
+	}
+	if st := strings.ToLower(strings.TrimSpace(state.State)); st != "" && st != "unknown" {
+		row.State = watchtower.StateFor(st)
+	}
+	if q := cloud.ParseHubQuestion(state.PendingQuestion); q != nil {
+		row.HubQuestion = q
+		row.Question = watchtower.QuestionFromHub(q, row.ThreadID, row.RunID)
+		row.State = watchtower.StateWaiting
+	} else if row.State != watchtower.StateWaiting {
+		row.HubQuestion = nil
+		row.Question = nil
+	}
+	if idx := w.indexOfID(w.detailID); idx >= 0 && idx < len(w.snap.Sessions) {
+		card := &w.snap.Sessions[idx]
+		card.State = row.State
+		card.Live = row.Live
+		card.Attached = row.Attached
+		card.Queued = append([]string(nil), row.Queued...)
+		card.RunID = row.RunID
+		card.Question = row.Question
+		card.HubQuestion = row.HubQuestion
+		w.lastLayoutSig = ""
+	}
+}
+
+func (w *Watchtower) applyDetailQuestion(q *cloud.HubQuestion) {
+	row := &w.detailRow
+	row.HubQuestion = q
+	row.Question = watchtower.QuestionFromHub(q, row.ThreadID, row.RunID)
+	row.State = watchtower.StateWaiting
+	if idx := w.indexOfID(w.detailID); idx >= 0 && idx < len(w.snap.Sessions) {
+		w.snap.Sessions[idx].State = watchtower.StateWaiting
+		w.snap.Sessions[idx].Question = row.Question
+		w.snap.Sessions[idx].HubQuestion = q
+		w.lastLayoutSig = ""
+	}
+}
+
+func (w *Watchtower) handleActionResult(msg watchtowerActionResultMsg) Action {
+	row, _ := w.rowByID(msg.rowID)
+	title := firstText(row.Title, "the cloud thread")
+	if msg.err != nil {
+		switch msg.kind {
+		case "prompt":
+			w.promptOpen = true
+			w.promptText = msg.text
+			w.notice = "Prompt failed: " + msg.err.Error()
+		case "answer":
+			w.notice = "Answer failed: " + msg.err.Error()
+		case "cancel":
+			w.notice = "Stop failed: " + msg.err.Error()
+		default:
+			w.notice = msg.err.Error()
+		}
+		return nil
+	}
+	actor := hubActorLabel(&msg.res)
+	by := ""
+	if actor != "" {
+		by = " (recorded as by " + actor + ")"
+	}
+	switch msg.kind {
+	case "prompt":
+		w.promptOpen = false
+		w.promptText = ""
+		if len(msg.res.QueuedPrompts) > 0 {
+			texts := make([]string, 0, len(msg.res.QueuedPrompts))
+			for _, p := range msg.res.QueuedPrompts {
+				if t := strings.TrimSpace(p.Text); t != "" {
+					texts = append(texts, t)
+				}
+			}
+			row.Queued = texts
+		}
+		switch {
+		case msg.res.Queued:
+			pos := msg.res.QueuePosition
+			if pos > 0 {
+				w.notice = fmt.Sprintf("Prompt queued at position %d for %s; it runs after the active run%s.", pos, title, by)
+			} else {
+				w.notice = fmt.Sprintf("Prompt queued for %s; it runs after the active run%s.", title, by)
+			}
+		case msg.res.Sent:
+			w.notice = fmt.Sprintf("Prompt sent to %s%s.", title, by)
+		default:
+			reason := msg.res.Reason
+			if reason == "" {
+				reason = "the hub did not report it sent"
+			}
+			w.notice = fmt.Sprintf("Prompt recorded on %s, but not sent yet: %s%s.", title, reason, by)
+		}
+	case "answer":
+		w.collapseExpanded()
+		if idx := w.indexOfID(msg.rowID); idx >= 0 && idx < len(w.snap.Sessions) {
+			w.snap.Sessions[idx].Question = nil
+			w.snap.Sessions[idx].HubQuestion = nil
+			if w.snap.Sessions[idx].State == watchtower.StateWaiting {
+				w.snap.Sessions[idx].State = watchtower.StateRunning
+			}
+		}
+		if w.detailID == msg.rowID {
+			w.detailRow.Question = nil
+			w.detailRow.HubQuestion = nil
+			if w.detailRow.State == watchtower.StateWaiting {
+				w.detailRow.State = watchtower.StateRunning
+			}
+		}
+		w.notice = fmt.Sprintf("You answered %s: %s%s.", title, msg.text, by)
+	case "cancel":
+		if msg.res.Delivered {
+			w.notice = fmt.Sprintf("You asked %s to stop; the live runner received it%s.", title, by)
+		} else {
+			w.notice = fmt.Sprintf("You asked %s to stop, but no live runner received it (recorded only)%s.", title, by)
+		}
+	}
+	w.noticeUntil = time.Now().Add(20 * time.Second)
+	w.needReveal = true
+	return ActionCmd{w.refreshCmd()}
+}
+
+func (w *Watchtower) rowByID(id string) (watchtower.Session, bool) {
+	if id == "" {
+		return watchtower.Session{}, false
+	}
+	if w.detailID == id {
+		return w.detailRow, true
+	}
+	if idx := w.indexOfID(id); idx >= 0 {
+		return w.snap.Sessions[idx], true
+	}
+	return watchtower.Session{}, false
+}
+
+func hubActorLabel(res *cloud.HubActionResult) string {
+	if res == nil || res.Event == nil {
+		return ""
+	}
+	actorAny, ok := res.Event.Payload["actor"]
+	if !ok {
+		return ""
+	}
+	data, err := json.Marshal(actorAny)
+	if err != nil {
+		return ""
+	}
+	var actor cloud.HubActor
+	if json.Unmarshal(data, &actor) != nil {
+		return ""
+	}
+	return actor.Label()
+}
+
 func (w *Watchtower) afterSnapshot() {
+	if w.detail && w.detailID != "" {
+		if idx := w.indexOfID(w.detailID); idx >= 0 {
+			w.detailRow = w.snap.Sessions[idx]
+		} else if w.detailRow.Active() {
+			// A finished remote card leaves the list when opened; keep the
+			// open live view until the owner closes it.
+		}
+	}
 	w.restoreSelection()
 	w.syncExpanded()
 	w.clampSelection()
@@ -386,6 +899,9 @@ func (w *Watchtower) openForm(idx int) {
 	if row.Question == nil {
 		return
 	}
+	w.stopStream()
+	w.detail = false
+	w.detailID = ""
 	w.expanded = idx
 	w.expandedID = row.ID
 	w.expandedBatch = row.Question.ID
@@ -412,8 +928,9 @@ func (w *Watchtower) collapseExpanded() {
 	w.lastLayoutSig = ""
 }
 
-// submitAnswer sends the answer through the workspace's question route, then
-// collapses the card. It never pretends an answer was sent.
+// submitAnswer sends the answer through the workspace's question route for
+// a local card, or through the hub answer route for a cloud card. It never
+// pretends an answer was sent.
 func (w *Watchtower) submitAnswer(responses []question.Answer) {
 	idx := w.expanded
 	if idx < 0 || idx >= len(w.snap.Sessions) || w.form == nil {
@@ -424,6 +941,10 @@ func (w *Watchtower) submitAnswer(responses []question.Answer) {
 	batchID := w.expandedBatch
 	if batchID == "" {
 		batchID = w.form.BatchID
+	}
+	if row.ThreadID != "" {
+		w.submitHubAnswer(row, responses)
+		return
 	}
 	if w.com == nil || w.com.Workspace == nil {
 		w.notice = "Can't send this answer from here: no workspace connection."
@@ -449,9 +970,55 @@ func (w *Watchtower) submitAnswer(responses []question.Answer) {
 	w.selectedID = row.ID
 }
 
+// submitHubAnswer queues the hub answer call and lets handleActionResult
+// report the real reply and only then close the form.
+func (w *Watchtower) submitHubAnswer(row watchtower.Session, responses []question.Answer) {
+	if w.svc == nil || w.svc.Hub() == nil {
+		w.notice = "Can't send this answer: sign in to use cloud threads."
+		return
+	}
+	var ans question.Answer
+	if len(responses) > 0 {
+		ans = responses[0]
+	}
+	q := row.HubQuestion
+	if q == nil {
+		q = &cloud.HubQuestion{}
+	}
+	payload := watchtower.HubAnswerFor(q, ans)
+	label := ans.FillInText
+	if len(ans.SelectedIDs) > 0 {
+		label = ans.SelectedIDs[0]
+		for _, opt := range q.Options {
+			if opt.ID == label && opt.Label != "" {
+				label = opt.Label
+				break
+			}
+		}
+	}
+	if label == "" && ans.Yes != nil {
+		if *ans.Yes {
+			label = "yes"
+		} else {
+			label = "no"
+		}
+	}
+	if label == "" {
+		label = "answer"
+	}
+	hub := w.svc.Hub()
+	threadID, runID, rowID := row.ThreadID, row.RunID, row.ID
+	w.queuedCmd = func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer cancel()
+		res, err := hub.HubAnswer(ctx, threadID, runID, payload)
+		return watchtowerActionResultMsg{kind: "answer", rowID: rowID, text: label, res: res, err: err}
+	}
+}
+
 // openSelected expands a waiting card that can be answered here. Otherwise
-// it opens the conversation when this machine owns it, or the read-only
-// transcript for a session on another machine.
+// it opens the conversation when this machine owns it, or the live hub view
+// for a cloud or other-machine thread.
 func (w *Watchtower) openSelected() Action {
 	row, ok := w.selectedRow()
 	if !ok {
@@ -465,10 +1032,7 @@ func (w *Watchtower) openSelected() Action {
 	}
 	w.markSeen(row)
 	if row.LocalSessionID == "" {
-		w.detail = true
-		w.detailRow = row
-		w.detailScroll = 1 << 20 // Start at the newest transcript line.
-		return nil
+		return w.openDetail(row)
 	}
 	return ActionSelectSession{Session: session.Session{ID: row.LocalSessionID, Title: row.Title}}
 }
@@ -1313,7 +1877,10 @@ func (w *Watchtower) waitingHintLine(row watchtower.Session, cw int) string {
 	if row.Question != nil {
 		return w.stateStyle(watchtower.StateWaiting).Render(ansi.Truncate("enter to answer here", cw, "…"))
 	}
-	return w.dimStyle().Render(ansi.Truncate("can't answer from here", cw, "…"))
+	if row.ThreadID != "" {
+		return w.stateStyle(watchtower.StateWaiting).Render(ansi.Truncate("enter to open live view", cw, "…"))
+	}
+	return w.dimStyle().Render(ansi.Truncate("waiting for details", cw, "…"))
 }
 
 func (w *Watchtower) smallCardContent(row watchtower.Session, cw int) []string {
@@ -1614,19 +2181,70 @@ func (w *Watchtower) helpersLine(row watchtower.Session) string {
 	return "helpers: " + strings.Join(parts, " · ")
 }
 
-// detailLines draws the read-only transcript of an agent that lives on
-// another machine or in the cloud.
+// detailLines draws the live view of a cloud (or other-machine) thread:
+// the state the hub reports, the pending question, the transcript and the
+// in-place prompt input.
 func (w *Watchtower) detailLines(width int) []string {
 	row := w.detailRow
 	info := w.stateGlyph(row.State) + " " + w.stateStyle(row.State).Render(stateLabel(row.State))
 	var lines []string
 	lines = append(lines, w.headerLine(width, info))
-	meta := w.placeLine(row) + " · read-only"
-	if row.State == watchtower.StateWaiting && row.Question == nil {
-		meta += " · can't answer from here"
+
+	metaParts := []string{w.placeLine(row)}
+	if row.ThreadID != "" {
+		switch {
+		case row.Live && row.Attached:
+			metaParts = append(metaParts, "live", "runner attached")
+		case row.Live:
+			metaParts = append(metaParts, "live", "runner not attached")
+		default:
+			metaParts = append(metaParts, "no live run")
+		}
+	} else {
+		metaParts = append(metaParts, "read-only")
 	}
+	if len(row.Queued) > 0 {
+		metaParts = append(metaParts, fmt.Sprintf("%d queued", len(row.Queued)))
+	}
+	if row.ThreadID != "" {
+		metaParts = append(metaParts, "live view")
+	} else {
+		metaParts = append(metaParts, "can't act from here")
+	}
+	meta := strings.Join(metaParts, " · ")
 	lines = append(lines, w.dimStyle().Render(" "+ansi.Truncate(firstText(row.Title, "Untitled Session")+" · "+meta, max(8, width-2), "…")))
 	lines = append(lines, w.ruleLine(width))
+
+	if w.notice != "" {
+		lines = append(lines, w.padLeft(w.activeStyle(w.com.Styles).Bold(true).Render(w.notice), 1, width))
+	}
+	if w.streamErr != "" {
+		lines = append(lines, w.padLeft(w.stateStyle(watchtower.StateWaiting).Render("live stream: ")+
+			w.dimStyle().Render(ansi.Truncate(w.streamErr, max(8, width-20), "…")), 1, width))
+	}
+
+	// The pending question sits right above the transcript, with the same
+	// inline form local cards use.
+	if row.ThreadID != "" {
+		switch {
+		case row.Question != nil && len(row.Question.Questions) > 0:
+			q := oneLineText(row.Question.Questions[0].Text)
+			lines = append(lines, " ", w.padLeft(w.stateStyle(watchtower.StateWaiting).Render("? ")+
+				w.activeStyle(w.com.Styles).Bold(true).Render(ansi.Truncate(q, max(8, width-6), "…")), 1, width))
+			lines = append(lines, w.padLeft(w.stateStyle(watchtower.StateWaiting).Render("enter to answer here"), 1, width))
+		case row.State == watchtower.StateWaiting:
+			lines = append(lines, w.padLeft(w.stateStyle(watchtower.StateWaiting).Render("Waiting for the cloud agent's question…"), 1, width))
+		}
+	}
+	if w.promptOpen {
+		lines = append(lines, w.padLeft(w.stateStyle(watchtower.StateRunning).Render("> ")+
+			w.activeStyle(w.com.Styles).Render(ansi.Truncate(w.promptText, max(8, width-8), "…"))+
+			w.dimStyle().Render("█"), 1, width))
+		lines = append(lines, w.padLeft(w.dimStyle().Render("enter sends · it queues if the run is busy · esc cancels"), 1, width))
+	}
+	if len(row.Queued) > 0 {
+		lines = append(lines, w.padLeft(w.dimStyle().Render(ansi.Truncate("queued: "+oneLineText(strings.Join(row.Queued, " · ")), max(8, width-4), "…")), 1, width))
+	}
 
 	footer := renderDialogHelp(w.com.Styles, &w.help, w, width)
 	bodyH := max(1, w.height-len(lines)-1)
@@ -1640,13 +2258,17 @@ func (w *Watchtower) detailLines(width int) []string {
 		}
 	}
 	if len(transcript) == 0 {
-		lines = append(lines, " "+w.dimStyle().Render("No transcript on the account yet."))
+		lines = append(lines, " "+w.dimStyle().Render("No transcript on the account yet. Updates will appear here live."))
 	}
 	for len(lines) < w.height-1 {
 		lines = append(lines, "")
 	}
 	lines = append(lines, footer)
 	return lines
+}
+
+func oneLineText(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func (w *Watchtower) detailPage() int {
@@ -1760,7 +2382,18 @@ func (w *Watchtower) stateGlyph(state watchtower.State) string {
 // ShortHelp implements [help.KeyMap].
 func (w *Watchtower) ShortHelp() []key.Binding {
 	if w.detail {
-		return []key.Binding{w.keyMap.Scroll, w.keyMap.Back, w.keyMap.Quit}
+		if w.promptOpen {
+			return []key.Binding{w.keyMap.Send, w.keyMap.Back}
+		}
+		bindings := []key.Binding{}
+		if w.detailRow.ThreadID != "" && w.detailRow.Question != nil {
+			bindings = append(bindings, w.keyMap.Open)
+		}
+		if w.detailRow.ThreadID != "" {
+			bindings = append(bindings, w.keyMap.Prompt, w.keyMap.Stop)
+		}
+		bindings = append(bindings, w.keyMap.Scroll, w.keyMap.Back, w.keyMap.Quit)
+		return bindings
 	}
 	if w.expanded >= 0 && w.form != nil {
 		bindings := append([]key.Binding(nil), w.form.ShortHelp()...)
