@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchtower mockup capture</title>
+  <link rel="stylesheet" href="watchtower.css">
+  <style>
+    html, body { width: 100%; height: 100%; overflow: hidden; }
+  </style>
+</head>
+<body class="capture">
+  <div id="root"></div>
+  <script src="screens.js"></script>
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var slug = params.get('screen') || 'main-canvas';
+      var screens = window.WATCHTOWER_SCREENS || [];
+      var screen = screens.filter(function (s) { return s.id === slug; })[0] || screens[0];
+      document.body.classList.toggle('narrow-capture', screen.width < 700);
+      document.getElementById('root').innerHTML = screen.html;
+      var el = document.querySelector('.screen, .narrow-stage');
+      if (el) {
+        el.style.width = screen.width + 'px';
+        el.style.height = screen.height + 'px';
+      }
+    })();
+  </script>
+</body>
+</html>

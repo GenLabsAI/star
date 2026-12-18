@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watchtower — colour mockups · Star</title>
+  <meta name="description" content="Full-colour mockups and walkthrough video for Watchtower, Star's account-wide view of every local and cloud agent (issue #48).">
+  <link rel="stylesheet" href="watchtower.css">
+</head>
+<body>
+  <div class="gallery-wrap">
+    <header class="gal-hero">
+      <div class="brandline"><span class="dot"></span> Star · issue #48 · Watchtower</div>
+      <h1>Every agent, local and cloud,<br>in <em>full colour</em>.</h1>
+      <p class="lede">Watchtower is Star's account-wide dashboard: one screen that shows what is running on this machine and in the cloud, what needs you, and what has finished. These are high-fidelity colour designs for the whole experience, built from the real text, states and live behaviour in PR #99.</p>
+      <div class="pill-row">
+        <span class="pill"><span class="swatch" style="background:#F5A623"></span> Star gold #F5A623</span>
+        <span class="pill"><span class="swatch" style="background:#5CC8FF"></span> Running</span>
+        <span class="pill"><span class="swatch" style="background:#F5A623"></span> Waiting on you</span>
+        <span class="pill"><span class="swatch" style="background:#3DDC97"></span> Done / live</span>
+        <span class="pill"><span class="swatch" style="background:#FF5C7A"></span> Failed</span>
+        <span class="pill"><span class="swatch" style="background:#8A8FA3"></span> Stopped</span>
+      </div>
+    </header>
+
+    <section class="gal-section" id="video">
+      <div class="gal-section-head">
+        <h2>Walkthrough video</h2>
+        <span>8 screens · about 32 seconds · sound off</span>
+      </div>
+      <div class="video-card">
+        <video controls autoplay muted loop playsinline poster="screens/01-main-canvas.png">
+          <source src="walkthrough.mp4" type="video/mp4">
+          <source src="walkthrough.webm" type="video/webm">
+          Your browser cannot play the video. <a href="walkthrough.mp4">Download it</a>.
+        </video>
+        <div class="video-meta">
+          <span>Steps through all eight screens in order, from the canvas to the narrow window. <code>walkthrough.mp4</code> · 1440×810 · 30 fps</span>
+          <span style="display:flex;gap:10px;flex-wrap:wrap;">
+            <a class="btn" href="walkthrough.mp4" download>Download MP4</a>
+            <a class="btn ghost" href="record.html" target="_blank" rel="noopener">Open auto-playing HTML walkthrough</a>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section class="gal-section" id="screens">
+      <div class="gal-section-head">
+        <h2>The screens</h2>
+        <span>full colour · real text and states · not wireframes</span>
+      </div>
+      <div class="screen-list">
+        <article class="screen-item" id="main-canvas">
+          <div class="screen-item-head">
+            <span class="screen-num">01</span>
+            <h3>Main Watchtower screen</h3>
+            <p>One canvas shows local and cloud agents. Colour says the state at a glance: blue is running, gold needs you, green is done and unread, red failed. Each card has a live activity strip and says where it lives.</p>
+            <span class="links"><a href="screens/01-main-canvas.png" target="_blank">PNG</a></span>
+          </div>
+          <img src="screens/01-main-canvas.png" alt="Watchtower main canvas with local and cloud cards in running, waiting, done and failed states">
+        </article>
+
+        <article class="screen-item" id="cloud-card-detail">
+          <div class="screen-item-head">
+            <span class="screen-num">02</span>
+            <h3>Cloud card detail</h3>
+            <p>Opening a cloud card shows where it runs: cloud, model, thread, run, runner attached, viewers and queue. Enter opens the live thread; p sends a prompt; x stops the run.</p>
+            <span class="links"><a href="screens/02-cloud-card-detail.png" target="_blank">PNG</a></span>
+          </div>
+          <img src="screens/02-cloud-card-detail.png" alt="Cloud card detail sheet over the Watchtower canvas">
+        </article>
+
+        <article class="screen-item" id="live-thread">
+          <div class="screen-item-head">
+            <span class="screen-num">03</span>
+            <h3>Live cloud thread with streaming and replay</h3>
+            <p>The cloud thread streams live from the hub. You see the prompt, the tool call, its output and the answer as it arrives. The replay bar shows which update you are on and gives back the earlier stream.</p>
+            <span class="links"><a href="screens/03-live-thread.png" target="_blank">PNG</a></span>
+          </div>
+          <img src="screens/03-live-thread.png" alt="Live cloud thread with streaming output, a bash tool call and a replay bar">
+        </article>
+
+        <article class="screen-item" id="pending-question">
+          <div class="screen-item-head">
+            <span class="screen-num">04</span>
+            <h3>Pending question with the inline answer box</h3>
+            <p>When a cloud agent asks a question, the card turns gold and the question opens right above the transcript. Pick an option, add a note, and press enter. The answer posts to the hub and records who sent it.</p>
+            <span class="links"><a href="screens/04-pending-question.png" target="_blank">PNG</a></span>
+          </div>
+          <img src="screens/04-pending-question.png" alt="Pending cloud question with inline answer options and note box">
+        </article>
+
+        <article class="screen-item" id="queued-prompt">
+          <div class="screen-item-head">
+            <span class="screen-num">05</span>
+            <h3>Typing a prompt while the agent is busy</h3>
+            <p>Press p to type a prompt while the agent works. The hub queues it at position 1, and the view shows the queued prompt, who sent it and when it will run.</p>
+            <span class="links"><a href="screens/05-queued-prompt.png" target="_blank">PNG</a></span>
+          </div>
+          <img src="screens/05-queued-prompt.png" alt="Prompt box open while the cloud run is busy, with the prompt queued at position 1">
+        </article>
+
+        <article class="screen-item" id="stopped">
+          <div class="screen-item-head">
+            <span class="screen-num">06</span>
+            <h3>Cancel and stopped state with attribution</h3>
+            <p>Pressing x asks the hub to stop the run. The view says plainly whether the live runner received it, shows who asked, and keeps the transcript for replay.</p>
+            <span class="links"><a href="screens/06-stopped.png" target="_blank">PNG</a></span>
+          </div>
+          <img src="screens/06-stopped.png" alt="Stopped cloud run with who cancelled it and hub delivery detail">
+        </article>
+
+        <article class="screen-item" id="empty">
+          <div class="screen-item-head">
+            <span class="screen-num">07</span>
+            <h3>Quiet empty state</h3>
+            <p>With no agents running, Watchtower stays calm and quiet: the star, one line that says nothing is running, and what will appear here.</p>
+            <span class="links"><a href="screens/07-empty.png" target="_blank">PNG</a></span>
+          </div>
+          <img src="screens/07-empty.png" alt="Watchtower empty state with the star and Nothing is running right now">
+        </article>
+
+        <article class="screen-item" id="narrow">
+          <div class="screen-item-head">
+            <span class="screen-num">08</span>
+            <h3>Narrow window / mobile view</h3>
+            <p>In a narrow window the canvas becomes one readable stack. The same colours, the same live activity strip, and the same waiting states stay clear on a small screen.</p>
+            <span class="links"><a href="screens/08-narrow.png" target="_blank">PNG</a></span>
+          </div>
+          <img src="screens/08-narrow.png" style="width:auto;max-width:100%;max-height:900px;margin:0 auto;" alt="Narrow 48-column Watchtower view with cards stacked in one column">
+        </article>
+      </div>
+    </section>
+
+    <footer class="gal-foot">
+      <span>Star · Watchtower colour mockups · built on branch <code>feat/watchtower-color-mockups</code> from PR #99 (<code>feat/watchtower-cloud-live</code>).</span>
+      <span>Real behaviour and text from issue #48 and PR #99: live hub stream, replay cursor, inline answer, queued prompt, cancel with attribution.</span>
+    </footer>
+  </div>
+</body>
+</html>
