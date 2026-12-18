@@ -346,20 +346,26 @@ func (c *Client) ResumeCloudSession(ctx context.Context, msgs message.Service, r
 	if msgs == nil {
 		return fmt.Errorf("Cloud mode needs the local message store")
 	}
-	session, err := c.CreateACPSession(ctx, starSessionID, opts.Repo.ProjectKey(), opts.acpTarget())
+	projectKey := cloudProjectKey(opts.Repo)
+	session, err := c.CreateACPSessionWithInfo(ctx, starSessionID, projectKey, opts.acpTarget())
 	if err != nil {
 		return err
 	}
 	if !session.Reused {
 		// The server had no live session for this chat: the machine is
 		// gone, so there is nothing to re-attach to and no frames to come.
-		_ = c.DeleteSession(ctx, session.ID)
+		_ = c.DeleteSession(ctx, session.SessionID)
 		return ErrCloudTurnGone
 	}
-	slog.Info("Re-attaching to a live cloud turn", "cloudSession", session.ID, "since", since)
+	slog.Info("Re-attaching to a live cloud turn", "cloudSession", session.SessionID, "since", since)
 	opts.MemoryToken = session.MemoryToken
 	opts.MemoryProjectKey = session.MemoryProjectKey
-	opts.MemoryExpiresAt = session.MemoryExpiresAt
+	if opts.MemoryProjectKey == "" {
+		opts.MemoryProjectKey = projectKey
+	}
+	if opts.MemoryAPIBase == "" {
+		opts.MemoryAPIBase = c.baseURL
+	}
 
 	turn := newCloudTurn(msgs, starSessionID, opts)
 	turnErr := c.relayTurn(ctx, turn, session.RelayURL, nil, relayStart{seq: since, prompted: true})
