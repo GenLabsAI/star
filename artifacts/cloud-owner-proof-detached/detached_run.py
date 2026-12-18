@@ -63,7 +63,7 @@ PROMPT = os.environ.get(
 KILL_AFTER_S = float(os.environ.get("CLOUD_PROOF_KILL_AFTER", "25"))
 # The client closes only after the cloud turn has visibly started: the
 # thread holds the user message plus at least one step the cloud wrote.
-LIVE_EVENTS = int(os.environ.get("CLOUD_PROOF_LIVE_EVENTS", "2"))
+LIVE_EVENTS = int(os.environ.get("CLOUD_PROOF_LIVE_EVENTS", "3"))
 RUN_BUDGET_S = int(os.environ.get("CLOUD_PROOF_BUDGET", "900"))
 POLL_S = 5.0
 
@@ -302,10 +302,14 @@ def main():
 
     run = None
     thread_id = None
-    for _ in range(40):
+    for _ in range(80):
         first.drain(2)
         for r in runs():
-            if r["id"] not in before:
+            if r["id"] in before:
+                continue
+            snap = snapshot(r["thread_id"], 20)
+            payload = json.dumps(snap.get("events", []))
+            if "CLOUD-STEP-ONE" in payload:
                 run, thread_id = r, r["thread_id"]
                 break
         if run:
