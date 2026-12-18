@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """Real-run proof for issue #34: a laptop thread moves to the cloud, one way.
 
-The run is a real Star TUI in tmux (the Go core built from this branch), a
-real repository clone with real uncommitted work, the real cloud API and a
-real cloud turn. Nothing is mocked.
+A real Star TUI (built from feat/cloud-one-way) in tmux, a real repository
+clone with uncommitted work, the live GenLabs API and a real cloud runner.
 
 Flow:
-  1. Clone this branch into a laptop directory and dirty it: one modified
-     tracked file, two untracked files, one deleted tracked file.
-  2. Start Star in that tree and take one local turn.
+  1. Clone feat/cloud-one-way and dirty the tree: one modified tracked file,
+     two untracked files, one deleted tracked file.
+  2. Start Star and run three local turns: a secret code, a bash tool call,
+     and a favorite color.
   3. Type /cloud. Star publishes the tree and records the move.
-  4. Ask a cloud question that can only be answered by (a) the earlier
-     turn and (b) the dirty tree the laptop actually had.
-  5. Capture every screen, the stored messages and the transport branch.
+  4. Ask the cloud agent to recall all three earlier facts and read the
+     dirty tree. The answer can only be right if the thread and tree moved.
 
 Usage: python3 artifacts/cloud-one-way/run_proof.py <star-core> <out-dir>
 """
@@ -20,7 +19,6 @@ Usage: python3 artifacts/cloud-one-way/run_proof.py <star-core> <out-dir>
 from __future__ import annotations
 
 import glob
-import hashlib
 import json
 import os
 import re
@@ -31,29 +29,32 @@ import sys
 import time
 import urllib.request
 
-REPO = "/workspace/chats/d3f53756ae9014e8fe6462fa"
 BASE = os.environ.get("DECA_AGENT_API_BASE_URL", "https://api.genlabs.dev")
-MODEL = os.environ.get("CLOUD_DEMO_MODEL", "deca-2.6-pro")
+MODEL = os.environ.get("CLOUD_DEMO_MODEL", "deca-2.6-mini")
 MODEL_BASE = BASE + "/deca/v1"
-TMUX = ["tmux", "-L", "starproof"]
+TMUX = ["tmux", "-L", "proof34"]
 TARGET = "proof"
 STARTED = time.time()
 
-LOCAL_PROMPT = "In one short sentence: what kind of project is this? Do not read any files."
+LOCAL_PROMPTS = [
+    "Remember the secret code MANGO-34. Reply with exactly OK.",
+    "Run echo LOCAL-TOOL-34 with the bash tool and reply with its output only.",
+    "Remember my favorite color is cobalt. Reply with exactly NOTED.",
+]
 CLOUD_PROMPT = (
-    "Three things, in order. (1) Repeat my first request in this thread word for word. "
-    "(2) Read the untracked file proof-cloud/codeword.txt and tell me the word it holds. "
-    "(3) Name the tracked file I deleted from the working tree. "
-    "Use the files in your working directory, not git history."
+    "Earlier in this thread I gave you a secret code, a local bash output, "
+    "and my favorite color. Also read the untracked file proof-cloud/codeword.txt "
+    "in your working directory and name the tracked file I deleted from the tree. "
+    "Reply with all of those values and the word RECALLED."
 )
 
 
 def enroll() -> str:
     signals = {
-        "machine_id": "star-cloud-oneway-proof",
-        "host_id": "star-cloud-oneway-proof",
-        "hostname": "star-cloud-oneway-proof",
-        "cpu": "star-cloud-oneway-proof",
+        "machine_id": "star-cloud-oneway-proof-34",
+        "host_id": "star-cloud-oneway-proof-34",
+        "hostname": "star-cloud-oneway-proof-34",
+        "cpu": "star-cloud-oneway-proof-34",
         "os": "linux",
     }
     req = urllib.request.Request(
@@ -121,49 +122,66 @@ def write_config(config_dir: str, key: str) -> None:
         json.dump(cfg, fh)
 
 
-def message_dump(work: str, data_dir: str) -> str:
+def db_path(work: str, data_dir: str) -> str:
     paths = glob.glob(os.path.join(work, ".crush", "*.db")) + glob.glob(
         os.path.join(data_dir, "*.db")
     )
-    if not paths:
+    return paths[0] if paths else ""
+
+
+def dump_messages(work: str, data_dir: str) -> str:
+    path = db_path(work, data_dir)
+    if not path:
         return "no database found"
-    out = [f"database {paths[0]}"]
-    conn = sqlite3.connect(paths[0])
+    out = [f"database {path}"]
+    conn = sqlite3.connect(path)
     try:
         rows = conn.execute(
             "select session_id, role, parts from messages order by created_at, rowid"
         ).fetchall()
+        out.append("=== messages ===")
+        for session_id, role, parts in rows:
+            try:
+                decoded = json.loads(parts)
+            except (TypeError, ValueError):
+                decoded = []
+            texts = []
+            for part in decoded if isinstance(decoded, list) else []:
+                data = part.get("data", {}) if isinstance(part, dict) else {}
+                kind = part.get("type") if isinstance(part, dict) else None
+                if kind == "text":
+                    texts.append(data.get("text", ""))
+                elif kind == "tool_call":
+                    texts.append("[tool call] " + str(data.get("name")) + " " + str(data.get("input")))
+                elif kind == "tool_result":
+                    texts.append("[tool_result] " + str(data.get("name")) + ": " + str(data.get("content"))[:800])
+            out.append(f"SESSION {session_id}\n{role}: " + "\n".join(texts))
+        try:
+            rt = conn.execute(
+                "select session_id, where_, handoff_id, cloud_session_id, state from session_runtime"
+            ).fetchall()
+            out.append("=== session_runtime ===")
+            out.append(str(rt))
+        except sqlite3.Error as exc:
+            out.append(f"session_runtime unavailable: {exc}")
     finally:
         conn.close()
-    for session_id, role, parts in rows:
-        try:
-            decoded = json.loads(parts)
-        except (TypeError, ValueError):
-            decoded = []
-        texts = []
-        for part in decoded if isinstance(decoded, list) else []:
-            data = part.get("data", {}) if isinstance(part, dict) else {}
-            kind = part.get("type") if isinstance(part, dict) else None
-            if kind == "text":
-                texts.append(data.get("text", ""))
-            elif kind == "tool_call":
-                texts.append("[tool call] " + str(data.get("name")) + " " + str(data.get("input")))
-            elif kind == "tool_result":
-                texts.append("[tool_result] " + str(data.get("name")) + ": " + str(data.get("content"))[:800])
-        out.append(f"SESSION {session_id}\n{role}: " + "\n".join(texts))
     return "\n".join(out)
 
 
 def main() -> None:
     binary = os.path.abspath(sys.argv[1])
     out_dir = os.path.abspath(sys.argv[2])
-    home = os.path.join(out_dir, "home")
+    os.makedirs(out_dir, exist_ok=True)
+    home = "/tmp/star-proof-34-home"
+    shutil.rmtree(home, ignore_errors=True)
     config_dir = os.path.join(home, ".config", "crush")
     data_dir = os.path.join(home, ".local", "share", "crush")
     work = os.path.join(home, "work", "star")
     for d in (config_dir, data_dir, os.path.join(home, "work")):
         os.makedirs(d, exist_ok=True)
 
+    account_key = os.environ.get("DECA_API_KEY", "")
     key = enroll()
     write_config(config_dir, key)
     prepare_tree(work)
@@ -179,15 +197,11 @@ def main() -> None:
     log = open(os.path.join(out_dir, "run.txt"), "w")
 
     def note(line: str) -> None:
-        log.write(line + "\n")
+        stamp = time.strftime("%H:%M:%S")
+        text = f"[{stamp}] {line}"
+        print(text, flush=True)
+        log.write(text + "\n")
         log.flush()
-
-    def frame(name: str) -> None:
-        view = capture()
-        log.write(f"\n=== screen: {name} (t={time.time() - STARTED:.1f}s) ===\n{view}\n")
-        log.flush()
-        with open(os.path.join(out_dir, f"frame-{name}.txt"), "w") as fh:
-            fh.write(view + "\n")
 
     def capture() -> str:
         p = subprocess.run(
@@ -196,9 +210,16 @@ def main() -> None:
         )
         return p.stdout.rstrip()
 
+    def frame(name: str) -> None:
+        view = capture()
+        log.write(f"\n=== screen: {name} (t={time.time() - STARTED:.1f}s) ===\n{view}\n")
+        log.flush()
+        with open(os.path.join(out_dir, f"frame-{name}.txt"), "w") as fh:
+            fh.write(view + "\n")
+
     def send(text: str) -> None:
         subprocess.run(TMUX + ["send-keys", "-t", TARGET, "-l", text], check=True)
-        time.sleep(0.2)
+        time.sleep(0.3)
         subprocess.run(TMUX + ["send-keys", "-t", TARGET, "Enter"], check=True)
 
     note("=== laptop tree before the move (git status --porcelain) ===")
@@ -212,7 +233,7 @@ def main() -> None:
         "CRUSH_GLOBAL_CONFIG": config_dir,
         "CRUSH_GLOBAL_DATA": data_dir,
         "DECA_AGENT_API_BASE_URL": BASE,
-        "DECA_API_KEY": key,
+        "DECA_API_KEY": account_key or key,
         "DECA_MODEL": MODEL,
         "DECA_MODEL_BASE_URL": MODEL_BASE,
         "DECA_MODEL_API_KEY": key,
@@ -227,6 +248,15 @@ def main() -> None:
         check=True,
     )
 
+    def wait_for(pattern: str, budget: float, interval: float = 1.0):
+        deadline = time.time() + budget
+        while time.time() < deadline:
+            view = capture()
+            if re.search(pattern, view):
+                return view
+            time.sleep(interval)
+        return None
+
     def wait_quiet(seconds: int, budget: float) -> None:
         deadline = time.time() + budget
         last = ""
@@ -237,54 +267,94 @@ def main() -> None:
             if view != last:
                 last = view
                 stable_since = time.time()
-            elif time.time() - stable_since > seconds and "esc to interrupt" not in view:
+            elif time.time() - stable_since > seconds and "Working!" not in view:
                 return
 
-    def wait_for(pattern: str, budget: float) -> bool:
-        deadline = time.time() + budget
-        while time.time() < deadline:
-            time.sleep(2)
-            if re.search(pattern, capture()):
-                return True
-        return False
+    def done_count(view: str) -> int:
+        return view.count("via Deca in ")
 
-    if not wait_for(r"Ready[!?.]|Ready for instructions", 120):
+    ready = None
+    deadline = time.time() + 120
+    while time.time() < deadline:
+        view = capture()
+        if "Would you like to initialize this project?" in view:
+            subprocess.run(TMUX + ["send-keys", "-t", TARGET, "Right"], check=False)
+            time.sleep(0.3)
+            subprocess.run(TMUX + ["send-keys", "-t", TARGET, "Enter"], check=False)
+            time.sleep(1.0)
+            continue
+        if re.search(r"Ready[!?.]|Ready for instructions", view):
+            ready = view
+            break
+        time.sleep(1.0)
+    if not ready:
         note("Star never reached a ready composer")
         frame("01-no-ready")
         return
     note(f"t={time.time() - STARTED:.0f}s composer ready")
     frame("01-laptop-tree")
 
-    send(LOCAL_PROMPT)
-    note(f"t={time.time() - STARTED:.0f}s local turn submitted")
-    wait_quiet(8, 300)
-    frame("02-local-turn-done")
+    for i, prompt in enumerate(LOCAL_PROMPTS, start=1):
+        send(prompt)
+        note(f"t={time.time() - STARTED:.0f}s local turn {i} submitted")
+        ok = None
+        deadline = time.time() + 180
+        while time.time() < deadline:
+            view = capture()
+            if done_count(view) >= i and "Working" not in view:
+                ok = view
+                break
+            time.sleep(1.0)
+        note(f"t={time.time() - STARTED:.0f}s local turn {i} answered={bool(ok)}")
+        if not ok:
+            frame(f"0{i + 1}-local-turn-{i}-timeout")
+            return
+        time.sleep(2)
+        frame(f"0{i + 1}-local-turn-{i}")
 
-    send("/cloud move")
+    send("/cloud")
     note(f"t={time.time() - STARTED:.0f}s /cloud submitted")
-    moved = wait_for(r"moved to the cloud|Could not move|CLOUD", 600)
-    note(f"t={time.time() - STARTED:.0f}s moved={moved}")
-    frame("03-moved-to-cloud")
+    moved = wait_for(r"moved to the cloud|Could not move", 600, interval=0.5)
+    note(f"t={time.time() - STARTED:.0f}s moved={bool(moved)}")
+    frame("05-moved-to-cloud")
+    # The command palette can remain open after /cloud; close it so the
+    # next prompt goes to the composer, not the filter.
+    for _ in range(5):
+        if "Commands" not in capture():
+            break
+        subprocess.run(TMUX + ["send-keys", "-t", TARGET, "Escape"], check=False)
+        time.sleep(1.0)
+    if not moved:
+        return
 
     send(CLOUD_PROMPT)
     note(f"t={time.time() - STARTED:.0f}s cloud prompt submitted")
-    answered = wait_for(r"PLUMERIA|less-noise|no such file|can't|cannot", 900)
-    note(f"t={time.time() - STARTED:.0f}s cloud answered={answered}")
-    wait_quiet(12, 240)
-    frame("04-cloud-turn")
+    answered = None
+    deadline = time.time() + 900
+    while time.time() < deadline:
+        view = capture()
+        if re.search(r"RECALLED(?![A-Za-z])", view) and "Cloud work is ready" in view:
+            answered = view
+            break
+        time.sleep(2.0)
+    note(f"t={time.time() - STARTED:.0f}s cloud answer appeared={bool(answered)}")
+    if answered:
+        time.sleep(3)
+    frame("06-cloud-answer")
     note(f"t={time.time() - STARTED:.0f}s cloud turn ended")
 
     with open(os.path.join(out_dir, "messages.txt"), "w") as fh:
-        fh.write(message_dump(work, data_dir))
+        fh.write(dump_messages(work, data_dir))
     branches = subprocess.run(
         ["git", "-C", work, "ls-remote", "--heads", "origin", "star/handoff/*"],
-        capture_output=True, text=True, env={**os.environ, "GH_TOKEN": os.environ.get("GITHUB_TOKEN", "")},
+        capture_output=True, text=True,
+        env={**os.environ, "GH_TOKEN": os.environ.get("GITHUB_TOKEN", "")},
     ).stdout
     with open(os.path.join(out_dir, "handoff-branches.txt"), "w") as fh:
         fh.write(branches)
     subprocess.run(TMUX + ["kill-server"], capture_output=True)
     log.close()
-    print("wrote", out_dir, "moved=", moved)
+    print("wrote", out_dir, "moved=", bool(moved), "answered=", bool(answered))
 
 
 if __name__ == "__main__":
