@@ -1,0 +1,17 @@
+{
+  "run_id": "e74ce36b-8d11-46bc-899b-da7f24039082",
+  "thread_id": "5543dcc0-392e-491c-8cb0-e24dcdceec17",
+  "final_state": "done",
+  "events_before_the_client_returned": 5,
+  "events_after_the_client_returned": 2,
+  "client_killed_at": "2026-12-18T00:48:25Z",
+  "run": {
+    "ended_at": "2026-12-18T00:48:52.531163+00:00",
+    "id": "e74ce36b-8d11-46bc-899b-da7f24039082",
+    "machine": "tutvhzkav3",
+    "model": "deca-2.6-mini",
+    "started_at": "2026-12-18T00:46:42.425701+00:00",
+    "state": "done",
+    "thread_id": "5543dcc0-392e-491c-8cb0-e24dcdceec17"
+  }
+}

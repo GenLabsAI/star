@@ -1,0 +1,122 @@
+thread 5543dcc0-392e-491c-8cb0-e24dcdceec17
+run e74ce36b-8d11-46bc-899b-da7f24039082 state=done started=2026-12-18T00:46:42.425701+00:00 ended=2026-12-18T00:48:52.531163+00:00
+
+--- sequence 1 (message) at 2026-12-18T00:47:48.493204+00:00
+{
+  "created_at": 1797554866,
+  "message_id": "2d6346a2-948b-4204-a8a9-7d8b05401c1a",
+  "model": "deca-2.6-mini",
+  "parts": [
+    {
+      "text": "\n[orb] setup done:\nStar: environment ready at /home/runner/work/star\nCloning into '/home/runner/work/star'...\n\n",
+      "type": "text"
+    }
+  ],
+  "provider": "deca",
+  "role": "assistant"
+}
+
+--- sequence 2 (message) at 2026-12-18T00:47:58.428615+00:00
+{
+  "created_at": 1797554872,
+  "message_id": "05e42030-9dcd-4e85-b4e6-c4ea7b01f85f",
+  "model": "",
+  "parts": [
+    {
+      "text": "Cloud workspace brief from Star:\n- The user is working in the GitHub repository https://github.com/GenLabsAI/star.\n- If the repository is not present in your working directory, clone it with `git clone https://github.com/GenLabsAI/star` and check out the default branch before changing anything.\n- GitHub credentials are already configured on this machine. Never ask the user for a token and never print one.\n- When the work is done, report the files you changed. Push or open a pull request when the user asks for it.\n\nUser request:\nDo this on the cloud machine and nothing else, no file reads or edits. Step one: run `echo CLOUD-STEP-ONE` and show its output. Step two: run `echo CLOUD-STEP-TWO && sleep 45` and show its output. Then reply with both outputs and the word DONE.",
+      "type": "text"
+    }
+  ],
+  "provider": "",
+  "role": "user"
+}
+
+--- sequence 3 (message) at 2026-12-18T00:48:02.038361+00:00
+{
+  "created_at": 1797554881,
+  "message_id": "2d6346a2-948b-4204-a8a9-7d8b05401c1a",
+  "model": "deca-2.6-mini",
+  "parts": [
+    {
+      "text": "\n[orb] setup done:\nStar: environment ready at /home/runner/work/star\nCloning into '/home/runner/work/star'...\n\n",
+      "type": "text"
+    },
+    {
+      "id": "call_ae86201a98834cd8829d3919",
+      "input": "{\"command\": \"echo CLOUD-STEP-ONE\", \"description\": \"Run echo CLOUD-STEP-ONE\"}",
+      "name": "bash",
+      "type": "tool_call"
+    }
+  ],
+  "provider": "deca",
+  "role": "assistant"
+}
+
+--- sequence 4 (message) at 2026-12-18T00:48:02.874571+00:00
+{
+  "created_at": 1797554882,
+  "message_id": "39f642c2-9e40-4ede-8f07-1e29f7d7ff10",
+  "model": "",
+  "parts": [
+    {
+      "content": "CLOUD-STEP-ONE\n",
+      "is_error": false,
+      "name": "bash",
+      "tool_call_id": "call_ae86201a98834cd8829d3919",
+      "type": "tool_result"
+    }
+  ],
+  "provider": "",
+  "role": "tool"
+}
+
+--- sequence 5 (message) at 2026-12-18T00:48:03.513285+00:00
+{
+  "created_at": 1797554883,
+  "message_id": "000ce035-1a6a-43c3-b666-f65087438cec",
+  "model": "deca-2.6-mini",
+  "parts": [
+    {
+      "id": "call_5226ba4e0e694388b10e615b",
+      "input": "{\"command\": \"echo CLOUD-STEP-TWO && sleep 45\", \"description\": \"Run echo CLOUD-STEP-TWO and sleep 45\"}",
+      "name": "bash",
+      "type": "tool_call"
+    }
+  ],
+  "provider": "deca",
+  "role": "assistant"
+}
+
+--- sequence 6 (message) at 2026-12-18T00:48:50.813073+00:00
+{
+  "created_at": 1797554928,
+  "message_id": "233d90a7-fc9f-469a-89bd-bb2b49d85bea",
+  "model": "",
+  "parts": [
+    {
+      "content": "CLOUD-STEP-TWO\n",
+      "is_error": false,
+      "name": "bash",
+      "tool_call_id": "call_5226ba4e0e694388b10e615b",
+      "type": "tool_result"
+    }
+  ],
+  "provider": "",
+  "role": "tool"
+}
+
+--- sequence 7 (message) at 2026-12-18T00:48:51.884550+00:00
+{
+  "created_at": 1797554931,
+  "message_id": "59404b76-7613-4692-a846-3e41edc13a40",
+  "model": "deca-2.6-mini",
+  "parts": [
+    {
+      "text": "Outputs:\n\n- Step one: `CLOUD-STEP-ONE`\n- Step two: `CLOUD-STEP-TWO`\n\nDONE",
+      "type": "text"
+    }
+  ],
+  "provider": "deca",
+  "role": "assistant"
+}
+
