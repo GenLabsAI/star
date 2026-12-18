@@ -7,6 +7,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -436,6 +438,42 @@ func (c *controllerV1) handleGetWorkspaceSessions(w http.ResponseWriter, r *http
 		result[i].AttachedClients = attachedClients(ws, s.ID)
 	}
 	jsonEncode(w, result)
+}
+
+// handleGetWorkspaceSearch searches session titles and message text. It
+// backs the search box when a client talks to a server instead of the
+// database, so both modes return the same list.
+func (c *controllerV1) handleGetWorkspaceSearch(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if query == "" {
+		jsonError(w, http.StatusBadRequest, "a search needs a query")
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	results, err := c.backend.SearchMessages(r.Context(), id, query, limit)
+	if err != nil {
+		c.handleError(w, r, err)
+		return
+	}
+	out := make([]proto.SearchResult, len(results))
+	for i, res := range results {
+		out[i] = proto.SearchResult{
+			SessionID:    res.SessionID,
+			SessionTitle: res.SessionTitle,
+			MessageID:    res.MessageID,
+			Role:         res.Role,
+			Kind:         res.Kind,
+			Part:         res.Part,
+			PartLabel:    res.PartLabel,
+			Source:       res.Source,
+			Project:      res.Project,
+			Snippet:      res.Snippet,
+			Time:         res.Time,
+			Rank:         res.Rank,
+		}
+	}
+	jsonEncode(w, out)
 }
 
 // handlePostWorkspaceSessions creates a new session in a workspace.

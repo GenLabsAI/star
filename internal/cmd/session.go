@@ -374,6 +374,14 @@ func runSessionShow(cmd *cobra.Command, args []string) error {
 
 	sess, err := resolveSessionID(ctx, svc, args[0])
 	if err != nil {
+		// A cloud search hit is not in the local database. Open its cloud
+		// thread read-only instead of saying the session does not exist.
+		if transcript, cloudErr := readCloudThreadTranscript(ctx, args[0]); cloudErr == nil {
+			if sessionShowJSON {
+				return outputCloudSessionJSON(cmd.OutOrStdout(), transcript)
+			}
+			return outputCloudSessionHuman(cmd.OutOrStdout(), transcript)
+		}
 		return err
 	}
 

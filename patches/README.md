@@ -46,6 +46,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0018-scheme-classification.patch` | Link classification uses `STAR_LINK_SCHEME` everywhere |
 | `0019-windows-install-identity.patch` | The Windows installer's Start Menu name, uninstall name, publisher and link location are pinned to Star Desktop, so no default and no old entry can put Paseo in the menu |
 | `0020-exact-fork.patch` | Fork in a new tab is an exact copy for Star: the app asks the daemon, the daemon calls Star's ACP `session/fork` and opens the copy; other providers keep the summarised draft |
+| `0021-session-search.patch` | History search also matches Star's message text: the desktop main process runs `star session search <words> --all --json`, and hits show the time, the session title and one line around the match; a hit the app already imported opens that thread, any other hit opens `star session show --json` read-only |
 
 
 ## Kept on purpose

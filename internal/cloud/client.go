@@ -66,6 +66,13 @@ func (c *Client) doWith(ctx context.Context, method, path string, worker bool, p
 	return c.send(ctx, method, path, payload, apiKeyOverride, worker, false)
 }
 
+// doOnce issues one request without the long cloud-turn retry loop. A search
+// is interactive: the caller wants an answer or a reason now, not the same
+// failing request retried for minutes while the user waits at an empty list.
+func (c *Client) doOnce(ctx context.Context, method, path string, payload any) ([]byte, int, error) {
+	return c.sendAttempts(ctx, method, path, payload, "", false, false, 1)
+}
+
 // Request retry policy. The user is usually away while a cloud turn
 // runs, so a transient API or network failure must not end the turn:
 // requests retry with exponential backoff for several minutes before
@@ -79,6 +86,10 @@ var (
 )
 
 func (c *Client) send(ctx context.Context, method, path string, payload any, apiKeyOverride string, worker, public bool) ([]byte, int, error) {
+	return c.sendAttempts(ctx, method, path, payload, apiKeyOverride, worker, public, maxRequestAttempts)
+}
+
+func (c *Client) sendAttempts(ctx context.Context, method, path string, payload any, apiKeyOverride string, worker, public bool, maxAttempts int) ([]byte, int, error) {
 	var encoded []byte
 	if payload != nil {
 		data, err := json.Marshal(payload)
@@ -136,7 +147,7 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, api
 			if ctx.Err() != nil {
 				return nil, 0, ctx.Err()
 			}
-			if attempt >= maxRequestAttempts {
+			if attempt >= maxAttempts {
 				return nil, 0, fmt.Errorf("Request failed after %d attempts: %w", attempt, err)
 			}
 			slog.Debug("Cloud request failed; retrying", "method", method, "path", path, "attempt", attempt, "error", err)
@@ -155,7 +166,7 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, api
 			if ctx.Err() != nil {
 				return nil, status, ctx.Err()
 			}
-			if attempt >= maxRequestAttempts {
+			if attempt >= maxAttempts {
 				return nil, status, fmt.Errorf("Failed to read response after %d attempts: %w", attempt, readErr)
 			}
 			if !sleepCtx(ctx, delay) {
@@ -165,7 +176,7 @@ func (c *Client) send(ctx context.Context, method, path string, payload any, api
 			continue
 		}
 
-		if retryableStatus(status) && attempt < maxRequestAttempts {
+		if retryableStatus(status) && attempt < maxAttempts {
 			wait := delay
 			if after := retryAfter(header.Get("Retry-After")); after > wait {
 				wait = after

@@ -54,7 +54,11 @@ func NewSearchHistoryTool(svc search.Service) fantasy.AgentTool {
 				cleanSnippet = strings.ReplaceAll(cleanSnippet, "}}", "")
 
 				fmt.Fprintf(&b, "[%d] Session: %s (ID: %s)\n", i+1, res.SessionTitle, res.SessionID)
-				fmt.Fprintf(&b, "Role: %s\n", res.Role)
+				if res.Kind == "session" {
+					b.WriteString("Matched: session title\n")
+				} else if res.Role != "" {
+					fmt.Fprintf(&b, "Role: %s\n", res.Role)
+				}
 				fmt.Fprintf(&b, "Snippet: %s\n\n", cleanSnippet)
 			}
 
