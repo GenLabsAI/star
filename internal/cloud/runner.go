@@ -78,6 +78,12 @@ const relayReadLimit = 16 << 20
 // socket is dead even if the server believed it live.
 const initTimeout = 45 * time.Second
 
+// handoffInitTimeout bounds the wait for initialize when the turn carries a
+// moved tree. The runner runs the handoff setup script (clone, fetch the
+// bundle branch, apply the tree) before it answers initialize, so the reply
+// takes as long as that setup instead of arriving instantly.
+const handoffInitTimeout = 12 * time.Minute
+
 // errInitTimeout marks a runner that never answered initialize, so
 // the caller can cancel it and recreate the session once.
 var errInitTimeout = errors.New("Cloud runner did not answer initialize")
@@ -85,13 +91,6 @@ var errInitTimeout = errors.New("Cloud runner did not answer initialize")
 // errRunnerNotReady means no readiness frame arrived in time; the caller
 // proceeds anyway so a runner without the handshake still works.
 var errRunnerNotReady = errors.New("cloud runner did not announce readiness")
-
-// handoffReadinessTimeout bounds the wait for a moved tree's runner. The
-// setup step clones the repository and applies the session's working tree
-// before the bridge attaches, so the readiness frame arrives minutes after
-// the relay opens. Sending acp_init before that would be dropped by the
-// relay and leave the turn waiting forever.
-const handoffReadinessTimeout = 12 * time.Minute
 
 // RunOptions configures one cloud turn.
 type RunOptions struct {
@@ -499,14 +498,8 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 		if !resume {
 			// The relay drops frames sent before the runner attaches, so
 			// wait for its readiness frame before configuring it. Older
-			// runners never send one; fall back after a short grace. A
-			// moved tree's setup is long, so its grace covers the clone
-			// and the apply instead of racing them.
-			readiness := 3 * time.Second
-			if turn.opts.Handoff != nil {
-				readiness = handoffReadinessTimeout
-			}
-			if msg, rerr := stream.next(readiness); rerr == nil {
+			// runners never send one; fall back after a short grace.
+			if msg, rerr := stream.next(3 * time.Second); rerr == nil {
 				process(&msg)
 			} else if !errors.Is(rerr, errRunnerNotReady) && !errors.Is(rerr, context.DeadlineExceeded) {
 				stream.close()
@@ -542,7 +535,11 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 				backoff = nextBackoff(backoff)
 				continue
 			}
-			if _, err := waitResponse(1, initTimeout); err != nil {
+			initWait := initTimeout
+			if turn.opts.Handoff != nil {
+				initWait = handoffInitTimeout
+			}
+			if _, err := waitResponse(1, initWait); err != nil {
 				stream.close()
 				return fmt.Errorf("Cloud ACP initialize failed: %w", err)
 			}
