@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -81,7 +82,7 @@ func TestForkBridgeAnswersSessionFork(t *testing.T) {
 	out := &syncBuffer{}
 	bridge := newForkBridge(forker, out)
 
-	request := `{"jsonrpc":"2.0","id":7,"method":"session/fork","params":{"sessionId":"source","cwd":"/tmp"}}`
+	request := `{"jsonrpc":"2.0","id":7,"method":"session/fork","params":{"sessionId":"source","cwd":` + strconv.Quote(t.TempDir()) + `}}`
 	require.True(t, bridge.handleFork([]byte(request)), "the fork request must be handled by the bridge")
 
 	line := waitForLine(t, out, `"id":7`)

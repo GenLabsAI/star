@@ -59,7 +59,7 @@ func defectText(f Finding) string {
 func tokens(message string) map[string]bool {
 	set := make(map[string]bool)
 	for _, word := range strings.FieldsFunc(strings.ToLower(message), func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
 	}) {
 		if len(word) < 3 || stopWords[word] {
 			continue

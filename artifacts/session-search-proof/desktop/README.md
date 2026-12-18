@@ -8,7 +8,7 @@ daemon serves, opened in a headless Chromium.
 
 - The app's own UI: the bundle built from `getpaseo/paseo` v0.20.2
   (`6d9c2f71`) with the patches in `patches/` applied, including
-  `0019-session-search.patch`.
+  `0021-session-search.patch`.
 - Served by the daemon from `packages/server/dist/server/web-ui`, with a fresh
   `PASEO_HOME` and a Star store made by the same store script the issue #51
   proof used.

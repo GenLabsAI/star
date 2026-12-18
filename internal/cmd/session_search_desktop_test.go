@@ -15,7 +15,7 @@ import (
 // writes. These tests hold the two sides together: a renamed field on either
 // side fails here instead of showing up as an empty row in the app.
 
-const desktopPatch = "../../patches/0019-session-search.patch"
+const desktopPatch = "../../patches/0021-session-search.patch"
 
 // patchFile returns the added contents of one file in the session search patch.
 func patchFile(t *testing.T, path string) string {
@@ -254,7 +254,7 @@ func TestDesktopPatchIsWellFormed(t *testing.T) {
 			t.Errorf("star-session-search.tsx does not use %s", name)
 		}
 	}
-	if !strings.HasPrefix(filepath.Base(desktopPatch), "0019-") {
+	if !strings.HasPrefix(filepath.Base(desktopPatch), "0021-") {
 		t.Fatalf("patch moved: %s", desktopPatch)
 	}
 	if len(strings.Split(string(raw), "@@ -")) < 5 {

@@ -38,7 +38,7 @@ What was real in the Desktop captures:
 
 - The web UI is the real bundle built from `getpaseo/paseo` v0.20.2
   (`6d9c2f71`) with the repo patches (including the updated
-  `patches/0019-session-search.patch`), served by the real `stard` daemon.
+  `patches/0021-session-search.patch`), served by the real `stard` daemon.
 - The daemon ran with a fresh `PASEO_HOME`, imported a Star store made by
   `proof/make-star-store.mjs`, and served the app in headless Chromium.
 - The Star search rows are real: the page asks its Electron main process via

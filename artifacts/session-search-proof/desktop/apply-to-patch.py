@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild the desktop halves of patches/0019-session-search.patch.
+"""Rebuild the desktop halves of patches/0021-session-search.patch.
 
 The desktop TypeScript in this folder is the source: this script copies it into
 the patch (as new files) and copies the shared interfaces into the app's host
@@ -14,7 +14,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-PATCH = os.path.join(REPO, "patches", "0019-session-search.patch")
+PATCH = os.path.join(REPO, "patches", "0021-session-search.patch")
 
 HOST = "packages/app/src/desktop/host.ts"
 TSX = "packages/app/src/features/star-session-search.tsx"
