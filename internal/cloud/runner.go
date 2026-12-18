@@ -130,6 +130,10 @@ type RunOptions struct {
 	SetupScript  string
 	SetupHash    string
 	ResumeScript string
+	// Transcript, when set, is the conversation that travelled with a
+	// moved thread. It rides ahead of the brief on the first cloud turn
+	// after /cloud, and is empty on every turn after that.
+	Transcript string
 	// Pricing is the selected model's price per million tokens, when the
 	// local config carries it. Empty means the gateway is asked instead.
 	Pricing Pricing
@@ -153,6 +157,9 @@ type RunOptions struct {
 	// ReportUsage records what the turn consumed so a cloud turn moves the
 	// session's token and cost meter exactly like a local one.
 	ReportUsage func(Usage, float64)
+	// OnCloudSession, when set, receives the cloud ACP session id this
+	// turn runs on. It is called once per created (or recreated) runner.
+	OnCloudSession func(cloudSessionID string)
 }
 
 // RunOptionsFromEnv builds RunOptions from the environment. The model
@@ -279,6 +286,9 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 		opts.MemoryAPIBase = c.baseURL
 	}
 	slog.Info("Cloud session created", "cloudSession", cloudSessionID)
+	if opts.OnCloudSession != nil {
+		opts.OnCloudSession(cloudSessionID)
+	}
 
 	blocks := PromptBlocks(WirePrompt(prompt, opts), attachments)
 	turn := newCloudTurn(msgs, starSessionID, opts)
@@ -300,6 +310,9 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 				turn.opts.MemoryProjectKey = projectKey
 			}
 			slog.Info("Cloud session recreated", "cloudSession", cloudSessionID, "reused", reused)
+			if opts.OnCloudSession != nil {
+				opts.OnCloudSession(cloudSessionID)
+			}
 			turnErr = c.relayTurn(ctx, turn, relayURL, blocks, relayStart{})
 		}
 	}
