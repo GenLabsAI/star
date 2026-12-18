@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
+	"github.com/charmbracelet/crush/internal/browser"
 	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/envreport"
 	"github.com/charmbracelet/crush/internal/memory"
@@ -326,13 +328,18 @@ func (w *AppWorkspace) cloudGitToken(sessionID string) string {
 
 // cloudMCPServers forwards the session's MCP servers to the cloud agent.
 // $VAR templates are resolved here, so a token in a header never sits
-// unresolved on the cloud machine.
+// unresolved on the cloud machine. The browser is forwarded as one more
+// MCP server when the session still allows it: see cloudBrowserMCPServers.
 func (w *AppWorkspace) cloudMCPServers() []cloud.MCPServer {
 	cfg := w.Config()
-	if cfg == nil || cfg.MCP == nil {
-		return nil
+	var disabled []string
+	if cfg != nil && cfg.Options != nil {
+		disabled = cfg.Options.DisabledTools
 	}
-	servers := make([]cloud.MCPServer, 0, len(cfg.MCP))
+	if cfg == nil || cfg.MCP == nil {
+		return cloudBrowserMCPServers(nil, disabled)
+	}
+	servers := make([]cloud.MCPServer, 0, len(cfg.MCP)+1)
 	for _, entry := range cfg.MCP.Sorted() {
 		m := entry.MCP
 		if m.Disabled {
@@ -352,7 +359,38 @@ func (w *AppWorkspace) cloudMCPServers() []cloud.MCPServer {
 			Headers: w.resolveCloudValues(m.Headers),
 		})
 	}
-	return servers
+	return cloudBrowserMCPServers(servers, disabled)
+}
+
+// cloudBrowserMCPServers adds the browser to a forwarded MCP server list.
+//
+// A local turn gets the `browser` tool from Star's coordinator. A cloud turn
+// does not: its agent is the harness bridge, which assembles its own tools,
+// so the MCP list in session/new is the only place Star can hand it a
+// browser. The command is the same CLI the local tool drives, serving its
+// own MCP profile, so both paths share one browser implementation and the
+// same ref/snapshot semantics.
+//
+// The entry is added when the session has not disabled the browser tool.
+// Whether the binary exists is a property of the machine the turn runs on
+// (the orb), not of this one, so its absence locally must not withhold the
+// tool from the run that needs it. A user who configures their own server
+// named `browser` keeps theirs.
+func cloudBrowserMCPServers(servers []cloud.MCPServer, disabledTools []string) []cloud.MCPServer {
+	if slices.Contains(disabledTools, browser.MCPServerName) {
+		return servers
+	}
+	for _, server := range servers {
+		if server.Name == browser.MCPServerName {
+			return servers
+		}
+	}
+	return append(servers, cloud.MCPServer{
+		Name:    browser.MCPServerName,
+		Type:    "stdio",
+		Command: browser.MCPCommand,
+		Args:    browser.MCPArgs(),
+	})
 }
 
 func (w *AppWorkspace) resolveCloudValues(values map[string]string) map[string]string {
