@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/charmbracelet/crush/internal/agent"
-	mcptools "github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/fork"
 	"github.com/charmbracelet/crush/internal/history"
@@ -138,14 +137,13 @@ func (b *Backend) ListSessionHistory(ctx context.Context, workspaceID, sessionID
 	return ws.History.ListBySession(ctx, sessionID)
 }
 
-// SaveSession updates a session in the given workspace.
-func (b *Backend) SaveSession(ctx context.Context, workspaceID string, sess session.Session) (session.Session, error) {
+// RenameSession sets only the title of a session in the given workspace.
+func (b *Backend) RenameSession(ctx context.Context, workspaceID, sessionID, title string) (session.Session, error) {
 	ws, err := b.GetWorkspace(workspaceID)
 	if err != nil {
 		return session.Session{}, err
 	}
-
-	return ws.Sessions.Save(ctx, sess)
+	return ws.Sessions.Rename(ctx, sessionID, title)
 }
 
 // MCPServersDisabled returns the MCP servers disabled for the given
@@ -181,7 +179,7 @@ func (b *Backend) SetMCPServerDisabled(ctx context.Context, workspaceID, name st
 	if err := ws.Sessions.SetMCPServerDisabled(ctx, name, disabled); err != nil {
 		return err
 	}
-	return mcptools.SetLocalDisabled(ctx, ws.Cfg, name, disabled)
+	return ws.MCPManager.SetLocalDisabled(ctx, name, disabled)
 }
 
 // SetMCPServerConfigDisabled toggles an MCP server's disabled flag in the
@@ -196,7 +194,7 @@ func (b *Backend) SetMCPServerConfigDisabled(ctx context.Context, workspaceID, n
 	if err != nil {
 		return err
 	}
-	if err := mcptools.SetConfigDisabled(ctx, ws.Cfg, config.ScopeGlobal, name, disabled, override); err != nil {
+	if err := ws.MCPManager.SetConfigDisabled(ctx, config.ScopeGlobal, name, disabled, override); err != nil {
 		return err
 	}
 	announceConfigChanged(ws)
@@ -262,7 +260,7 @@ func (b *Backend) StartMCPServer(ctx context.Context, workspaceID, name string) 
 		return err
 	}
 
-	return mcptools.InitializeSingleForced(ctx, name, ws.Cfg)
+	return ws.MCPManager.InitializeSingleForced(ctx, name)
 }
 
 // DeleteSession deletes a session from the given workspace.

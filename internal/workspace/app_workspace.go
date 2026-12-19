@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/catwalk/v3/pkg/catwalk"
 	"github.com/charmbracelet/crush/internal/agent"
+	"github.com/charmbracelet/crush/internal/agent/hyper"
 	mcptools "github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/app"
 	"github.com/charmbracelet/crush/internal/commands"
@@ -20,9 +23,7 @@ import (
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/lsp"
 	"github.com/charmbracelet/crush/internal/message"
-	"github.com/charmbracelet/crush/internal/oauth"
 	"github.com/charmbracelet/crush/internal/permission"
-	"github.com/charmbracelet/crush/internal/pinentry"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/redact"
@@ -31,7 +32,7 @@ import (
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/shell"
 	"github.com/charmbracelet/crush/internal/skills"
-	"github.com/charmbracelet/crush/internal/sshaskpass"
+	"github.com/charmbracelet/crush/internal/usage"
 )
 
 // AppWorkspace implements the Workspace interface by delegating
@@ -85,8 +86,8 @@ func (w *AppWorkspace) ListSessions(ctx context.Context) ([]session.Session, err
 	return w.app.Sessions.List(ctx)
 }
 
-func (w *AppWorkspace) SaveSession(ctx context.Context, sess session.Session) (session.Session, error) {
-	return w.app.Sessions.Save(ctx, sess)
+func (w *AppWorkspace) RenameSession(ctx context.Context, sessionID, title string) (session.Session, error) {
+	return w.app.Sessions.Rename(ctx, sessionID, title)
 }
 
 func (w *AppWorkspace) DeleteSession(ctx context.Context, sessionID string) error {
@@ -128,8 +129,8 @@ func (w *AppWorkspace) RoutesChannelEvents() bool { return false }
 // -- Messages --
 
 func (w *AppWorkspace) ListMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
-	if w.app.AgentCoordinator != nil {
-		return w.app.AgentCoordinator.ListSettledMessages(ctx, sessionID)
+	if coord := w.app.Agent(); coord != nil {
+		return coord.ListSettledMessages(ctx, sessionID)
 	}
 	if err := w.app.Messages.FlushAll(ctx); err != nil {
 		return nil, err
@@ -186,9 +187,11 @@ func (w *AppWorkspace) AgentRunShellCommand(ctx context.Context, sessionID, comm
 		}
 	}
 
+	ctx = shell.WithEnv(ctx, w.app.ShellEnv()...)
 	opts := shell.RunOptions{
 		Command:   command,
 		Cwd:       w.store.WorkingDir(),
+		Env:       w.store.Env(),
 		TermWidth: termWidth,
 		Coreutils: w.store.Config().Options.GetCoreutils(),
 	}
@@ -455,10 +458,11 @@ func (w *AppWorkspace) PermissionDeny(perm permission.PermissionRequest) bool {
 // -- Host context --
 
 func (w *AppWorkspace) HostContext(_ context.Context) (proto.HostContext, error) {
-	if w.app.AgentCoordinator == nil {
+	coord := w.app.Agent()
+	if coord == nil {
 		return proto.HostContext{}, nil
 	}
-	return w.app.AgentCoordinator.HostContext(), nil
+	return coord.HostContext(), nil
 }
 
 func (w *AppWorkspace) PermissionMode() permission.Mode {
@@ -490,21 +494,21 @@ func (w *AppWorkspace) QuestionCancel(batchID string) bool {
 // -- Pinentry --
 
 func (w *AppWorkspace) PinentryRespond(id, secret string) bool {
-	return pinentry.DefaultPrompts().Respond(id, secret)
+	return w.app.PinentryPrompts.Respond(id, secret)
 }
 
 func (w *AppWorkspace) PinentryCancel(id string) bool {
-	return pinentry.DefaultPrompts().Cancel(id)
+	return w.app.PinentryPrompts.Cancel(id)
 }
 
 // -- SSH prompts --
 
 func (w *AppWorkspace) SSHRespond(id, secret string) bool {
-	return sshaskpass.DefaultPrompts().Respond(id, secret)
+	return w.app.SSHPrompts.Respond(id, secret)
 }
 
 func (w *AppWorkspace) SSHCancel(id string) bool {
-	return sshaskpass.DefaultPrompts().Cancel(id)
+	return w.app.SSHPrompts.Cancel(id)
 }
 
 // -- Terminal --
@@ -546,7 +550,7 @@ func (w *AppWorkspace) LSPStopAll(ctx context.Context) {
 }
 
 func (w *AppWorkspace) LSPGetStates() map[string]LSPClientInfo {
-	states := app.GetLSPStates()
+	states := w.app.LSPManager.States()
 	result := make(map[string]LSPClientInfo, len(states))
 	for k, v := range states {
 		result[k] = LSPClientInfo{
@@ -561,7 +565,7 @@ func (w *AppWorkspace) LSPGetStates() map[string]LSPClientInfo {
 }
 
 func (w *AppWorkspace) LSPGetDiagnosticCounts(name string) lsp.DiagnosticCounts {
-	state, ok := app.GetLSPState(name)
+	state, ok := w.app.LSPManager.State(name)
 	if !ok || state.Client == nil {
 		return lsp.DiagnosticCounts{}
 	}
@@ -620,12 +624,31 @@ func (w *AppWorkspace) RemoveConfigField(scope config.Scope, key string) error {
 	return w.store.RemoveConfigField(scope, key)
 }
 
-func (w *AppWorkspace) ImportCopilot() (*oauth.Token, bool) {
-	return w.store.ImportCopilot()
+func (w *AppWorkspace) ImportCopilot() bool {
+	_, ok := w.store.ImportCopilot()
+	return ok
 }
 
 func (w *AppWorkspace) RefreshOAuthToken(ctx context.Context, scope config.Scope, providerID string) error {
 	return w.store.RefreshOAuthToken(ctx, scope, providerID)
+}
+
+func (w *AppWorkspace) ProviderUsage(ctx context.Context, providerID string) ([]usage.Meter, error) {
+	meters, _, err := w.store.ProviderUsage(ctx, providerID)
+	return meters, err
+}
+
+func (w *AppWorkspace) HyperCredits(ctx context.Context) (*int, bool, error) {
+	credits, ok, _, err := w.store.HyperCredits(ctx)
+	return credits, ok, err
+}
+
+func (w *AppWorkspace) HyperBalance() *int {
+	return hyper.Balance()
+}
+
+func (w *AppWorkspace) KnownProviders() ([]catwalk.Provider, error) {
+	return config.Providers(w.store.Config())
 }
 
 // -- Project lifecycle --
@@ -655,23 +678,27 @@ func (w *AppWorkspace) ReadSkill(_ context.Context, skillID string) ([]byte, ski
 // -- MCP operations --
 
 func (w *AppWorkspace) MCPGetStates() map[string]mcptools.ClientInfo {
-	return mcptools.GetStates()
+	return w.app.MCPManager.GetStates()
 }
 
-func (w *AppWorkspace) MCPRefreshPrompts(ctx context.Context, name string) {
-	mcptools.RefreshPrompts(ctx, name)
+func (w *AppWorkspace) MCPResources() map[string][]*mcptools.Resource {
+	return maps.Collect(w.app.MCPManager.Resources())
 }
 
-func (w *AppWorkspace) MCPRefreshResources(ctx context.Context, name string) {
-	mcptools.RefreshResources(ctx, name)
+func (w *AppWorkspace) MCPRefreshPrompts(ctx context.Context, name string) error {
+	return w.app.MCPManager.RefreshPrompts(ctx, name)
 }
 
-func (w *AppWorkspace) RefreshMCPTools(ctx context.Context, name string) {
-	mcptools.RefreshTools(ctx, w.store, name)
+func (w *AppWorkspace) MCPRefreshResources(ctx context.Context, name string) error {
+	return w.app.MCPManager.RefreshResources(ctx, name)
+}
+
+func (w *AppWorkspace) RefreshMCPTools(ctx context.Context, name string) error {
+	return w.app.MCPManager.RefreshTools(ctx, name)
 }
 
 func (w *AppWorkspace) ReadMCPResource(ctx context.Context, name, uri string) ([]MCPResourceContents, error) {
-	contents, err := mcptools.ReadResource(ctx, w.store, name, uri)
+	contents, err := w.app.MCPManager.ReadResource(ctx, name, uri)
 	if err != nil {
 		return nil, err
 	}
@@ -688,11 +715,11 @@ func (w *AppWorkspace) ReadMCPResource(ctx context.Context, name, uri string) ([
 }
 
 func (w *AppWorkspace) ListMCPPrompts(context.Context) ([]commands.MCPPrompt, error) {
-	return commands.LoadMCPPrompts()
+	return commands.LoadMCPPrompts(w.app.MCPManager)
 }
 
 func (w *AppWorkspace) GetMCPPrompt(clientID, promptID string, args map[string]string) (string, error) {
-	return commands.GetMCPPrompt(w.store, clientID, promptID, args)
+	return commands.GetMCPPrompt(w.app.MCPManager, clientID, promptID, args)
 }
 
 func (w *AppWorkspace) EnableDockerMCP(ctx context.Context) error {
@@ -701,14 +728,14 @@ func (w *AppWorkspace) EnableDockerMCP(ctx context.Context) error {
 		return err
 	}
 
-	if err := mcptools.InitializeSingle(ctx, config.DockerMCPName, w.store); err != nil {
-		disableErr := mcptools.DisableSingle(w.store, config.DockerMCPName)
+	if err := w.app.MCPManager.InitializeSingle(ctx, config.DockerMCPName); err != nil {
+		disableErr := w.app.MCPManager.DisableSingle(config.DockerMCPName)
 		w.store.RemoveDockerMCPInMemory()
 		return fmt.Errorf("failed to start docker MCP: %w", errors.Join(err, disableErr))
 	}
 
 	if err := w.store.PersistDockerMCPConfig(mcpConfig); err != nil {
-		disableErr := mcptools.DisableSingle(w.store, config.DockerMCPName)
+		disableErr := w.app.MCPManager.DisableSingle(config.DockerMCPName)
 		w.store.RemoveDockerMCPInMemory()
 		return fmt.Errorf("docker MCP started but failed to persist configuration: %w", errors.Join(err, disableErr))
 	}
@@ -717,7 +744,7 @@ func (w *AppWorkspace) EnableDockerMCP(ctx context.Context) error {
 }
 
 func (w *AppWorkspace) DisableDockerMCP() error {
-	if err := mcptools.DisableSingle(w.store, config.DockerMCPName); err != nil {
+	if err := w.app.MCPManager.DisableSingle(config.DockerMCPName); err != nil {
 		return fmt.Errorf("failed to disable docker MCP: %w", err)
 	}
 	return w.store.DisableDockerMCP()
@@ -743,7 +770,7 @@ func (w *AppWorkspace) MCPSetServerDisabled(ctx context.Context, name string, di
 	if err := w.app.Sessions.SetMCPServerDisabled(ctx, name, disabled); err != nil {
 		return err
 	}
-	return mcptools.SetLocalDisabled(ctx, w.store, name, disabled)
+	return w.app.MCPManager.SetLocalDisabled(ctx, name, disabled)
 }
 
 // MCPSetServerConfigDisabled toggles an MCP server's disabled flag in the
@@ -754,7 +781,7 @@ func (w *AppWorkspace) MCPSetServerConfigDisabled(ctx context.Context, name stri
 	if err != nil {
 		return err
 	}
-	return mcptools.SetConfigDisabled(ctx, w.store, config.ScopeGlobal, name, disabled, override)
+	return w.app.MCPManager.SetConfigDisabled(ctx, config.ScopeGlobal, name, disabled, override)
 }
 
 // MCPStartServer starts the named MCP server even when its config entry is
@@ -762,7 +789,7 @@ func (w *AppWorkspace) MCPSetServerConfigDisabled(ctx context.Context, name stri
 // MCPSetServerDisabled makes the start survive restarts. Config files are
 // never touched.
 func (w *AppWorkspace) MCPStartServer(ctx context.Context, name string) error {
-	return mcptools.InitializeSingleForced(ctx, name, w.store)
+	return w.app.MCPManager.InitializeSingleForced(ctx, name)
 }
 
 // SkillsDisabled returns the skills disabled for this repository.
@@ -794,15 +821,15 @@ func (w *AppWorkspace) SkillSetConfigDisabled(ctx context.Context, name string, 
 }
 
 func (w *AppWorkspace) MCPAuthenticate(ctx context.Context, name string) error {
-	return mcptools.AuthenticateMCP(ctx, w.store, name)
+	return w.app.MCPManager.AuthenticateMCP(ctx, name)
 }
 
 func (w *AppWorkspace) MCPPendingAuth() []mcptools.PendingAuthServer {
-	return mcptools.PendingAuthMCPs(w.store)
+	return w.app.MCPManager.PendingAuthMCPs()
 }
 
 func (w *AppWorkspace) MCPAuthURL(name string) string {
-	return mcptools.MCPAuthURL(name)
+	return w.app.MCPManager.MCPAuthURL(name)
 }
 
 // -- Lifecycle --

@@ -20,6 +20,7 @@ type Sink struct {
 	conn        *acp.AgentSideConnection
 	sessionID   string
 	configStore *config.ConfigStore
+	mcpManager  *mcp.Manager
 
 	// Track text deltas per message to avoid re-sending content.
 	textOffsets      map[string]int
@@ -27,7 +28,7 @@ type Sink struct {
 }
 
 // NewSink creates a new event sink for the given session.
-func NewSink(ctx context.Context, conn *acp.AgentSideConnection, sessionID string, configStore *config.ConfigStore) *Sink {
+func NewSink(ctx context.Context, conn *acp.AgentSideConnection, sessionID string, configStore *config.ConfigStore, mcpManager *mcp.Manager) *Sink {
 	sinkCtx, cancel := context.WithCancel(ctx)
 	return &Sink{
 		ctx:              sinkCtx,
@@ -35,6 +36,7 @@ func NewSink(ctx context.Context, conn *acp.AgentSideConnection, sessionID strin
 		conn:             conn,
 		sessionID:        sessionID,
 		configStore:      configStore,
+		mcpManager:       mcpManager,
 		textOffsets:      make(map[string]int),
 		reasoningOffsets: make(map[string]int),
 	}
@@ -92,7 +94,7 @@ func (s *Sink) Start(messages message.Service, permissions permission.Service, s
 
 	// Subscribe to MCP events to refresh commands when prompts change.
 	go func() {
-		mcpCh := mcp.SubscribeEvents(s.ctx)
+		mcpCh := s.mcpManager.SubscribeEvents(s.ctx)
 		for {
 			select {
 			case event, ok := <-mcpCh:

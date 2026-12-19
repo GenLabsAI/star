@@ -16,7 +16,9 @@ curl --unix-socket "$sock" http://crush/v1/workspaces \
 
 `path` and `client_id` are required, and `path` must be an existing directory
 on the server's machine, or the request fails with a `400`. The response is the workspace. Here's one
-without its `config` and `skills` fields, which are long:
+without its `config` and `skills` fields, which are long. API keys, tokens,
+headers, and environment values in `config` read `[redacted]`, so they never
+leave the server:
 
 ```json
 {
@@ -39,8 +41,8 @@ up the new workspace:
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `permission_mode` | `plan` makes the agent read-only. `sysadmin` blocks nothing. `yeehaw` runs unattended. Empty is the plain behaviour: never ask, block dangerous commands. |
 | `data_dir`        | Where the project's data goes. Defaults to the `data-directory` config option, or `.crush` in the project.                       |
+| `env`             | A list of `KEY=value` strings for commands run through the `shell` endpoint. The project's `env` config block overrides them.                                 |
 | `debug`           | Turns on the workspace's `debug` option.                                                                                         |
-| `env`             | A list of `KEY=value` strings for commands run through the `shell` endpoint.                                                     |
 | `version`         | Your Crush version. The server logs a warning if it doesn't match its own.                                                       |
 | `channels`        | MCP servers to use as channels. If the directory is already open, this must match its list, or the request fails with a `500`.   |
 
@@ -60,7 +62,9 @@ Besides carrying events, the stream tells the server you're still around:
 - As long as your stream is open, the workspace stays open.
 - If your stream drops, you have 10 seconds to reconnect before the server stops
   counting you. `CRUSH_SERVER_DETACH_GRACE` changes this (see
-  [Options](/server/configuration#options)).
+  [Options](/server/configuration#options)). Reconnect with the last event ID
+  you got to pick up the events you missed (see
+  [Resuming a stream](/server/api/events#resuming-a-stream)).
 - Once nobody is left, the workspace closes, and that cancels whatever the agent
   is doing in it.
 

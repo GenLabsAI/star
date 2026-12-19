@@ -7,7 +7,7 @@ If a rule is missing, the run stops and changes nothing.
 
 ## State
 
-last-synced-upstream: 1f4dbf7ff792ddc2eae22b9bb515bc2145b8d708
+last-synced-upstream: 4a8f66b80cc15a9000c534bbfc27e5a5b4fe94c7
 
 The script rewrites the line above after a merge that builds and passes the
 tests. Do not edit it by hand.

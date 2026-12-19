@@ -54,7 +54,7 @@ func TestViewSymlinkOutsideWorkingDirAsksPermission(t *testing.T) {
 
 	for _, filePath := range []string{"leak.txt", filepath.Join("dir", "secret.txt")} {
 		perms := testutil.NewRecordingPermissionService(false)
-		tool := NewViewTool(nil, perms, mockFileTracker{}, nil, workingDir)
+		tool := NewViewTool(nil, perms, mockFileTracker{}, nil, workingDir, 0)
 
 		resp := runToolForTest(t, tool, ViewToolName, ViewParams{FilePath: filePath, Offset: 2, Limit: 3})
 		require.Equal(t, NewPermissionDeniedResponse(t.Context()), resp, filePath)
@@ -71,7 +71,7 @@ func TestViewSymlinkOutsideWorkingDirAsksPermission(t *testing.T) {
 		require.Equal(t, secret, reqs[0].GrantKey, filePath)
 
 		// Granted, the same range does show the sentinel.
-		granted := NewViewTool(nil, testutil.NewRecordingPermissionService(true), mockFileTracker{}, nil, workingDir)
+		granted := NewViewTool(nil, testutil.NewRecordingPermissionService(true), mockFileTracker{}, nil, workingDir, 0)
 		resp = runToolForTest(t, granted, ViewToolName, ViewParams{FilePath: filePath, Offset: 2, Limit: 3})
 		require.Contains(t, resp.Content, "SECRET", filePath)
 	}
@@ -86,7 +86,7 @@ func TestViewInsideWorkingDirDoesNotAskPermission(t *testing.T) {
 	require.NoError(t, os.Symlink(file, filepath.Join(workingDir, "link.txt")))
 
 	perms := testutil.NewRecordingPermissionService(false)
-	tool := NewViewTool(nil, perms, mockFileTracker{}, nil, workingDir)
+	tool := NewViewTool(nil, perms, mockFileTracker{}, nil, workingDir, 0)
 
 	resp := runToolForTest(t, tool, ViewToolName, ViewParams{FilePath: "link.txt"})
 	require.Contains(t, resp.Content, "hello")
@@ -102,7 +102,7 @@ func TestViewSkillsRootSkipsPermission(t *testing.T) {
 	require.NoError(t, os.WriteFile(skillFile, []byte("skill body"), 0o644))
 
 	perms := testutil.NewRecordingPermissionService(false)
-	tool := NewViewTool(nil, perms, mockFileTracker{}, nil, workingDir, outside)
+	tool := NewViewTool(nil, perms, mockFileTracker{}, nil, workingDir, 0, outside)
 	resp := runToolForTest(t, tool, ViewToolName, ViewParams{FilePath: skillFile})
 	require.Contains(t, resp.Content, "skill body")
 	require.Empty(t, perms.Requests())
@@ -237,9 +237,9 @@ func TestDownloadThroughSymlinkOutsideWorkingDir(t *testing.T) {
 			server := downloadServer(t, "PWNED")
 
 			perms := testutil.NewRecordingPermissionService(false)
-			tool := NewDownloadTool(perms, workingDir, server.Client())
-			params := DownloadParams{URL: server.URL, FilePath: "innocent.txt", Timeout: 5}
-			resp := runToolForTest(t, tool, DownloadToolName, params)
+			tool := NewFetchTool(perms, workingDir, server.Client())
+			params := FetchParams{URL: server.URL, FilePath: "innocent.txt", Timeout: 5}
+			resp := runToolForTest(t, tool, FetchToolName, params)
 			require.Equal(t, NewPermissionDeniedResponse(t.Context()), resp)
 
 			reqs := perms.Requests()
@@ -264,8 +264,8 @@ func TestDownloadThroughSymlinkOutsideWorkingDir(t *testing.T) {
 			// Granted, the download lands on the approved target and the
 			// link is left in place.
 			perms = testutil.NewRecordingPermissionService(true)
-			tool = NewDownloadTool(perms, workingDir, server.Client())
-			resp = runToolForTest(t, tool, DownloadToolName, params)
+			tool = NewFetchTool(perms, workingDir, server.Client())
+			resp = runToolForTest(t, tool, FetchToolName, params)
 			require.False(t, resp.IsError, resp.Content)
 			require.Contains(t, resp.Content, filepath.ToSlash(target))
 			data, err := os.ReadFile(target)
@@ -284,8 +284,8 @@ func TestDownloadInsideWorkingDirKeysOnFile(t *testing.T) {
 	workingDir, _ := containmentDirs(t)
 	server := downloadServer(t, "hello")
 	perms := testutil.NewRecordingPermissionService(true)
-	tool := NewDownloadTool(perms, workingDir, server.Client())
-	resp := runToolForTest(t, tool, DownloadToolName, DownloadParams{URL: server.URL, FilePath: filepath.Join("sub", "new.txt")})
+	tool := NewFetchTool(perms, workingDir, server.Client())
+	resp := runToolForTest(t, tool, FetchToolName, FetchParams{URL: server.URL, FilePath: filepath.Join("sub", "new.txt")})
 	require.False(t, resp.IsError, resp.Content)
 	require.Contains(t, resp.Content, "sub/new.txt")
 
@@ -321,8 +321,8 @@ func TestDownloadPastSearchOnlyAncestor(t *testing.T) {
 
 	server := downloadServer(t, "hello")
 	perms := testutil.NewRecordingPermissionService(true)
-	tool := NewDownloadTool(perms, workingDir, server.Client())
-	resp := runToolForTest(t, tool, DownloadToolName, DownloadParams{URL: server.URL, FilePath: filepath.Join("inner", "new", "file.txt")})
+	tool := NewFetchTool(perms, workingDir, server.Client())
+	resp := runToolForTest(t, tool, FetchToolName, FetchParams{URL: server.URL, FilePath: filepath.Join("inner", "new", "file.txt")})
 	require.False(t, resp.IsError, resp.Content)
 
 	target := filepath.Join(inner, "new", "file.txt")
@@ -347,8 +347,8 @@ func TestDownloadIntoSymlinkedWorkingDir(t *testing.T) {
 
 	server := downloadServer(t, "hello")
 	perms := testutil.NewRecordingPermissionService(true)
-	tool := NewDownloadTool(perms, workingDir, server.Client())
-	resp := runToolForTest(t, tool, DownloadToolName, DownloadParams{URL: server.URL, FilePath: filepath.Join("sub", "file.txt")})
+	tool := NewFetchTool(perms, workingDir, server.Client())
+	resp := runToolForTest(t, tool, FetchToolName, FetchParams{URL: server.URL, FilePath: filepath.Join("sub", "file.txt")})
 	require.False(t, resp.IsError, resp.Content)
 	require.Contains(t, resp.Content, "sub/file.txt")
 
@@ -442,8 +442,8 @@ func TestDownloadRefusesDestinationSwappedForSymlink(t *testing.T) {
 			t.Cleanup(server.Close)
 
 			perms := testutil.NewRecordingPermissionService(true)
-			tool := NewDownloadTool(perms, workingDir, server.Client())
-			resp := runToolForTest(t, tool, DownloadToolName, DownloadParams{URL: server.URL, FilePath: tt.filePath})
+			tool := NewFetchTool(perms, workingDir, server.Client())
+			resp := runToolForTest(t, tool, FetchToolName, FetchParams{URL: server.URL, FilePath: tt.filePath})
 			require.NoError(t, <-swapErr)
 			require.Len(t, perms.Requests(), 1)
 
@@ -474,11 +474,9 @@ func TestEditAndMultiEditCreateThroughDanglingSymlinkOutsideWorkingDir(t *testin
 		workingDir:  workingDir,
 		root:        fsext.NewRoot(workingDir),
 	}
-	_, err := createNewFile(edit, link, "PWNED", fantasy.ToolCall{ID: "call"})
+	_, err := createFile(edit, link, []MultiEditOperation{{NewString: "PWNED"}}, fantasy.ToolCall{ID: "call"})
 	require.NoError(t, err)
-
-	params := MultiEditParams{FilePath: link, Edits: []MultiEditOperation{{OldString: "", NewString: "PWNED"}}}
-	_, err = processMultiEditWithCreation(edit, params, fantasy.ToolCall{ID: "call"})
+	_, err = createFile(edit, link, []MultiEditOperation{{NewString: "PWNED"}, {OldString: "PWNED", NewString: "OWNED"}}, fantasy.ToolCall{ID: "call"})
 	require.NoError(t, err)
 
 	reqs := perms.Requests()
@@ -487,7 +485,7 @@ func TestEditAndMultiEditCreateThroughDanglingSymlinkOutsideWorkingDir(t *testin
 	require.Equal(t, target, reqs[0].Params.(EditPermissionsParams).FilePath)
 	require.Equal(t, "Create file "+target, reqs[0].Description)
 	require.Equal(t, target, reqs[1].Path)
-	require.Equal(t, target, reqs[1].Params.(MultiEditPermissionsParams).FilePath)
+	require.Equal(t, target, reqs[1].Params.(EditPermissionsParams).FilePath)
 	require.Contains(t, reqs[1].Description, target)
 	_, err = os.Stat(target)
 	require.True(t, os.IsNotExist(err), "denied edit created the target")

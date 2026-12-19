@@ -160,7 +160,7 @@ func (a *Agent) NewSession(ctx context.Context, params acp.NewSessionRequest) (a
 	// Create and start the event sink to stream updates to this session.
 	// Use a background context since the sink needs to outlive the NewSession
 	// request.
-	sink := NewSink(context.Background(), a.conn, sess.ID, a.app.Store())
+	sink := NewSink(context.Background(), a.conn, sess.ID, a.app.Store(), a.app.MCPManager)
 	sink.Start(a.app.Messages, a.app.Permissions, a.app.Sessions)
 	a.sinks.Set(sess.ID, sink)
 	a.announcePresence(sess.ID)
@@ -197,7 +197,7 @@ func (a *Agent) LoadSession(ctx context.Context, params acp.LoadSessionRequest) 
 	}
 
 	// Create and start the event sink for future updates.
-	sink := NewSink(context.Background(), a.conn, session.ID, a.app.Store())
+	sink := NewSink(context.Background(), a.conn, session.ID, a.app.Store(), a.app.MCPManager)
 	sink.Start(a.app.Messages, a.app.Permissions, a.app.Sessions)
 	a.sinks.Set(session.ID, sink)
 	a.announcePresence(session.ID)

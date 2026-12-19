@@ -29,6 +29,8 @@ Boolean Keys:
                                  git configuration (default true)
   save-plans                     save finished plans to .crush/plans
                                  (default true)
+  compact-prompt                 use the compact coder prompt; false restores
+                                 the full one (default true)
   redact-secrets                 hide API keys, tokens, and passwords from
                                  the model (default true)
   cache-warming                  keep the prompt cache warm during long tool
@@ -82,6 +84,8 @@ List Keys:
   global-skill-path string        replace the default global skill
                                    directories (repeatable)
   disable-skill string            hide a skill from the agent
+  enable-tool string              give the agent an opt-in tool (the LSP
+                                   refactoring and lookup tools)
 ```
 
 <code-group>
@@ -145,6 +149,7 @@ Option keys are kebab-case in `crushrc` and snake_case under `options` in
 | `option pinentry-integrated`         | `options.pinentry_integrated`               |
 | `option save-plans`                 | `options.save_plans`                        |
 | `option redact-secrets`              | `options.redact_secrets`                    |
+| `option compact-prompt`             | `options.compact_prompt`                    |
 | `option cache-warming`               | `options.cache_warming`                     |
 | `option metrics false`               | `options.disable_metrics: true`             |
 | `option auto-summarize false`        | `options.disable_auto_summarize: true`      |
@@ -171,6 +176,7 @@ Option keys are kebab-case in `crushrc` and snake_case under `options` in
 | `option skill-path`                  | `options.skills_paths`                      |
 | `option global-skill-path`           | `options.global_skills_paths`               |
 | `option disable-skill`               | `options.disabled_skills`                   |
+| `option enable-tool`                 | `options.enabled_tools`                     |
 | `option prompt <name> <path>`        | `options.prompts.<name>`                    |
 | `option ui compact`                  | `options.tui.compact_mode`                  |
 | `option ui diff`                     | `options.tui.diff_mode`                     |
@@ -178,6 +184,7 @@ Option keys are kebab-case in `crushrc` and snake_case under `options` in
 | `option ui mouse`                    | `options.tui.mouse`                         |
 | `option ui nerd-fonts`               | `options.tui.nerd_fonts`                    |
 | `option ui key-glyphs`               | `options.tui.key_glyphs`                    |
+| `option ui images`                   | `options.tui.images`                        |
 | `option ui scrollbar`                | `options.tui.scrollbar`                     |
 | `option ui exit-banner`              | `options.tui.exit_banner`                   |
 | `option ui timestamps`               | `options.tui.timestamps`                    |
@@ -263,6 +270,7 @@ Available Keys:
   skill-path            clear additional skill directories
   global-skill-path     restore the default global skill directories
   disable-skill         clear disabled skill names
+  enable-tool           clear enabled opt-in tools
 ```
 
 `option reset` is most useful after a `source`, to drop values a shared base
@@ -371,6 +379,9 @@ Available Keys:
                                 Font is installed but not used by the terminal
   key-glyphs bool               show ctrl, alt, and shift as glyphs (⌃ ⌥ ⇧)
                                 in key hints (default: false)
+  images bool                   show pictures the agent views (default
+                                true); terminals without graphics get
+                                colored half blocks
   scrollbar string              control chat scrollbar visibility: default,
                                 always, or never
   exit-banner default|compact|none
@@ -394,6 +405,7 @@ option ui transparent true
 option ui mouse false
 option ui nerd-fonts false
 option ui key-glyphs false
+option ui images false
 option ui scrollbar always
 option ui exit-banner compact
 option ui timestamps 12h
@@ -411,6 +423,7 @@ option ui completions-max-items 200
       "mouse": false,
       "nerd_fonts": false,
       "key_glyphs": false,
+      "images": false,
       "scrollbar": "always",
       "exit_banner": "compact",
       "timestamps": "12h",

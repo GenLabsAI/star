@@ -205,6 +205,9 @@ func (c *ProviderConfig) ToProvider() catwalk.Provider {
 }
 
 func (c *ProviderConfig) SetupGitHubCopilot() {
+	if c.ExtraHeaders == nil {
+		c.ExtraHeaders = make(map[string]string)
+	}
 	maps.Copy(c.ExtraHeaders, copilot.Headers())
 }
 
@@ -223,6 +226,19 @@ func (c *ProviderConfig) HasAPIKey(resolver VariableResolver) bool {
 // declared in its config rather than a static API key.
 func (c *ProviderConfig) UsesOAuth() bool {
 	return c != nil && c.Auth.IsOAuth()
+}
+
+// redacted returns a copy of c with its credentials replaced; Auth is kept because clients run the sign-in flow themselves.
+func (c ProviderConfig) redacted() ProviderConfig {
+	c.APIKey = oauth.RedactSecret(c.APIKey)
+	c.OAuthToken = c.OAuthToken.Redacted()
+	c.ExtraHeaders = redactMap(c.ExtraHeaders)
+	if c.Catalog != nil {
+		catalog := *c.Catalog
+		catalog.Headers = redactMap(catalog.Headers)
+		c.Catalog = &catalog
+	}
+	return c
 }
 
 type MCPType string
@@ -346,6 +362,15 @@ func (m MCPConfig) isOrphanedToken() bool {
 	return m.Type == "" && m.Command == "" && m.URL == "" && m.OAuthToken != nil
 }
 
+// redacted returns a copy of m with its secrets replaced.
+func (m MCPConfig) redacted() MCPConfig {
+	m.Env = redactMap(m.Env)
+	m.Headers = redactMap(m.Headers)
+	m.OAuthClientSecret = oauth.RedactSecret(m.OAuthClientSecret)
+	m.OAuthToken = m.OAuthToken.Redacted()
+	return m
+}
+
 type LSPConfig struct {
 	Disabled    bool              `json:"disabled,omitempty" jsonschema:"description=Whether this LSP server is disabled,default=false"`
 	Command     string            `json:"command,omitempty" jsonschema:"description=Command to execute for the LSP server,example=gopls"`
@@ -356,6 +381,12 @@ type LSPConfig struct {
 	InitOptions map[string]any    `json:"init_options,omitempty" jsonschema:"description=Initialization options passed to the LSP server during initialize request"`
 	Options     map[string]any    `json:"options,omitempty" jsonschema:"description=LSP server-specific settings passed during initialization"`
 	Timeout     int               `json:"timeout,omitempty" jsonschema:"description=Timeout in seconds for LSP server initialization,default=30,example=60,example=120"`
+}
+
+// redacted returns a copy of l with its environment values replaced.
+func (l LSPConfig) redacted() LSPConfig {
+	l.Env = redactMap(l.Env)
+	return l
 }
 
 // CompactionOptions controls how a long session is compressed to fit its
@@ -392,6 +423,7 @@ type TUIOptions struct {
 	KeyGlyphs   *bool           `json:"key_glyphs,omitempty" jsonschema:"description=Show ctrl\\, alt\\, and shift as glyphs (⌃ ⌥ ⇧) in key hints (off by default)"`
 	ExitBanner  ExitBanner      `json:"exit_banner,omitempty" jsonschema:"description=Exit banner style after quitting Crush,enum=default,enum=compact,enum=none,default=default"`
 	Timestamps  TimestampFormat `json:"timestamps,omitempty" jsonschema:"description=Completion timestamp format. Off hides the timestamp.,enum=12h,enum=24h,enum=off,default=24h"`
+	Images      *bool           `json:"images,omitempty" jsonschema:"description=Show pictures the agent views in the TUI. Terminals without graphics support get colored half blocks,default=true"`
 }
 
 // IsTransparent reports whether the TUI draws a transparent background. The
@@ -399,6 +431,12 @@ type TUIOptions struct {
 // without unwrapping either.
 func (t *TUIOptions) IsTransparent() bool {
 	return t != nil && t.Transparent != nil && *t.Transparent
+}
+
+// ImagesEnabled reports whether the TUI shows pictures. The nil receiver and
+// the unset pointer both mean enabled.
+func (t *TUIOptions) ImagesEnabled() bool {
+	return t == nil || t.Images == nil || *t.Images
 }
 
 // DefaultScrollSpeed is the wheel-to-lines multiplier used when the user has
@@ -552,6 +590,7 @@ type Options struct {
 	// verbatim. After defaulting the stored value is always absolute.
 	DataDirectory             string       `json:"data_directory,omitempty" jsonschema:"description=Directory for storing application data. Relative paths are resolved against the working directory; absolute paths are used as-is.,default=.crush,example=.crush"`
 	DisabledTools             []string     `json:"disabled_tools,omitempty" jsonschema:"description=List of built-in tools to disable and hide from the agent,example=bash,example=sourcegraph"`
+	EnabledTools              []string     `json:"enabled_tools,omitempty" jsonschema:"description=Opt-in built-in tools to give the agent. Only the LSP refactoring and lookup tools are opt-in.,example=lsp_rename,example=lsp_replace_symbol"`
 	DisableProviderAutoUpdate bool         `json:"disable_provider_auto_update,omitempty" jsonschema:"description=Disable providers auto-update,default=false"`
 	DisableSubagents          bool         `json:"disable_subagents,omitempty" jsonschema:"description=Prevent agents from starting subagents. Removes the agent\\, agent_dispatch\\, agent_send\\, agent_status\\, agent_stop\\, and agentic_fetch tools,default=false"`
 	DisableDefaultProviders   bool         `json:"disable_default_providers,omitempty" jsonschema:"description=Ignore all default/embedded providers. When enabled\\, providers must be fully specified in the config file with base_url\\, models\\, and api_key - no merging with defaults occurs,default=false"`
@@ -578,6 +617,7 @@ type Options struct {
 	CacheWarming         bool                 `json:"cache_warming,omitempty" jsonschema:"description=Keep the provider prompt cache warm while a tool runs for a long time by sending small background requests,default=false"`
 	CacheWarmingInterval *int                 `json:"cache_warming_interval,omitempty" jsonschema:"description=Seconds a tool must run before each cache warming request. Keep it below the provider's cache lifetime.,default=240,example=240,example=3000"`
 	SavePlans            *bool                `json:"save_plans,omitempty" jsonschema:"description=Save each finished plan from the plan agent as a Markdown file in .crush/plans,default=true"`
+	CompactPrompt        *bool                `json:"compact_prompt,omitempty" jsonschema:"description=Use the compact coder system prompt\\, which keeps the core rules and drops the extended guidance to save context on every request. Models with a context window of 64K tokens or less also go without a few optional tools. Set to false for the full prompt.,default=true"`
 	DefaultMode          DefaultMode          `json:"default_mode,omitempty" jsonschema:"description=Named mode Crush starts in. plan starts the planning agent\\, sysadmin blocks nothing\\, yeehaw runs unattended. Star never asks for permission in any mode; use permission hooks to refuse a call.,enum=plan,enum=sysadmin,enum=yeehaw"`
 }
 
@@ -719,6 +759,13 @@ func (o *Options) GetPinentryIntegrated() bool {
 // by default.
 func (o *Options) GetSavePlans() bool {
 	return o == nil || o.SavePlans == nil || *o.SavePlans
+}
+
+// UseCompactPrompt reports whether the coder prompt is the compact one: the
+// core rules without the extended guidance. It is the default; setting
+// compact_prompt to false restores the full prompt.
+func (o *Options) UseCompactPrompt() bool {
+	return o == nil || o.CompactPrompt == nil || *o.CompactPrompt
 }
 
 // GetPinentryCacheTimeout returns how long an entered GPG passphrase may
@@ -1084,6 +1131,12 @@ type CustomToolConfig struct {
 	Source string `json:"source,omitempty" jsonschema:"-"`
 }
 
+// redacted returns a copy of t with its environment values replaced.
+func (t CustomToolConfig) redacted() CustomToolConfig {
+	t.Env = redactMap(t.Env)
+	return t
+}
+
 // CustomToolAction is one operation of a custom tool with actions.
 type CustomToolAction struct {
 	// Description tells the model what the action does.
@@ -1422,16 +1475,12 @@ func allToolNames() []string {
 		"bash",
 		"browser",
 		"crush_info",
-		"crush_logs",
 		"enter_plan_mode",
 		"exit_plan_mode",
 		"job_output",
 		"job_kill",
-		"job_list",
 		"terminal",
-		"download",
 		"edit",
-		"multiedit",
 		"lsp_diagnostics",
 		"lsp_references",
 		"lsp_restart",
@@ -1463,6 +1512,22 @@ func allToolNames() []string {
 	}
 }
 
+// optInToolNames are built-in tools left out unless enabled_tools names
+// them. Real sessions call them rarely and they fail often, so most agents
+// would pay for their descriptions on every request without using them.
+var optInToolNames = []string{
+	"lsp_call_hierarchy",
+	"lsp_definition",
+	"lsp_references",
+	"lsp_rename",
+	"lsp_replace_symbol",
+	"lsp_restart",
+	"lsp_symbols",
+}
+
+// OptInToolNames returns the built-in tools enabled_tools can turn on.
+func OptInToolNames() []string { return slices.Clone(optInToolNames) }
+
 // subagentToolNames are the tools that start or manage subagents.
 var subagentToolNames = []string{"agent", "agent_dispatch", "agent_send", "agent_status", "agent_stop", "agentic_fetch"}
 
@@ -1481,9 +1546,8 @@ func resolveReadOnlyTools(tools []string) []string {
 }
 
 func resolvePlanTools(tools []string) []string {
-	// The read-only LSP lookups mirror the task agent's tool set: planning
-	// needs symbol navigation just as much as research does. Both
-	// delegation styles are listed; the coordinator keeps whichever one
+	// The read-only LSP lookups apply only when enabled_tools turns them on.
+	// Both delegation styles are listed; the coordinator keeps whichever one
 	// suits the run mode.
 	planTools := []string{
 		"agent",
@@ -1524,10 +1588,11 @@ func filterSlice(data []string, mask []string, include bool) []string {
 }
 
 func (c *Config) SetupAgents() {
-	disabled := c.Options.DisabledTools
+	disabled := slices.Clone(c.Options.DisabledTools)
 	if c.Options.DisableSubagents {
-		disabled = append(slices.Clone(disabled), subagentToolNames...)
+		disabled = append(disabled, subagentToolNames...)
 	}
+	disabled = append(disabled, filterSlice(optInToolNames, c.Options.EnabledTools, false)...)
 	// Custom tools join the coder's list only: the task and plan agents
 	// filter to fixed read-only sets, so they never see them.
 	allowedTools := resolveAllowedTools(append(allToolNames(), c.enabledCustomToolNames()...), disabled)
@@ -1584,18 +1649,20 @@ func (c *ProviderConfig) TestConnection(resolver VariableResolver) error {
 		testURL    = ""
 		headers    = make(map[string]string)
 		apiKey, _  = resolver.ResolveValue(c.APIKey)
+		baseURL, _ = resolver.ResolveValue(c.BaseURL)
+		// Only rejections count as failures, for providers whose test
+		// endpoint may not exist for a valid key.
+		authOnly = providerID == catwalk.InferenceProviderZAI
+		// Probe chat completions with an empty body when the models endpoint
+		// answers 200, because some providers serve it without checking the
+		// key. They reject a bad key with 401 before looking at the body.
+		probeCompletions = false
 	)
+	baseURL = strings.TrimRight(baseURL, "/")
 
 	switch providerID {
 	case catwalk.InferenceProviderMiniMax, catwalk.InferenceProviderMiniMaxChina:
 		// NOTE: MiniMax has no good endpoint we can use to validate the API key.
-		return nil
-	case catwalk.InferenceProviderAlibabaSingapore:
-		// NOTE: Alibaba has no good endpoint we can use to validate the API key.
-		// Let's at least check the pattern.
-		if !strings.HasPrefix(apiKey, "sk-") {
-			return fmt.Errorf("invalid API key format for provider %s", c.ID)
-		}
 		return nil
 	case catwalk.InferenceProviderBedrock, catwalk.InferenceProviderBedrockEurope:
 		// NOTE: Bedrock has a `/foundation-models` endpoint that we could in
@@ -1605,16 +1672,15 @@ func (c *ProviderConfig) TestConnection(resolver VariableResolver) error {
 			return nil
 		}
 		return errors.New("not a valid bedrock api key")
-	case catwalk.InferenceProviderVercel:
-		// NOTE: Vercel does not validate API keys on the `/models` endpoint.
-		if strings.HasPrefix(apiKey, "vck_") { // Vercel API keys
-			return nil
-		}
-		return errors.New("not a valid vercel api key")
 	case catwalk.InferenceProviderGemini:
-		baseURL, _ := resolver.ResolveValue(c.BaseURL)
 		baseURL = cmp.Or(baseURL, "https://generativelanguage.googleapis.com")
 		testURL = baseURL + "/v1beta/models?key=" + url.QueryEscape(apiKey)
+	case catwalk.InferenceProviderAzure:
+		// The endpoint may be the bare resource URL, where /models does not
+		// exist, but Azure still rejects a bad key there.
+		testURL = baseURL + "/models"
+		headers["api-key"] = apiKey
+		authOnly = true
 	}
 
 	if testURL == "" {
@@ -1622,61 +1688,68 @@ func (c *ProviderConfig) TestConnection(resolver VariableResolver) error {
 		// describes the API format the provider speaks.
 		switch c.Type {
 		case catwalk.TypeMessages:
-			baseURL, _ := resolver.ResolveValue(c.BaseURL)
 			baseURL = cmp.Or(baseURL, "https://api.anthropic.com")
-
 			testURL = baseURL + "/v1/models"
-
 			headers["x-api-key"] = apiKey
 			headers["anthropic-version"] = "2023-06-01"
 		default:
 			// Completions, responses, and custom provider types all expose
 			// an OpenAI-style /models endpoint.
-			baseURL, _ := resolver.ResolveValue(c.BaseURL)
 			baseURL = cmp.Or(baseURL, "https://api.openai.com/v1")
-
 			if providerID == catwalk.InferenceProviderOpenRouter {
 				testURL = baseURL + "/credits"
 			} else {
 				testURL = baseURL + "/models"
+				probeCompletions = true
 			}
-
 			headers["Authorization"] = "Bearer " + apiKey
 		}
 	}
 
+	status, err := c.testRequest(http.MethodGet, testURL, headers, "")
+	if err != nil {
+		return err
+	}
+	if status == http.StatusOK && probeCompletions {
+		headers["Content-Type"] = "application/json"
+		status, err = c.testRequest(http.MethodPost, baseURL+"/chat/completions", headers, "{}")
+		if err != nil {
+			return err
+		}
+		authOnly = true
+	}
+
+	rejected := status == http.StatusUnauthorized || status == http.StatusForbidden
+	if rejected || (!authOnly && status != http.StatusOK) {
+		return fmt.Errorf("failed to connect to provider %s: %s", c.ID, http.StatusText(status))
+	}
+	return nil
+}
+
+// testConnectionClient has its own transport, so nothing else that closes the shared default transport's idle connections can break a check mid-request.
+var testConnectionClient = &http.Client{Transport: http.DefaultTransport.(*http.Transport).Clone()}
+
+func (c *ProviderConfig) testRequest(method, testURL string, headers map[string]string, body string) (int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	client := &http.Client{}
-	req, err := http.NewRequestWithContext(ctx, "GET", testURL, nil)
+	req, err := http.NewRequestWithContext(ctx, method, testURL, strings.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("failed to create request for provider %s: %w", c.ID, err)
-	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
+		return 0, fmt.Errorf("failed to create request for provider %s: %w", c.ID, err)
 	}
 	for k, v := range c.ExtraHeaders {
 		req.Header.Set(k, v)
 	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 
-	resp, err := client.Do(req)
+	resp, err := testConnectionClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("failed to create request for provider %s: %w", c.ID, err)
+		return 0, fmt.Errorf("failed to reach provider %s: %w", c.ID, err)
 	}
 	defer resp.Body.Close()
-
-	switch providerID {
-	case catwalk.InferenceProviderZAI:
-		if resp.StatusCode == http.StatusUnauthorized {
-			return fmt.Errorf("failed to connect to provider %s: %s", c.ID, resp.Status)
-		}
-	default:
-		if resp.StatusCode != http.StatusOK {
-			return fmt.Errorf("failed to connect to provider %s: %s", c.ID, resp.Status)
-		}
-	}
-	return nil
+	return resp.StatusCode, nil
 }
 
 // resolveEnvs expands every value in envs through the given resolver

@@ -401,7 +401,7 @@ func TestPathDedupe_FullCreate(t *testing.T) {
 	cwd := t.TempDir()
 	dataDir := t.TempDir()
 
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 	b.SetCreateGrace(2 * time.Second)
 	t.Cleanup(func() { drainBackend(t, b) })
 
@@ -437,7 +437,7 @@ func TestPathDedupe_DifferentPaths_DifferentWorkspaces(t *testing.T) {
 	dataA := t.TempDir()
 	dataB := t.TempDir()
 
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 	b.SetCreateGrace(2 * time.Second)
 	t.Cleanup(func() { drainBackend(t, b) })
 
@@ -461,7 +461,7 @@ func TestPathDedupe_FirstWinsKeepsOriginalEnv(t *testing.T) {
 	cwd := t.TempDir()
 	dataDir := t.TempDir()
 
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 	b.SetCreateGrace(2 * time.Second)
 	t.Cleanup(func() { drainBackend(t, b) })
 
@@ -504,7 +504,7 @@ func TestCreateWorkspace_DefaultMode(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 	b.SetCreateGrace(2 * time.Second)
 	t.Cleanup(func() { drainBackend(t, b) })
 
@@ -541,7 +541,7 @@ func TestPathDedupe_Symlink(t *testing.T) {
 	require.NoError(t, os.Symlink(real, link))
 	dataDir := t.TempDir()
 
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 	b.SetCreateGrace(2 * time.Second)
 	t.Cleanup(func() { drainBackend(t, b) })
 
@@ -563,7 +563,7 @@ func TestCreateWorkspace_IdempotentSameClient(t *testing.T) {
 
 	cwd := t.TempDir()
 	dataDir := t.TempDir()
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 	b.SetCreateGrace(2 * time.Second)
 	t.Cleanup(func() { drainBackend(t, b) })
 
@@ -591,8 +591,8 @@ func TestPathDedupe_ParallelCreates(t *testing.T) {
 	cwd := t.TempDir()
 	dataDir := t.TempDir()
 
-	b := New(context.Background(), nil, func() {})
-	b.SetCreateGrace(60 * time.Second)
+	b := New(context.Background(), nil, "", func() {})
+	b.SetCreateGrace(2 * time.Second)
 	t.Cleanup(func() { drainBackend(t, b) })
 
 	cidA := uuid.New().String()
@@ -640,7 +640,7 @@ func TestPathDedupe_CaseVariant(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "proj")); err != nil {
 		t.Skip("case-sensitive filesystem")
 	}
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 	b.SetCreateGrace(2 * time.Second)
 	t.Cleanup(func() { drainBackend(t, b) })
 
@@ -656,7 +656,7 @@ func TestPathDedupe_CaseVariant(t *testing.T) {
 func TestCreateWorkspace_RejectsBadClientID(t *testing.T) {
 	t.Parallel()
 
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 
 	_, _, err := b.CreateWorkspace(protoWS(t.TempDir(), t.TempDir(), ""))
 	require.ErrorIs(t, err, ErrInvalidClientID)
@@ -664,12 +664,23 @@ func TestCreateWorkspace_RejectsBadClientID(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalidClientID)
 }
 
+func TestCreateWorkspace_RejectsUnknownPermissionMode(t *testing.T) {
+	t.Parallel()
+
+	b := New(context.Background(), nil, "", func() {})
+	args := protoWS(t.TempDir(), t.TempDir(), uuid.NewString())
+	args.PermissionMode = "bogus"
+
+	_, _, err := b.CreateWorkspace(args)
+	require.ErrorIs(t, err, proto.ErrInvalidPermissionMode)
+}
+
 // TestCreateWorkspace_RejectsMissingDirectory guards against a mistyped
 // path quietly opening, and creating, an empty workspace.
 func TestCreateWorkspace_RejectsMissingDirectory(t *testing.T) {
 	t.Parallel()
 
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 	root := t.TempDir()
 
 	missing := filepath.Join(root, "missing")
@@ -749,41 +760,30 @@ func xdgIsolated(t *testing.T) {
 }
 
 // TestFirstWinsMismatch_LogsOnFlagDifferences verifies that the
-// debug mismatch line is emitted when Debug, DataDir, Env or a permission
-// mode other than the default differs between the first and second
-// CreateWorkspace at the same path, and that the existing workspace's Debug
-// flag is not overwritten. Star starts in the plain behaviour, so asking for a
-// named mode is a difference.
+// debug mismatch line is emitted when any of PermissionMode, Debug, DataDir,
+// or Env differs between the first and second CreateWorkspace at
+// the same path, and that the existing workspace's Debug flag is
+// not overwritten.
 func TestFirstWinsMismatch_LogsOnFlagDifferences(t *testing.T) {
 	tests := []struct {
-		name     string
-		mutate   func(*proto.Workspace)
-		mismatch bool
+		name   string
+		mutate func(*proto.Workspace)
 	}{
 		{
-			name:     "yeehaw",
-			mutate:   func(p *proto.Workspace) { p.PermissionMode = proto.WorkspacePermissionModeYeehaw },
-			mismatch: true,
+			name:   "yeehaw",
+			mutate: func(p *proto.Workspace) { p.PermissionMode = proto.WorkspacePermissionModeYeehaw },
 		},
 		{
-			name:     "sysadmin",
-			mutate:   func(p *proto.Workspace) { p.PermissionMode = proto.WorkspacePermissionModeSysadmin },
-			mismatch: true,
+			name:   "debug",
+			mutate: func(p *proto.Workspace) { p.Debug = true },
 		},
 		{
-			name:     "debug",
-			mutate:   func(p *proto.Workspace) { p.Debug = true },
-			mismatch: true,
+			name:   "datadir",
+			mutate: func(p *proto.Workspace) { p.DataDir = "" },
 		},
 		{
-			name:     "datadir",
-			mutate:   func(p *proto.Workspace) { p.DataDir = "" },
-			mismatch: true,
-		},
-		{
-			name:     "env",
-			mutate:   func(p *proto.Workspace) { p.Env = []string{"NEW=val"} },
-			mismatch: true,
+			name:   "env",
+			mutate: func(p *proto.Workspace) { p.Env = []string{"NEW=val"} },
 		},
 	}
 
@@ -794,7 +794,7 @@ func TestFirstWinsMismatch_LogsOnFlagDifferences(t *testing.T) {
 			dataDir := t.TempDir()
 
 			buf := captureDebugLogs(t)
-			b := New(context.Background(), nil, func() {})
+			b := New(context.Background(), nil, "", func() {})
 			b.SetCreateGrace(2 * time.Second)
 			t.Cleanup(func() { drainBackend(t, b) })
 
@@ -811,19 +811,11 @@ func TestFirstWinsMismatch_LogsOnFlagDifferences(t *testing.T) {
 			_, _, err = b.CreateWorkspace(argsB)
 			require.NoError(t, err)
 
-			if tc.mismatch {
-				require.Contains(
-					t, buf.String(),
-					"Workspace flag mismatch on duplicate create",
-					"expected debug log for mismatching %s", tc.name,
-				)
-			} else {
-				require.NotContains(
-					t, buf.String(),
-					"Workspace flag mismatch on duplicate create",
-					"%s is the mode the workspace already runs in", tc.name,
-				)
-			}
+			require.Contains(
+				t, buf.String(),
+				"Workspace flag mismatch on duplicate create",
+				"expected debug log for mismatching %s", tc.name,
+			)
 			require.NotContains(t, buf.String(), "hunter2", "env values must not be logged")
 			require.NotContains(t, buf.String(), "NEW=val", "env values must not be logged")
 			// Existing workspace's PermissionMode and Debug must not change.
@@ -841,7 +833,7 @@ func TestFirstWinsMismatch_NoLogWhenIdentical(t *testing.T) {
 	dataDir := t.TempDir()
 
 	buf := captureDebugLogs(t)
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 	b.SetCreateGrace(2 * time.Second)
 	t.Cleanup(func() { drainBackend(t, b) })
 
@@ -905,7 +897,7 @@ func TestChannelOptInBoundary_DuplicateCreate(t *testing.T) {
 			cwd := t.TempDir()
 			dataDir := t.TempDir()
 
-			b := New(context.Background(), nil, func() {})
+			b := New(context.Background(), nil, "", func() {})
 			b.SetCreateGrace(2 * time.Second)
 			t.Cleanup(func() { drainBackend(t, b) })
 
@@ -1816,7 +1808,7 @@ func TestRetireClient_RefusesLaterCreates(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 	t.Cleanup(func() { drainBackend(t, b) })
 
 	cid := newClientID(t)
@@ -1838,7 +1830,7 @@ func TestRetireClient_DuringPendingCreate(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 
-	b := New(context.Background(), nil, func() {})
+	b := New(context.Background(), nil, "", func() {})
 	t.Cleanup(func() { drainBackend(t, b) })
 
 	cid := newClientID(t)

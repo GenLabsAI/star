@@ -205,6 +205,12 @@ func (s *Session) HandleMsg(msg tea.Msg) Action {
 				s.sessionsMode = sessionsModeUpdating
 				s.setListItems(sessionsModeUpdating)
 			case key.Matches(msg, s.keyMap.Delete):
+				if s.selectedSessionItem() == nil {
+					break
+				}
+				if s.isCurrentSessionBusy() {
+					return ActionCmd{util.ReportWarn("Agent is busy, please wait...")}
+				}
 				s.sessionsMode = sessionsModeDeleting
 				s.setListItems(sessionsModeDeleting)
 			case key.Matches(msg, s.keyMap.Previous):
@@ -278,6 +284,19 @@ func (s *Session) HandleMsg(msg tea.Msg) Action {
 		}
 	case tea.MouseClickMsg:
 		return s.handleMouseClick(msg)
+	case tea.PasteMsg:
+		// Pasting only lands in the rename input; outside rename mode the
+		// paste is not this dialog's to handle.
+		if s.sessionsMode != sessionsModeUpdating {
+			break
+		}
+		item := s.list.SelectedItem()
+		if item == nil {
+			return nil
+		}
+		if sessionItem, ok := item.(*SessionItem); ok {
+			return sessionItem.HandleInput(msg)
+		}
 	}
 	return nil
 }
@@ -433,7 +452,7 @@ func (s *Session) confirmRenameSession() Action {
 	session := sessionItem.Session
 	session.Title = newTitle
 	s.updateSession(session)
-	return ActionCmd{s.updateSessionCmd(session)}
+	return ActionCmd{s.renameSessionCmd(session.ID, newTitle)}
 }
 
 func (s *Session) updateSession(session session.Session) {
@@ -445,9 +464,9 @@ func (s *Session) updateSession(session session.Session) {
 	}
 }
 
-func (s *Session) updateSessionCmd(session session.Session) tea.Cmd {
+func (s *Session) renameSessionCmd(id, title string) tea.Cmd {
 	return func() tea.Msg {
-		_, err := s.com.Workspace.SaveSession(context.TODO(), session)
+		_, err := s.com.Workspace.RenameSession(context.TODO(), id, title)
 		if err != nil {
 			return util.NewErrorMsg(err)
 		}

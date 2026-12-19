@@ -56,7 +56,7 @@ type e2eHarness struct {
 func (h *e2eHarness) installServer(t *testing.T) {
 	t.Helper()
 	srv := &Server{}
-	srv.backend = backend.New(context.Background(), nil, func() {
+	srv.backend = backend.New(context.Background(), nil, "", func() {
 		h.shutdownHit.Store(true)
 	})
 	srv.installHandler()
@@ -265,6 +265,12 @@ func decodeSSEEnvelope(p pubsub.Payload) (any, bool) {
 		return e, true
 	case pubsub.PayloadTypeHostTheme:
 		var e pubsub.Event[proto.HostThemeState]
+		if err := json.Unmarshal(p.Payload, &e); err != nil {
+			return nil, false
+		}
+		return e, true
+	case pubsub.PayloadTypeSSHPromptRequest:
+		var e pubsub.Event[proto.SSHPromptRequest]
 		if err := json.Unmarshal(p.Payload, &e); err != nil {
 			return nil, false
 		}

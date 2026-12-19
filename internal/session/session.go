@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -17,6 +18,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/zeebo/xxh3"
 )
+
+// ErrNotFound is returned when a session does not exist.
+var ErrNotFound = errors.New("session not found")
+
+// ErrEmptyTitle is returned when renaming a session to a blank title.
+var ErrEmptyTitle = errors.New("title is required")
 
 type TodoStatus string
 
@@ -89,7 +96,7 @@ type Service interface {
 	Save(ctx context.Context, session Session) (Session, error)
 	SetChannel(ctx context.Context, sessionID, channel string) (Session, error)
 	UpdateTitleAndUsage(ctx context.Context, sessionID, title string, promptTokens, completionTokens int64, cost float64) error
-	Rename(ctx context.Context, id string, title string) error
+	Rename(ctx context.Context, id string, title string) (Session, error)
 	Delete(ctx context.Context, id string) error
 	// Close stops the reclaiming of deleted sessions' space that is still
 	// pending, and waits for one in progress. The database must stay open
@@ -397,8 +404,11 @@ func (s *service) reclaimLocked(ctx context.Context) {
 
 func (s *service) Get(ctx context.Context, id string) (Session, error) {
 	dbSession, err := s.q.GetSessionByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Session{}, fmt.Errorf("%w: %w", ErrNotFound, err)
+	}
 	if err != nil {
-		return Session{}, err
+		return Session{}, notFound(err)
 	}
 	session := s.fromDBItem(dbSession)
 	s.applyEstimatedUsageState(&session)
@@ -492,17 +502,39 @@ func (s *service) UpdateTitleAndUsage(ctx context.Context, sessionID, title stri
 	return nil
 }
 
+// ValidateTitle returns ErrEmptyTitle if title is empty or only whitespace.
+func ValidateTitle(title string) error {
+	if strings.TrimSpace(title) == "" {
+		return ErrEmptyTitle
+	}
+	return nil
+}
+
 // Rename updates only the title of a session without touching updated_at or
 // usage fields.
-func (s *service) Rename(ctx context.Context, id string, title string) error {
-	if err := s.q.RenameSession(ctx, db.RenameSessionParams{
+func (s *service) Rename(ctx context.Context, id string, title string) (Session, error) {
+	if err := ValidateTitle(title); err != nil {
+		return Session{}, err
+	}
+	dbSession, err := s.q.RenameSession(ctx, db.RenameSessionParams{
 		ID:    id,
 		Title: title,
-	}); err != nil {
-		return err
+	})
+	if err != nil {
+		return Session{}, notFound(err)
 	}
-	s.publishSessionUpdate(ctx, id)
-	return nil
+	session := s.fromDBItem(dbSession)
+	s.applyEstimatedUsageState(&session)
+	s.Publish(pubsub.UpdatedEvent, session)
+	return session, nil
+}
+
+// notFound wraps sql.ErrNoRows so it also matches [ErrNotFound].
+func notFound(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: %w", ErrNotFound, err)
+	}
+	return err
 }
 
 func (s *service) List(ctx context.Context) ([]Session, error) {

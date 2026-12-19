@@ -70,7 +70,8 @@ func TestBashTool_DefaultAutoBackgroundThreshold(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &meta))
 	require.False(t, meta.Background)
 	require.Empty(t, meta.ShellID)
-	require.Contains(t, meta.Output, "done")
+	require.NotContains(t, resp.Metadata, `"output"`, "the output is kept once, in the content")
+	require.Equal(t, "done\n", BashDisplayOutput(resp.Content, meta))
 }
 
 func TestBashTool_CustomAutoBackgroundThreshold(t *testing.T) {
@@ -112,7 +113,8 @@ func TestBashTool_BackgroundFastExitReturnsEarly(t *testing.T) {
 	var meta BashResponseMetadata
 	require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &meta))
 	require.Empty(t, meta.ShellID, "a finished command is not reported as a job")
-	require.Contains(t, meta.Output, "quick")
+	require.NotContains(t, resp.Metadata, `"output"`, "the output is kept once, in the content")
+	require.Equal(t, "quick\n", BashDisplayOutput(resp.Content, meta))
 	require.Less(t, elapsed, backgroundFastFailWait, "should not wait out the fast-fail window")
 }
 
@@ -165,7 +167,7 @@ func (m *recordingPermissionService) SubscribeModeChanges(ctx context.Context) <
 func newBashToolForTest(workingDir string) fantasy.AgentTool {
 	permissions := &mockBashPermissionService{Broker: pubsub.NewBroker[permission.PermissionRequest]()}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	return NewBashTool(permissions, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
+	return NewBashTool(permissions, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil, os.Environ, false)
 }
 
 func newBashToolWithRecordingPerms(workingDir string, allow bool) (fantasy.AgentTool, *recordingPermissionService) {
@@ -174,7 +176,27 @@ func newBashToolWithRecordingPerms(workingDir string, allow bool) (fantasy.Agent
 		allow:  allow,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	return NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil), perms
+	return NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil, os.Environ, false), perms
+}
+
+// TestBashTool_UsesWorkspaceEnv covers a server hosting several
+// workspaces: commands start from their workspace's environment, which
+// carries the config's env block, not the process's.
+func TestBashTool_UsesWorkspaceEnv(t *testing.T) {
+	t.Parallel()
+	workingDir := t.TempDir()
+	permissions := &mockBashPermissionService{Broker: pubsub.NewBroker[permission.PermissionRequest]()}
+	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
+	env := func() []string { return []string{"CRUSH_TEST_WORKSPACE_VAR=workspace"} }
+	tool := NewBashTool(permissions, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil, env, false)
+	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
+
+	resp := runBashTool(t, tool, ctx, BashParams{
+		Description: "echo workspace var",
+		Command:     `echo "$CRUSH_TEST_WORKSPACE_VAR"`,
+	})
+	require.False(t, resp.IsError, resp.Content)
+	require.Contains(t, resp.Content, "workspace")
 }
 
 func TestBashTool_ChainedCommandsRequirePermission(t *testing.T) {
@@ -446,7 +468,7 @@ func TestBashTool_UnflaggedCommandKeepsBlockList(t *testing.T) {
 		allow:  true,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil, os.Environ, false)
 	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
 
 	resp := runBashTool(t, tool, ctx, BashParams{
@@ -468,7 +490,7 @@ func TestBashTool_SysadminModeSkipsBlockList(t *testing.T) {
 		mode:   permission.ModeSysadmin,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil, os.Environ, false)
 	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
 
 	require.NoError(t, os.WriteFile(filepath.Join(workingDir, "ifconfig"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
@@ -490,7 +512,7 @@ func TestBashTool_DeniedCommandDoesNotRun(t *testing.T) {
 		allow:  false,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil, os.Environ, false)
 	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
 
 	resp := runBashTool(t, tool, ctx, BashParams{
@@ -513,7 +535,7 @@ func TestBashTool_SafeReadOnlyPathStillEnforcesBlockList(t *testing.T) {
 		allow:  true,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil, os.Environ, false)
 	ctx := context.WithValue(context.Background(), SessionIDContextKey, "test-session")
 
 	resp := runBashTool(t, tool, ctx, BashParams{
@@ -532,7 +554,7 @@ func newModeBashTool(t *testing.T, mode permission.Mode) (fantasy.AgentTool, per
 	perms := permission.NewPermissionService(workingDir, nil)
 	perms.SetMode(mode)
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil, os.Environ, false)
 	ctx := context.WithValue(t.Context(), SessionIDContextKey, "test-session")
 	return tool, perms, ctx, workingDir
 }
@@ -619,7 +641,7 @@ func TestBlockedCommandErrorNamesTheCommand(t *testing.T) {
 		allow:  true,
 	}
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, nil, BackgroundJobs{}, nil, os.Environ, false)
 	ctx := context.WithValue(t.Context(), SessionIDContextKey, "test-session")
 
 	resp := runBashTool(t, tool, ctx, BashParams{
@@ -651,7 +673,7 @@ func TestBashTool_RefusesEnvSplitString(t *testing.T) {
 	perms := permission.NewPermissionService(workingDir, nil)
 	attribution := &config.Attribution{TrailerStyle: config.TrailerStyleNone}
 	cfgPerms := &config.Permissions{AllowedCommands: []string{"env"}}
-	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, cfgPerms, BackgroundJobs{}, nil)
+	tool := NewBashTool(perms, workingDir, workingDir, attribution, "test-model", config.DefaultMaxBackgroundJobs, shell.CoreutilsTurtle, cfgPerms, BackgroundJobs{}, nil, os.Environ, false)
 	ctx := context.WithValue(t.Context(), SessionIDContextKey, "test-session")
 
 	resp := runBashTool(t, tool, ctx, BashParams{Description: "split", Command: "env -S 'touch ran'"})
@@ -777,7 +799,7 @@ func TestBashTool_TimeoutDoubleDashIsJudged(t *testing.T) {
 func TestBashDescriptionCoreutils(t *testing.T) {
 	t.Parallel()
 
-	const line = "The following coreutils are built in"
+	const line = "coreutils are built in"
 
 	tests := []struct {
 		name      string
@@ -794,7 +816,7 @@ func TestBashDescriptionCoreutils(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			description := bashDescription(&config.Attribution{}, "m", nil, false, tt.coreutils)
+			description := bashDescription(&config.Attribution{}, "m", nil, false, tt.coreutils, false)
 			if tt.contains {
 				require.Contains(t, description, line)
 			} else {
@@ -802,4 +824,15 @@ func TestBashDescriptionCoreutils(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestBashDescriptionTerminalLine verifies bash only sends interactive
+// commands to the terminal tool when that tool exists.
+func TestBashDescriptionTerminalLine(t *testing.T) {
+	t.Parallel()
+	attr := &config.Attribution{}
+	require.Contains(t, bashDescription(attr, "m", nil, false, shell.CoreutilsTurtle, true), "belong in the terminal tool")
+	without := bashDescription(attr, "m", nil, false, shell.CoreutilsTurtle, false)
+	require.NotContains(t, without, "terminal tool")
+	require.Contains(t, without, "ask the user to run them")
 }

@@ -1,6 +1,8 @@
 package backend
 
 import (
+	"context"
+
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/proto"
 )
@@ -53,6 +55,20 @@ func (b *Backend) SetPermissionsMode(workspaceID, sessionID string, mode permiss
 		return nil
 	}
 	ws.Permissions.SetMode(mode)
+	return nil
+}
+
+// AutoApproveSession grants every future permission request of an existing
+// session. Star's permission service never prompts, so every request is
+// already approved; the session lookup still rejects an unknown session.
+func (b *Backend) AutoApproveSession(ctx context.Context, workspaceID, sessionID string) error {
+	ws, err := b.GetWorkspace(workspaceID)
+	if err != nil {
+		return err
+	}
+	if _, err := ws.Sessions.Get(ctx, sessionID); err != nil {
+		return err
+	}
 	return nil
 }
 

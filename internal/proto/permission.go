@@ -2,6 +2,8 @@ package proto
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 
 	"github.com/charmbracelet/crush/internal/permission"
 )
@@ -22,18 +24,20 @@ func PermissionModeToProto(mode permission.Mode) WorkspacePermissionMode {
 	}
 }
 
-// ProtoModeToPermission converts a proto WorkspacePermissionMode to an
-// internal permission.Mode.
-func ProtoModeToPermission(mode WorkspacePermissionMode) permission.Mode {
+// ErrInvalidPermissionMode is returned for a mode outside plan, yeehaw, and sysadmin.
+var ErrInvalidPermissionMode = errors.New("invalid permission mode")
+
+// ProtoModeToPermission converts a wire mode to the internal one, returning an error for unknown values.
+func ProtoModeToPermission(mode WorkspacePermissionMode) (permission.Mode, error) {
 	switch mode {
 	case WorkspacePermissionModePlan:
-		return permission.ModePlan
+		return permission.ModePlan, nil
 	case WorkspacePermissionModeSysadmin:
-		return permission.ModeSysadmin
+		return permission.ModeSysadmin, nil
 	case WorkspacePermissionModeYeehaw:
-		return permission.ModeYeehaw
+		return permission.ModeYeehaw, nil
 	default:
-		return ""
+		return "", fmt.Errorf("%w: %q", ErrInvalidPermissionMode, mode)
 	}
 }
 
@@ -82,7 +86,7 @@ func (p *PermissionRequest) UnmarshalJSON(data []byte) error {
 	}{
 		Alias: (*Alias)(p),
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := json.Unmarshal(data, aux); err != nil {
 		return err
 	}
 
@@ -105,7 +109,7 @@ func (p *CreatePermissionRequest) UnmarshalJSON(data []byte) error {
 	}{
 		Alias: (*Alias)(p),
 	}
-	if err := json.Unmarshal(data, &aux); err != nil {
+	if err := json.Unmarshal(data, aux); err != nil {
 		return err
 	}
 
@@ -139,12 +143,6 @@ func unmarshalToolParams(toolName string, raw json.RawMessage) (any, error) {
 		return params, nil
 	case WriteToolName:
 		var params WritePermissionsParams
-		if err := json.Unmarshal(raw, &params); err != nil {
-			return nil, err
-		}
-		return params, nil
-	case MultiEditToolName:
-		var params MultiEditPermissionsParams
 		if err := json.Unmarshal(raw, &params); err != nil {
 			return nil, err
 		}

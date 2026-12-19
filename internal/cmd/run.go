@@ -20,7 +20,6 @@ import (
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/session"
-	"github.com/charmbracelet/crush/internal/ui/anim"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/workspace"
 	"github.com/charmbracelet/x/ansi"
@@ -113,14 +112,18 @@ star run --fork {session-id} "Try the other approach instead"
 
 		// Only attach to a server that is already running; a one-shot
 		// run should not leave a detached server behind.
-		if clientServer && serverRunning(ctx) {
+		running, err := useRunningServer(ctx, clientServer)
+		if err != nil {
+			return err
+		}
+		if running {
 			c, ws, cleanup, err := connectToServer(cmd)
 			if err != nil {
 				return err
 			}
 			defer cleanup()
 
-			if warn := workspace.ServerVersionWarning(ws.Version); warn != "" {
+			if warn := workspace.ServerVersionWarning(ws.Version, ws.ProtocolVersion); warn != "" {
 				fmt.Fprintf(os.Stderr, "warn: %s\n", warn)
 			}
 
@@ -313,14 +316,7 @@ func runNonInteractive(
 
 	if !hideSpinner && stderrTTY {
 		t := common.ThemeStylesFromConfig(ws.Config)
-
-		spinner = format.NewSpinner(ctx, cancel, anim.Settings{
-			Size:        10,
-			Label:       "Generating",
-			GradColorA:  t.WorkingGradFromColor,
-			GradColorB:  t.WorkingGradToColor,
-			CycleColors: true,
-		})
+		spinner = format.NewSpinner(ctx, cancel, &t)
 		spinner.Start()
 	}
 

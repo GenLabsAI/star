@@ -45,7 +45,7 @@ func (s *Sink) PublishCommands() {
 	}
 
 	// MCP prompts.
-	if mcpCmds, err := commands.LoadMCPPrompts(); err == nil {
+	if mcpCmds, err := commands.LoadMCPPrompts(s.mcpManager); err == nil {
 		availableCommands = append(availableCommands, translateCommands(mcpCmds, mcpCommandPrefix,
 			func(c commands.MCPPrompt) string { return c.ID },
 			func(c commands.MCPPrompt) string { return c.Description },

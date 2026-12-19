@@ -46,6 +46,7 @@ func newGateTestCoordinator(t *testing.T, interactive bool) *coordinator {
 		agents:        make(map[string]SessionAgent),
 		interactive:   interactive,
 		sessionModels: make(map[string]config.SelectedModel),
+		mcp:           mcp.NewManager(cfg),
 	}
 
 	p, err := loadPrompt(cfg, "coder", prompt.WithWorkingDir(env.workingDir))
@@ -78,8 +79,7 @@ func TestRunWaitsForMCPOnlyWhenNonInteractive(t *testing.T) {
 
 		// Arm the gate and never complete initialization, standing in for an
 		// MCP server that is still connecting.
-		mcp.ArmInit()
-		t.Cleanup(mcp.DisarmInit)
+		coord.mcp.ArmInit()
 
 		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 		defer cancel()
@@ -92,8 +92,7 @@ func TestRunWaitsForMCPOnlyWhenNonInteractive(t *testing.T) {
 	t.Run("interactive does not wait", func(t *testing.T) {
 		coord := newGateTestCoordinator(t, true)
 
-		mcp.ArmInit()
-		t.Cleanup(mcp.DisarmInit)
+		coord.mcp.ArmInit()
 
 		done := make(chan error, 1)
 		go func() {
