@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -28,6 +29,7 @@ import (
 const (
 	threadsRoute = "/deca/v1/threads"
 	runsRoute    = "/deca/v1/runs"
+	helpersRoute = "/deca/v1/helpers"
 
 	// RunTokenPrefix marks a short-lived credential minted by
 	// POST /deca/v1/threads/{id}/runs. A run token reaches only its own
@@ -40,6 +42,9 @@ const (
 	EventKindHelper = "helper_run"
 	// EventKindAction records who acted on a thread (prompt, answer, cancel).
 	EventKindAction = "action"
+	// EventKindHeartbeat records that a cloud run is still alive. It is the
+	// fallback lease marker while the API has no heartbeat route.
+	EventKindHeartbeat = "run_heartbeat"
 
 	// RunCreated is the state a run has the instant it is inserted.
 	RunCreated = "created"
@@ -155,6 +160,36 @@ type RunMint struct {
 	RunExpiresAt string `json:"run_expires_at"`
 }
 
+// HelperRun is one named helper inside a parent run, as the account
+// helper routes would carry it. The deployed API has the table and store
+// functions but not these HTTP routes yet.
+type HelperRun struct {
+	ID          string `json:"id"`
+	ParentRunID string `json:"parent_run_id"`
+	Name        string `json:"name"`
+	State       string `json:"state"`
+	StartedAt   string `json:"started_at"`
+	EndedAt     string `json:"ended_at,omitempty"`
+}
+
+// ErrRouteMissing means the API answered 404 or 405 for a helper or lease
+// route this client knows how to call. Star falls back to thread events
+// until that route is deployed.
+var ErrRouteMissing = errors.New("the account API has no such helper or lease route")
+
+// RouteMissingError names the route that is missing and its status.
+type RouteMissingError struct {
+	Method string
+	Path   string
+	Status int
+}
+
+func (e *RouteMissingError) Error() string {
+	return fmt.Sprintf("The account API has no %s %s route (HTTP %d)", e.Method, e.Path, e.Status)
+}
+
+func (e *RouteMissingError) Unwrap() error { return ErrRouteMissing }
+
 // StaleError is the 409 body: the batch went backwards, and the server
 // names the sequence that is there now. Nothing was written.
 type StaleError struct {
@@ -233,11 +268,14 @@ func (c *Client) allowedWithRunToken(method, path string) bool {
 	own := threadsRoute + "/" + c.runThreadID
 	switch method {
 	case http.MethodGet:
-		return path == own || path == own+"/events" || path == runsRoute
+		return path == own || path == own+"/events" || path == runsRoute ||
+			(strings.HasPrefix(path, runsRoute+"/") && strings.HasSuffix(path, "/helpers"))
 	case http.MethodPost:
-		return path == own+"/events"
+		return path == own+"/events" ||
+			(strings.HasPrefix(path, runsRoute+"/") &&
+				(strings.HasSuffix(path, "/helpers") || strings.HasSuffix(path, "/heartbeat")))
 	case http.MethodPatch:
-		return strings.HasPrefix(path, runsRoute+"/")
+		return strings.HasPrefix(path, runsRoute+"/") || strings.HasPrefix(path, helpersRoute+"/")
 	}
 	return false
 }
@@ -432,6 +470,101 @@ func (c *Client) PatchRun(ctx context.Context, runID, state string) (Run, error)
 		return Run{}, fmt.Errorf("Failed to decode the run: %w", err)
 	}
 	return decoded.Run, nil
+}
+
+// CreateHelperRun asks the account to add a helper run under a parent
+// run: POST /deca/v1/runs/<parent_run_id>/helpers with {"name": name}.
+// The deployed API has the DecaHelperRuns table but no such route yet, so
+// a 404/405 is reported as ErrRouteMissing.
+func (c *Client) CreateHelperRun(ctx context.Context, parentRunID, name string) (HelperRun, error) {
+	path := runsRoute + "/" + url.PathEscape(parentRunID) + "/helpers"
+	body, status, err := c.do(ctx, http.MethodPost, path, nil, map[string]any{
+		"name": name,
+	})
+	if err != nil {
+		return HelperRun{}, err
+	}
+	if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
+		return HelperRun{}, &RouteMissingError{Method: http.MethodPost, Path: path, Status: status}
+	}
+	if status != http.StatusOK && status != http.StatusCreated {
+		return HelperRun{}, &StatusError{Status: status, Body: string(body)}
+	}
+	var decoded struct {
+		Helper HelperRun `json:"helper"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return HelperRun{}, fmt.Errorf("Failed to decode the new helper run: %w", err)
+	}
+	return decoded.Helper, nil
+}
+
+// UpdateHelperRun asks the account to change a helper run's state:
+// PATCH /deca/v1/helpers/<helper_id> with {"state": state}.
+func (c *Client) UpdateHelperRun(ctx context.Context, helperID, state string) (HelperRun, error) {
+	path := helpersRoute + "/" + url.PathEscape(helperID)
+	body, status, err := c.do(ctx, http.MethodPatch, path, nil, map[string]any{
+		"state": state,
+	})
+	if err != nil {
+		return HelperRun{}, err
+	}
+	if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
+		return HelperRun{}, &RouteMissingError{Method: http.MethodPatch, Path: path, Status: status}
+	}
+	if status != http.StatusOK {
+		return HelperRun{}, &StatusError{Status: status, Body: string(body)}
+	}
+	var decoded struct {
+		Helper HelperRun `json:"helper"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return HelperRun{}, fmt.Errorf("Failed to decode the helper run: %w", err)
+	}
+	return decoded.Helper, nil
+}
+
+// ListHelperRuns asks the account for the helpers of one run:
+// GET /deca/v1/runs/<parent_run_id>/helpers -> {"helpers": [...]}.
+func (c *Client) ListHelperRuns(ctx context.Context, parentRunID string) ([]HelperRun, error) {
+	path := runsRoute + "/" + url.PathEscape(parentRunID) + "/helpers"
+	body, status, err := c.do(ctx, http.MethodGet, path, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
+		return nil, &RouteMissingError{Method: http.MethodGet, Path: path, Status: status}
+	}
+	if status != http.StatusOK {
+		return nil, &StatusError{Status: status, Body: string(body)}
+	}
+	var decoded struct {
+		Helpers []HelperRun `json:"helpers"`
+	}
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return nil, fmt.Errorf("Failed to decode the helper run list: %w", err)
+	}
+	return decoded.Helpers, nil
+}
+
+// HeartbeatRun renews a run's lease: POST /deca/v1/runs/<run_id>/heartbeat
+// with {"lease_seconds": n}. The route is not deployed yet; a 404/405 is
+// reported as ErrRouteMissing and the writer records a heartbeat event.
+func (c *Client) HeartbeatRun(ctx context.Context, runID string, leaseSeconds int) error {
+	path := runsRoute + "/" + url.PathEscape(runID) + "/heartbeat"
+	body, status, err := c.do(ctx, http.MethodPost, path, nil, map[string]any{
+		"lease_seconds": leaseSeconds,
+	})
+	if err != nil {
+		return err
+	}
+	if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
+		return &RouteMissingError{Method: http.MethodPost, Path: path, Status: status}
+	}
+	if status != http.StatusOK && status != http.StatusNoContent && status != http.StatusCreated {
+		return &StatusError{Status: status, Body: string(body)}
+	}
+	return nil
 }
 
 // ListRuns lists the caller's runs, newest first. A run token lists only

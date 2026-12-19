@@ -1,0 +1,16 @@
+=== RUN   TestCloudWriterChildProcess
+--- PASS: TestCloudWriterChildProcess (0.00s)
+=== RUN   TestCloudWriterRecordsThreadTurnMessagesAndEvents
+=== PAUSE TestCloudWriterRecordsThreadTurnMessagesAndEvents
+=== RUN   TestSweepStaleRunsSettlesDeadCloudRun
+=== PAUSE TestSweepStaleRunsSettlesDeadCloudRun
+=== RUN   TestCloudWriterKilledMidRunIsSwept
+=== PAUSE TestCloudWriterKilledMidRunIsSwept
+=== CONT  TestCloudWriterRecordsThreadTurnMessagesAndEvents
+=== CONT  TestCloudWriterKilledMidRunIsSwept
+=== CONT  TestSweepStaleRunsSettlesDeadCloudRun
+--- PASS: TestSweepStaleRunsSettlesDeadCloudRun (0.00s)
+--- PASS: TestCloudWriterRecordsThreadTurnMessagesAndEvents (0.01s)
+--- PASS: TestCloudWriterKilledMidRunIsSwept (0.73s)
+PASS
+ok  	github.com/charmbracelet/crush/internal/threads	0.745s

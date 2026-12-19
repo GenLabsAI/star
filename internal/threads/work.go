@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -116,6 +117,11 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 	client, ok := r.accountClient()
 	if !ok {
 		return nil, nil
+	}
+	// Settle a cloud run whose process died and stopped renewing its lease,
+	// so the list does not show it as running forever.
+	if _, serr := SweepStaleRuns(ctx, client, r.ProjectKey(), DefaultLeaseTTL, time.Now()); serr != nil {
+		slog.Warn("Failed to sweep stale cloud runs", "error", serr)
 	}
 	accountThreads, err := client.ListThreads(ctx, r.ProjectKey(), "")
 	if err != nil {
