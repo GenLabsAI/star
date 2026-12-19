@@ -168,12 +168,17 @@ func (m *UI) updateSidebarScrollState() {
 	// that never uses them.
 	sections := []string{
 		title,
+	}
+	if teamLine := m.teamLine(contentWidth); teamLine != "" {
+		sections = append(sections, teamLine)
+	}
+	sections = append(sections,
 		"",
 		cwd,
 		"",
 		m.modelInfo(contentWidth),
 		"",
-	}
+	)
 	subAgents := m.subAgentStatuses()
 	if subAgentSection := m.subAgentsInfo(subAgents, contentWidth, len(subAgents), true); subAgentSection != "" {
 		sections = append(sections, subAgentSection, "")
@@ -234,6 +239,9 @@ func (m *UI) updateSidebarScrollState() {
 func (m *UI) sidebarFingerprint(width, height int) uint64 {
 	h := fnv.New64a()
 	fmt.Fprintf(h, "%d|%d|%s|%s|%v|%s|%s|", width, height, m.session.ID, m.session.Title, m.hyperCredits, m.com.Workspace.WorkingDir(), m.gitBranch)
+	if access, ok := m.teamAccess[m.session.ID]; ok {
+		fmt.Fprintf(h, "team|%s|%s|", access.Team, access.Role)
+	}
 	// The subagent section is rendered from the chat items' dispatch state,
 	// so it has to be part of the hash: a row appearing, finishing or
 	// expiring changes the sidebar without touching any other input.

@@ -178,6 +178,10 @@ func (r *Recorder) Attach(ctx context.Context) error {
 	if sessionID == "" && apiKey == "" {
 		return nil
 	}
+	// The client exists as soon as the account is signed in, so team
+	// routes work even in a folder with no git remote.
+	r.client = NewClient(cloud.APIBaseURL(), sessionID, apiKey)
+	r.signedIn = true
 	key := ""
 	if r.projectDir != "" {
 		if repo, ok := cloud.DetectRepo(ctx, r.projectDir); ok {
@@ -189,8 +193,6 @@ func (r *Recorder) Attach(ctx context.Context) error {
 		return ErrNoProjectKey
 	}
 	r.projectKey = key
-	r.client = NewClient(cloud.APIBaseURL(), sessionID, apiKey)
-	r.signedIn = true
 	return nil
 }
 
@@ -338,6 +340,9 @@ func (r *Recorder) eraseIndex(sessionID string) {
 // first use. Signed out it reports false and touches nothing.
 func (r *Recorder) ensureThread(ctx context.Context, st *sessionThread) (bool, error) {
 	if _, ok := r.accountClient(); !ok {
+		return false, nil
+	}
+	if r.ProjectKey() == "" {
 		return false, nil
 	}
 	if st.threadID != "" {

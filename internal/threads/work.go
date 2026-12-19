@@ -32,11 +32,13 @@ import (
 )
 
 // Work is one cloud run as a list shows it: what it was, its state, and
-// when it last did something.
+// when it last did something. TeamName marks a session that belongs to a
+// team, and is empty for the account's own sessions.
 type Work struct {
 	ThreadID     string
 	RunID        string
 	Title        string
+	TeamName     string
 	State        string
 	Model        string
 	Machine      string
@@ -82,6 +84,8 @@ func (w Work) StateLabel() string {
 		return "stopped"
 	case RunCreated:
 		return "starting"
+	case "active", "open":
+		return "open"
 	}
 	if w.State == "" {
 		return "unknown"
@@ -146,6 +150,38 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 			EndedAt:      run.EndedAt,
 			LastActivity: thread.LastEventAt,
 		})
+	}
+	// Team sessions appear beside the account's own sessions, marked
+	// with the team name. Team routes that are not deployed or refuse
+	// access leave the account's own work untouched.
+	if teams, terr := client.Teams(ctx); terr == nil {
+		byThread := make(map[string]int, len(work))
+		for i := range work {
+			byThread[work[i].ThreadID] = i
+		}
+		for _, team := range teams {
+			teamThreads, terr := client.TeamThreads(ctx, team.ID)
+			if terr != nil {
+				continue
+			}
+			for _, thread := range teamThreads {
+				if at, ok := byThread[thread.ID]; ok {
+					if work[at].TeamName == "" {
+						work[at].TeamName = team.Name
+					}
+					continue
+				}
+				byThread[thread.ID] = len(work)
+				work = append(work, Work{
+					ThreadID:     thread.ID,
+					Title:        thread.Title,
+					TeamName:     team.Name,
+					State:        thread.State,
+					StartedAt:    thread.CreatedAt,
+					LastActivity: thread.LastEventAt,
+				})
+			}
+		}
 	}
 	sort.SliceStable(work, func(i, j int) bool {
 		return work[i].LastActiveTime().After(work[j].LastActiveTime())

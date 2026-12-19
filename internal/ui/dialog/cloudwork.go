@@ -95,7 +95,7 @@ func (c *CloudWork) HandleMsg(msg tea.Msg) Action {
 				return nil
 			}
 			item := c.items[c.selected]
-			return ActionOpenCloudWork{ThreadID: item.ThreadID, Title: item.Title}
+			return ActionOpenCloudWork{ThreadID: item.ThreadID, Title: item.Title, Team: item.TeamName}
 		}
 	}
 	return nil
@@ -144,6 +144,9 @@ func (c *CloudWork) row(index, width int) string {
 	title := strings.TrimSpace(item.Title)
 	if title == "" {
 		title = "Cloud turn"
+	}
+	if item.TeamName != "" {
+		title = "[" + item.TeamName + "] " + title
 	}
 	style := t.Dialog.NormalItem
 	if index == c.selected {

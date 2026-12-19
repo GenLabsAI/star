@@ -36,10 +36,6 @@ const (
 
 	// Event and run kinds kept in step with the API.
 	EventKindMessage = "message"
-	// EventKindHelper records a helper run's state in the parent thread.
-	EventKindHelper = "helper_run"
-	// EventKindAction records who acted on a thread (prompt, answer, cancel).
-	EventKindAction = "action"
 
 	// RunCreated is the state a run has the instant it is inserted.
 	RunCreated = "created"
@@ -52,15 +48,18 @@ const (
 
 // Thread is one conversation as the API carries it.
 type Thread struct {
-	ID          string `json:"id"`
-	ProjectKey  string `json:"project_key"`
-	Source      string `json:"source"`
-	Title       string `json:"title"`
-	State       string `json:"state"`
-	CreatedAt   string `json:"created_at"`
-	UpdatedAt   string `json:"updated_at"`
-	LastEventAt string `json:"last_event_at"`
-	Role        string `json:"role,omitempty"`
+	ID          string         `json:"id"`
+	ProjectKey  string         `json:"project_key"`
+	Source      string         `json:"source"`
+	Title       string         `json:"title"`
+	State       string         `json:"state"`
+	CreatedAt   string         `json:"created_at"`
+	UpdatedAt   string         `json:"updated_at"`
+	LastEventAt string         `json:"last_event_at"`
+	Role        string         `json:"role,omitempty"`
+	Permissions PermissionList `json:"permissions,omitempty"`
+	TeamID      string         `json:"team_id,omitempty"`
+	TeamName    string         `json:"team_name,omitempty"`
 }
 
 // Run is one agent turn as the API carries it.
@@ -92,13 +91,49 @@ type OutgoingEvent struct {
 	Payload  map[string]any `json:"payload"`
 }
 
-// Snapshot is one thread with its runs and newest events.
+// Snapshot is one thread with its runs and newest events, plus the
+// caller's role and permissions in a team thread.
 type Snapshot struct {
-	Thread       Thread  `json:"thread"`
-	Runs         []Run   `json:"runs"`
-	Events       []Event `json:"events"`
-	LastSequence int64   `json:"last_sequence"`
-	Role         string  `json:"role,omitempty"`
+	Thread       Thread         `json:"thread"`
+	Runs         []Run          `json:"runs"`
+	Events       []Event        `json:"events"`
+	LastSequence int64          `json:"last_sequence"`
+	Role         string         `json:"role,omitempty"`
+	Permissions  PermissionList `json:"permissions,omitempty"`
+	TeamID       string         `json:"team_id,omitempty"`
+	TeamName     string         `json:"team_name,omitempty"`
+	AccessInfo   *Access        `json:"access,omitempty"`
+}
+
+// Access merges the role and permissions the server sent at the top
+// level, inside the thread, or under access.
+func (s Snapshot) Access() Access {
+	access := Access{Role: s.Role, Permissions: s.Permissions, Team: s.TeamLabel()}
+	if access.Role == "" {
+		access.Role = s.Thread.Role
+	}
+	if len(access.Permissions) == 0 {
+		access.Permissions = s.Thread.Permissions
+	}
+	if s.AccessInfo != nil {
+		if access.Role == "" {
+			access.Role = s.AccessInfo.Role
+		}
+		if len(access.Permissions) == 0 {
+			access.Permissions = s.AccessInfo.Permissions
+		}
+	}
+	return access
+}
+
+// TeamLabel is the team name the thread belongs to, or its id.
+func (s Snapshot) TeamLabel() string {
+	for _, value := range []string{s.TeamName, s.Thread.TeamName, s.TeamID, s.Thread.TeamID} {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
 }
 
 // AppendResult is what a successful append returns.
@@ -283,6 +318,9 @@ func (c *Client) GetThread(ctx context.Context, threadID string, events int) (Sn
 	body, status, err := c.do(ctx, http.MethodGet, threadsRoute+"/"+url.PathEscape(threadID), query, nil)
 	if err != nil {
 		return Snapshot{}, err
+	}
+	if status == http.StatusForbidden {
+		return Snapshot{}, forbidden("You do not have access to this team thread.")
 	}
 	if status != http.StatusOK {
 		return Snapshot{}, &StatusError{Status: status, Body: string(body)}

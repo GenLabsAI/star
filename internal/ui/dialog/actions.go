@@ -65,9 +65,35 @@ type ActionOpenCloudThread struct {
 }
 
 // ActionOpenCloudWork opens one run from the account's cloud work list.
+// Team is set when the session belongs to a team, so it opens as a team
+// thread with the caller's role.
 type ActionOpenCloudWork struct {
 	ThreadID string
 	Title    string
+	Team     string
+}
+
+// ActionOpenTeams asks the UI to read the account's teams.
+type ActionOpenTeams struct{}
+
+// ActionOpenTeamProject asks the UI to list a team project's threads.
+type ActionOpenTeamProject struct {
+	TeamID     string
+	TeamName   string
+	ProjectKey string
+}
+
+// ActionCreateTeamInvite asks the UI to make an invite link for a team.
+type ActionCreateTeamInvite struct {
+	TeamID   string
+	TeamName string
+}
+
+// ActionAcceptTeamInvite collects an invite link in the arguments dialog
+// and then asks the UI to accept it. Args is nil on the first pass.
+type ActionAcceptTeamInvite struct {
+	Arguments []commands.Argument
+	Args      map[string]string
 }
 
 // ActionOpenCloudWorkList asks the UI to read and show the account's
