@@ -71,11 +71,19 @@ func TestCloudWorkListsRunsWithStateAndActivity(t *testing.T) {
 	_, err = client.PatchRun(ctx, other.Run.ID, RunDone)
 	require.NoError(t, err)
 
-	// The thread carries when it last changed.
+	// The thread carries when it last changed, and the run carries the
+	// lease fields the backend returns on reads.
+	heartbeat := "2026-12-11T09:59:30+00:00"
+	expires := "2026-12-11T10:00:30+00:00"
 	f.mu.Lock()
 	stored := f.threads[cloud.ID]
 	stored.LastEventAt = "2026-12-11T10:00:00+00:00"
 	f.threads[cloud.ID] = stored
+	leaseRun := f.runs[running.Run.ID]
+	leaseRun.LastHeartbeatAt = heartbeat
+	leaseRun.LeaseExpiresAt = expires
+	leaseRun.LeaseSeconds = 60
+	f.runs[running.Run.ID] = leaseRun
 	f.mu.Unlock()
 
 	recorder := NewRecorder(t.TempDir(), "", "box")
@@ -98,6 +106,9 @@ func TestCloudWorkListsRunsWithStateAndActivity(t *testing.T) {
 		if item.State == RunRunning {
 			require.True(t, item.Active())
 			require.Equal(t, "running", item.StateLabel())
+			require.Equal(t, heartbeat, item.LastHeartbeatAt)
+			require.Equal(t, expires, item.LeaseExpiresAt)
+			require.Equal(t, 60, item.LeaseSeconds)
 		} else {
 			require.False(t, item.Active())
 			require.Equal(t, "finished", item.StateLabel())

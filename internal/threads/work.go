@@ -37,16 +37,19 @@ import (
 // when it last did something. TeamName marks a session that belongs to a
 // team, and is empty for the account's own sessions.
 type Work struct {
-	ThreadID     string
-	RunID        string
-	Title        string
-	TeamName     string
-	State        string
-	Model        string
-	Machine      string
-	StartedAt    string
-	EndedAt      string
-	LastActivity string
+	ThreadID        string
+	RunID           string
+	Title           string
+	TeamName        string
+	State           string
+	Model           string
+	Machine         string
+	StartedAt       string
+	EndedAt         string
+	LastActivity    string
+	LastHeartbeatAt string
+	LeaseExpiresAt  string
+	LeaseSeconds    int
 }
 
 // Active reports whether the run has not reached a terminal state, so a
@@ -118,8 +121,9 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 	if !ok {
 		return nil, nil
 	}
-	// Settle a cloud run whose process died and stopped renewing its lease,
-	// so the list does not show it as running forever.
+	// The backend sweep runs on the reads below for runs that carry lease
+	// fields. SweepStaleRuns only patches runs from a backend that does not
+	// return those fields, so a dead run does not stay running there.
 	if _, serr := SweepStaleRuns(ctx, client, r.ProjectKey(), DefaultLeaseTTL, time.Now()); serr != nil {
 		slog.Warn("Failed to sweep stale cloud runs", "error", serr)
 	}
@@ -147,15 +151,18 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 			continue
 		}
 		work = append(work, Work{
-			ThreadID:     run.ThreadID,
-			RunID:        run.ID,
-			Title:        thread.Title,
-			State:        run.State,
-			Model:        run.Model,
-			Machine:      run.Machine,
-			StartedAt:    run.StartedAt,
-			EndedAt:      run.EndedAt,
-			LastActivity: thread.LastEventAt,
+			ThreadID:        run.ThreadID,
+			RunID:           run.ID,
+			Title:           thread.Title,
+			State:           run.State,
+			Model:           run.Model,
+			Machine:         run.Machine,
+			StartedAt:       run.StartedAt,
+			EndedAt:         run.EndedAt,
+			LastActivity:    thread.LastEventAt,
+			LastHeartbeatAt: run.LastHeartbeatAt,
+			LeaseExpiresAt:  run.LeaseExpiresAt,
+			LeaseSeconds:    run.LeaseSeconds,
 		})
 	}
 	// Team sessions appear beside the account's own sessions, marked
@@ -234,15 +241,18 @@ func (r *Recorder) ActiveRun(ctx context.Context, threadID string) (Work, bool, 
 		return Work{}, false, nil
 	}
 	work := Work{
-		ThreadID:     threadID,
-		RunID:        newest.ID,
-		Title:        snapshot.Thread.Title,
-		State:        newest.State,
-		Model:        newest.Model,
-		Machine:      newest.Machine,
-		StartedAt:    newest.StartedAt,
-		EndedAt:      newest.EndedAt,
-		LastActivity: snapshot.Thread.LastEventAt,
+		ThreadID:        threadID,
+		RunID:           newest.ID,
+		Title:           snapshot.Thread.Title,
+		State:           newest.State,
+		Model:           newest.Model,
+		Machine:         newest.Machine,
+		StartedAt:       newest.StartedAt,
+		EndedAt:         newest.EndedAt,
+		LastActivity:    snapshot.Thread.LastEventAt,
+		LastHeartbeatAt: newest.LastHeartbeatAt,
+		LeaseExpiresAt:  newest.LeaseExpiresAt,
+		LeaseSeconds:    newest.LeaseSeconds,
 	}
 	return work, work.Active(), nil
 }

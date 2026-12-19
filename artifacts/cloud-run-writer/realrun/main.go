@@ -17,11 +17,12 @@ import (
 )
 
 func main() {
-	mode := flag.String("mode", "live", "live, hold, or sweep")
+	mode := flag.String("mode", "live", "live, hold, sweep, or read")
 	project := flag.String("project", "github.com/genlabsai/star", "project key")
 	title := flag.String("title", "star cloud run writer proof", "thread title")
 	wait := flag.Duration("wait", 32*time.Second, "how long a live run stays active")
 	ttl := flag.Duration("ttl", threads.DefaultLeaseTTL, "sweep lease ttl")
+	threadFlag := flag.String("thread", "", "thread id for read mode")
 	flag.Parse()
 
 	baseURL := os.Getenv("STAR_CLOUD_WRITER_BACKEND_URL")
@@ -41,6 +42,8 @@ func main() {
 		runHold(ctx, client, *project, *title)
 	case "sweep":
 		runSweep(ctx, client, *project, *ttl)
+	case "read":
+		runRead(ctx, client, *threadFlag)
 	default:
 		fmt.Fprintf(os.Stderr, "unknown mode %q\n", *mode)
 		os.Exit(2)
@@ -78,8 +81,18 @@ func runLive(ctx context.Context, client *threads.Client, project, title string,
 	writer.StartHeartbeat(ctx)
 	fmt.Printf("HEARTBEAT_LOOP_STARTED interval=%s ttl=%s\n", threads.DefaultHeartbeatInterval, threads.DefaultLeaseTTL)
 	deadline := time.Now().Add(wait)
+	nextRead := time.Now().Add(1 * time.Second)
 	for time.Now().Before(deadline) {
 		time.Sleep(1 * time.Second)
+		if time.Now().Before(nextRead) {
+			continue
+		}
+		snapshot, err := client.GetThread(ctx, thread.ID, 0)
+		must("GetThread(live)", err)
+		live := snapshot.Runs[0]
+		fmt.Printf("BACKEND_READ at=%s state=%s last_heartbeat_at=%s lease_expires_at=%s lease_seconds=%d events=%d\n",
+			time.Now().UTC().Format(time.RFC3339), live.State, live.LastHeartbeatAt, live.LeaseExpiresAt, live.LeaseSeconds, len(snapshot.Events))
+		nextRead = nextRead.Add(threads.DefaultHeartbeatInterval)
 	}
 	writer.StopHeartbeat()
 
@@ -105,8 +118,9 @@ func runLive(ctx context.Context, client *threads.Client, project, title string,
 	must("Settle(done)", writer.Settle(ctx, threads.RunDone))
 	snapshot, err := client.GetThread(ctx, thread.ID, 100)
 	must("GetThread", err)
-	fmt.Printf("RUN_SETTLED thread=%s run=%s state=%s ended_at=%s events=%d\n",
-		thread.ID, snapshot.Runs[0].ID, snapshot.Runs[0].State, snapshot.Runs[0].EndedAt, len(snapshot.Events))
+	fmt.Printf("RUN_SETTLED thread=%s run=%s state=%s ended_at=%s events=%d last_heartbeat_at=%s lease_expires_at=%s lease_seconds=%d\n",
+		thread.ID, snapshot.Runs[0].ID, snapshot.Runs[0].State, snapshot.Runs[0].EndedAt, len(snapshot.Events),
+		snapshot.Runs[0].LastHeartbeatAt, snapshot.Runs[0].LeaseExpiresAt, snapshot.Runs[0].LeaseSeconds)
 }
 
 func runHold(ctx context.Context, client *threads.Client, project, title string) {
@@ -140,6 +154,41 @@ func runSweep(ctx context.Context, client *threads.Client, project string, ttl t
 	must("SweepStaleRuns", err)
 	data, _ := json.MarshalIndent(settled, "", "  ")
 	fmt.Printf("SWEPT count=%d at=%s\n%s\n", len(settled), time.Now().UTC().Format(time.RFC3339), data)
+}
+
+// runRead does one plain backend read and then reads the run through
+// Star's recorder. It never calls SweepStaleRuns, so the state it shows is
+// whatever the backend's own read-time sweep returned.
+func runRead(ctx context.Context, client *threads.Client, threadID string) {
+	if threadID == "" {
+		fmt.Fprintln(os.Stderr, "--thread is required for read mode")
+		os.Exit(2)
+	}
+	snapshot, err := client.GetThread(ctx, threadID, 100)
+	must("GetThread", err)
+	if len(snapshot.Runs) == 0 {
+		fmt.Fprintln(os.Stderr, "thread has no runs")
+		os.Exit(1)
+	}
+	run := snapshot.Runs[0]
+	heartbeats := 0
+	for _, event := range snapshot.Events {
+		if event.Kind == threads.EventKindHeartbeat {
+			heartbeats++
+		}
+	}
+	fmt.Printf("PLAIN_READ at=%s thread=%s run=%s state=%s ended_at=%s last_heartbeat_at=%s lease_expires_at=%s lease_seconds=%d events=%d run_heartbeat_events=%d\n",
+		time.Now().UTC().Format(time.RFC3339), threadID, run.ID, run.State, run.EndedAt, run.LastHeartbeatAt, run.LeaseExpiresAt, run.LeaseSeconds, len(snapshot.Events), heartbeats)
+
+	recorder := threads.NewRecorder("", "", "cloud-box")
+	recorder.UseClient(client, "github.com/genlabsai/star")
+	work, active, err := recorder.ActiveRun(ctx, threadID)
+	must("ActiveRun", err)
+	fmt.Printf("STAR_ACTIVE_RUN thread=%s run=%s state=%s active=%t ended_at=%s last_heartbeat_at=%s lease_expires_at=%s lease_seconds=%d\n",
+		threadID, work.RunID, work.State, active, work.EndedAt, work.LastHeartbeatAt, work.LeaseExpiresAt, work.LeaseSeconds)
+	settled, err := threads.SweepStaleRuns(ctx, client, "github.com/genlabsai/star", threads.DefaultLeaseTTL, time.Now())
+	must("SweepStaleRuns(fallback)", err)
+	fmt.Printf("STAR_FALLBACK_SWEEP settled=%d\n", len(settled))
 }
 
 func must(what string, err error) {

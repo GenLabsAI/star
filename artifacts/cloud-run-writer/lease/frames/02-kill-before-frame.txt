@@ -1,0 +1,50 @@
+cd /workspace/chats/8d70a11a5101acb70bc4a38a && env -i PATH=/usr/bin:/bin HOME=$HOME STAR_CLOUD_WRITER_BACKEND_URL=http://127.0.0.1:8001 STAR_CLOUD_WRITER_SESSION=sess-star-local-test STAR_CLOUD_WRITER_API_KEY=key-star-l
+ocal-test ./artifacts/cloud-run-writer/realrun/realrun --mode hold --title 'lease proof killed' 2>&1 | tee artifacts/cloud-run-writer/lease/frames/kill-hold.log; echo HOLD_EXIT=$?; sleep 3600
+fb8d70a11a5101acb70bc4a38a@v8kgg9qcwb:/workspace/chats/8d70a11a5101acb70bc4a38a$ cd /workspace/chats/8d70a11a5101acb70bc4a38a && env -i PATH=/usr/bin:/bin HOME=$HOME STAR_CLOUD_WRITER_BACKEND_URL=http://127.0.0.1:8001 ST
+AR_CLOUD_WRITER_SESSION=sess-star-local-test STAR_CLOUD_WRITER_API_KEY=key-star-local-test ./artifacts/cloud-run-writer/realrun/realrun --mode hold --title 'lease proof killed' 2>&1 | tee artifacts/cloud-run-writer/lease
+/frames/kill-hold.log; echo HOLD_EXIT=$?; sleep 3600
+READY thread=76597dc5-f43b-4142-a28f-4712385f4208 run=4b7d1c86-a8dd-432e-8af5-2fd4d66bafd1 title=lease proof killed heartbeat_interval=15s lease_ttl=1m0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

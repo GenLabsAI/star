@@ -71,7 +71,32 @@ saw 404 for helper and heartbeat routes. `realrun`, `dbcheck.py` and
 
 With the real heartbeat route returning 200, the writer stopped writing its
 `run_heartbeat` thread event. `SweepStaleRuns` reads liveness from events
-because the API does not include lease fields on thread/run reads. The run
-also had no heartbeat event for the kill test. The branch now keeps the
-`run_heartbeat` event on every heartbeat (and still calls the real route), and
-`lastActivityForRun` also honours lease fields if a backend returns them.
+because the API did not include lease fields on thread/run reads. The run
+also had no heartbeat event for the kill test. That branch kept the
+`run_heartbeat` event on every heartbeat (and still called the real route).
+
+## Lease fields on reads (GenlabsAPI main 69a65b8)
+
+GenlabsAPI `main` `69a65b8` returns `last_heartbeat_at`, `lease_expires_at`
+and `lease_seconds` on every run object and fails expired active runs before
+a read answers. Star now:
+
+- reads those lease fields from the run objects (including the `Work` list);
+- keeps the heartbeat call but writes no `run_heartbeat` thread event;
+- leaves a run that carries lease fields to the backend's read-time sweep,
+  and runs `SweepStaleRuns` only for runs from a backend that sends no lease
+  fields (called from `CloudWork`).
+
+The proof against `69a65b8` ran on loopback with its own local Postgres
+(port 55433) and local API (port 8001), all production secrets unset, and a
+local test account only (`star-local-test@example.test`). Frames are in
+`lease/frames/` and the summary is in `lease/proof.txt`:
+
+- Live run: four plain reads showed `lease_expires_at` move forward
+  (`23:23:23` -> `23:23:38` -> `23:23:53` -> `23:24:08`) while the state
+  stayed `running`; only 2 events were stored (prompt and reply), with no
+  `run_heartbeat` event.
+- Killed run: after the lease expired, one plain `GetThread` read (no
+  client sweep) returned `state=failed` with
+  `ended_at=23:25:48.545266+00:00`; Star's `ActiveRun` showed `failed` and
+  `active=false`, and the fallback sweep settled 0 runs.

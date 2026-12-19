@@ -13,8 +13,9 @@ import (
 
 // TestCloudWriterRecordsThreadTurnMessagesAndEvents covers the normal
 // cloud writer path: a cloud-started thread is the owner's own thread, a
-// turn is a run, messages and events land in sequence order, and the
-// helper and heartbeat routes fall back to thread events while missing.
+// turn is a run, messages and events land in sequence order, the helper
+// routes fall back to thread events while missing, and a heartbeat only
+// calls the lease route without writing a thread event.
 func TestCloudWriterRecordsThreadTurnMessagesAndEvents(t *testing.T) {
 	t.Parallel()
 
@@ -84,7 +85,7 @@ func TestCloudWriterRecordsThreadTurnMessagesAndEvents(t *testing.T) {
 	require.Equal(t, RunDone, snapshot.Runs[0].State)
 	require.NotEmpty(t, snapshot.Runs[0].EndedAt)
 
-	require.Len(t, fake.events[thread.ID], 7)
+	require.Len(t, fake.events[thread.ID], 6)
 	var kinds []string
 	for i, event := range fake.events[thread.ID] {
 		require.Equal(t, int64(i+1), event.Sequence)
@@ -97,7 +98,6 @@ func TestCloudWriterRecordsThreadTurnMessagesAndEvents(t *testing.T) {
 		EventKindHelper,
 		EventKindHelper,
 		EventKindHelper,
-		EventKindHeartbeat,
 	}, kinds)
 
 	var firstPayload struct {
@@ -109,8 +109,9 @@ func TestCloudWriterRecordsThreadTurnMessagesAndEvents(t *testing.T) {
 	require.Equal(t, "Run the deploy", firstPayload.Parts[0]["text"])
 }
 
-// TestSweepStaleRunsSettlesDeadCloudRun proves an expired lease marks the
-// run failed while a fresh heartbeat keeps it running.
+// TestSweepStaleRunsSettlesDeadCloudRun proves the fallback sweep settles a
+// dead run on a backend that does not return lease fields, while a live run
+// stays running.
 func TestSweepStaleRunsSettlesDeadCloudRun(t *testing.T) {
 	t.Parallel()
 
@@ -148,8 +149,9 @@ func TestSweepStaleRunsSettlesDeadCloudRun(t *testing.T) {
 // TestCloudWriterKilledMidRunIsSwept starts a real child process that
 // writes a cloud run and heartbeats, kills it while the run is active, and
 // proves the run does not stay stuck as running after the lease expires.
-// It uses the in-memory stand-in by default, or a local backend when
-// STAR_CLOUD_WRITER_BACKEND_URL is set.
+// A lease-aware backend fails it on a plain read; a fallback backend is
+// settled by SweepStaleRuns. It uses the in-memory stand-in by default, or
+// a local backend when STAR_CLOUD_WRITER_BACKEND_URL is set.
 func TestCloudWriterKilledMidRunIsSwept(t *testing.T) {
 	t.Parallel()
 
@@ -180,40 +182,104 @@ func TestCloudWriterKilledMidRunIsSwept(t *testing.T) {
 	require.Equal(t, runID, before.Runs[0].ID)
 	require.Equal(t, RunRunning, before.Runs[0].State)
 	require.NotEmpty(t, before.Events)
-	var sawMessage, sawHeartbeat bool
+	var sawMessage bool
 	for _, event := range before.Events {
-		switch event.Kind {
-		case EventKindMessage:
+		if event.Kind == EventKindMessage {
 			sawMessage = true
-		case EventKindHeartbeat:
-			sawHeartbeat = true
 		}
+		require.NotEqual(t, EventKindHeartbeat, event.Kind, "a heartbeat writes no thread event")
 	}
 	require.True(t, sawMessage, "the killed run wrote its message event")
-	require.True(t, sawHeartbeat, "the killed run wrote a heartbeat before it died")
+	leaseAware := before.Runs[0].HasLease()
 
 	require.NoError(t, cmd.Process.Kill())
 	_ = cmd.Wait()
 
-	// The lease in the child is 400ms; wait past it, then sweep as a
-	// signed-in client would.
+	// The lease in the child is 400ms; wait past it.
 	time.Sleep(700 * time.Millisecond)
-	settled, err := SweepStaleRuns(ctx, owner, testProject, 250*time.Millisecond, time.Now())
-	require.NoError(t, err)
-	found := false
-	for _, item := range settled {
-		if item.RunID == runID {
-			found = true
-			require.Equal(t, RunFailed, item.State)
-		}
-	}
-	require.True(t, found, "the dead run was settled by the stale sweep")
 
-	after, err := owner.GetThread(ctx, threadID, 100)
+	var after Snapshot
+	if leaseAware {
+		// The heartbeat route takes whole seconds, so a 400ms test lease
+		// becomes a 1 second server lease. Wait past that.
+		time.Sleep(1200 * time.Millisecond)
+		// The backend returns the lease fields and sweeps the dead run on
+		// a plain read. No client sweep runs first.
+		after, err = owner.GetThread(ctx, threadID, 100)
+		require.NoError(t, err)
+		require.Len(t, after.Runs, 1)
+		require.Equal(t, RunFailed, after.Runs[0].State)
+		require.NotEmpty(t, after.Runs[0].EndedAt)
+		// A later fallback sweep leaves it alone: the backend owns it.
+		settled, err := SweepStaleRuns(ctx, owner, testProject, 250*time.Millisecond, time.Now())
+		require.NoError(t, err)
+		for _, item := range settled {
+			require.NotEqual(t, runID, item.RunID)
+		}
+	} else {
+		settled, err := SweepStaleRuns(ctx, owner, testProject, 250*time.Millisecond, time.Now())
+		require.NoError(t, err)
+		found := false
+		for _, item := range settled {
+			if item.RunID == runID {
+				found = true
+				require.Equal(t, RunFailed, item.State)
+			}
+		}
+		require.True(t, found, "the dead run was settled by the stale sweep")
+
+		after, err = owner.GetThread(ctx, threadID, 100)
+		require.NoError(t, err)
+		require.Len(t, after.Runs, 1)
+		require.Equal(t, RunFailed, after.Runs[0].State)
+		require.NotEmpty(t, after.Runs[0].EndedAt)
+	}
+
+	// Star reads the same failed run and does not treat it as active.
+	recorder := NewRecorder(t.TempDir(), "", "cloud-box")
+	recorder.UseClient(owner, testProject)
+	work, active, err := recorder.ActiveRun(ctx, threadID)
 	require.NoError(t, err)
-	require.Len(t, after.Runs, 1)
-	require.Equal(t, RunFailed, after.Runs[0].State)
-	require.NotEmpty(t, after.Runs[0].EndedAt)
+	require.False(t, active)
+	require.Equal(t, runID, work.RunID)
+	require.Equal(t, RunFailed, work.State)
+	require.NotEmpty(t, work.EndedAt)
+}
+
+// TestSweepStaleRunsTrustsBackendLeaseFields proves the fallback sweep
+// skips a run whose backend returns lease fields, even when its lease is
+// long expired: the backend's own read-time sweep decides that run.
+func TestSweepStaleRunsTrustsBackendLeaseFields(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeAPI(t)
+	owner := fake.start(t)
+	ctx := context.Background()
+	thread, err := owner.CreateThread(ctx, testProject, "cloud", "Backend sweeps")
+	require.NoError(t, err)
+	minted, err := owner.CreateRun(ctx, thread.ID, "cloud-box", "deca-2.6-mini")
+	require.NoError(t, err)
+	expired := time.Now().Add(-2 * time.Minute).UTC().Format(time.RFC3339Nano)
+	fake.mu.Lock()
+	run := fake.runs[minted.Run.ID]
+	run.State = RunRunning
+	run.LastHeartbeatAt = expired
+	run.LeaseExpiresAt = expired
+	run.LeaseSeconds = 60
+	fake.runs[run.ID] = run
+	fake.mu.Unlock()
+
+	settled, err := SweepStaleRuns(ctx, owner, testProject, time.Minute, time.Now())
+	require.NoError(t, err)
+	require.Empty(t, settled, "a lease-aware run is left to the backend sweep")
+
+	snapshot, err := owner.GetThread(ctx, thread.ID, 0)
+	require.NoError(t, err)
+	require.Len(t, snapshot.Runs, 1)
+	require.Equal(t, RunRunning, snapshot.Runs[0].State)
+	require.Equal(t, expired, snapshot.Runs[0].LastHeartbeatAt)
+	require.Equal(t, expired, snapshot.Runs[0].LeaseExpiresAt)
+	require.Equal(t, 60, snapshot.Runs[0].LeaseSeconds)
 }
 
 // TestLastActivityForRunUsesLeaseFields covers a backend that returns the

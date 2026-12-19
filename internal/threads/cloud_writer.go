@@ -8,13 +8,11 @@ package threads
 // source "cloud", so it appears in the account as the owner's own thread;
 // a minted deca_run_ token then writes its events and settles its run.
 //
-// A run also holds a lease. It sends a heartbeat while it is alive, and
-// any signed-in client can sweep active cloud runs whose lease expired so
-// a dead cloud process does not leave a thread stuck as running. Helper
-// routes fall back to helper_run events on older APIs. Every heartbeat
-// also records a run_heartbeat event, so a sweep can see liveness from the
-// transcript even when the account API does not return the run's lease
-// fields on reads.
+// A run also holds a lease. It sends a heartbeat while it is alive. The
+// backend returns the lease fields on every run read and sweeps an expired
+// lease to failed before it answers, so Star trusts those fields and keeps
+// SweepStaleRuns only as a fallback for a backend that does not send them.
+// Helper routes fall back to helper_run events on older APIs.
 
 import (
 	"context"
@@ -59,7 +57,6 @@ type CloudWriter struct {
 
 	heartbeatInterval time.Duration
 	leaseTTL          time.Duration
-	now               func() time.Time
 	helperNames       map[string]string
 
 	hbCancel context.CancelFunc
@@ -75,7 +72,6 @@ func NewCloudWriter(client *Client, machine, model string) *CloudWriter {
 		model:             model,
 		heartbeatInterval: DefaultHeartbeatInterval,
 		leaseTTL:          DefaultLeaseTTL,
-		now:               time.Now,
 		helperNames:       map[string]string{},
 	}
 }
@@ -359,11 +355,9 @@ func (w *CloudWriter) UpdateHelper(ctx context.Context, helperID, state string) 
 	return HelperRun{ID: helperID, ParentRunID: w.runID, Name: name, State: state}, nil
 }
 
-// Heartbeat renews the run's lease. It calls POST
-// /deca/v1/runs/<run_id>/heartbeat when that route exists, and always
-// appends a run_heartbeat event that carries the lease expiry, so a later
-// sweep can tell a live run from a dead one even when the API does not
-// return the run's lease fields on reads.
+// Heartbeat renews the run's lease through POST
+// /deca/v1/runs/<run_id>/heartbeat when that route exists. The run object
+// already carries the lease, so no thread event is written for it.
 func (w *CloudWriter) Heartbeat(ctx context.Context) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -379,14 +373,7 @@ func (w *CloudWriter) Heartbeat(ctx context.Context) error {
 	if err != nil && !errors.Is(err, ErrRouteMissing) {
 		return err
 	}
-	now := w.now().UTC()
-	payload := map[string]any{
-		"run_id":           w.runID,
-		"at":               now.Format(time.RFC3339Nano),
-		"lease_expires_at": now.Add(w.leaseTTL).Format(time.RFC3339Nano),
-		"lease_seconds":    seconds,
-	}
-	return w.appendEventLocked(ctx, EventKindHeartbeat, payload)
+	return nil
 }
 
 // StartHeartbeat sends a heartbeat at the writer's interval until ctx
@@ -476,8 +463,12 @@ type SettledRun struct {
 }
 
 // SweepStaleRuns marks active cloud runs failed when their heartbeat lease
-// expired. Only cloud threads are swept, and only runs whose last
-// heartbeat (or last thread event, or start time) is older than ttl.
+// expired. It is a fallback for a backend that does not return lease
+// fields on run objects: a run that carries lease fields is left to the
+// backend's read-time sweep, which fails it before answering the read.
+// Only cloud threads are swept, and only lease-less runs whose last
+// activity (legacy heartbeat event, thread event, or start time) is older
+// than ttl.
 func SweepStaleRuns(ctx context.Context, client *Client, projectKey string, ttl time.Duration, now time.Time) ([]SettledRun, error) {
 	if client == nil {
 		return nil, nil
@@ -516,6 +507,11 @@ func SweepStaleRuns(ctx context.Context, client *Client, projectKey string, ttl 
 		default:
 			continue
 		}
+		if run.HasLease() {
+			// The backend returned the run's lease fields and owns the
+			// sweep for it, so the client never patches it.
+			continue
+		}
 		snapshot, ok := snapshots[run.ThreadID]
 		if !ok {
 			snapshot, err = client.GetThread(ctx, run.ThreadID, transcriptWindow)
@@ -545,9 +541,9 @@ func SweepStaleRuns(ctx context.Context, client *Client, projectKey string, ttl 
 	return settled, nil
 }
 
-// lastActivityForRun finds the newest sign of life for one run: its run
-// lease when the API carries it, its own heartbeat event, any thread event
-// after the run began, or its start.
+// lastActivityForRun finds the newest sign of life for one lease-less run:
+// a legacy heartbeat event, any thread event after the run began, or its
+// start.
 func lastActivityForRun(run Run, snapshot Snapshot) (time.Time, bool) {
 	var last time.Time
 	mark := func(t time.Time) {

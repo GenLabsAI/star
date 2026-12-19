@@ -42,9 +42,9 @@ const (
 	EventKindHelper = "helper_run"
 	// EventKindAction records who acted on a thread (prompt, answer, cancel).
 	EventKindAction = "action"
-	// EventKindHeartbeat records that a cloud run is still alive. It keeps
-	// the transcript-based stale check in step with the run lease, whether
-	// the heartbeat went through a route or fell back to the event.
+	// EventKindHeartbeat is a legacy event from older Star cloud runs. It is
+	// no longer written: the run lease lives on the run object, and older
+	// backends without lease fields are the only ones that still read it.
 	EventKindHeartbeat = "run_heartbeat"
 
 	// RunCreated is the state a run has the instant it is inserted.
@@ -84,6 +84,14 @@ type Run struct {
 	LastHeartbeatAt string `json:"last_heartbeat_at,omitempty"`
 	LeaseExpiresAt  string `json:"lease_expires_at,omitempty"`
 	LeaseSeconds    int    `json:"lease_seconds,omitempty"`
+}
+
+// HasLease reports whether the backend returned lease fields on this run.
+// When true, the backend's own read-time sweep decides if the lease expired.
+func (r Run) HasLease() bool {
+	return strings.TrimSpace(r.LastHeartbeatAt) != "" ||
+		strings.TrimSpace(r.LeaseExpiresAt) != "" ||
+		r.LeaseSeconds > 0
 }
 
 // Event is one append-only transcript entry.
