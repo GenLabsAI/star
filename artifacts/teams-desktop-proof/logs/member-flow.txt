@@ -1,0 +1,47 @@
+URL http://127.0.0.1:8081/open-project
+THREAD TEXT:
+New workspace
+History
+Search
+Schedules
+Teams
+No projects yet
+Add a project to get started
+Add project
+Import session
+Shared fix
+Back
+Acme
+Your role: member
+Member
+The login page drops the session after one minute. Can we fix it?
+Assistant
+The session cookie has a one minute max-age. I will raise it to seven days and add a test.
+Send
+SHOT 05
+AFTER SEND:
+New workspace
+History
+Search
+Schedules
+Teams
+No projects yet
+Add a project to get started
+Add project
+Import session
+Shared fix
+Back
+Acme
+Your role: member
+Member
+The login page drops the session after one minute. Can we fix it?
+Assistant
+The session cookie has a one minute max-age. I will raise it to seven days and add a test.
+Member
+Please also cover the refresh path.
+Assistant
+Got it. I will take a look at: Please also cover the refresh path.
+Send
+ROLE Your role: member
+INPUT_AFTER_SEND ""
+SHOT 06

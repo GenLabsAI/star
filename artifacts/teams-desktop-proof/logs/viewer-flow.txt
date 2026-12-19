@@ -1,0 +1,31 @@
+URL http://127.0.0.1:8081/open-project
+VIEWER TEXT:
+New workspace
+History
+Search
+Schedules
+Teams
+No projects yet
+Add a project to get started
+Add project
+Import session
+Shared fix
+Back
+Acme
+Your role: viewer
+You can only read this team thread.
+Member
+The login page drops the session after one minute. Can we fix it?
+Assistant
+The session cookie has a one minute max-age. I will raise it to seven days and add a test.
+Member
+Please also cover the refresh path.
+Assistant
+Got it. I will take a look at: Please also cover the refresh path.
+Send
+ROLE Your role: viewer
+READONLY_NOTE_COUNT 1
+INPUT_EDITABLE null null 
+SEND_DISABLED true 
+PROMPT_COMPOSER_COUNT 0
+SHOT 07
