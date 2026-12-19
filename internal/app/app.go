@@ -1233,6 +1233,13 @@ func (app *App) Shutdown() {
 		}
 	}
 
+	// Wait for queued thread events to be sent and acknowledged while the
+	// database is still open. Otherwise a sent event stays in the outbox
+	// and is sent twice on the next start.
+	if app.Threads != nil {
+		app.Threads.FlushAll(shutdownCtx)
+	}
+
 	// Stop reclaiming space after deleted sessions while the connection is
 	// still open.
 	if app.Sessions != nil {

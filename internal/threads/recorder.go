@@ -551,6 +551,26 @@ func (r *Recorder) Flush(ctx context.Context, sessionID string) error {
 	}
 }
 
+// FlushAll waits until every asynchronous append this process queued is sent.
+// It is called on shutdown before the database closes, so a sent event is
+// acknowledged in the same process and is not sent again on the next start.
+func (r *Recorder) FlushAll(ctx context.Context) {
+	if _, ok := r.accountClient(); !ok {
+		return
+	}
+	r.mu.Lock()
+	ids := make([]string, 0, len(r.sessions))
+	for id := range r.sessions {
+		ids = append(ids, id)
+	}
+	r.mu.Unlock()
+	for _, id := range ids {
+		if err := r.Flush(ctx, id); err != nil {
+			slog.Warn("Thread events stayed queued on shutdown", "session", id, "error", err)
+		}
+	}
+}
+
 // resumePending sends events left in the local queue by a previous run, in
 // the order they were queued. A failed send keeps them for the next try.
 func (r *Recorder) resumePending(ctx context.Context) {
