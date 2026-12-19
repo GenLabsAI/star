@@ -56,6 +56,7 @@ func (w *AppWorkspace) OpenCloudWork(ctx context.Context, threadID, title string
 	if _, err := w.app.Threads.ImportThread(ctx, threads.Raw(w.app.Messages), sessionID, threadID); err != nil {
 		return session.Session{}, err
 	}
+	w.startCloudQuestionWatch(sessionID, threadID, "")
 	w.reattachCloudWork(ctx, sessionID, threadID)
 	return w.app.Sessions.Get(ctx, sessionID)
 }
@@ -89,6 +90,7 @@ func (w *AppWorkspace) reattachCloudWork(ctx context.Context, sessionID, threadI
 	opts.RunID = work.RunID
 	since := w.app.Threads.LastSequenceFor(sessionID)
 	client := cloud.NewClient(opts.BaseURL, opts.UserToken, os.Getenv("DECA_AGENT_WORKER_TOKEN"))
+	cloudWatch := w.startCloudQuestionWatch(sessionID, threadID, work.RunID)
 	runCtx, cancel := context.WithCancel(context.Background())
 	w.trackCloudRun(sessionID, cancel)
 	if opts.Detached() {
@@ -98,6 +100,9 @@ func (w *AppWorkspace) reattachCloudWork(ctx context.Context, sessionID, threadI
 	slog.Info("Re-attaching to cloud work", "run", work.RunID, "since", since)
 	go func() {
 		defer w.untrackCloudRun(sessionID, cancel)
+		if cloudWatch != nil {
+			defer w.finishCloudQuestionWatch(cloudWatch, work.RunID)
+		}
 		if opts.Detached() {
 			defer w.app.Threads.ResumeRecording(sessionID)
 		}
@@ -146,4 +151,7 @@ func (w *AppWorkspace) CloudSyncSession(ctx context.Context, sessionID string) {
 	if _, err := recorder.ImportThread(ctx, threads.Raw(w.app.Messages), sessionID, threadID); err != nil {
 		slog.Warn("Failed to sync a cloud turn from the account", "error", err, "session", sessionID)
 	}
+	// A reloaded session can open on a waiting run. Check the thread's
+	// saved question so the pending form appears in the normal chat view.
+	w.startCloudQuestionWatch(sessionID, threadID, "")
 }
