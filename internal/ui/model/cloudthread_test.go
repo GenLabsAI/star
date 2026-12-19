@@ -1,0 +1,71 @@
+package model
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/crush/internal/cloud"
+	"github.com/charmbracelet/crush/internal/threads"
+	"github.com/stretchr/testify/require"
+)
+
+// A viewer or commenter can read the thread but cannot prompt, answer, or
+// cancel, and gets a plain reason. Unknown roles stay allowed until the hub
+// answers 403, which then blocks with its own plain reason.
+func TestHubRolesBlockNonPrompters(t *testing.T) {
+	u := &UI{hubRoles: map[string]string{}}
+
+	u.noteHubRole("t-view", "view")
+	require.False(t, u.hubCanPrompt("t-view"))
+	require.Contains(t, u.hubPermissionMessage("t-view"), "shared with you as view")
+	require.Contains(t, u.hubPermissionMessage("t-view"), "cannot prompt, answer, or stop")
+
+	u.noteHubRole("t-comment", "comment")
+	require.False(t, u.hubCanPrompt("t-comment"))
+	require.Contains(t, u.hubPermissionMessage("t-comment"), "shared with you as comment")
+
+	u.noteHubRole("t-prompt", "prompt")
+	require.True(t, u.hubCanPrompt("t-prompt"))
+
+	// An older hub without a role field stays allowed until a 403.
+	require.True(t, u.hubCanPrompt("t-unknown"))
+	require.True(t, u.noteHubForbidden("t-unknown", &cloud.HubHTTPError{Status: 403}))
+	require.False(t, u.hubCanPrompt("t-unknown"))
+	require.Contains(t, u.hubPermissionMessage("t-unknown"), "HTTP 403")
+	require.False(t, u.noteHubForbidden("t-unknown", &cloud.HubHTTPError{Status: 500}))
+	require.False(t, u.noteHubForbidden("t-unknown", errors.New("network")))
+}
+
+// A finished run can still carry a stale pending_question in its state
+// payload. It must not open a question form; only an active run can ask.
+func TestHubQuestionIgnoredOnFinishedRun(t *testing.T) {
+	u := &UI{}
+	state := cloud.HubState{
+		ThreadID:        "thread-1",
+		RunID:           "run-1",
+		State:           "done",
+		PendingQuestion: json.RawMessage(`{"id":"q1","method":"ask","text":"Stale?","options":[{"id":"yes","label":"yes"}]}`),
+	}
+	require.NotNil(t, cloud.ParseHubQuestion(state.PendingQuestion))
+	require.Empty(t, u.applyHubQuestion("sess-1", "thread-1", state))
+	require.Empty(t, u.hubQuestionBatch)
+	require.Nil(t, u.activeInline)
+}
+
+func TestHubStateNameAndActive(t *testing.T) {
+	require.True(t, hubStateActive(cloud.HubState{State: "waiting"}))
+	require.True(t, hubStateActive(cloud.HubState{State: "", RunState: "running"}))
+	require.True(t, hubStateActive(cloud.HubState{State: "done", Live: true}))
+	require.False(t, hubStateActive(cloud.HubState{State: "done"}))
+	require.False(t, hubStateActive(cloud.HubState{State: "stopped"}))
+	require.Equal(t, "failed", hubStateName(cloud.HubState{RunState: "failed"}))
+	ev := threads.Event{
+		Kind:    threads.EventKindAction,
+		Payload: json.RawMessage(`{"action":"prompt","actor":{"user_id":"owner@example.com"}}`),
+	}
+	text := hubThreadActionText(ev)
+	require.True(t, strings.Contains(text, "prompt"))
+	require.True(t, strings.Contains(text, "owner@example.com"))
+}

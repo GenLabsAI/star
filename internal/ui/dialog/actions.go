@@ -55,6 +55,15 @@ type ActionSelectSession struct {
 	Session session.Session
 }
 
+// ActionOpenCloudThread opens an account thread in the normal chat view,
+// in cloud mode, by its hub thread id. LocalSessionID is set when this
+// machine already has the conversation, so the UI upgrades that session.
+type ActionOpenCloudThread struct {
+	ThreadID       string
+	Title          string
+	LocalSessionID string
+}
+
 // ActionOpenCloudWork opens one run from the account's cloud work list.
 type ActionOpenCloudWork struct {
 	ThreadID string

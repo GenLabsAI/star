@@ -1,0 +1,49 @@
+
+ │ 8ebb054.                                                                                                           ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ • If the repository is not present in your working directory, clone it with  git clone https://github.             ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ com/GenLabsAI/star  and check out branch  main  before changing anything.                                          de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ • GitHub credentials are already configured on this machine. Never ask the user for a token and never print one.   ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+ │ • When the work is done, report the files you changed. Push or open a pull request when the user asks for it.      ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+ │                                                                                                                    ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+ │ This turn runs on a remote cloud machine, not on the user's computer. When the user asks to see something (a       ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ page, a site, a built project, a demo), build it and start a server on a loopback port in the background, for
+ │ example  python3 -m http.server 4173 --directory <dir>  or the project's own dev command bound to 127.0.0.1.       Confirm Proof Word LIMONE-48
+ │ Star publishes every port this machine listens on as a link and puts it in the thread by itself. Leave the
+ │ server running when you finish, never send the user a localhost address, and never mention tunnels, hosts or       main
+ │ ports unless the user asks.                                                                                        ~/work/star
+ │
+ │ <project_memory>                                                                                                   ◇ Deca via Deca
+ │ Memory notes from the user's account for this project (names and first lines only; call the memory tool to read      16% (33.3K) $0.00
+ │ one in full):
+ │                                                                                                                    Modified Files ──────────────
+ │ • secret-code [repo]: Secret code: MANGO-34.
+ │ • proof-word-limone-48 [repo]: Proof word for this task: LIMONE-48.                                                None
+ │ • proof-word-48 [repo]: The proof word for star-proof-48 is LIMONE-48.
+ │ • proof-word [repo]: Proof word for this project: LIMONE-48.                                                       LSPs ────────────────────────
+ │ • cloudsave-proof-20261218-012859 [repo]: Cloud memory check 20261218-012859. This harmless test note was saved
+ │ by a real cloud run.                                                                                               ● gopls unstarted
+ │ • favorite-color [global]: User's favorite color is cobalt.
+ │ </project_memory>                                                                                                  MCPs ────────────────────────
+ │ User request:
+ │ Call the ask tool now with question="Approve hub chat proof?" and options ["yes","no"], allow_free_text=false.     None
+ │ Do not call any other tool. After the answer, call the bash tool with the command "for i in $(seq 1 25); do echo
+ │ LINE-$i; sleep 1; done" and wait for it to finish. Then reply with exactly DONE-48.                                Skills ──────────────────────
+
+   Cloud: The cloud agent is waiting for your answer.                                                                 ● builtin-skills
+                                                                                                                      ● crush-config
+   Cloud: Answer sent to the cloud agent (yes) (recorded as by opencode@genlabs-managed-account.com).                 ● crush-hooks
+                                                                                                                      ● jq
+   ● Bash _bA0e4EBbB86&5E                                                                                             ● shell-builtins
+                                                                                                                      ● tui-walkthrough
+   Cloud: Prompt queued at position 1 (recorded as by opencode@genlabs-managed-account.com); it runs after the activ
+
+ │ After counting, reply with exactly QUEUED-48.
+
+   ^d!~&7+2b8)_+)A 3m 5s
+
+
+   > Prrrrrrrr...
+ :::
+ :::
+
+ OKAY!  Prompt queued at position 1 (recorded as by opencode@genlabs-managed-account.com); it runs after th…   CLOUD

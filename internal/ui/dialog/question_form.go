@@ -72,6 +72,9 @@ type QuestionForm struct {
 	// this to wire up workspace submission.
 	OnAnswer func(responses []question.Answer)
 
+	// pendingCmd is a command the UI should run once the form closes.
+	pendingCmd tea.Cmd
+
 	// OnCancel is called when the user presses escape to cancel
 	// the entire question batch. The UI sets this to wire up
 	// workspace cancellation.
@@ -356,6 +359,12 @@ func (f *QuestionForm) cancel() {
 		f.OnCancel()
 	}
 }
+
+// SetPendingCmd stores a command to run once the form closes.
+func (f *QuestionForm) SetPendingCmd(cmd tea.Cmd) { f.pendingCmd = cmd }
+
+// PendingCmd implements dialog.CmdOnDone.
+func (f *QuestionForm) PendingCmd() tea.Cmd { return f.pendingCmd }
 
 // ShortHelp returns key bindings for the status bar.
 func (f *QuestionForm) ShortHelp() []key.Binding {

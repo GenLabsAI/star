@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/crush/internal/agent"
 	mcptools "github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/app"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
@@ -49,6 +50,10 @@ type AppWorkspace struct {
 	// are never written to disk or logged.
 	cloudTokens    map[string]string
 	cloudTokenSkip map[string]bool
+	// hubTurns translates live hub ACP frames into local messages for
+	// cloud threads opened from the account hub, keyed by session id.
+	hubMu    sync.Mutex
+	hubTurns map[string]*cloud.HubACPTurn
 }
 
 // NewAppWorkspace creates a new AppWorkspace wrapping the given app
