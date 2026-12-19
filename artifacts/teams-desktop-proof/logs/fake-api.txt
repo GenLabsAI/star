@@ -1,0 +1,21 @@
+2026-12-19T02:35:51.646Z GET /deca/v1/teams who=owner body={}
+2026-12-19T02:35:56.144Z GET /deca/v1/teams who=owner body={}
+2026-12-19T02:35:56.654Z GET /deca/v1/teams/team-1/threads who=owner body={}
+2026-12-19T02:35:56.654Z GET /deca/v1/teams/team-1/projects who=owner body={}
+2026-12-19T02:35:57.138Z POST /deca/v1/teams/team-1/invites who=owner body={"role":"member"}
+2026-12-19T02:36:15.895Z GET /deca/v1/teams who=member body={}
+2026-12-19T02:36:15.955Z GET /deca/v1/teams/team-1/projects who=member body={}
+2026-12-19T02:36:15.956Z GET /deca/v1/teams/team-1/threads who=member body={}
+2026-12-19T02:36:16.316Z GET /deca/v1/threads/thread-1?events=200 who=member body={}
+2026-12-19T02:36:17.074Z POST /deca/v1/threads/thread-1/events who=member body={"events":[{"sequence":3,"kind":"message","payload":{"message_id":"desktop-1797647777069-un7l8xie","role":"user","parts":[{"type":"text","text":"Please also cover the refresh path."}],"created_at":"2026-12-19T02:36:17.069Z"}}]}
+2026-12-19T02:36:17.078Z GET /deca/v1/threads/thread-1?events=200 who=member body={}
+2026-12-19T02:36:22.341Z GET /deca/v1/teams who=viewer body={}
+2026-12-19T02:36:22.405Z GET /deca/v1/teams/team-1/threads who=viewer body={}
+2026-12-19T02:36:22.406Z GET /deca/v1/teams/team-1/projects who=viewer body={}
+2026-12-19T02:36:22.486Z GET /deca/v1/threads/thread-1?events=200 who=viewer body={}
+2026-12-19T02:36:27.630Z GET /deca/v1/teams who=joiner body={}
+2026-12-19T02:36:28.074Z POST /deca/v1/teams/invites/tok-acme-17f3a9c/accept who=joiner body={}
+2026-12-19T02:36:28.080Z GET /deca/v1/teams who=joiner body={}
+2026-12-19T02:36:28.601Z GET /deca/v1/teams who=joiner body={}
+2026-12-19T02:36:28.617Z GET /deca/v1/teams/team-1/threads who=joiner body={}
+2026-12-19T02:36:29.557Z GET /deca/v1/threads/thread-1?events=200 who=joiner body={}

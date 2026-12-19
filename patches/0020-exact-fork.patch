@@ -383,3 +383,15 @@ index 069601d..1d9d5f1 100644
          // COMPAT(agentForkContextCursor): added in v0.1.108, remove gate after 2027-01-14.
          agentForkContextCursor: true,
          // COMPAT(providerSubagents): added in v0.1.107, remove gate after 2027-01-12.
+diff --git a/packages/server/src/server/agent/provider-registry.ts b/packages/server/src/server/agent/provider-registry.ts
+index 0f91ff8..c370767 100644
+--- a/packages/server/src/server/agent/provider-registry.ts
++++ b/packages/server/src/server/agent/provider-registry.ts
+@@ -516,6 +516,7 @@ export function wrapSessionProvider(provider: AgentProvider, inner: AgentSession
+     revertFiles: inner.revertFiles?.bind(inner),
+     revertBoth: inner.revertBoth?.bind(inner),
+     tryHandleOutOfBand: inner.tryHandleOutOfBand?.bind(inner),
++    forkSession: inner.forkSession?.bind(inner),
+   } satisfies ForwardedAgentSession;
+ }
+ 

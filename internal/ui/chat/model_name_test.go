@@ -8,6 +8,8 @@ import (
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/csync"
 	"github.com/charmbracelet/crush/internal/message"
+	"github.com/charmbracelet/crush/internal/ui/styles"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 )
 
@@ -15,8 +17,8 @@ func TestModelDisplayNameFallbacks(t *testing.T) {
 	// modelDisplayName resolves the name shown in the assistant info
 	// footer. Config wins (renames show immediately), the persisted
 	// name covers renamed or removed models, the model ID is the last
-	// identifiable fallback, and "Unknown Model" only appears when the
-	// message carries no model at all.
+	// identifiable fallback, and an empty result tells the footer to
+	// omit the model part when the message carries no model at all.
 	cfg := &config.Config{Providers: csync.NewMap[string, config.ProviderConfig]()}
 	cfg.Providers.Set("test-provider", config.ProviderConfig{
 		ID: "test-provider",
@@ -45,8 +47,29 @@ func TestModelDisplayNameFallbacks(t *testing.T) {
 		require.Equal(t, "removed-model", newItem(msg).modelDisplayName())
 	})
 
-	t.Run("unknown only without any model", func(t *testing.T) {
+	t.Run("empty without any model", func(t *testing.T) {
 		msg := &message.Message{Provider: "test-provider"}
-		require.Equal(t, "Unknown Model", newItem(msg).modelDisplayName())
+		require.Empty(t, newItem(msg).modelDisplayName())
 	})
+}
+
+// A message with no model omits the model part of the metadata line
+// instead of printing a placeholder.
+func TestAssistantInfoOmitsMissingModel(t *testing.T) {
+	sty := styles.CharmtonePantera()
+	cfg := &config.Config{Providers: csync.NewMap[string, config.ProviderConfig]()}
+	completedAt := time.Unix(1700000000, 0)
+	msg := &message.Message{
+		ID:       "assistant",
+		Role:     message.Assistant,
+		Provider: "test",
+		Parts: []message.ContentPart{
+			message.Finish{Reason: message.FinishReasonEndTurn, Time: completedAt.Unix()},
+		},
+	}
+	item := NewAssistantInfoItem(&sty, msg, cfg, completedAt.Add(-4*time.Second))
+	out := ansi.Strip(item.Render(120))
+	require.Contains(t, out, "via test in 4s")
+	require.NotContains(t, out, "Unknown Model")
+	require.NotContains(t, out, "◆", "no model icon without a model")
 }

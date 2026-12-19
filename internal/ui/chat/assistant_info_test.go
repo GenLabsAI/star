@@ -58,7 +58,8 @@ func TestAssistantInfoItem_CompletionTimestamp(t *testing.T) {
 			item := newTestAssistantInfoItem(msg, completedAt.Add(-4*time.Second))
 			out := ansi.Strip(item.Render(120))
 
-			require.Contains(t, out, "Unknown Model via test in 4s • "+tt.want)
+			require.Contains(t, out, "via test in 4s • "+tt.want)
+			require.NotContains(t, out, "Unknown Model")
 			require.Equal(t, out, ansi.Strip(item.Render(120)), "cached renders must retain the completion time")
 		})
 	}
@@ -80,7 +81,8 @@ func TestAssistantInfoItem_MissingCompletionTimestamp(t *testing.T) {
 		item := newTestAssistantInfoItem(msg, lastUserMessageTime)
 		out := ansi.Strip(item.Render(120))
 
-		require.Contains(t, out, "Unknown Model via test")
+		require.Contains(t, out, "via test")
+		require.NotContains(t, out, "Unknown Model")
 		require.NotContains(t, out, " in ", "missing timestamps must not display a duration")
 		require.NotContains(t, out, "•", "missing timestamps must not display an epoch time")
 	}
@@ -103,7 +105,7 @@ func TestAssistantInfoItem_TimestampFormats(t *testing.T) {
 		want   string
 	}{
 		{format: config.TimestampFormat24Hour, want: "in 4s • 23:23"},
-		{format: config.TimestampFormatOff, want: "Unknown Model via test in 4s"},
+		{format: config.TimestampFormatOff, want: "via test in 4s"},
 		{format: config.TimestampFormat12Hour, want: "in 4s • 11:23 PM"},
 	} {
 		t.Run(string(tt.format), func(t *testing.T) {
@@ -139,7 +141,8 @@ func TestAssistantInfoItem_CompletionBeforePrompt(t *testing.T) {
 	item := newTestAssistantInfoItem(msg, completedAt.Add(4*time.Second))
 	out := ansi.Strip(item.Render(120))
 
-	require.Contains(t, out, "Unknown Model via test • 23:23")
+	require.Contains(t, out, "via test • 23:23")
+	require.NotContains(t, out, "Unknown Model")
 	require.NotContains(t, out, " in ", "completion before the prompt must not display a negative duration")
 }
 

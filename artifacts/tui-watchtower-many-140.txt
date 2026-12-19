@@ -1,0 +1,45 @@
+Watchtower  10 running · 5 waiting on you · 5 to read · 5 failed · 5 stopped                                       ● live · updated just now
+ ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+│   ╰──────────────────────────────────╯                                                                                                    
+│                                                                                                   ╔══════════════════════════╗            
+╯                                                                                                   ║● RUNNING              17s║            
+                                                                                                    ║Agent 01: fix retry logic ║            
+                                                                                                    ║▸ Reading payment/service…║            
+──────────────────────────────────╮                                                                 ╚══════════════════════════╝            
+× FAILED unread      ended 16m ago│                                                                                                         
+Agent 16: migrate schema          │                                                                                                         
+→ Migration failed: permission de…│                                                                     ╭──────────────────────────╮        
+cloud · deca-2.6-mini             │                                                                     │● RUNNING           1m 25s│        
+──────────────────────────────────╯                                                                     │Agent 05: draft notes     │        
+                                                                                                        │▸ Running the focused rec…│        
+                                                                                                        ╰──────────────────────────╯        
+───────────────╮   ╭──────────────────────────────────╮                                                                                     
+  ended 15m ago│   │× FAILED unread      ended 28m ago│                                                                                     
+cs             │   │Agent 28: migrate schema          │                                              ╭──────────────────────────╮           
+all 42 tests p…│   │→ Migration failed: permission de…│                                              │● RUNNING           1m 59s│           
+o              │   │cloud · deca-2.6-mini             │                                              │Agent 07: fix retry logic │           
+───────────────╯   ╰──────────────────────────────────╯                                              │▸ Reading payment/service…│           
+                                                                                                     ╰──────────────────────────╯           
+                                                                                                                                            
+──────╮                                                                                                                                     
+1m ago│                                                                                      ╭──────────────────────────╮                   
+      │                                                                                      │● RUNNING           7m 05s│                   
+sts p…│                                                                                      │Agent 25: fix retry logic │                   
+      │                                                                                      │▸ Reading payment/service…│                   
+──────╯                                                                                      ╰──────────────────────────╯                   
+                                                                                                                                            
+          ╭──────────────────────────────────╮                                                                                              
+───╮      │✓ DONE unread        ended 27m ago│                                                                                              
+ago│      │Agent 27: update docs             │                                                                                              
+   │      │→ Copy updated and all 42 tests p…│                                                                                              
+   │      │cloud · deca-2.5-pro              │                                                                                              
+   │      ╰──────────────────────────────────╯                                                                                              
+───╯                                                                                                                                        
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+canvas 2/2 ↔ · 2/2 ↕   enter open • ←↑↓→/hjkl move • shift+←↑↓→/HJKL pan • esc exit • q close

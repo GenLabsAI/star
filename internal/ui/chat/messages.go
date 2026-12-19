@@ -384,8 +384,8 @@ func (a *AssistantInfoItem) Render(width int) string {
 // footer. It prefers the current config entry (so a renamed model shows
 // its fresh name), then the name persisted with the message (so a
 // renamed or removed model still shows a friendly name for old turns),
-// then the model ID, which is always identifiable. "Unknown Model" is
-// only used when the message carries no model at all.
+// then the model ID, which is always identifiable. Empty means the
+// message carries no model at all, and the footer omits the model part.
 func (a *AssistantInfoItem) modelDisplayName() string {
 	if model := a.cfg.GetModel(a.message.Provider, a.message.Model); model != nil && model.Name != "" {
 		return model.Name
@@ -396,7 +396,7 @@ func (a *AssistantInfoItem) modelDisplayName() string {
 	if a.message.Model != "" {
 		return a.message.Model
 	}
-	return "Unknown Model"
+	return ""
 }
 
 func (a *AssistantInfoItem) renderContent(width int) string {
@@ -416,7 +416,10 @@ func (a *AssistantInfoItem) renderContent(width int) string {
 
 	icon := a.sty.Messages.AssistantInfoIcon.Render(styles.ModelIcon)
 	mainModelName := a.modelDisplayName()
-	modelFormatted := a.sty.Messages.AssistantInfoModel.Render(mainModelName)
+	modelFormatted := ""
+	if mainModelName != "" {
+		modelFormatted = a.sty.Messages.AssistantInfoModel.Render(mainModelName)
+	}
 	// A Prism-routed turn shows the model that actually served the
 	// request, with the arrow and any savings suffix subdued.
 	if a.message.PrismModelName != "" {
@@ -427,22 +430,32 @@ func (a *AssistantInfoItem) renderContent(width int) string {
 			routedModelName = fmt.Sprintf("%s (%s)", routedModelName, a.message.PrismModelEffortName)
 		}
 		routedModel := a.sty.Messages.AssistantInfoModel.Render(routedModelName)
-		arrow := a.sty.Messages.AssistantInfoProvider.Render("→")
-		modelFormatted = fmt.Sprintf("%s %s %s", modelFormatted, arrow, routedModel)
+		if modelFormatted == "" {
+			modelFormatted = routedModel
+		} else {
+			arrow := a.sty.Messages.AssistantInfoProvider.Render("→")
+			modelFormatted = fmt.Sprintf("%s %s %s", modelFormatted, arrow, routedModel)
+		}
+	}
+	var parts []string
+	if modelFormatted != "" {
+		parts = append(parts, icon, modelFormatted)
 	}
 	savings := prismSavingsSuffix(a.sty, a.message)
 	if !isFinalTurn {
 		if savings != "" {
-			return fmt.Sprintf("%s %s %s", icon, modelFormatted, savings)
+			parts = append(parts, savings)
 		}
-		return fmt.Sprintf("%s %s", icon, modelFormatted)
+		return strings.Join(parts, " ")
 	}
 	providerName := a.message.Provider
 	if providerConfig, ok := a.cfg.Providers.Get(a.message.Provider); ok {
 		providerName = providerConfig.Name
 	}
-	provider := a.sty.Messages.AssistantInfoProvider.Render(fmt.Sprintf("via %s", providerName))
-	assistant := fmt.Sprintf("%s %s %s", icon, modelFormatted, provider)
+	if providerName != "" {
+		parts = append(parts, a.sty.Messages.AssistantInfoProvider.Render(fmt.Sprintf("via %s", providerName)))
+	}
+	assistant := strings.Join(parts, " ")
 	if finishData.Time > 0 {
 		completedAt := time.Unix(finishData.Time, 0)
 		if duration := completedAt.Sub(a.lastUserMessageTime); duration >= 0 {
@@ -453,7 +466,7 @@ func (a *AssistantInfoItem) renderContent(width int) string {
 		}
 	}
 	if savings != "" {
-		assistant = fmt.Sprintf("%s %s", assistant, savings)
+		assistant = strings.TrimSpace(fmt.Sprintf("%s %s", assistant, savings))
 	}
 	return lipgloss.NewStyle().Width(width).Render(common.Section(a.sty, assistant, width))
 }

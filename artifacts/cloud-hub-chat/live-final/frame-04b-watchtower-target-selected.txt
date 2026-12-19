@@ -1,0 +1,50 @@
+Watchtower                                                                                                              ● live · updated 2 seconds ago
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────╮                           ╭──────────────────────────────────╮
+ARTING                168h 42m│                           │× FAILED unread      ended 22h ago│
+ Desktop terminal — 1834a6eb4…│                           │Untitled Session                  │   ╔══════════════════════════════════════════════════╗
+                              │                           │                                  │   ║○ WAITING ON YOU                           17m 52s║
+d · deca-2.5-mini             │                           │cloud · deca-2.6-mini             │   ║Untitled Session                                  ║
+──────────────────────────────╯                           ╰──────────────────────────────────╯   ║genlabsai/star                                    ║
+                                                                                                 ║this machine · deca-2.6-mini                      ║
+                                                                                                 ║? Approve hub chat proof?                         ║
+                   ╭──────────────────────────────────╮   ╭──────────────────────────────────╮   ║enter to answer here                              ║
+                   │✓ DONE unread        ended 21h ago│   │× FAILED unread   ended 1 week ago│   ║                                                  ║
+                   │New Session                       │   │cloud proof                       │   ╚══════════════════════════════════════════════════╝
+                   │                                  │   │                                  │
+                   │cloud · deca-2.6-mini             │   │cloud · deca-2.6-mini             │
+                   ╰──────────────────────────────────╯   ╰──────────────────────────────────╯
+
+                                                                                                                                        ╭─────────────
+                   ╭──────────────────────────────────╮   ╭──────────────────────────────────╮                                          │✓ DONE unread
+                   │✓ DONE unread        ended 22h ago│   │× FAILED unread   ended 1 week ago│   ╭──────────────────────────────────╮   │Untitled Sess
+                   │watchtower live proof             │   │New Session                       │   │× FAILED unread       ended 3m ago│   │
+                   │                                  │   │                                  │   │Untitled Session                  │   │this machine
+                   │cloud                             │   │cloud · deca-2.6-mini             │   │                                  │   ╰─────────────
+                   ╰──────────────────────────────────╯   ╰──────────────────────────────────╯   │this machine · deca-2.6-mini      │
+                                                                                                 ╰──────────────────────────────────╯
+                                                                                                                                                   ╭──
+                              ╭──────────────────────────────────╮                                                                                 │✓
+                              │✓ DONE unread        ended 28m ago│   ╭──────────────────────────────────╮                                          │Ne
+                              │Untitled Session                  │   │× FAILED unread      ended 21h ago│   ╭──────────────────────────────────╮   │
+                              │                                  │   │New Session                       │   │× FAILED unread      ended 23h ago│   │cl
+                              │this machine · deca-2.6-mini      │   │                                  │   │watchtower live proof             │   ╰──
+                              ╰──────────────────────────────────╯   │cloud · deca-2.6-mini             │   │                                  │
+                                                                     ╰──────────────────────────────────╯   │cloud · Qwen/Qwen3.8-27B:cerebras │
+                                                                                                            ╰──────────────────────────────────╯
+                      ╭──────────────────────────────────╮
+                      │✓ DONE unread        ended 56m ago│   ╭──────────────────────────────────╮
+                      │Untitled Session                  │   │× FAILED unread      ended 22h ago│   ╭──────────────────────────────────╮   ╭──────────
+                      │                                  │   │Untitled Session                  │   │× FAILED unread   ended 1 week ago│   │✓ DONE unr
+                      │this machine                      │   │                                  │   │cloud proof                       │   │New Sessio
+                      ╰──────────────────────────────────╯   │cloud · deca-2.6-mini             │   │                                  │   │
+                                                             ╰──────────────────────────────────╯   │cloud · deca-2.6-mini             │   │cloud · de
+                                                                                                    ╰──────────────────────────────────╯   ╰──────────
+                   ╭──────────────────────────────────╮
+                   │✓ DONE unread        ended 22h ago│   ╭──────────────────────────────────╮
+                   │Untitled Session                  │   │× FAILED unread      ended 23h ago│   ╭──────────────────────────────────╮
+                   │                                  │   │cloud proof                       │   │× FAILED unread   ended 1 week ago│
+                   │cloud · deca-2.6-mini             │   │                                  │   │Untitled Session                  │   ╭─────────────
+                   ╰──────────────────────────────────╯   │cloud · Qwen/Qwen3.8-27B:cerebras │   │                                  │   │× FAILED unre
+                                                          ╰──────────────────────────────────╯   │machine 2a9e7br45r · deca-2.6-mini│   │Untitled Sess
+canvas 1/3 ↔ · 1/3 ↕   enter open • ←↑↓→/hjkl move • shift+←↑↓→/HJKL pan • esc exit • q close

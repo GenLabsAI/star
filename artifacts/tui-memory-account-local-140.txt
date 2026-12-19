@@ -10,7 +10,7 @@
                                                                                                          │
  line 186                                                                                                │
                                                                                                          │  /tmp/TestMemoryAccountScreens
- line 187                                                                                                │  hots2243613952/001/plain-
+ line 187                                                                                                │  hots3637762481/001/plain-
                                                                                                          │  folder
  line 188                                                                                                │
                                                                                                          │  ◇
@@ -41,4 +41,4 @@
  ┃                                                                                                         
  ┃                                                                                                         
 
- tab focus editor • shift+tab mode • ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar • ↑↓ scroll • 
+  LOCAL   tab focus editor • shift+tab mode • ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …

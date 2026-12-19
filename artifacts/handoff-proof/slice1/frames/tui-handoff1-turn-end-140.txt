@@ -3,7 +3,7 @@
                                                                                                     Fork    ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
  ▌ The retry helper is in and wired into the uploader.                                                      de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
  ▌                                                                                                          ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
- ▌ Cloud work is ready on the cloud machine. Use  ︎/cloud push ︎ to commit and push it, or tell me the        ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+ ▌ Cloud work is ready on the cloud machine. Use  /cloud push  to commit and push it, or tell me the        ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
  ▌ branch you want.                                                                                         ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
                                                                                                             ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
 

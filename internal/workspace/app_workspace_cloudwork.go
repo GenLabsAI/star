@@ -53,10 +53,17 @@ func (w *AppWorkspace) OpenCloudWork(ctx context.Context, threadID, title string
 		}
 		sessionID = sess.ID
 	}
+	if w.app.SessionRuntime != nil {
+		if err := w.app.SessionRuntime.SetCloudSession(ctx, sessionID, ""); err != nil {
+			return session.Session{}, fmt.Errorf("Failed to record cloud mode: %w", err)
+		}
+	}
+	// The hub stream owns the live view and the account thread records the
+	// events, so a local append would duplicate them.
+	w.app.Threads.SuspendRecording(sessionID)
 	if _, err := w.app.Threads.ImportThread(ctx, threads.Raw(w.app.Messages), sessionID, threadID); err != nil {
 		return session.Session{}, err
 	}
-	w.reattachCloudWork(ctx, sessionID, threadID)
 	return w.app.Sessions.Get(ctx, sessionID)
 }
 
@@ -98,6 +105,9 @@ func (w *AppWorkspace) reattachCloudWork(ctx context.Context, sessionID, threadI
 	slog.Info("Re-attaching to cloud work", "run", work.RunID, "since", since)
 	go func() {
 		defer w.untrackCloudRun(sessionID, cancel)
+		// The caller already keeps a question watcher for this thread.
+		// Re-attach can end before a waiting run does, so it must not
+		// stop that watcher.
 		if opts.Detached() {
 			defer w.app.Threads.ResumeRecording(sessionID)
 		}
@@ -146,4 +156,7 @@ func (w *AppWorkspace) CloudSyncSession(ctx context.Context, sessionID string) {
 	if _, err := recorder.ImportThread(ctx, threads.Raw(w.app.Messages), sessionID, threadID); err != nil {
 		slog.Warn("Failed to sync a cloud turn from the account", "error", err, "session", sessionID)
 	}
+	// A reloaded session can open on a waiting run. Check the thread's
+	// saved question so the pending form appears in the normal chat view.
+	w.startCloudQuestionWatch(sessionID, threadID, "")
 }
