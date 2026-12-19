@@ -180,7 +180,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 	// Every conversation is a thread the account owns. Signed out, the
 	// recorder is inert and the local store stays the whole transcript.
 	machine, _ := os.Hostname()
-	threadRecorder := threads.NewRecorder(cfg.Options.DataDirectory, store.WorkingDir(), machine)
+	threadRecorder := threads.NewRecorderWithConn(cfg.Options.DataDirectory, store.WorkingDir(), machine, conn)
 	if err := threadRecorder.Attach(ctx); err != nil {
 		slog.Info("Threads stay on this machine", "reason", err)
 	}
@@ -215,7 +215,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		LSPManager:  lsp.NewManager(store),
 		Skills:      skillsMgr,
 
-		SessionRoots:    new(session.Roots),
+		SessionRoots:   new(session.Roots),
 		SessionRuntime: sessionruntime.NewStore(conn),
 		Leases:         sessionruntime.NewLeaseStore(conn),
 

@@ -16,6 +16,7 @@ package threads
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -96,6 +97,7 @@ var ErrNoProjectKey = errors.New("this folder has no git remote, so its threads 
 // Recorder keeps the account thread for each session and appends to it.
 type Recorder struct {
 	mu         sync.Mutex
+	durable    *localStore
 	client     *Client
 	projectKey string
 	projectDir string
@@ -122,7 +124,7 @@ type sessionThread struct {
 	threadID string
 	source   string
 	lastSeq  int64
-	pending  []OutgoingEvent
+	pending  []queuedEvent
 	run      *activeRun
 	queue    chan queueItem
 	once     sync.Once
@@ -142,6 +144,14 @@ type queueItem struct {
 	done    chan error
 }
 
+// queuedEvent is one event waiting to be sent. The id names its row in
+// thread_outbox, and is zero when there is no durable store.
+type queuedEvent struct {
+	id      int64
+	kind    string
+	payload map[string]any
+}
+
 // index is the cursor file: which account thread this session is, and the
 // newest sequence written here.
 type index struct {
@@ -154,10 +164,17 @@ type index struct {
 // NewRecorder builds a recorder for one workspace. Attach resolves the
 // credential and the project key.
 func NewRecorder(dataDir, projectDir, machine string) *Recorder {
+	return NewRecorderWithConn(dataDir, projectDir, machine, nil)
+}
+
+// NewRecorderWithConn builds a recorder that keeps its cursor and
+// unsent queue in the local SQLite database.
+func NewRecorderWithConn(dataDir, projectDir, machine string, conn *sql.DB) *Recorder {
 	return &Recorder{
 		dataDir:    dataDir,
 		projectDir: projectDir,
 		machine:    machine,
+		durable:    newLocalStore(conn),
 		sessions:   map[string]*sessionThread{},
 	}
 }
@@ -193,6 +210,7 @@ func (r *Recorder) Attach(ctx context.Context) error {
 		return ErrNoProjectKey
 	}
 	r.projectKey = key
+	go r.resumePending(ctx)
 	return nil
 }
 
@@ -255,10 +273,11 @@ func (r *Recorder) noteShortened(sessionID string, payload map[string]any, short
 // run. It marks the recorder signed in.
 func (r *Recorder) UseClient(client *Client, projectKey string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.client = client
 	r.projectKey = projectKey
 	r.signedIn = client != nil
+	r.mu.Unlock()
+	r.resumePending(context.Background())
 }
 
 // state returns the per-session state, making it on first use.
@@ -268,6 +287,13 @@ func (r *Recorder) state(sessionID string) *sessionThread {
 	st, ok := r.sessions[sessionID]
 	if !ok {
 		st = &sessionThread{id: sessionID, source: "local"}
+		if r.durable != nil {
+			if events, err := r.durable.loadEvents(sessionID); err != nil {
+				slog.Warn("Failed to read queued thread events", "session", sessionID, "error", err)
+			} else {
+				st.pending = events
+			}
+		}
 		r.sessions[sessionID] = st
 	}
 	return st
@@ -291,6 +317,9 @@ func (r *Recorder) indexPath(sessionID string) (string, error) {
 }
 
 func (r *Recorder) readIndex(sessionID string) (index, bool) {
+	if r.durable != nil {
+		return r.durable.readThread(sessionID)
+	}
 	path, err := r.indexPath(sessionID)
 	if err != nil {
 		return index{}, false
@@ -307,6 +336,9 @@ func (r *Recorder) readIndex(sessionID string) (index, bool) {
 }
 
 func (r *Recorder) writeIndex(sessionID string, stored index) error {
+	if r.durable != nil {
+		return r.durable.writeThread(sessionID, stored)
+	}
 	path, err := r.indexPath(sessionID)
 	if err != nil {
 		return err
@@ -331,6 +363,12 @@ func (r *Recorder) writeIndex(sessionID string, stored index) error {
 }
 
 func (r *Recorder) eraseIndex(sessionID string) {
+	if r.durable != nil {
+		if err := r.durable.deleteThread(sessionID); err != nil {
+			slog.Warn("Failed to delete the thread cursor", "session", sessionID, "error", err)
+		}
+		return
+	}
 	if path, err := r.indexPath(sessionID); err == nil {
 		_ = os.Remove(path)
 	}
@@ -398,7 +436,16 @@ func (r *Recorder) appendLocked(ctx context.Context, st *sessionThread, kind str
 			r.noteShortened(st.id, payload, *shortening)
 		}
 	}
-	st.pending = append(st.pending, OutgoingEvent{Kind: kind, Payload: payload})
+	event := queuedEvent{kind: kind, payload: payload}
+	if r.durable != nil {
+		id, err := r.durable.appendEvent(st.id, kind, payload)
+		if err != nil {
+			slog.Warn("Failed to queue the thread event", "session", st.id, "kind", kind, "error", err)
+		} else {
+			event.id = id
+		}
+	}
+	st.pending = append(st.pending, event)
 	return r.flushLocked(ctx, st)
 }
 
@@ -420,21 +467,37 @@ func (r *Recorder) flushLocked(ctx context.Context, st *sessionThread) error {
 		attempts++
 		batch := make([]OutgoingEvent, len(st.pending))
 		for i, event := range st.pending {
-			event.Sequence = st.lastSeq + int64(i) + 1
-			batch[i] = event
+			batch[i] = OutgoingEvent{
+				Sequence: st.lastSeq + int64(i) + 1,
+				Kind:     event.kind,
+				Payload:  event.payload,
+			}
 		}
 		callCtx, cancel := context.WithTimeout(ctx, appendTimeout)
 		result, err := client.AppendEvents(callCtx, st.threadID, batch)
 		cancel()
 		if err == nil {
 			st.lastSeq = result.LastSequence
+			ids := make([]int64, 0, len(st.pending))
+			for _, event := range st.pending {
+				if event.id != 0 {
+					ids = append(ids, event.id)
+				}
+			}
 			st.pending = nil
-			_ = r.writeIndex(st.id, index{
+			stored := index{
 				ThreadID:     st.threadID,
 				ProjectKey:   r.ProjectKey(),
 				Source:       st.source,
 				LastSequence: st.lastSeq,
-			})
+			}
+			if r.durable != nil {
+				if err := r.durable.ack(st.id, stored, ids); err != nil {
+					slog.Warn("Failed to confirm the sent thread events", "session", st.id, "error", err)
+				}
+			} else {
+				_ = r.writeIndex(st.id, stored)
+			}
 			return nil
 		}
 		var stale *StaleError
@@ -459,11 +522,15 @@ func (r *Recorder) AppendAsync(sessionID, kind string, payload map[string]any) {
 		return
 	}
 	st := r.state(sessionID)
+	r.ensureWorker(st)
+	st.queue <- queueItem{kind: kind, payload: payload}
+}
+
+func (r *Recorder) ensureWorker(st *sessionThread) {
 	st.once.Do(func() {
 		st.queue = make(chan queueItem, queueDepth)
 		go r.worker(st)
 	})
-	st.queue <- queueItem{kind: kind, payload: payload}
 }
 
 // Flush waits until every async append for the session has been sent. It
@@ -473,6 +540,7 @@ func (r *Recorder) Flush(ctx context.Context, sessionID string) error {
 		return nil
 	}
 	st := r.state(sessionID)
+	r.ensureWorker(st)
 	done := make(chan error, 1)
 	st.queue <- queueItem{done: done}
 	select {
@@ -480,6 +548,35 @@ func (r *Recorder) Flush(ctx context.Context, sessionID string) error {
 		return err
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+}
+
+// resumePending sends events left in the local queue by a previous run, in
+// the order they were queued. A failed send keeps them for the next try.
+func (r *Recorder) resumePending(ctx context.Context) {
+	if r.durable == nil {
+		return
+	}
+	if _, ok := r.accountClient(); !ok {
+		return
+	}
+	if r.ProjectKey() == "" {
+		return
+	}
+	sessions, err := r.durable.pendingSessions()
+	if err != nil {
+		slog.Warn("Failed to read queued thread sessions", "error", err)
+		return
+	}
+	for _, sessionID := range sessions {
+		st := r.state(sessionID)
+		st.mu.Lock()
+		if len(st.pending) > 0 {
+			if err := r.flushLocked(ctx, st); err != nil {
+				slog.Warn("Thread event stayed queued", "session", sessionID, "error", err)
+			}
+		}
+		st.mu.Unlock()
 	}
 }
 

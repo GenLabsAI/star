@@ -254,6 +254,9 @@ func (r *Recorder) ThreadIDFor(sessionID string) string {
 // thread, by reading the cursor files this machine wrote. Empty when no
 // local session knows the thread.
 func (r *Recorder) SessionForThread(threadID string) string {
+	if r.durable != nil {
+		return r.durable.sessionForThread(threadID)
+	}
 	if threadID == "" || r.dataDir == "" {
 		return ""
 	}
