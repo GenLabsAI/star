@@ -1,0 +1,50 @@
+cd /workspace/chats/f2e9f96d9c274396f8cd6101 && env -i PATH=/usr/bin:/bin HOME=$HOME STAR_CLOUD_WRITER_BACKEND_URL=http://127.0.0.1:8000 STAR_CLOUD_WR
+ITER_SESSION=sess-star-local-test STAR_CLOUD_WRITER_API_KEY=key-star-local-test ./artifacts/cloud-run-writer/realrun/realrun --mode sweep 2>&1 | tee a
+rtifacts/cloud-run-writer/frames/09-kill-sweep.txt; echo SWEEP_DONE; sleep 3600
+fbf2e9f96d9c274396f8cd6101@v8kgg9qcwb:/workspace/chats/f2e9f96d9c274396f8cd6101$ cd /workspace/chats/f2e9f96d9c274396f8cd6101 && env -i PATH=/usr/bin:
+/bin HOME=$HOME STAR_CLOUD_WRITER_BACKEND_URL=http://127.0.0.1:8000 STAR_CLOUD_WRITER_SESSION=sess-star-local-test STAR_CLOUD_WRITER_API_KEY=key-star-
+local-test ./artifacts/cloud-run-writer/realrun/realrun --mode sweep 2>&1 | tee artifacts/cloud-run-writer/frames/09-kill-sweep.txt; echo SWEEP_DONE;
+sleep 3600
+SWEPT count=1 at=2026-12-19T22:59:25Z
+[
+  {
+    "thread_id": "e778c69a-4e8c-4f9e-85f3-d06520948c87",
+    "run_id": "9512bbc7-1809-46ee-aa24-b913c4f871ff",
+    "state": "failed",
+    "last_seen": "2026-12-19T22:58:09.541091382Z"
+  }
+]
+SWEEP_DONE
+^C
+fbf2e9f96d9c274396f8cd6101@v8kgg9qcwb:/workspace/chats/f2e9f96d9c274396f8cd6101$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

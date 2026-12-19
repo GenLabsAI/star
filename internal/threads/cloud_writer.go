@@ -10,10 +10,11 @@ package threads
 //
 // A run also holds a lease. It sends a heartbeat while it is alive, and
 // any signed-in client can sweep active cloud runs whose lease expired so
-// a dead cloud process does not leave a thread stuck as running. The
-// deployed API has no helper-run or heartbeat routes yet, so the writer
-// falls back to helper_run and run_heartbeat thread events until those
-// routes land.
+// a dead cloud process does not leave a thread stuck as running. Helper
+// routes fall back to helper_run events on older APIs. Every heartbeat
+// also records a run_heartbeat event, so a sweep can see liveness from the
+// transcript even when the account API does not return the run's lease
+// fields on reads.
 
 import (
 	"context"
@@ -359,9 +360,10 @@ func (w *CloudWriter) UpdateHelper(ctx context.Context, helperID, state string) 
 }
 
 // Heartbeat renews the run's lease. It calls POST
-// /deca/v1/runs/<run_id>/heartbeat; while that route is missing it
+// /deca/v1/runs/<run_id>/heartbeat when that route exists, and always
 // appends a run_heartbeat event that carries the lease expiry, so a later
-// sweep can tell a live run from a dead one.
+// sweep can tell a live run from a dead one even when the API does not
+// return the run's lease fields on reads.
 func (w *CloudWriter) Heartbeat(ctx context.Context) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -374,10 +376,7 @@ func (w *CloudWriter) Heartbeat(ctx context.Context) error {
 		seconds = 1
 	}
 	err := client.HeartbeatRun(ctx, w.runID, seconds)
-	if err == nil {
-		return nil
-	}
-	if !errors.Is(err, ErrRouteMissing) {
+	if err != nil && !errors.Is(err, ErrRouteMissing) {
 		return err
 	}
 	now := w.now().UTC()
@@ -546,8 +545,9 @@ func SweepStaleRuns(ctx context.Context, client *Client, projectKey string, ttl 
 	return settled, nil
 }
 
-// lastActivityForRun finds the newest sign of life for one run: its own
-// heartbeat event, any thread event after the run began, or its start.
+// lastActivityForRun finds the newest sign of life for one run: its run
+// lease when the API carries it, its own heartbeat event, any thread event
+// after the run began, or its start.
 func lastActivityForRun(run Run, snapshot Snapshot) (time.Time, bool) {
 	var last time.Time
 	mark := func(t time.Time) {
@@ -558,6 +558,12 @@ func lastActivityForRun(run Run, snapshot Snapshot) (time.Time, bool) {
 	start, startOK := parseRecordTime(run.StartedAt)
 	if startOK {
 		mark(start)
+	}
+	if beat, ok := parseRecordTime(run.LastHeartbeatAt); ok {
+		mark(beat)
+	}
+	if expiry, ok := parseRecordTime(run.LeaseExpiresAt); ok && run.LeaseSeconds > 0 {
+		mark(expiry.Add(-time.Duration(run.LeaseSeconds) * time.Second))
 	}
 	for _, event := range snapshot.Events {
 		eventTime, timeOK := parseRecordTime(event.CreatedAt)

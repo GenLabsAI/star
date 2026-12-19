@@ -1,0 +1,9 @@
+SWEPT count=1 at=2026-12-19T22:59:25Z
+[
+  {
+    "thread_id": "e778c69a-4e8c-4f9e-85f3-d06520948c87",
+    "run_id": "9512bbc7-1809-46ee-aa24-b913c4f871ff",
+    "state": "failed",
+    "last_seen": "2026-12-19T22:58:09.541091382Z"
+  }
+]

@@ -216,6 +216,26 @@ func TestCloudWriterKilledMidRunIsSwept(t *testing.T) {
 	require.NotEmpty(t, after.Runs[0].EndedAt)
 }
 
+// TestLastActivityForRunUsesLeaseFields covers a backend that returns the
+// run lease on reads: a fresh heartbeat keeps a run alive even when its last
+// event is older than the sweep ttl.
+func TestLastActivityForRunUsesLeaseFields(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().UTC()
+	old := now.Add(-2 * time.Minute)
+	recent := now.Add(-5 * time.Second)
+	run := Run{
+		StartedAt:       old.Format(time.RFC3339Nano),
+		LastHeartbeatAt: recent.Format(time.RFC3339Nano),
+		LeaseExpiresAt:  recent.Add(time.Minute).Format(time.RFC3339Nano),
+		LeaseSeconds:    60,
+	}
+	got, ok := lastActivityForRun(run, Snapshot{})
+	require.True(t, ok)
+	require.WithinDuration(t, recent, got, time.Second)
+}
+
 func envOr(name, fallback string) string {
 	if value := getenv(name); value != "" {
 		return value

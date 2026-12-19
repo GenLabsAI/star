@@ -1,0 +1,10 @@
+NOW: 2026-12-19T22:59:23.497919+00:00
+THREAD: id=e778c69a-4e8c-4f9e-85f3-d06520948c87 owner=star-local-test@example.test project=github.com/genlabsai/star source=cloud state=active title='real routes proof killed'
+RUNS: 1
+  RUN id=9512bbc7-1809-46ee-aa24-b913c4f871ff state=running started_at=2026-12-19 22:58:09.502229+00:00 ended_at=None
+      last_heartbeat_at=2026-12-19 22:58:09.538092+00:00 lease_expires_at=2026-12-19 22:59:09.538092+00:00 lease_seconds=60 lease_active=False
+EVENTS: 2
+  seq=1 kind=message created_at=2026-12-19 22:58:09.522366+00:00 role=user message_id=killed-prompt-1 text='Keep working until the process is killed.'
+  seq=2 kind=run_heartbeat created_at=2026-12-19 22:58:09.542972+00:00 run_id=9512bbc7-1809-46ee-aa24-b913c4f871ff at=2026-12-19T22:58:09.541091382Z lease_expires_at=2026-12-19T22:59:09.541091382Z lease_seconds=60
+HELPERS: 1
+  HELPER id=f88918c8-a2e3-4343-88d3-c99d7db7574d name=worker state=running ended_at=None

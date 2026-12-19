@@ -1,0 +1,50 @@
+fbf2e9f96d9c274396f8cd6101@v8kgg9qcwb:/workspace/chats/f2e9f96d9c274396f8cd6101$ cd /workspace/chats/f2e9f96d9c274396f8cd6101 && env -i PATH=/usr/bin:
+/bin HOME=$HOME STAR_CLOUD_WRITER_BACKEND_URL=http://127.0.0.1:8000 STAR_CLOUD_WRITER_SESSION=sess-star-local-test STAR_CLOUD_WRITER_API_KEY=key-star-
+local-test ./artifacts/cloud-run-writer/realrun/realrun --mode live --title "real routes proof live" --wait 42s 2>&1 | tee artifacts/cloud-run-writer/
+frames/run-live.log; echo LIVE_EXIT=$?; sleep 3600
+THREAD_STARTED thread=38470fb8-c5d9-4651-82db-bbea9c9a5f97 run=f83b4719-001e-4910-8457-3974ead58412 state=running token_prefix=deca_run_
+HELPER_CREATED id=427180d3-9e97-442a-aea3-d3b6fbaf7687 name=researcher state=created
+HELPER_UPDATED id=427180d3-9e97-442a-aea3-d3b6fbaf7687 state=running
+HELPERS_LISTED count=1 first_state=running
+HEARTBEAT_SENT at=2026-12-19T22:56:56Z run=f83b4719-001e-4910-8457-3974ead58412
+HEARTBEAT_LOOP_STARTED interval=15s ttl=1m0s
+REPLY_WRITTEN message=proof-reply-1
+HELPER_DONE id=427180d3-9e97-442a-aea3-d3b6fbaf7687 state=done
+LIVE_SWEEP_SETTLED count=0
+RUN_SETTLED thread=38470fb8-c5d9-4651-82db-bbea9c9a5f97 run=f83b4719-001e-4910-8457-3974ead58412 state=done ended_at=2026-12-19T22:57:38.760790+00:00
+events=5
+LIVE_EXIT=0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -42,8 +42,9 @@ const (
 	EventKindHelper = "helper_run"
 	// EventKindAction records who acted on a thread (prompt, answer, cancel).
 	EventKindAction = "action"
-	// EventKindHeartbeat records that a cloud run is still alive. It is the
-	// fallback lease marker while the API has no heartbeat route.
+	// EventKindHeartbeat records that a cloud run is still alive. It keeps
+	// the transcript-based stale check in step with the run lease, whether
+	// the heartbeat went through a route or fell back to the event.
 	EventKindHeartbeat = "run_heartbeat"
 
 	// RunCreated is the state a run has the instant it is inserted.
@@ -73,13 +74,16 @@ type Thread struct {
 
 // Run is one agent turn as the API carries it.
 type Run struct {
-	ID        string `json:"id"`
-	ThreadID  string `json:"thread_id"`
-	Machine   string `json:"machine"`
-	Model     string `json:"model"`
-	State     string `json:"state"`
-	StartedAt string `json:"started_at"`
-	EndedAt   string `json:"ended_at"`
+	ID              string `json:"id"`
+	ThreadID        string `json:"thread_id"`
+	Machine         string `json:"machine"`
+	Model           string `json:"model"`
+	State           string `json:"state"`
+	StartedAt       string `json:"started_at"`
+	EndedAt         string `json:"ended_at"`
+	LastHeartbeatAt string `json:"last_heartbeat_at,omitempty"`
+	LeaseExpiresAt  string `json:"lease_expires_at,omitempty"`
+	LeaseSeconds    int    `json:"lease_seconds,omitempty"`
 }
 
 // Event is one append-only transcript entry.
@@ -548,8 +552,8 @@ func (c *Client) ListHelperRuns(ctx context.Context, parentRunID string) ([]Help
 }
 
 // HeartbeatRun renews a run's lease: POST /deca/v1/runs/<run_id>/heartbeat
-// with {"lease_seconds": n}. The route is not deployed yet; a 404/405 is
-// reported as ErrRouteMissing and the writer records a heartbeat event.
+// with {"lease_seconds": n}. A 404/405 is reported as ErrRouteMissing so
+// the writer can still record a fallback heartbeat event on older APIs.
 func (c *Client) HeartbeatRun(ctx context.Context, runID string, leaseSeconds int) error {
 	path := runsRoute + "/" + url.PathEscape(runID) + "/heartbeat"
 	body, status, err := c.do(ctx, http.MethodPost, path, nil, map[string]any{
