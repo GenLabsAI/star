@@ -145,6 +145,9 @@ func (c *CloudWork) row(index, width int) string {
 	if title == "" {
 		title = "Cloud turn"
 	}
+	if item.TeamName != "" {
+		title = "[" + item.TeamName + "] " + title
+	}
 	style := t.Dialog.NormalItem
 	if index == c.selected {
 		style = t.Dialog.SelectedItem

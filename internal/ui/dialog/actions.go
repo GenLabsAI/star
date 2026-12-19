@@ -56,9 +56,22 @@ type ActionSelectSession struct {
 }
 
 // ActionOpenCloudWork opens one run from the account's cloud work list.
+// Team is set when the session belongs to a team, so it opens as a team
+// thread with the caller's role.
 type ActionOpenCloudWork struct {
 	ThreadID string
 	Title    string
+	Team     string
+}
+
+// ActionOpenTeams asks the UI to read the account's teams.
+type ActionOpenTeams struct{}
+
+// ActionOpenTeamProject asks the UI to list a team project's threads.
+type ActionOpenTeamProject struct {
+	TeamID     string
+	TeamName   string
+	ProjectKey string
 }
 
 // ActionOpenCloudWorkList asks the UI to read and show the account's

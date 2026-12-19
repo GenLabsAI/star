@@ -489,6 +489,8 @@ func (c *Commands) defaultCommands() []*CommandItem {
 			WithDescription("Commit and push this session's cloud changes"),
 		NewCommandItem(c.com.Styles, "cloud_work", "Cloud Work", "", ActionOpenCloudWorkList{}).
 			WithDescription("Cloud turns on your account, running and finished"),
+		NewCommandItem(c.com.Styles, "teams", "Teams", "", ActionOpenTeams{}).
+			WithDescription("Your teams, their projects and shared threads"),
 	}
 
 	// Only show session-scoped commands if there's an active session.

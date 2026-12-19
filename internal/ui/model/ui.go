@@ -452,6 +452,9 @@ type UI struct {
 	// sessions with a cloud turn in flight. Keyed by session id.
 	locations   map[string]sessionLocation
 	cloudActive map[string]bool
+	// teamAccess remembers the role and permissions each team-thread
+	// session was opened with, so prompting and answering can follow it.
+	teamAccess map[string]threads.Access
 
 	// interactiveBang tracks whether the bang-mode prompt is set up to run
 	// the command in the embedded interactive terminal (typed with a
@@ -1280,6 +1283,9 @@ func (m *UI) loadMCPrompts() tea.Msg {
 func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 	m.beginFrameUpdate()
+	if cmd, ok := m.handleTeamsMsg(msg); ok {
+		return m, cmd
+	}
 	// Update terminal capabilities
 	m.caps.Update(msg)
 	// An image block draws only what the terminal can paint, so it reads the
@@ -1446,6 +1452,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break
 		}
 		if msg.sessionID != "" {
+			if msg.hasAccess {
+				m.setTeamAccess(msg.sessionID, msg.access)
+			}
 			cmds = append(cmds, m.loadSession(msg.sessionID))
 		}
 	case previewPollMsg:
@@ -3332,7 +3341,16 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 
 	case dialog.ActionOpenCloudWork:
 		m.dialog.CloseDialog(dialog.CloudWorkID)
-		cmds = append(cmds, m.openCloudWorkItem(msg.ThreadID, msg.Title))
+		m.dialog.CloseDialog(dialog.TeamThreadsID)
+		cmds = append(cmds, m.openCloudWorkItem(msg.ThreadID, msg.Title, msg.Team))
+
+	case dialog.ActionOpenTeams:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		cmds = append(cmds, m.openTeams())
+
+	case dialog.ActionOpenTeamProject:
+		m.dialog.CloseDialog(dialog.TeamsID)
+		cmds = append(cmds, m.openTeamProject(msg.TeamID, msg.TeamName, msg.ProjectKey))
 
 	case dialog.ActionSearchJumpToMessage:
 		m.dialog.CloseDialog(dialog.SearchID)
@@ -3814,6 +3832,10 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.dialog.CloseDialog(dialog.ReasoningID)
 	case dialog.ActionPermissionResponse:
 		m.dialog.CloseDialog(dialog.PermissionsID)
+		if refusal := m.teamAnswerRefusal(msg.Permission.SessionID); refusal != "" {
+			cmds = append(cmds, util.ReportInfo(refusal))
+			break
+		}
 		switch msg.Action {
 		case dialog.PermissionAllow:
 			m.com.Workspace.PermissionGrant(msg.Permission)
@@ -7141,6 +7163,11 @@ func (m *UI) queueMessage(content string, attachments ...message.Attachment) tea
 func (m *UI) sendMessageInternal(content string, hidden, queue bool, attachments ...message.Attachment) tea.Cmd {
 	if err := m.com.Workspace.AgentReadyErr(); err != nil {
 		return util.ReportError(err)
+	}
+	if !hidden {
+		if refusal := m.teamPromptRefusal(m.currentSessionID()); refusal != "" {
+			return util.ReportInfo(refusal)
+		}
 	}
 
 	// Any new prompt supersedes a pending, unconfirmed plan or checkpoint preview.
