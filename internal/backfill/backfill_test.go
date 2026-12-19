@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -216,6 +217,11 @@ func (f *fakeAccount) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fakeJSON(w, http.StatusBadRequest, map[string]any{"error": "JSON body required"})
 			return
 		}
+		// Same shape check as the real account memory API.
+		if body.Scope == "repo" && !regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*){2,}$`).MatchString(body.ProjectKey) {
+			fakeJSON(w, http.StatusBadRequest, map[string]any{"error": "project_key must look like host/owner/name"})
+			return
+		}
 		key := body.Scope + "/" + body.ProjectKey + "/" + name
 		if existing, ok := f.notes[key]; ok && body.Mode == "create" {
 			fakeJSON(w, http.StatusConflict, map[string]any{
@@ -400,7 +406,7 @@ func TestBackfillTwiceCreatesNoDuplicates(t *testing.T) {
 		require.Equal(t, threads.RunDone, run.State)
 	}
 	for key, body := range env.fake.notes {
-		require.True(t, strings.HasPrefix(key, "repo/local:"), "a no-remote folder uses the local memory key, got %q", key)
+		require.True(t, strings.HasPrefix(key, "repo/local/"), "a no-remote folder uses the local project key, got %q", key)
 		require.Equal(t, env.noteBody+"\n", body)
 	}
 	env.fake.mu.Unlock()

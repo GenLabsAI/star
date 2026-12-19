@@ -4,8 +4,8 @@
 // Local sessions become account threads, their messages become thread
 // events, every turn becomes an account run, and local memory notes
 // become account memory notes. A folder without a git remote is copied
-// too: threads use a stable local/<hash>/threads key and memory notes
-// keep the local:<hash> key the memory package already uses.
+// too: threads and repo memory notes use a stable local/<hash>/threads
+// key, because the account API requires host/owner/name project keys.
 //
 // Every copied item is recorded in the local account_backfill table, and
 // the session-to-thread link is written to thread_sessions, the same
@@ -312,6 +312,13 @@ func Run(ctx context.Context, conn *sql.DB, opts Options) (Result, error) {
 	stores := memory.NewStores(opts.ProjectDir, opts.DataDir)
 	memProjectKey := stores.Identity().ProjectKey
 	threadKey := threadProjectKey(memProjectKey, opts.ProjectDir)
+	// The account memory API accepts only host/owner/name project keys,
+	// so repo notes from a folder with no git remote use the same local
+	// key as its threads instead of the machine-only local:<hash> key.
+	repoNoteKey := memProjectKey
+	if repoNoteKey == "" || strings.HasPrefix(repoNoteKey, "local:") {
+		repoNoteKey = threadKey
+	}
 
 	sessionsSvc := session.NewService(db.New(conn), conn)
 	messagesSvc := message.NewService(db.New(conn))
@@ -517,7 +524,7 @@ func Run(ctx context.Context, conn *sql.DB, opts Options) (Result, error) {
 		}
 		for _, doc := range docs {
 			result.Notes++
-			keyProject := memProjectKey
+			keyProject := repoNoteKey
 			if scope == memory.ScopeGlobal {
 				keyProject = ""
 			}
