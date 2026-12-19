@@ -3352,6 +3352,25 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.dialog.CloseDialog(dialog.TeamsID)
 		cmds = append(cmds, m.openTeamProject(msg.TeamID, msg.TeamName, msg.ProjectKey))
 
+	case dialog.ActionCreateTeamInvite:
+		cmds = append(cmds, m.createTeamInviteCmd(msg.TeamID, threads.RoleMember))
+
+	case dialog.ActionAcceptTeamInvite:
+		if len(msg.Arguments) > 0 && msg.Args == nil {
+			m.dialog.CloseFrontDialog()
+			m.dialog.OpenDialog(dialog.NewArguments(
+				m.com,
+				"Accept Team Invite",
+				m.com.Styles.Dialog.Arguments.InputLabelBlurred.Render("Join a team with an invite link or token. A link works once."),
+				msg.Arguments,
+				msg,
+			))
+			break
+		}
+		link := strings.TrimSpace(msg.Args["link"])
+		m.dialog.CloseFrontDialog()
+		cmds = append(cmds, m.acceptTeamInviteCmd(link))
+
 	case dialog.ActionSearchJumpToMessage:
 		m.dialog.CloseDialog(dialog.SearchID)
 		cmds = append(cmds, m.loadSession(msg.SessionID))

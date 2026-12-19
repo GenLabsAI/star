@@ -108,7 +108,7 @@ type Snapshot struct {
 // Access merges the role and permissions the server sent at the top
 // level, inside the thread, or under access.
 func (s Snapshot) Access() Access {
-	access := Access{Role: s.Role, Permissions: s.Permissions}
+	access := Access{Role: s.Role, Permissions: s.Permissions, Team: s.TeamLabel()}
 	if access.Role == "" {
 		access.Role = s.Thread.Role
 	}

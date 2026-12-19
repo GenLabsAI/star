@@ -53,6 +53,7 @@ type Teams struct {
 		Next     key.Binding
 		Previous key.Binding
 		Select   key.Binding
+		Invite   key.Binding
 		Close    key.Binding
 	}
 }
@@ -67,6 +68,7 @@ func NewTeams(com *common.Common, teams []threads.Team, projects map[string][]th
 	d.keyMap.Next = key.NewBinding(key.WithKeys("down", "ctrl+n", "j"), key.WithHelp("↓", "next"))
 	d.keyMap.Previous = key.NewBinding(key.WithKeys("up", "ctrl+p", "k"), key.WithHelp("↑", "previous"))
 	d.keyMap.Select = key.NewBinding(key.WithKeys("enter", "tab"), key.WithHelp("enter", "open"))
+	d.keyMap.Invite = key.NewBinding(key.WithKeys("i"), key.WithHelp("i", "invite"))
 	d.keyMap.Close = CloseKey
 	for _, team := range teams {
 		name := strings.TrimSpace(team.Name)
@@ -100,7 +102,19 @@ func NewTeams(com *common.Common, teams []threads.Team, projects map[string][]th
 			})
 		}
 	}
+	d.selected = d.firstSelectable()
 	return d
+}
+
+// firstSelectable returns the first row a user can act on, so the dialog
+// opens with a live selection instead of a non-selectable team header.
+func (d *Teams) firstSelectable() int {
+	for i := range d.rows {
+		if d.selectable(i) {
+			return i
+		}
+	}
+	return 0
 }
 
 // ID implements [Dialog].
@@ -137,6 +151,12 @@ func (d *Teams) HandleMsg(msg tea.Msg) Action {
 			}
 			row := d.rows[d.selected]
 			return ActionOpenTeamProject{TeamID: row.teamID, TeamName: row.teamName, ProjectKey: row.projectKey}
+		case key.Matches(keyMsg, d.keyMap.Invite):
+			if !d.selectable(d.selected) {
+				return nil
+			}
+			row := d.rows[d.selected]
+			return ActionCreateTeamInvite{TeamID: row.teamID, TeamName: row.teamName}
 		}
 	}
 	return nil
@@ -194,12 +214,12 @@ func (d *Teams) scrollToSelection() {
 
 // ShortHelp implements [help.KeyMap].
 func (d *Teams) ShortHelp() []key.Binding {
-	return []key.Binding{d.keyMap.Previous, d.keyMap.Next, d.keyMap.Select, d.keyMap.Close}
+	return []key.Binding{d.keyMap.Previous, d.keyMap.Next, d.keyMap.Select, d.keyMap.Invite, d.keyMap.Close}
 }
 
 // FullHelp implements [help.KeyMap].
 func (d *Teams) FullHelp() [][]key.Binding {
-	return [][]key.Binding{{d.keyMap.Previous, d.keyMap.Next, d.keyMap.Select, d.keyMap.Close}}
+	return [][]key.Binding{{d.keyMap.Previous, d.keyMap.Next, d.keyMap.Select, d.keyMap.Invite, d.keyMap.Close}}
 }
 
 // TeamThreads lists the threads in one team project.
@@ -370,8 +390,13 @@ func (d *TeamInvite) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := d.com.Styles
 	width := max(0, min(defaultDialogMaxWidth, area.Dx()-t.Dialog.View.GetHorizontalBorderSize()))
 	innerWidth := width - t.Dialog.View.GetHorizontalFrameSize()
-	body := t.Dialog.NormalItem.Render("Share this link. It works once and can add only one new person.") +
-		"\n\n" + t.Dialog.SelectedItem.Render(ansi.Truncate(d.link, max(0, innerWidth), "…"))
+	note := t.Dialog.NormalItem.Render(ansi.Wrap("Share this link. It works once and can add only one new person.", max(1, innerWidth), ""))
+	linkWidth := max(1, innerWidth)
+	linkLines := strings.Split(ansi.Wrap(d.link, linkWidth, ""), "\n")
+	for i, line := range linkLines {
+		linkLines[i] = t.Dialog.SelectedItem.Render(line)
+	}
+	body := note + "\n\n" + strings.Join(linkLines, "\n")
 	rc := NewRenderContext(t, width)
 	rc.Title = "Invite link"
 	rc.AddPart(t.Dialog.List.Render(body))

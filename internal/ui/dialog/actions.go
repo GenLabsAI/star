@@ -74,6 +74,19 @@ type ActionOpenTeamProject struct {
 	ProjectKey string
 }
 
+// ActionCreateTeamInvite asks the UI to make an invite link for a team.
+type ActionCreateTeamInvite struct {
+	TeamID   string
+	TeamName string
+}
+
+// ActionAcceptTeamInvite collects an invite link in the arguments dialog
+// and then asks the UI to accept it. Args is nil on the first pass.
+type ActionAcceptTeamInvite struct {
+	Arguments []commands.Argument
+	Args      map[string]string
+}
+
 // ActionOpenCloudWorkList asks the UI to read and show the account's
 // cloud runs.
 type ActionOpenCloudWorkList struct{}

@@ -136,9 +136,12 @@ func (p *PermissionList) UnmarshalJSON(data []byte) error {
 }
 
 // Access is what a caller may do in a thread, as the server reported it.
+// Team is the team name for a team thread, for the chat view to show
+// alongside the role.
 type Access struct {
 	Role        string         `json:"role,omitempty"`
 	Permissions PermissionList `json:"permissions,omitempty"`
+	Team        string         `json:"team,omitempty"`
 }
 
 // Has reports whether the access carries one permission. When the server

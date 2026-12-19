@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/crush/internal/threads"
 	"github.com/charmbracelet/crush/internal/ui/dialog"
 	"github.com/charmbracelet/crush/internal/ui/util"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // teamWorkspace is the optional workspace capability behind teams. The
@@ -44,6 +45,34 @@ func (m *UI) setTeamAccess(sessionID string, access threads.Access) {
 		m.teamAccess = make(map[string]threads.Access)
 	}
 	m.teamAccess[sessionID] = access
+}
+
+// teamLine is the sidebar line for a team thread: the team name and the
+// caller's role, so the role the server sent is always visible in the
+// normal chat view. Empty for any other session.
+func (m *UI) teamLine(width int) string {
+	if m.session == nil {
+		return ""
+	}
+	access, ok := m.teamAccess[m.session.ID]
+	if !ok {
+		return ""
+	}
+	role := strings.TrimSpace(access.Role)
+	team := strings.TrimSpace(access.Team)
+	text := "Team thread"
+	switch {
+	case team != "" && role != "":
+		text = team + " · " + role
+	case team != "":
+		text = team
+	case role != "":
+		text = role
+	}
+	if width <= 0 {
+		return text
+	}
+	return m.com.Styles.Sidebar.WorkingDir.Render(ansi.Truncate(text, width, "…"))
 }
 
 // teamPromptRefusal returns the plain refusal when the session belongs

@@ -95,7 +95,7 @@ func (c *CloudWork) HandleMsg(msg tea.Msg) Action {
 				return nil
 			}
 			item := c.items[c.selected]
-			return ActionOpenCloudWork{ThreadID: item.ThreadID, Title: item.Title}
+			return ActionOpenCloudWork{ThreadID: item.ThreadID, Title: item.Title, Team: item.TeamName}
 		}
 	}
 	return nil
