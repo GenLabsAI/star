@@ -1,0 +1,64 @@
+URL http://127.0.0.1:8081/open-project
+EMPTY TEXT:
+New workspace
+History
+Search
+Schedules
+Teams
+No projects yet
+Add a project to get started
+Add project
+Import session
+Teams
+Your teams
+No teams yet. Make one below.
+Make a team
+Make team
+Join a team
+Paste an invite link or token.
+Accept invite
+SHOT 08
+JOINED TEXT:
+New workspace
+History
+Search
+Schedules
+Teams
+No projects yet
+Add a project to get started
+Add project
+Import session
+Teams
+Joined team Acme as member.
+Your teams
+Acme
+Your role: member
+Make a team
+Make team
+Join a team
+Paste an invite link or token.
+Accept invite
+SHOT 09
+HISTORY TEXT:
+New workspace
+History
+Search
+Schedules
+Teams
+No projects yet
+Add a project to get started
+Add project
+Import session
+History
+Today
+Shared fix
+Acme
+just now
+Yesterday
+Release notes draft
+Acme
+12h ago
+ACME_TEXT_COUNT 3
+SHOT 10
+OPENED FROM HISTORY: Acme Your role: member
+SHOT 11

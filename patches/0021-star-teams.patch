@@ -243,10 +243,10 @@ index 2c77857..ca2ce01 100644
            onRefresh={handleRefresh}
 diff --git a/packages/app/src/screens/team-thread-screen.tsx b/packages/app/src/screens/team-thread-screen.tsx
 new file mode 100644
-index 0000000..aef9b88
+index 0000000..58a5ced
 --- /dev/null
 +++ b/packages/app/src/screens/team-thread-screen.tsx
-@@ -0,0 +1,483 @@
+@@ -0,0 +1,493 @@
 +import { useCallback, useEffect, useMemo, useState } from "react";
 +import { router, useLocalSearchParams } from "expo-router";
 +import { ScrollView, Text, TextInput, View } from "react-native";
@@ -302,6 +302,17 @@ index 0000000..aef9b88
 +  return (runs ?? []).filter((run) => (run.state ?? "").toLowerCase() === "waiting");
 +}
 +
++function messageRoleLabel(role: string): string {
++  switch ((role ?? "").trim().toLowerCase()) {
++    case "user":
++      return "Member";
++    case "assistant":
++      return "Assistant";
++    default:
++      return (role ?? "").trim() || "Member";
++  }
++}
++
 +function MessageBlock({
 +  message,
 +  isMine,
@@ -311,7 +322,7 @@ index 0000000..aef9b88
 +}) {
 +  return (
 +    <View style={[styles.message, isMine ? styles.messageUser : styles.messageOther]}>
-+      <Text style={styles.messageRole}>{isMine ? "You" : message.role}</Text>
++      <Text style={styles.messageRole}>{messageRoleLabel(message.role)}</Text>
 +      <Text style={styles.messageText} selectable>
 +        {message.text}
 +      </Text>
@@ -521,13 +532,12 @@ index 0000000..aef9b88
 +
 +      {readOnly ? (
 +        <View style={styles.composer} testID="team-thread-readonly-composer">
-+          <Text style={styles.composerLabel}>{READ_ONLY_TEAM_THREAD_MESSAGE}</Text>
 +          <View style={styles.composerRow}>
 +            <TextInput
 +              style={[styles.input, styles.inputDisabled]}
 +              value=""
 +              editable={false}
-+              placeholder={READ_ONLY_TEAM_THREAD_MESSAGE}
++              placeholder="Read only"
 +              placeholderTextColor={theme.colors.foregroundMuted}
 +              testID="team-thread-readonly-input"
 +            />
@@ -732,10 +742,10 @@ index 0000000..aef9b88
 +}));
 diff --git a/packages/app/src/screens/teams-screen.tsx b/packages/app/src/screens/teams-screen.tsx
 new file mode 100644
-index 0000000..01a5d1a
+index 0000000..d015b4e
 --- /dev/null
 +++ b/packages/app/src/screens/teams-screen.tsx
-@@ -0,0 +1,541 @@
+@@ -0,0 +1,545 @@
 +import { useCallback, useEffect, useState } from "react";
 +import { router } from "expo-router";
 +import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -1073,52 +1083,56 @@ index 0000000..01a5d1a
 +          </>
 +        )}
 +
-+        <View style={styles.card}>
-+          <Text style={styles.cardTitle}>Make a team</Text>
-+          <TextInput
-+            style={styles.input}
-+            value={newTeamName}
-+            onChangeText={setNewTeamName}
-+            placeholder="Team name"
-+            placeholderTextColor={theme.colors.foregroundMuted}
-+            testID="team-name-input"
-+          />
-+          <View style={styles.rowButtons}>
-+            <Button
-+              size="sm"
-+              onPress={() => void handleCreateTeam()}
-+              disabled={busyAction === "create"}
-+              testID="team-create-button"
-+            >
-+              {busyAction === "create" ? "Making team..." : "Make team"}
-+            </Button>
-+          </View>
-+        </View>
++        {!selectedTeam ? (
++          <>
++            <View style={styles.card}>
++              <Text style={styles.cardTitle}>Make a team</Text>
++              <TextInput
++                style={styles.input}
++                value={newTeamName}
++                onChangeText={setNewTeamName}
++                placeholder="Team name"
++                placeholderTextColor={theme.colors.foregroundMuted}
++                testID="team-name-input"
++              />
++              <View style={styles.rowButtons}>
++                <Button
++                  size="sm"
++                  onPress={() => void handleCreateTeam()}
++                  disabled={busyAction === "create"}
++                  testID="team-create-button"
++                >
++                  {busyAction === "create" ? "Making team..." : "Make team"}
++                </Button>
++              </View>
++            </View>
 +
-+        <View style={styles.card}>
-+          <Text style={styles.cardTitle}>Join a team</Text>
-+          <Text style={styles.hintText}>Paste an invite link or token.</Text>
-+          <TextInput
-+            style={styles.input}
-+            value={inviteInput}
-+            onChangeText={setInviteInput}
-+            placeholder="Invite link or token"
-+            placeholderTextColor={theme.colors.foregroundMuted}
-+            autoCapitalize="none"
-+            autoCorrect={false}
-+            testID="team-invite-input"
-+          />
-+          <View style={styles.rowButtons}>
-+            <Button
-+              size="sm"
-+              onPress={() => void handleAcceptInvite()}
-+              disabled={busyAction === "accept"}
-+              testID="team-accept-button"
-+            >
-+              {busyAction === "accept" ? "Joining..." : "Accept invite"}
-+            </Button>
-+          </View>
-+        </View>
++            <View style={styles.card}>
++              <Text style={styles.cardTitle}>Join a team</Text>
++              <Text style={styles.hintText}>Paste an invite link or token.</Text>
++              <TextInput
++                style={styles.input}
++                value={inviteInput}
++                onChangeText={setInviteInput}
++                placeholder="Invite link or token"
++                placeholderTextColor={theme.colors.foregroundMuted}
++                autoCapitalize="none"
++                autoCorrect={false}
++                testID="team-invite-input"
++              />
++              <View style={styles.rowButtons}>
++                <Button
++                  size="sm"
++                  onPress={() => void handleAcceptInvite()}
++                  disabled={busyAction === "accept"}
++                  testID="team-accept-button"
++                >
++                  {busyAction === "accept" ? "Joining..." : "Accept invite"}
++                </Button>
++              </View>
++            </View>
++          </>
++        ) : null}
 +      </ScrollView>
 +    </View>
 +  );
@@ -1651,7 +1665,7 @@ index 0000000..7f90786
 +}
 diff --git a/packages/app/src/teams/use-team-sessions.ts b/packages/app/src/teams/use-team-sessions.ts
 new file mode 100644
-index 0000000..987999e
+index 0000000..4a9a10b
 --- /dev/null
 +++ b/packages/app/src/teams/use-team-sessions.ts
 @@ -0,0 +1,101 @@
@@ -1688,7 +1702,7 @@ index 0000000..987999e
 +  return {
 +    id: teamAgentId(teamId, thread.id),
 +    serverId: "star-teams",
-+    serverLabel: teamName,
++    serverLabel: "",
 +    title: thread.title ?? "Team thread",
 +    status: "closed",
 +    turn: TURN_LIVENESS_IDLE,
