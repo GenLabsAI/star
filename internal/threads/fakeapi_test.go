@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 var fakeProjectKeyRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*){2,}$`)
@@ -183,12 +184,16 @@ func (f *fakeAPI) createThread(w http.ResponseWriter, r *http.Request, scope str
 	}
 	title, _ := body["title"].(string)
 	f.nextID++
+	now := time.Now().UTC().Format(time.RFC3339Nano)
 	thread := Thread{
-		ID:         fmt.Sprintf("thread-%d", f.nextID),
-		ProjectKey: projectKey,
-		Source:     source,
-		Title:      title,
-		State:      "active",
+		ID:          fmt.Sprintf("thread-%d", f.nextID),
+		ProjectKey:  projectKey,
+		Source:      source,
+		Title:       title,
+		State:       "active",
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		LastEventAt: now,
 	}
 	f.threads[thread.ID] = thread
 	writeJSON(w, http.StatusCreated, map[string]any{"thread": thread})
@@ -308,11 +313,12 @@ func (f *fakeAPI) appendEvents(w http.ResponseWriter, r *http.Request, scope str
 		}
 		encoded, _ := json.Marshal(payload)
 		batch = append(batch, Event{
-			ID:       int64(len(existing) + len(batch) + 1),
-			ThreadID: threadID,
-			Sequence: sequence,
-			Kind:     kind,
-			Payload:  encoded,
+			ID:        int64(len(existing) + len(batch) + 1),
+			ThreadID:  threadID,
+			Sequence:  sequence,
+			Kind:      kind,
+			Payload:   encoded,
+			CreatedAt: time.Now().UTC().Format(time.RFC3339Nano),
 		})
 		if sequence <= last {
 			// A stale batch writes nothing at all.
@@ -368,11 +374,12 @@ func (f *fakeAPI) createRun(w http.ResponseWriter, r *http.Request, scope string
 	model, _ := body["model"].(string)
 	f.nextID++
 	run := Run{
-		ID:       fmt.Sprintf("run-%d", f.nextID),
-		ThreadID: threadID,
-		Machine:  machine,
-		Model:    model,
-		State:    RunCreated,
+		ID:        fmt.Sprintf("run-%d", f.nextID),
+		ThreadID:  threadID,
+		Machine:   machine,
+		Model:     model,
+		State:     RunCreated,
+		StartedAt: time.Now().UTC().Format(time.RFC3339Nano),
 	}
 	f.runs[run.ID] = run
 	f.history[run.ID] = []string{RunCreated}
@@ -410,7 +417,7 @@ func (f *fakeAPI) patchRun(w http.ResponseWriter, r *http.Request, scope string)
 	switch state {
 	case RunDone, RunFailed, RunStopped:
 		if run.EndedAt == "" {
-			run.EndedAt = "2026-12-09T00:00:00+00:00"
+			run.EndedAt = time.Now().UTC().Format(time.RFC3339Nano)
 		}
 	default:
 		run.EndedAt = ""

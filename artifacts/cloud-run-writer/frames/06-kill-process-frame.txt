@@ -1,0 +1,50 @@
+cd /workspace/chats/f2e9f96d9c274396f8cd6101 && env -i PATH=/usr/bin:/bin HOME=$HOME STAR_CLOUD_WRITER_BACKEND_URL=http://127.0.0.1:8000 STAR_CLOUD_WR
+ITER_SESSION=sess-star-local-test STAR_CLOUD_WRITER_API_KEY=key-star-local-test ./artifacts/cloud-run-writer/realrun/realrun --mode hold --title "real
+ routes proof killed" 2>&1 | tee artifacts/cloud-run-writer/frames/run-killed.log; echo HOLD_EXIT=$?; sleep 3600
+fbf2e9f96d9c274396f8cd6101@v8kgg9qcwb:/workspace/chats/f2e9f96d9c274396f8cd6101$ cd /workspace/chats/f2e9f96d9c274396f8cd6101 && env -i PATH=/usr/bin:
+/bin HOME=$HOME STAR_CLOUD_WRITER_BACKEND_URL=http://127.0.0.1:8000 STAR_CLOUD_WRITER_SESSION=sess-star-local-test STAR_CLOUD_WRITER_API_KEY=key-star-
+local-test ./artifacts/cloud-run-writer/realrun/realrun --mode hold --title "real routes proof killed" 2>&1 | tee artifacts/cloud-run-writer/frames/ru
+n-killed.log; echo HOLD_EXIT=$?; sleep 3600
+READY thread=e778c69a-4e8c-4f9e-85f3-d06520948c87 run=9512bbc7-1809-46ee-aa24-b913c4f871ff title=real routes proof killed heartbeat_interval=15s lease
+_ttl=1m0s
+HOLD_EXIT=0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

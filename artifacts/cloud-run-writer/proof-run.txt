@@ -1,0 +1,40 @@
+Real local backend proof: GenlabsAPI main 29e39e3 + local Postgres 16 on
+127.0.0.1:55432, all production secrets unset. No request reached
+api.genlabs.dev.
+
+=== Focused tests against real backend ===
+=== RUN   TestCloudWriterChildProcess
+--- PASS: TestCloudWriterChildProcess (0.00s)
+=== RUN   TestCloudWriterRecordsThreadTurnMessagesAndEvents
+--- PASS: TestCloudWriterRecordsThreadTurnMessagesAndEvents (0.01s)
+=== RUN   TestSweepStaleRunsSettlesDeadCloudRun
+--- PASS: TestSweepStaleRunsSettlesDeadCloudRun (0.01s)
+=== RUN   TestLastActivityForRunUsesLeaseFields
+--- PASS: TestLastActivityForRunUsesLeaseFields (0.00s)
+=== RUN   TestCloudWriterKilledMidRunIsSwept
+--- PASS: TestCloudWriterKilledMidRunIsSwept (0.83s)
+PASS
+ok   github.com/charmbracelet/crush/internal/threads
+
+=== Live run (real routes, default 15s heartbeat / 60s lease) ===
+thread=38470fb8-c5d9-4651-82db-bbea9c9a5f97
+run=f83b4719-001e-4910-8457-3974ead58412
+owner=star-local-test@example.test source=cloud state done ended_at=22:57:38.760790+00:00
+helper=427180d3-9e97-442a-aea3-d3b6fbaf7687 researcher state done
+last_heartbeat_at: 22:56:56.691277 -> 22:57:11.704792 -> 22:57:26.704341
+lease_expires_at:  22:57:56.691277 -> 22:58:11.704792 -> 22:58:26.704341
+lease_seconds=60, state=running while active
+events: 5 = message(user prompt), 3x run_heartbeat, message(assistant reply)
+
+=== Kill mid-flight ===
+thread=e778c69a-4e8c-4f9e-85f3-d06520948c87
+run=9512bbc7-1809-46ee-aa24-b913c4f871ff
+before kill: state=running, last_heartbeat_at=22:58:09.538092+00:00,
+  lease_expires_at=22:59:09.538092+00:00 lease_active=true
+kill -9 at 22:58:26; after kill still running until sweep
+after lease expiry (22:59:23): state=running, lease_active=false
+SweepStaleRuns at 22:59:25 settled 1 run: state=failed
+after sweep (22:59:28): state=failed,
+  ended_at=22:59:25.856301+00:00
+
+Frames are in artifacts/cloud-run-writer/frames/.

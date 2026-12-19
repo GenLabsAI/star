@@ -1,0 +1,13 @@
+NOW: 2026-12-19T22:57:46.639300+00:00
+THREAD: id=38470fb8-c5d9-4651-82db-bbea9c9a5f97 owner=star-local-test@example.test project=github.com/genlabsai/star source=cloud state=active title='real routes proof live'
+RUNS: 1
+  RUN id=f83b4719-001e-4910-8457-3974ead58412 state=done started_at=2026-12-19 22:56:56.646552+00:00 ended_at=2026-12-19 22:57:38.760790+00:00
+      last_heartbeat_at=2026-12-19 22:57:26.700054+00:00 lease_expires_at=2026-12-19 22:58:26.700054+00:00 lease_seconds=60 lease_active=True
+EVENTS: 5
+  seq=1 kind=message created_at=2026-12-19 22:56:56.668971+00:00 role=user message_id=proof-prompt-1 text='Say hello from the cloud run.'
+  seq=2 kind=run_heartbeat created_at=2026-12-19 22:56:56.694479+00:00 run_id=f83b4719-001e-4910-8457-3974ead58412 at=2026-12-19T22:56:56.693431505Z lease_expires_at=2026-12-19T22:57:56.693431505Z lease_seconds=60
+  seq=3 kind=run_heartbeat created_at=2026-12-19 22:57:11.708076+00:00 run_id=f83b4719-001e-4910-8457-3974ead58412 at=2026-12-19T22:57:11.70479221Z lease_expires_at=2026-12-19T22:58:11.70479221Z lease_seconds=60
+  seq=4 kind=run_heartbeat created_at=2026-12-19 22:57:26.707178+00:00 run_id=f83b4719-001e-4910-8457-3974ead58412 at=2026-12-19T22:57:26.704341302Z lease_expires_at=2026-12-19T22:58:26.704341302Z lease_seconds=60
+  seq=5 kind=message created_at=2026-12-19 22:57:38.707762+00:00 role=assistant message_id=proof-reply-1 text='Hello from the cloud run.'
+HELPERS: 1
+  HELPER id=427180d3-9e97-442a-aea3-d3b6fbaf7687 name=researcher state=done ended_at=2026-12-19 22:57:38.716780+00:00
