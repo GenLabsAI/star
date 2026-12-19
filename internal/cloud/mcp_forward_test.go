@@ -48,7 +48,7 @@ func TestCloudSessionNewForwardsBrowserMCPServer(t *testing.T) {
 	turn := newCloudTurn(newFakeMessages(), "session-browser", opts)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	require.NoError(t, NewClient(server.URL, "test", "").relayTurn(ctx, turn, relayURL(server.URL), PromptBlocks("open a page", nil)))
+	require.NoError(t, NewClient(server.URL, "test", "").relayTurn(ctx, turn, relayURL(server.URL), PromptBlocks("open a page", nil), relayStart{}))
 
 	select {
 	case servers := <-gotServers:

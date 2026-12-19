@@ -142,11 +142,15 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 	// minted deca_run_ token travels to the cloud machine, so it appends to
 	// the same transcript without holding a user credential.
 	detached := false
+	var cloudWatch *cloudQuestionWatch
 	if w.app.Threads != nil {
 		threadID, runID, runToken := w.app.Threads.StartCloudRun(context.Background(), sessionID, model.ModelCfg.Model)
 		opts.ThreadID = threadID
 		opts.RunID = runID
 		opts.RunToken = runToken
+		if threadID != "" {
+			cloudWatch = w.startCloudQuestionWatch(sessionID, threadID, runID)
+		}
 		if opts.Detached() && runToken != "" {
 			// The server records this turn in the account thread; keep this
 			// client from appending the same messages a second time.
@@ -177,6 +181,9 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 	w.trackCloudRun(sessionID, cancel)
 	go func() {
 		defer w.untrackCloudRun(sessionID, cancel)
+		if cloudWatch != nil {
+			defer w.finishCloudQuestionWatch(cloudWatch, opts.RunID)
+		}
 		if detached {
 			defer w.app.Threads.ResumeRecording(sessionID)
 		}

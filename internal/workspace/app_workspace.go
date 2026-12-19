@@ -54,6 +54,10 @@ type AppWorkspace struct {
 	// cloud threads opened from the account hub, keyed by session id.
 	hubMu    sync.Mutex
 	hubTurns map[string]*cloud.HubACPTurn
+	// cloudQuestionMu guards cloudQuestions: one pending-question watcher
+	// per local session showing a cloud thread.
+	cloudQuestionMu sync.Mutex
+	cloudQuestions  map[string]*cloudQuestionWatch
 }
 
 // NewAppWorkspace creates a new AppWorkspace wrapping the given app
@@ -235,11 +239,46 @@ func (w *AppWorkspace) AgentCancel(sessionID string) {
 	cancel, ok := w.cloudRuns[sessionID]
 	w.cloudMu.Unlock()
 	if ok && cancel != nil {
+		threadID := w.cloudThreadForSession(sessionID)
+		if threadID == "" {
+			threadID = w.cloudQuestionThread(sessionID)
+		}
 		cancel()
+		w.stopCloudQuestionWatch(sessionID, nil)
+		if threadID != "" {
+			// A detached cloud turn keeps running after the local viewer
+			// stops, so stop it on the account too. A pending question
+			// clears with the stopped run.
+			if client := w.cloudQuestionClient(); client != nil {
+				go func() {
+					ctx, done := context.WithTimeout(context.Background(), 15*time.Second)
+					defer done()
+					if _, err := client.HubCancel(ctx, threadID); err != nil && !errors.Is(err, context.Canceled) {
+						slog.Debug("Failed to cancel the cloud run on the account", "thread", threadID, "error", err)
+					}
+				}()
+			}
+		}
 	}
 	if w.app.Agent() != nil {
 		w.app.Agent().Cancel(sessionID)
 	}
+}
+
+func (w *AppWorkspace) cloudThreadForSession(sessionID string) string {
+	if w.app == nil || w.app.Threads == nil || sessionID == "" {
+		return ""
+	}
+	return w.app.Threads.ThreadIDFor(sessionID)
+}
+
+func (w *AppWorkspace) cloudQuestionThread(sessionID string) string {
+	w.cloudQuestionMu.Lock()
+	defer w.cloudQuestionMu.Unlock()
+	if watch := w.cloudQuestions[sessionID]; watch != nil {
+		return watch.threadID
+	}
+	return ""
 }
 
 func (w *AppWorkspace) AgentWakeupCancel(sessionID string) {

@@ -179,8 +179,8 @@ func hubError(status int, body []byte) error {
 	return e
 }
 
-// hubDo issues one short hub request without the long cloud retry loop: the
-// Watchtower must say what failed now, not wait minutes to report a 401.
+// hubDo issues one short hub request without the long cloud retry loop, so
+// callers report what failed now instead of waiting minutes to report a 401.
 func (c *Client) hubDo(ctx context.Context, method, path string, query url.Values, payload any) ([]byte, int, error) {
 	var body io.Reader
 	if payload != nil {
@@ -202,7 +202,7 @@ func (c *Client) hubDo(ctx context.Context, method, path string, query url.Value
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "star-watchtower")
+	req.Header.Set("User-Agent", "star")
 	if sid := sessionID(); sid != "" {
 		req.AddCookie(&http.Cookie{Name: "sessionid", Value: sid})
 	}
@@ -293,16 +293,29 @@ func (c *Client) HubGetQuestion(ctx context.Context, threadID string) (HubQuesti
 	return info, nil
 }
 
-// Pending reports the question object the reply carries, preferring the
-// pending one and falling back to the generic question field.
+// Pending reports the question object the reply carries. A null
+// pending_question means the hub has no pending question, even when the
+// question field still carries the last answered one. Older replies that
+// omit pending_question fall back to an unanswered question field.
 func (q HubQuestionInfo) Pending() json.RawMessage {
-	for _, raw := range []json.RawMessage{q.PendingQuestion, q.Question} {
-		trimmed := bytes.TrimSpace(raw)
-		if len(trimmed) > 0 && string(trimmed) != "null" {
-			return trimmed
+	trimmed := bytes.TrimSpace(q.PendingQuestion)
+	if len(trimmed) > 0 {
+		if string(trimmed) == "null" {
+			return nil
 		}
+		return trimmed
 	}
-	return nil
+	trimmed = bytes.TrimSpace(q.Question)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return nil
+	}
+	var probe struct {
+		Answered *bool `json:"answered"`
+	}
+	if json.Unmarshal(trimmed, &probe) == nil && probe.Answered != nil && *probe.Answered {
+		return nil
+	}
+	return trimmed
 }
 
 func decodeHubResult(body []byte, status int, checkOK bool) (HubActionResult, error) {
@@ -447,7 +460,7 @@ func (s *HubStream) connect(ctx context.Context) error {
 	}
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("Cache-Control", "no-cache")
-	req.Header.Set("User-Agent", "star-watchtower")
+	req.Header.Set("User-Agent", "star")
 	if s.cursor != "" {
 		req.Header.Set("Last-Event-ID", s.cursor)
 	}
@@ -834,6 +847,8 @@ func (q *HubQuestion) AnswerPayload(optionID, text, action string) map[string]an
 					action = "decline"
 				case strings.Contains(kind, "cancel"):
 					action = "cancel"
+				case strings.Contains(strings.ToLower(q.Method), "ask") && opt.Kind == "":
+					action = "select"
 				default:
 					action = "accept"
 				}
