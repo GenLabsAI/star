@@ -99,8 +99,22 @@ type AcceptedInvite struct {
 }
 
 // PermissionList is a permission set from the API. The server may send a
-// list of names or a map of name to bool.
+// list of names or a map of name to bool. Permission names arrive either
+// bare ("prompt") or with the server's can_ prefix ("can_prompt"); both
+// spell the same permission here.
 type PermissionList []string
+
+// normalizePermissionName maps the API's permission names onto the bare
+// names Access.Has checks. The backend returns a can_<action> map, while
+// older routes returned bare names.
+func normalizePermissionName(name string) string {
+	name = strings.ToLower(strings.TrimSpace(name))
+	name = strings.TrimPrefix(name, "can_")
+	if name == "view" {
+		return PermissionRead
+	}
+	return name
+}
 
 func (p *PermissionList) UnmarshalJSON(data []byte) error {
 	trimmed := strings.TrimSpace(string(data))
@@ -109,7 +123,13 @@ func (p *PermissionList) UnmarshalJSON(data []byte) error {
 	}
 	var list []string
 	if err := json.Unmarshal(data, &list); err == nil {
-		*p = PermissionList(list)
+		names := make([]string, 0, len(list))
+		for _, name := range list {
+			if name = normalizePermissionName(name); name != "" {
+				names = append(names, name)
+			}
+		}
+		*p = PermissionList(names)
 		return nil
 	}
 	var flags map[string]bool
@@ -117,7 +137,9 @@ func (p *PermissionList) UnmarshalJSON(data []byte) error {
 		names := make([]string, 0, len(flags))
 		for name, allowed := range flags {
 			if allowed {
-				names = append(names, name)
+				if name = normalizePermissionName(name); name != "" {
+					names = append(names, name)
+				}
 			}
 		}
 		*p = PermissionList(names)
@@ -126,7 +148,7 @@ func (p *PermissionList) UnmarshalJSON(data []byte) error {
 	var single string
 	if err := json.Unmarshal(data, &single); err == nil {
 		for _, part := range strings.Split(single, ",") {
-			if part = strings.TrimSpace(part); part != "" {
+			if part = normalizePermissionName(part); part != "" {
 				*p = append(*p, part)
 			}
 		}
@@ -149,8 +171,9 @@ type Access struct {
 // work in the thread; viewer can only read.
 func (a Access) Has(permission string) bool {
 	if len(a.Permissions) > 0 {
+		want := normalizePermissionName(permission)
 		for _, p := range a.Permissions {
-			if strings.EqualFold(strings.TrimSpace(p), permission) {
+			if normalizePermissionName(p) == want {
 				return true
 			}
 		}

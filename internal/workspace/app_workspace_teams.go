@@ -109,10 +109,17 @@ func (w *AppWorkspace) OpenTeamThread(ctx context.Context, threadID, title strin
 		}
 		sessionID = sess.ID
 	}
+	if w.app.SessionRuntime != nil {
+		if err := w.app.SessionRuntime.SetCloudSession(ctx, sessionID, ""); err != nil {
+			return session.Session{}, threads.Access{}, fmt.Errorf("Failed to record cloud mode: %w", err)
+		}
+	}
+	// The hub stream owns the live view and the account thread records the
+	// events, so a local append would duplicate them.
+	recorder.SuspendRecording(sessionID)
 	if _, err := recorder.ImportThread(ctx, threads.Raw(w.app.Messages), sessionID, threadID); err != nil {
 		return session.Session{}, threads.Access{}, err
 	}
-	w.reattachCloudWork(ctx, sessionID, threadID)
 	sess, err := w.app.Sessions.Get(ctx, sessionID)
 	return sess, access, err
 }

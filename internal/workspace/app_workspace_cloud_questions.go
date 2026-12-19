@@ -28,8 +28,12 @@ type cloudQuestionWatch struct {
 
 	mu        sync.Mutex
 	runID     string
-	batchID   string
-	handledID string
+	// followThread is true for a watcher opened with the thread (no run
+	// id yet): it keeps polling after a finished run so a later prompt on
+	// the same open thread can still ask a question.
+	followThread bool
+	batchID      string
+	handledID    string
 	// hubCleared marks batches the watcher already cleared because the
 	// hub reported no pending question or a stopped run. An Ask call
 	// that returns ErrCancelled for one of these must not send a cancel
@@ -41,6 +45,12 @@ func (w *cloudQuestionWatch) currentRunID() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.runID
+}
+
+func (w *cloudQuestionWatch) followsThread() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.followThread
 }
 
 func (w *cloudQuestionWatch) setRunID(runID string) {
@@ -95,6 +105,11 @@ func (w *AppWorkspace) startCloudQuestionWatch(sessionID, threadID, runID string
 	}
 	if cur := w.cloudQuestions[sessionID]; cur != nil && cur.threadID == threadID {
 		cur.setRunID(runID)
+		if runID == "" {
+			cur.mu.Lock()
+			cur.followThread = true
+			cur.mu.Unlock()
+		}
 		w.cloudQuestionMu.Unlock()
 		return cur
 	}
@@ -102,10 +117,11 @@ func (w *AppWorkspace) startCloudQuestionWatch(sessionID, threadID, runID string
 	delete(w.cloudQuestions, sessionID)
 	ctx, cancel := context.WithCancel(context.Background())
 	watch := &cloudQuestionWatch{
-		sessionID: sessionID,
-		threadID:  threadID,
-		runID:     runID,
-		cancel:    cancel,
+		sessionID:    sessionID,
+		threadID:     threadID,
+		runID:        runID,
+		followThread: runID == "",
+		cancel:       cancel,
 	}
 	w.cloudQuestions[sessionID] = watch
 	w.cloudQuestionMu.Unlock()
@@ -200,9 +216,11 @@ func (w *AppWorkspace) pollCloudQuestion(ctx context.Context, client *cloud.Clie
 	pendingRaw := info.Pending()
 	if hubRunFinished(state) {
 		// A stopped run has no pending question. Drop any form the
-		// watcher opened and stop polling instead of showing a stale one.
+		// watcher opened. A thread-level watcher keeps polling because
+		// the same open thread can start another run and ask again;
+		// a run-owned watcher stops with its run.
 		w.clearCloudQuestion(watch)
-		return true, nil
+		return !watch.followsThread(), nil
 	}
 	if pendingRaw == nil {
 		w.clearCloudQuestion(watch)

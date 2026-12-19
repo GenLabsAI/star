@@ -392,7 +392,15 @@ func (d *TeamInvite) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	innerWidth := width - t.Dialog.View.GetHorizontalFrameSize()
 	note := t.Dialog.NormalItem.Render(ansi.Wrap("Share this link. It works once and can add only one new person.", max(1, innerWidth), ""))
 	linkWidth := max(1, innerWidth)
-	linkLines := strings.Split(ansi.Wrap(d.link, linkWidth, ""), "\n")
+	// A URL has no spaces to break on, so split it into fixed-width pieces
+	// to show the whole one-time link inside the dialog.
+	linkRunes := []rune(d.link)
+	linkLines := make([]string, 0, (len(linkRunes)+linkWidth-1)/linkWidth)
+	for len(linkRunes) > 0 {
+		n := min(linkWidth, len(linkRunes))
+		linkLines = append(linkLines, string(linkRunes[:n]))
+		linkRunes = linkRunes[n:]
+	}
 	for i, line := range linkLines {
 		linkLines[i] = t.Dialog.SelectedItem.Render(line)
 	}

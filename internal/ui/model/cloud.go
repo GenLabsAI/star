@@ -354,6 +354,7 @@ type cloudWorkMsg struct {
 // access and hasAccess are set for a team thread.
 type cloudWorkOpenedMsg struct {
 	sessionID string
+	threadID  string
 	access    threads.Access
 	hasAccess bool
 	err       error
@@ -391,10 +392,10 @@ func (m *UI) openCloudWorkItem(threadID, title, team string) tea.Cmd {
 	return func() tea.Msg {
 		if team != "" {
 			sess, access, err := lister.OpenTeamThread(context.Background(), threadID, title)
-			return cloudWorkOpenedMsg{sessionID: sess.ID, access: access, hasAccess: true, err: err}
+			return cloudWorkOpenedMsg{sessionID: sess.ID, threadID: threadID, access: access, hasAccess: true, err: err}
 		}
 		sess, err := lister.OpenCloudWork(context.Background(), threadID, title)
-		return cloudWorkOpenedMsg{sessionID: sess.ID, err: err}
+		return cloudWorkOpenedMsg{sessionID: sess.ID, threadID: threadID, err: err}
 	}
 }
 

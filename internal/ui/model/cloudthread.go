@@ -499,6 +499,12 @@ func (m *UI) applyHubQuestion(sessionID, threadID string, state cloud.HubState) 
 	if m.hubQuestionBatch == req.ID && m.hubQuestionThread == threadID {
 		return nil // same pending question already shown
 	}
+	if refusal := m.teamAnswerRefusal(sessionID); refusal != "" {
+		m.hubQuestionBatch = req.ID
+		m.hubQuestionThread = threadID
+		m.hubQuestionRun = runID
+		return []tea.Cmd{m.hubNotice(refusal, util.InfoTypeWarn)}
+	}
 	if !m.hubCanPrompt(threadID) {
 		if m.hubQuestionBatch != req.ID {
 			m.hubQuestionBatch = req.ID
@@ -555,6 +561,9 @@ func (m *UI) handleHubSubmit(sessionID, threadID, content string, attachments []
 	if sessionID == "" || threadID == "" {
 		return util.ReportError(errors.New("No cloud thread is open."))
 	}
+	if refusal := m.teamPromptRefusal(sessionID); refusal != "" {
+		return util.ReportInfo(refusal)
+	}
 	if !m.hubCanPrompt(threadID) {
 		return m.hubNotice(m.hubPermissionMessage(threadID), util.InfoTypeWarn)
 	}
@@ -569,12 +578,9 @@ func (m *UI) handleHubSubmit(sessionID, threadID, content string, attachments []
 	if trimmed == "" {
 		return util.ReportWarn("A prompt cannot be empty.")
 	}
-	// The hub prompt route only queues: it needs an active run to deliver
-	// to. When the thread is idle, start a fresh cloud run through the
-	// existing one-way cloud runner; when a run is busy, queue on the hub.
-	if !m.cloudActiveFor(sessionID) {
-		return m.startCloudSend(content, attachments)
-	}
+	// The hub prompt route starts a detached cloud run when the thread is
+	// idle, and queues behind the active run when one is still going. Both
+	// stay on the hub, so the normal chat view sees the same stream.
 	return func() tea.Msg {
 		res, err := ws.CloudThreadPrompt(context.Background(), sessionID, threadID, trimmed)
 		return hubActionMsg{kind: "prompt", sessionID: sessionID, threadID: threadID, label: trimmed, res: res, err: err}
@@ -583,6 +589,9 @@ func (m *UI) handleHubSubmit(sessionID, threadID, content string, attachments []
 
 // answerHubQuestion sends the QuestionForm answer through the hub.
 func (m *UI) answerHubQuestion(sessionID, threadID, runID string, q *cloud.HubQuestion, responses []question.Answer) tea.Cmd {
+	if refusal := m.teamAnswerRefusal(sessionID); refusal != "" {
+		return util.ReportInfo(refusal)
+	}
 	if !m.hubCanPrompt(threadID) {
 		return m.hubNotice(m.hubPermissionMessage(threadID), util.InfoTypeWarn)
 	}
@@ -624,6 +633,9 @@ func (m *UI) answerHubQuestion(sessionID, threadID, runID string, q *cloud.HubQu
 
 // hubCancelCmd asks the hub to stop the thread's running run.
 func (m *UI) hubCancelCmd(sessionID, threadID string) tea.Cmd {
+	if refusal := m.teamPromptRefusal(sessionID); refusal != "" {
+		return util.ReportInfo(refusal)
+	}
 	if !m.hubCanPrompt(threadID) {
 		return m.hubNotice(m.hubPermissionMessage(threadID), util.InfoTypeWarn)
 	}

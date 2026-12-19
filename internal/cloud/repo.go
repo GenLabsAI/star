@@ -219,6 +219,24 @@ const previewNote = "This turn runs on a remote cloud machine, not on the " +
 	"send the user a localhost address, and never mention tunnels, hosts or " +
 	"ports unless the user asks."
 
+// UserPromptFromWire recovers the user's own request from a cloud wire
+// prompt. The detached recorder on the server stores the whole wire
+// prompt as the user message, so a transcript read back from the account
+// has to drop the brief, preview note, memory index, and earlier
+// transcript that Star added. A plain user message is returned as is.
+func UserPromptFromWire(text string) string {
+	previewAt := strings.LastIndex(text, previewNote)
+	if previewAt < 0 {
+		return text
+	}
+	rest := text[previewAt+len(previewNote):]
+	const marker = "\nUser request:\n"
+	if at := strings.Index(rest, marker); at >= 0 {
+		return rest[at+len(marker):]
+	}
+	return text
+}
+
 func gitOutput(ctx context.Context, dir string, args ...string) string {
 	ctx, cancel := context.WithTimeout(ctx, repoGitTimeout)
 	defer cancel()

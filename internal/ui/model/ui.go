@@ -1479,6 +1479,17 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.hasAccess {
 				m.setTeamAccess(msg.sessionID, msg.access)
 			}
+			// A cloud work item or team thread is a hub-backed cloud
+			// session: prompts, cancels, and questions stay on the account
+			// thread, and the hub stream keeps the normal chat view live.
+			if msg.threadID != "" {
+				if m.hubThreads == nil {
+					m.hubThreads = make(map[string]string)
+				}
+				m.hubThreads[msg.sessionID] = msg.threadID
+			}
+			m.setCloudMode(msg.sessionID, true)
+			m.status.SetSessionPlace(PlaceCloud, m.cloudMachineFor(msg.sessionID))
 			cmds = append(cmds, m.loadSession(msg.sessionID))
 		}
 	case previewPollMsg:
@@ -1963,6 +1974,15 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Skip the scroll and notification too: the server re-sends a pending
 		// batch whenever a client reports its session, so both would repeat.
 		if piped, _ := strconv.ParseBool(os.Getenv("CRUSH_QUESTIONS_PIPED")); piped {
+			break
+		}
+		if refusal := m.teamAnswerRefusal(msg.Payload.SessionID); refusal != "" {
+			// A viewer reads a team thread only: never show an answer form,
+			// and do not cancel the batch (that would decline the owner's
+			// question on the hub).
+			if cmd := util.ReportInfo(refusal); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
 			break
 		}
 		m.trackPendingQuestion(msg.Payload)
@@ -2617,7 +2637,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case uiFocusMain:
 	case uiFocusEditor:
 		// Textarea placeholder logic
-		if m.bangMode && m.privateBang {
+		if refusal := m.teamPromptRefusal(m.currentSessionID()); refusal != "" && m.activeInline == nil {
+			// A viewer reads a team thread only: keep the plain reason in
+			// the editor and never offer an empty prompt field.
+			m.textarea.Placeholder = refusal
+		} else if m.bangMode && m.privateBang {
 			m.textarea.Placeholder = "Run in a private terminal the agent can't see"
 		} else if m.bangMode {
 			m.textarea.Placeholder = "Run a shell command"
@@ -4701,6 +4725,15 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		switch m.focus {
 		case uiFocusEditor:
+			if refusal := m.teamPromptRefusal(m.currentSessionID()); refusal != "" && m.activeInline == nil {
+				if key.Matches(msg, m.keyMap.Editor.SendMessage) || key.Matches(msg, m.keyMap.Editor.QueueMessage) {
+					cmds = append(cmds, util.ReportInfo(refusal), m.loadPromptHistory())
+					return tea.Batch(cmds...)
+				}
+				if msg.Text != "" || key.Matches(msg, m.keyMap.Editor.PasteText) {
+					return tea.Batch(append(cmds, util.ReportInfo(refusal))...)
+				}
+			}
 			// Handle completions if open.
 			if m.completionsOpen {
 				if msg, ok := m.completions.Update(msg); ok {

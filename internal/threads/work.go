@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/message"
 )
 
@@ -379,6 +380,17 @@ func (r *Recorder) ImportThread(ctx context.Context, msgs MessageStore, sessionI
 		parts := partsFromPayload(payload["parts"])
 		if len(parts) == 0 {
 			continue
+		}
+		if role == string(message.User) {
+			// The server's detached recorder stores the full wire prompt
+			// (brief, preview note, memory, request) as the user message.
+			// Show only what the user typed, which also matches the local
+			// copy of a turn this app already has.
+			for i, part := range parts {
+				if text, ok := part.(message.TextContent); ok {
+					parts[i] = message.TextContent{Text: cloud.UserPromptFromWire(text.Text)}
+				}
+			}
 		}
 		sig := signature(role, parts)
 		if seen[sig] {
