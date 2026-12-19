@@ -305,6 +305,45 @@ func hubActorLabel(res *cloud.HubActionResult) string {
 	return hubActorFromAny(res.Event.Payload["actor"])
 }
 
+// showHubWaitingNotice adds the waiting line once for one wait and shows
+// a status toast. A repeated call for the same wait adds nothing; a new
+// wait replaces the old line. clearHubWaitingNotice removes it when the
+// wait ends.
+func (m *UI) showHubWaitingNotice(key, text string, kind util.InfoType) tea.Cmd {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	if m.hubWaitingNoticeID != "" {
+		if m.hubWaitingNoticeKey == key {
+			return nil
+		}
+		m.clearHubWaitingNotice()
+	}
+	item := chat.NewShortenedItem(m.com.Styles, "Cloud: "+text)
+	m.hubWaitingNoticeID = item.ID()
+	m.hubWaitingNoticeKey = key
+	m.chat.AppendMessages(item)
+	if m.chat.Follow() {
+		m.chat.ScrollToBottom()
+	}
+	msg := util.InfoMsg{Type: kind, Msg: text, TTL: 20 * time.Second}
+	if m.status != nil {
+		return m.status.Show(msg)
+	}
+	return nil
+}
+
+// clearHubWaitingNotice removes the waiting line once the wait ends.
+func (m *UI) clearHubWaitingNotice() {
+	if m.hubWaitingNoticeID == "" {
+		return
+	}
+	m.chat.RemoveMessage(m.hubWaitingNoticeID)
+	m.hubWaitingNoticeID = ""
+	m.hubWaitingNoticeKey = ""
+}
+
 // hubNotice adds a persistent line to the transcript and a status toast.
 func (m *UI) hubNotice(text string, kind util.InfoType) tea.Cmd {
 	text = strings.TrimSpace(text)
@@ -503,14 +542,15 @@ func (m *UI) applyHubQuestion(sessionID, threadID string, state cloud.HubState) 
 		m.hubQuestionBatch = req.ID
 		m.hubQuestionThread = threadID
 		m.hubQuestionRun = runID
-		return []tea.Cmd{m.hubNotice(refusal, util.InfoTypeWarn)}
+		return []tea.Cmd{m.showHubWaitingNotice("refuse:"+threadID+":"+req.ID, refusal, util.InfoTypeWarn)}
 	}
 	if !m.hubCanPrompt(threadID) {
 		if m.hubQuestionBatch != req.ID {
 			m.hubQuestionBatch = req.ID
 			m.hubQuestionThread = threadID
 			m.hubQuestionRun = runID
-			return []tea.Cmd{m.hubNotice("A cloud question is waiting, but "+m.hubPermissionMessage(threadID), util.InfoTypeWarn)}
+			text := "A cloud question is waiting, but " + m.hubPermissionMessage(threadID)
+			return []tea.Cmd{m.showHubWaitingNotice("deny:"+threadID+":"+req.ID, text, util.InfoTypeWarn)}
 		}
 		return nil
 	}
@@ -529,14 +569,16 @@ func (m *UI) applyHubQuestion(sessionID, threadID string, state cloud.HubState) 
 	m.focus = uiFocusEditor
 	form.SetFocused(true)
 	m.updateLayoutAndSize()
-	return []tea.Cmd{m.hubNotice("The cloud agent is waiting for your answer.", util.InfoTypeInfo)}
+	return []tea.Cmd{m.showHubWaitingNotice("question:"+threadID+":"+req.ID, "The cloud agent is waiting for your answer.", util.InfoTypeInfo)}
 }
 
-// clearHubQuestionState forgets the tracked pending question fields.
+// clearHubQuestionState forgets the tracked pending question fields and
+// removes the waiting line, because the wait it named is over.
 func (m *UI) clearHubQuestionState() {
 	m.hubQuestionBatch = ""
 	m.hubQuestionThread = ""
 	m.hubQuestionRun = ""
+	m.clearHubWaitingNotice()
 }
 
 // clearHubQuestionIfOpen closes the hub question form for a thread once

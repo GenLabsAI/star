@@ -54,6 +54,40 @@ func TestHubQuestionIgnoredOnFinishedRun(t *testing.T) {
 	require.Nil(t, u.activeInline)
 }
 
+// A waiting question shows its waiting line once while it waits, even
+// when the state and question frames arrive again, and removes it when
+// the wait ends.
+func TestHubWaitingNoticeShownOnceAndCleared(t *testing.T) {
+	u := newProgramStatusUI(t)
+	u.hubThreads = map[string]string{"sess-1": "thread-1"}
+	state := cloud.HubState{
+		ThreadID:        "thread-1",
+		RunID:           "run-1",
+		State:           "waiting",
+		PendingQuestion: json.RawMessage(`{"id":"q1","method":"ask","text":"Approve?","options":[{"id":"yes","label":"yes"},{"id":"no","label":"no"}]}`),
+	}
+	before := u.chat.list.Len()
+	require.NotEmpty(t, u.applyHubQuestion("sess-1", "thread-1", state))
+	id := u.hubWaitingNoticeID
+	require.NotEmpty(t, id)
+	require.Equal(t, before+1, u.chat.list.Len())
+	require.NotNil(t, u.chat.MessageItem(id))
+
+	// The same question arriving again, with or without the run id,
+	// must not add a second waiting line.
+	require.Empty(t, u.applyHubQuestion("sess-1", "thread-1", state))
+	questionFrame := cloud.HubState{ThreadID: "thread-1", State: "waiting", PendingQuestion: state.PendingQuestion}
+	require.Empty(t, u.applyHubQuestion("sess-1", "thread-1", questionFrame))
+	require.Equal(t, before+1, u.chat.list.Len())
+
+	// The wait ends when the run finishes; the waiting line goes away.
+	done := cloud.HubState{ThreadID: "thread-1", RunID: "run-1", State: "done"}
+	u.applyHubQuestion("sess-1", "thread-1", done)
+	require.Empty(t, u.hubWaitingNoticeID)
+	require.Nil(t, u.chat.MessageItem(id))
+	require.Equal(t, before, u.chat.list.Len())
+}
+
 func TestHubStateNameAndActive(t *testing.T) {
 	require.True(t, hubStateActive(cloud.HubState{State: "waiting"}))
 	require.True(t, hubStateActive(cloud.HubState{State: "", RunState: "running"}))

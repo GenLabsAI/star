@@ -161,6 +161,15 @@ func (w *AppWorkspace) CloudThreadApplyFrame(ctx context.Context, sessionID stri
 		if m := w.AgentSessionModel(sessionID); m.ModelCfg.Model != "" {
 			model, provider = m.ModelCfg.Model, string(m.ModelCfg.Provider)
 		}
+		if model == "" && w.app.Threads != nil {
+			// A cloud thread has no local model; the account run names
+			// the model that serves it until a frame carries one.
+			if threadID := w.app.Threads.ThreadIDFor(sessionID); threadID != "" {
+				if work, _, err := w.app.Threads.ActiveRun(ctx, threadID); err == nil {
+					model = work.Model
+				}
+			}
+		}
 		turn = cloud.NewHubACPTurn(threads.Raw(w.app.Messages), sessionID, model, provider)
 		w.hubTurns[sessionID] = turn
 	}

@@ -469,6 +469,11 @@ type UI struct {
 	hubQuestionBatch  string
 	hubQuestionThread string
 	hubQuestionRun    string
+	// hubWaitingNoticeID and hubWaitingNoticeKey track the one waiting
+	// line shown while a cloud question or run waits, so repeated state
+	// frames never add it twice and the wait's end removes it.
+	hubWaitingNoticeID  string
+	hubWaitingNoticeKey string
 
 	// interactiveBang tracks whether the bang-mode prompt is set up to run
 	// the command in the embedded interactive terminal (typed with a
