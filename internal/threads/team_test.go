@@ -269,6 +269,22 @@ func TestTeamAccessRoles(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"read":true,"prompt":false}`), &flags))
 	require.Contains(t, []string(flags), "read")
 	require.NotContains(t, []string(flags), "prompt")
+
+	// The real backend sends a map with can_<action> keys. A member's
+	// can_prompt must allow prompting, and a viewer's false values must not.
+	var memberFlags PermissionList
+	require.NoError(t, json.Unmarshal([]byte(`{"can_view":true,"can_prompt":true,"can_answer":true,"can_cancel":true}`), &memberFlags))
+	member := Access{Role: RoleMember, Permissions: memberFlags}
+	require.True(t, member.CanPrompt())
+	require.True(t, member.CanAnswer())
+	require.True(t, member.CanCancel())
+
+	var viewerFlags PermissionList
+	require.NoError(t, json.Unmarshal([]byte(`{"can_view":true,"can_prompt":false,"can_answer":false,"can_cancel":false}`), &viewerFlags))
+	readOnlyViewer := Access{Role: RoleViewer, Permissions: viewerFlags}
+	require.False(t, readOnlyViewer.CanPrompt())
+	require.False(t, readOnlyViewer.CanAnswer())
+	require.True(t, readOnlyViewer.ReadOnly())
 }
 
 func TestInviteTokenFromLink(t *testing.T) {
