@@ -113,6 +113,7 @@ func init() {
 		acpCmd,
 		paseoCmd,
 		cloudCmd,
+		accountCmd,
 		teamsCmd,
 		sessionCmd,
 		wakeupCmd,

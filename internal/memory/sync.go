@@ -194,8 +194,11 @@ var ErrRemoteNotFound = errors.New("memory note not found on account")
 
 // RemoteClient talks to the three account memory routes.
 type RemoteClient struct {
-	BaseURL    string
-	Token      string
+	BaseURL string
+	Token   string
+	// SessionID, when set, is sent as the sessionid cookie, the same
+	// credential the thread client sends for `star login` sessions.
+	SessionID  string
 	HTTPClient *http.Client
 
 	maxAttempts int
@@ -263,6 +266,9 @@ func (c *RemoteClient) do(ctx context.Context, method, path string, payload any)
 		}
 		if c.Token != "" {
 			req.Header.Set("Authorization", "Bearer "+c.Token)
+		}
+		if c.SessionID != "" {
+			req.AddCookie(&http.Cookie{Name: "sessionid", Value: c.SessionID})
 		}
 		req.Header.Set("User-Agent", "star-memory")
 		resp, err := client.Do(req)

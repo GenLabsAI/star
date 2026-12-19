@@ -684,6 +684,13 @@ func PartsPayload(msg message.Message) []map[string]any {
 	return parts
 }
 
+// FitPayload trims an event payload to the API's event limit and records
+// the cut. Backfill uses it so copied events have the same shape as live
+// events.
+func FitPayload(payload map[string]any) (map[string]any, *Shortening) {
+	return fitPayload(payload)
+}
+
 // fitPayload trims the payload until it fits the event limit and records
 // the cut. A trimmed payload is still a readable transcript; a refused one
 // would lose the event. Nothing is cut without a trace: the sizes before
