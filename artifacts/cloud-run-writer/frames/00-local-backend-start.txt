@@ -1,0 +1,6 @@
+$ env -i PATH=... HOME=... DBUSER=local DBPASS=localpass DB_NAME=star_local DB_HOST=127.0.0.1 DB_PORT=55432 ../venv/bin/python -c "import endpoints.app as a"
+(all production secrets unset: DECA_API_KEY, DECA_SESSION_ID, DECA_AGENT_WORKER_TOKEN, AXIOM_TOKEN, RUN_TOKEN_SECRET, MEMORY_TOKEN_SECRET, STRIPE_KEY, ...)
+DEBUG: Database params: {'dbname': 'star_local', 'user': 'postgres.local', 'password': '******', 'host': '127.0.0.1', 'port': '55432'}
+AXIOM_TOKEN is not set: request/response telemetry is DISABLED for this process (upstream=unknown).
+WANDB_API_KEY not set; WandB logging disabled.
+ * Running on http://127.0.0.1:8000

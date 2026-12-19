@@ -1,0 +1,50 @@
+Watchtower                                                                                                              ● live · updated 2 seconds ago
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                            ╭──────────────────────────────────╮
+                            │• STARTING                168h 38m│
+────────────────────────╮   │Star Desktop terminal — 1834a6eb4…│
+                 79h 38m│   │                                  │
+ive transport proof     │   │cloud · deca-2.5-mini             │                                 ╔══════════════════════════════════════════════════╗
+                        │   ╰──────────────────────────────────╯                                 ║○ WAITING ON YOU                            2m 29s║
+ca-2.5-mini             │                                                                        ║Confirm Proof Word LIMONE-48                      ║
+────────────────────────╯                                                                        ║genlabsai/star                                    ║
+                                  ╭──────────────────────────────────╮                           ║this machine · deca-2.6-mini                      ║
+                                  │✓ DONE unread     ended 1 week ago│                           ║▸ waiting for its first prompt                    ║
+────────────────────────╮         │cloud proof                       │                           ║enter to open in chat                             ║
+                 25h 40m│         │                                  │                           ║                                                  ║
+ live proof (star#44)   │         │cloud · deca-2.6-mini             │                           ╚══════════════════════════════════════════════════╝
+                        │         ╰──────────────────────────────────╯
+cal                     │
+────────────────────────╯                                                ╭──────────────────────────────────╮   ╭──────────────────────────────────╮
+                                 ╭──────────────────────────╮            │× FAILED unread   ended 1 week ago│   │× FAILED unread      ended 21h ago│
+                                 │● RUNNING          22h 37m│            │New Session                       │   │New Session                       │
+─────────────────────────────╮   │Untitled Session          │            │                                  │   │                                  │
+RTING                 25h 34m│   │▸ waiting for its first p…│            │cloud · deca-2.6-mini             │   │cloud · deca-2.6-mini             │
+ link live proof (star#44)   │   ╰──────────────────────────╯            ╰──────────────────────────────────╯   ╰──────────────────────────────────╯
+                             │
+ne local                     │
+─────────────────────────────╯   ╭──────────────────────────╮    ╭──────────────────────────────────╮   ╭──────────────────────────────────╮
+                                 │● RUNNING          22h 52m│    │✓ DONE unread         ended 7m ago│   │× FAILED unread      ended 22h ago│
+                                 │watchtower live cancel    │    │Untitled Session                  │   │Untitled Session                  │
+────────────────────────╮        │▸ waiting for its first p…│    │                                  │   │                                  │
+                 23h 23m│        ╰──────────────────────────╯    │this machine · deca-2.6-mini      │   │cloud · deca-2.6-mini             │
+ probe                  │                                        ╰──────────────────────────────────╯   ╰──────────────────────────────────╯   ╭──────
+                        │                                                                                                                      │× FAIL
+cal                     │                                                                                                                      │watcht
+────────────────────────╯                            ╭──────────────────────────────────╮   ╭──────────────────────────────────╮               │
+                                                     │✓ DONE unread        ended 22h ago│   │× FAILED unread      ended 22h ago│               │cloud
+                                                     │Untitled Session                  │   │Untitled Session                  │               ╰──────
+───────────────────────────╮                         │                                  │   │                                  │
+ING                 23h 50m│                         │machine tutvhzkav3                │   │cloud · deca-2.6-mini             │
+udit 54                    │                         ╰──────────────────────────────────╯   ╰──────────────────────────────────╯    ╭─────────────────
+                           │                                                                                                        │× FAILED unread
+ deca-2.5-mini             │                                                                                                        │cloud proof
+───────────────────────────╯                          ╭──────────────────────────────────╮   ╭──────────────────────────────────╮   │
+                                                      │✓ DONE unread        ended 52m ago│   │× FAILED unread      ended 23h ago│   │cloud · deca-2.6-
+                                                      │Untitled Session                  │   │cloud proof                       │   ╰─────────────────
+────────────────────────╮                             │                                  │   │                                  │
+                 79h 32m│                             │this machine                      │   │cloud · Qwen/Qwen3.8-27B:cerebras │
+n                       │                             ╰──────────────────────────────────╯   ╰──────────────────────────────────╯   ╭─────────────────
+                        │                                                                                                           │× FAILED unread
+oud-demo                │                                                                                                           │Untitled Session
+canvas 1/3 ↔ · 1/3 ↕   enter open • ←↑↓→/hjkl move • shift+←↑↓→/HJKL pan • esc exit • q close

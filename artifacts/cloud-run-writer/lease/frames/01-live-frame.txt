@@ -1,0 +1,50 @@
+fb8d70a11a5101acb70bc4a38a@v8kgg9qcwb:/workspace/chats/8d70a11a5101acb70bc4a38a$ cd /workspace/chats/8d70a11a5101acb70bc4a38a && env -i PATH=/usr/bin:/bin HOME=$HOME STAR_CLOUD_WRITER_BACKEND_URL=http://127.0.0.1:8001 ST
+AR_CLOUD_WRITER_SESSION=sess-star-local-test STAR_CLOUD_WRITER_API_KEY=key-star-local-test ./artifacts/cloud-run-writer/realrun/realrun --mode live --title 'lease proof live' --wait 47s 2>&1 | tee artifacts/cloud-run-wri
+ter/lease/frames/live-run.log; echo LIVE_EXIT=$?; sleep 3600
+THREAD_STARTED thread=4676732b-a758-460d-86b9-8b9b33076b12 run=1b2600ad-baa9-4dce-b1fb-0492ba8cb643 state=running token_prefix=deca_run_
+HELPER_CREATED id=9e568669-44f3-4d61-a42e-d52d1e2af976 name=researcher state=created
+HELPER_UPDATED id=9e568669-44f3-4d61-a42e-d52d1e2af976 state=running
+HELPERS_LISTED count=1 first_state=running
+HEARTBEAT_SENT at=2026-12-19T23:23:23Z run=1b2600ad-baa9-4dce-b1fb-0492ba8cb643
+HEARTBEAT_LOOP_STARTED interval=15s ttl=1m0s
+BACKEND_READ at=2026-12-19T23:23:24Z state=running last_heartbeat_at=2026-12-19T23:23:23.472448+00:00 lease_expires_at=2026-12-19T23:24:23.472448+00:00 lease_seconds=60 events=1
+BACKEND_READ at=2026-12-19T23:23:39Z state=running last_heartbeat_at=2026-12-19T23:23:38.482172+00:00 lease_expires_at=2026-12-19T23:24:38.482172+00:00 lease_seconds=60 events=1
+BACKEND_READ at=2026-12-19T23:23:54Z state=running last_heartbeat_at=2026-12-19T23:23:53.481386+00:00 lease_expires_at=2026-12-19T23:24:53.481386+00:00 lease_seconds=60 events=1
+BACKEND_READ at=2026-12-19T23:24:09Z state=running last_heartbeat_at=2026-12-19T23:24:08.481763+00:00 lease_expires_at=2026-12-19T23:25:08.481763+00:00 lease_seconds=60 events=1
+REPLY_WRITTEN message=proof-reply-1
+HELPER_DONE id=9e568669-44f3-4d61-a42e-d52d1e2af976 state=done
+LIVE_SWEEP_SETTLED count=0
+RUN_SETTLED thread=4676732b-a758-460d-86b9-8b9b33076b12 run=1b2600ad-baa9-4dce-b1fb-0492ba8cb643 state=done ended_at=2026-12-19T23:24:10.648733+00:00 events=2 last_heartbeat_at=2026-12-19T23:24:08.481763+00:00 lease_expi
+res_at=2026-12-19T23:25:08.481763+00:00 lease_seconds=60
+LIVE_EXIT=0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

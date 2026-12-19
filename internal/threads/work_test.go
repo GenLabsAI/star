@@ -31,7 +31,7 @@ func (s *memStore) Create(_ context.Context, sessionID string, params message.Cr
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.next++
-	msg := message.Message{ID: fmt.Sprintf("local-%d", s.next), SessionID: sessionID, Role: params.Role, Parts: params.Parts}
+	msg := message.Message{ID: fmt.Sprintf("local-%d", s.next), SessionID: sessionID, Role: params.Role, Parts: params.Parts, Model: params.Model, Provider: params.Provider}
 	s.bySession[sessionID] = append(s.bySession[sessionID], msg)
 	return msg, nil
 }
@@ -71,11 +71,19 @@ func TestCloudWorkListsRunsWithStateAndActivity(t *testing.T) {
 	_, err = client.PatchRun(ctx, other.Run.ID, RunDone)
 	require.NoError(t, err)
 
-	// The thread carries when it last changed.
+	// The thread carries when it last changed, and the run carries the
+	// lease fields the backend returns on reads.
+	heartbeat := "2026-12-11T09:59:30+00:00"
+	expires := "2026-12-11T10:00:30+00:00"
 	f.mu.Lock()
 	stored := f.threads[cloud.ID]
 	stored.LastEventAt = "2026-12-11T10:00:00+00:00"
 	f.threads[cloud.ID] = stored
+	leaseRun := f.runs[running.Run.ID]
+	leaseRun.LastHeartbeatAt = heartbeat
+	leaseRun.LeaseExpiresAt = expires
+	leaseRun.LeaseSeconds = 60
+	f.runs[running.Run.ID] = leaseRun
 	f.mu.Unlock()
 
 	recorder := NewRecorder(t.TempDir(), "", "box")
@@ -98,6 +106,9 @@ func TestCloudWorkListsRunsWithStateAndActivity(t *testing.T) {
 		if item.State == RunRunning {
 			require.True(t, item.Active())
 			require.Equal(t, "running", item.StateLabel())
+			require.Equal(t, heartbeat, item.LastHeartbeatAt)
+			require.Equal(t, expires, item.LeaseExpiresAt)
+			require.Equal(t, 60, item.LeaseSeconds)
 		} else {
 			require.False(t, item.Active())
 			require.Equal(t, "finished", item.StateLabel())
@@ -170,6 +181,40 @@ func TestImportThreadReadsATurnTheStoreMisses(t *testing.T) {
 	require.Equal(t, "build the thing", messages[0].Parts[0].(message.TextContent).Text)
 	require.IsType(t, message.ToolResult{}, messages[2].Parts[0])
 	require.Equal(t, "The tests pass.", messages[3].Parts[0].(message.TextContent).Text)
+}
+
+// TestImportThreadUsesRunModelWhenMessageHasNone covers older account
+// records: the message payload carries no model, but the thread's run
+// record names it, so the imported turn shows the real model.
+func TestImportThreadUsesRunModelWhenMessageHasNone(t *testing.T) {
+	t.Parallel()
+	f := newFakeAPI(t)
+	client := f.start(t)
+	ctx := context.Background()
+	project := "github.com/genlabsai/star"
+
+	thread, err := client.CreateThread(ctx, project, "cloud", "Cloud turn")
+	require.NoError(t, err)
+	_, err = client.CreateRun(ctx, thread.ID, "box", "deca-2.6-mini")
+	require.NoError(t, err)
+	step := message.Message{ID: "cloud-step", SessionID: "sess", Role: message.Assistant, Parts: []message.ContentPart{message.TextContent{Text: "Done."}}}
+	_, err = client.AppendEvents(ctx, thread.ID, []OutgoingEvent{{Sequence: 1, Kind: EventKindMessage, Payload: MessagePayload(step)}})
+	require.NoError(t, err)
+	snap, err := client.GetThread(ctx, thread.ID, 10)
+	require.NoError(t, err)
+	require.Len(t, snap.Runs, 1)
+	require.Equal(t, "deca-2.6-mini", snap.Runs[0].Model)
+
+	store := newMemStore()
+	recorder := NewRecorder(t.TempDir(), "", "box")
+	recorder.UseClient(client, project)
+	imported, err := recorder.ImportThread(ctx, store, "sess", thread.ID)
+	require.NoError(t, err)
+	require.Equal(t, 1, imported)
+	messages, err := store.List(ctx, "sess")
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	require.Equal(t, "deca-2.6-mini", messages[0].Model)
 }
 
 // TestImportThreadSkipsAStepTheLocalStoreAlreadyHas keeps a live-watched

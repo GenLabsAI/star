@@ -1,0 +1,49 @@
+
+ │ Remember the proof word LIMONE-48. Reply with exactly OK.                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   OK                                                                                                                 de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+   ◇ Deca via Deca in 8s • 23:43 ──────────────────────────────────────────────────────────────────────────────────   ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+ │ Reply with exactly LIVE-48-OK first. Then call the ask tool now with question="Approve hub chat proof?" and        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ options ["yes","no"], allow_free_text=false. Do not call any other tool. After the answer, call the bash tool
+ │ with the command "for i in $(seq 1 25); do echo LINE-$i; sleep 1; done" and wait for it to finish. Then reply      Proof Word Verification
+ │ with exactly DONE-48.
+                                                                                                                      main
+   [orb] setup done: Your branch is up to date with 'origin/main'. Star: environment ready at                         ~/work/star
+   /home/runner/work/star Your branch is up to date with 'origin/main'. star-handoff: applied
+   ho_41e8242f34361c0bbaf998920e8d436f (3016 tracked, 0 untracked entries) Star handoff                               ◇ Deca via Deca
+   ho_41e8242f34361c0bbaf998920e8d436f applied at /home/runner/work/star Cloning into '/home/runner/work/star'...       16% (33.3K) $0.00
+   go: downloading go1.27.4 (linux/amd64) Reset branch 'main'
+                                                                                                                      Modified Files ──────────────
+   10_DCd!FD(2b!_F 2m 34s
+                                                                                                                      None
+
+                                                                                                                      LSPs ────────────────────────
+
+                                                                                                                      ● gopls unstarted
+
+                                                                                                                      MCPs ────────────────────────
+
+                                                                                                                      None
+
+                                                                                                                      Skills ──────────────────────
+
+                                                                                                                      ● builtin-skills
+                                                                                                                      ● crush-config
+                                                                                                                      ● crush-hooks
+                                                                                                                      ● jq
+                                                                                                                      ● shell-builtins
+                                                                                                                      ● tui-walkthrough
+
+
+
+
+
+
+
+   > Thinking...
+ :::
+ :::
+
+ cloud turn running: cannot steer, esc cancels  CLOUD   esc cancel • tab focus chat • shift+tab mode …

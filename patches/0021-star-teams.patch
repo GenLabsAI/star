@@ -1,0 +1,2357 @@
+diff --git a/packages/app/src/app/_layout.tsx b/packages/app/src/app/_layout.tsx
+index e751b12..f1a1926 100644
+--- a/packages/app/src/app/_layout.tsx
++++ b/packages/app/src/app/_layout.tsx
+@@ -888,6 +888,8 @@ function AppWithSidebar({ children }: { children: ReactNode }) {
+       pathname === "/new" ||
+       pathname === "/sessions" ||
+       pathname === "/schedules" ||
++      pathname === "/teams" ||
++      pathname.startsWith("/teams/") ||
+       routeHasKnownHost);
+ 
+   return <AppContainer chromeEnabled={shouldShowAppChrome}>{children}</AppContainer>;
+@@ -925,6 +927,8 @@ function RootStack() {
+         <Stack.Screen name="open-project" />
+         <Stack.Screen name="sessions" />
+         <Stack.Screen name="schedules" />
++        <Stack.Screen name="teams" />
++        <Stack.Screen name="teams/thread/[teamId]/[threadId]" />
+       </Stack.Protected>
+       <Stack.Screen name="h/[serverId]" />
+       <Stack.Screen name="settings/device-hosts/[serverId]" />
+diff --git a/packages/app/src/app/teams.tsx b/packages/app/src/app/teams.tsx
+new file mode 100644
+index 0000000..32e27f7
+--- /dev/null
++++ b/packages/app/src/app/teams.tsx
+@@ -0,0 +1,10 @@
++import { HostRouteBootstrapBoundary } from "@/components/host-route-bootstrap-boundary";
++import { TeamsScreen } from "@/screens/teams-screen";
++
++export default function TeamsRoute() {
++  return (
++    <HostRouteBootstrapBoundary>
++      <TeamsScreen />
++    </HostRouteBootstrapBoundary>
++  );
++}
+diff --git a/packages/app/src/app/teams/thread/[teamId]/[threadId].tsx b/packages/app/src/app/teams/thread/[teamId]/[threadId].tsx
+new file mode 100644
+index 0000000..cae4408
+--- /dev/null
++++ b/packages/app/src/app/teams/thread/[teamId]/[threadId].tsx
+@@ -0,0 +1,10 @@
++import { HostRouteBootstrapBoundary } from "@/components/host-route-bootstrap-boundary";
++import { TeamThreadScreen } from "@/screens/team-thread-screen";
++
++export default function TeamThreadRoute() {
++  return (
++    <HostRouteBootstrapBoundary>
++      <TeamThreadScreen />
++    </HostRouteBootstrapBoundary>
++  );
++}
+diff --git a/packages/app/src/components/agent-list.tsx b/packages/app/src/components/agent-list.tsx
+index 55e8444..81a10b1 100644
+--- a/packages/app/src/components/agent-list.tsx
++++ b/packages/app/src/components/agent-list.tsx
+@@ -19,7 +19,9 @@ import { type AggregatedAgent } from "@/hooks/use-aggregated-agents";
+ import { useSessionStore } from "@/stores/session-store";
+ import ChevronRight from "lucide-react-native/icons/chevron-right";
+ import { useProviderIcon } from "@/components/provider-icons";
++import { router } from "expo-router";
+ import { navigateToAgent } from "@/utils/navigate-to-agent";
++import { buildTeamThreadRoute } from "@/utils/host-routes";
+ import { useArchiveAgent } from "@/hooks/use-archive-agent";
+ import { HighlightedText } from "@/components/ui/highlighted-text";
+ import { ArchivedBadge } from "@/components/archived-badge";
+@@ -131,6 +133,9 @@ function SessionRowBadges({
+       {agent.labels?.["star.folder-missing"] === "true" ? (
+         <SessionBadge label={t("agentList.badges.folderMissing")} tone="warning" />
+       ) : null}
++      {agent.labels?.["star.team.name"] ? (
++        <SessionBadge label={agent.labels["star.team.name"]} />
++      ) : null}
+       {pendingPermissionCount > 0 ? (
+         <SessionBadge
+           label={t("agentList.badges.pending", { count: pendingPermissionCount })}
+@@ -374,6 +379,13 @@ export function AgentList({
+ 
+       const serverId = agent.serverId;
+       const agentId = agent.id;
++      const teamId = agent.labels?.["star.team.team-id"];
++      const teamThreadId = agent.labels?.["star.team.thread-id"];
++      if (teamId && teamThreadId) {
++        onAgentSelect?.();
++        router.push(buildTeamThreadRoute(teamId, teamThreadId));
++        return;
++      }
+ 
+       onAgentSelect?.();
+       navigateToAgent({
+@@ -388,6 +400,9 @@ export function AgentList({
+ 
+   const handleAgentLongPress = useCallback(
+     (agent: AggregatedAgent) => {
++      if (agent.labels?.["star.team.thread-id"]) {
++        return;
++      }
+       const isRunning = agent.status === "running";
+       if (isRunning) {
+         setActionAgent(agent);
+diff --git a/packages/app/src/components/sidebar/sidebar-nav-rows.tsx b/packages/app/src/components/sidebar/sidebar-nav-rows.tsx
+index 9bc91cf..7714635 100644
+--- a/packages/app/src/components/sidebar/sidebar-nav-rows.tsx
++++ b/packages/app/src/components/sidebar/sidebar-nav-rows.tsx
+@@ -1,5 +1,6 @@
+ import { router, usePathname } from "expo-router";
+ import CalendarClock from "lucide-react-native/icons/calendar-clock";
++import Users from "lucide-react-native/icons/users";
+ import History from "lucide-react-native/icons/rotate-ccw-clock";
+ import Plus from "lucide-react-native/icons/plus";
+ import Search from "lucide-react-native/icons/search";
+@@ -25,6 +26,7 @@ import {
+   buildNewWorkspaceRoute,
+   buildSchedulesRoute,
+   buildSessionsRoute,
++  buildTeamsRoute,
+ } from "@/utils/host-routes";
+ 
+ interface SidebarNavRowProps {
+@@ -82,6 +84,7 @@ export function SidebarNavRows({ style, onBeforeNavigate, firstRowTrailing }: Si
+         firstRow
+       )}
+       {restRows}
++      <SidebarTeamsRow onBeforeNavigate={onBeforeNavigate} />
+     </View>
+   );
+ }
+@@ -173,6 +176,25 @@ function SidebarSearchRow() {
+   );
+ }
+ 
++function SidebarTeamsRow({ onBeforeNavigate }: SidebarNavRowProps) {
++  const pathname = usePathname();
++  const handlePress = useCallback(() => {
++    onBeforeNavigate?.();
++    router.push(buildTeamsRoute());
++  }, [onBeforeNavigate]);
++
++  return (
++    <SidebarHeaderRow
++      icon={Users}
++      label="Teams"
++      onPress={handlePress}
++      isActive={pathname === "/teams" || pathname.startsWith("/teams/")}
++      testID="sidebar-teams"
++      variant="compact"
++    />
++  );
++}
++
+ function SidebarSchedulesRow({ onBeforeNavigate }: SidebarNavRowProps) {
+   const { t } = useTranslation();
+   const pathname = usePathname();
+diff --git a/packages/app/src/desktop/host.ts b/packages/app/src/desktop/host.ts
+index 619adc6..1624a8d 100644
+--- a/packages/app/src/desktop/host.ts
++++ b/packages/app/src/desktop/host.ts
+@@ -286,6 +286,7 @@ export interface DesktopHostBridge {
+   menu?: DesktopMenuBridge;
+   browser?: DesktopBrowserBridge;
+   startStarCloudSession?: () => Promise<StarCloudSession>;
++  starTeams?: (request: unknown) => Promise<unknown>;
+ }
+ 
+ declare global {
+diff --git a/packages/app/src/screens/sessions-screen.tsx b/packages/app/src/screens/sessions-screen.tsx
+index 2c77857..ca2ce01 100644
+--- a/packages/app/src/screens/sessions-screen.tsx
++++ b/packages/app/src/screens/sessions-screen.tsx
+@@ -19,6 +19,7 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
+ import { useImportSession } from "@/hooks/use-import-session";
+ import { useHosts } from "@/runtime/host-runtime";
+ import { buildOpenProjectRoute } from "@/utils/host-routes";
++import { useTeamSessions } from "@/teams/use-team-sessions";
+ 
+ /** Long enough that a typed word is one request, short enough to feel live. */
+ const SEARCH_DEBOUNCE_MS = 200;
+@@ -95,6 +96,22 @@ function SessionsScreenContent() {
+     serverId: historyServerId,
+     search,
+   });
++  const { agents: teamAgents, refresh: refreshTeamSessions } = useTeamSessions();
++  const allAgents = useMemo(() => {
++    const query = search.trim().toLowerCase();
++    const matchingTeamAgents = query
++      ? teamAgents.filter((agent) =>
++          [agent.title ?? "", agent.labels["star.team.name"] ?? "", agent.cwd]
++            .join(" ")
++            .toLowerCase()
++            .includes(query)
++        )
++      : teamAgents;
++    if (matchingTeamAgents.length === 0) return agents;
++    return [...matchingTeamAgents, ...agents].sort(
++      (left, right) => right.lastActivityAt.getTime() - left.lastActivityAt.getTime()
++    );
++  }, [agents, search, teamAgents]);
+   const isSearching = isSearchSupported && search.length > 0;
+ 
+   useEffect(() => {
+@@ -110,8 +127,9 @@ function SessionsScreenContent() {
+ 
+   const handleRefresh = useCallback(() => {
+     setIsManualRefresh(true);
++    refreshTeamSessions();
+     void refreshAll().finally(() => setIsManualRefresh(false));
+-  }, [refreshAll]);
++  }, [refreshAll, refreshTeamSessions]);
+ 
+   // Searching filters the chronological history without changing its date buckets.
+   const emptyText = resolveEmptyText({
+@@ -121,7 +139,7 @@ function SessionsScreenContent() {
+   });
+   const showHostFilter = hosts.length > 1;
+   const showFilterRow = showHostFilter || isSearchSupported;
+-  const showLoadError = isError && agents.length === 0;
++  const showLoadError = isError && allAgents.length === 0;
+ 
+   const handleBack = useCallback(() => {
+     router.navigate(buildOpenProjectRoute());
+@@ -191,7 +209,7 @@ function SessionsScreenContent() {
+           </Button>
+         </View>
+       ) : null}
+-      {!isInitialLoad && !showLoadError && agents.length === 0 ? (
++      {!isInitialLoad && !showLoadError && allAgents.length === 0 ? (
+         <View style={styles.emptyContainer} testID="sessions-empty">
+           <Text style={styles.emptyText}>{emptyText}</Text>
+           {isSearching ? (
+@@ -208,9 +226,9 @@ function SessionsScreenContent() {
+           </Button>
+         </View>
+       ) : null}
+-      {!isInitialLoad && !showLoadError && agents.length > 0 ? (
++      {!isInitialLoad && !showLoadError && allAgents.length > 0 ? (
+         <AgentList
+-          agents={agents}
++          agents={allAgents}
+           showCheckoutInfo={false}
+           isRefreshing={isManualRefresh}
+           onRefresh={handleRefresh}
+diff --git a/packages/app/src/screens/team-thread-screen.tsx b/packages/app/src/screens/team-thread-screen.tsx
+new file mode 100644
+index 0000000..58a5ced
+--- /dev/null
++++ b/packages/app/src/screens/team-thread-screen.tsx
+@@ -0,0 +1,493 @@
++import { useCallback, useEffect, useMemo, useState } from "react";
++import { router, useLocalSearchParams } from "expo-router";
++import { ScrollView, Text, TextInput, View } from "react-native";
++import { StyleSheet, useUnistyles } from "react-native-unistyles";
++import ChevronLeft from "lucide-react-native/icons/chevron-left";
++import { MenuHeader } from "@/components/headers/menu-header";
++import { Button } from "@/components/ui/button";
++import { LoadingSpinner } from "@/components/ui/loading-spinner";
++import {
++  accessFromSnapshot,
++  callStarTeams,
++  canAnswer,
++  canPrompt,
++  isReadOnly,
++  READ_ONLY_TEAM_THREAD_MESSAGE,
++  teamsBridgeAvailable,
++  teamRoleLabel,
++  threadMessages,
++  type ThreadMessage,
++  type ThreadRun,
++  type ThreadSnapshot,
++} from "@/teams/star-teams";
++
++function displayName(value: string | undefined, fallback: string): string {
++  const trimmed = (value ?? "").trim();
++  return trimmed || fallback;
++}
++
++function readParam(value: string | string[] | undefined): string {
++  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
++}
++
++function runStateLabel(state: string | undefined): string {
++  switch ((state ?? "").toLowerCase()) {
++    case "created":
++      return "starting";
++    case "running":
++      return "running";
++    case "waiting":
++      return "waiting on a person";
++    case "done":
++      return "finished";
++    case "failed":
++      return "failed";
++    case "stopped":
++      return "stopped";
++    default:
++      return state || "unknown";
++  }
++}
++
++function waitingRuns(runs: ThreadRun[] | undefined): ThreadRun[] {
++  return (runs ?? []).filter((run) => (run.state ?? "").toLowerCase() === "waiting");
++}
++
++function messageRoleLabel(role: string): string {
++  switch ((role ?? "").trim().toLowerCase()) {
++    case "user":
++      return "Member";
++    case "assistant":
++      return "Assistant";
++    default:
++      return (role ?? "").trim() || "Member";
++  }
++}
++
++function MessageBlock({
++  message,
++  isMine,
++}: {
++  message: ThreadMessage;
++  isMine: boolean;
++}) {
++  return (
++    <View style={[styles.message, isMine ? styles.messageUser : styles.messageOther]}>
++      <Text style={styles.messageRole}>{messageRoleLabel(message.role)}</Text>
++      <Text style={styles.messageText} selectable>
++        {message.text}
++      </Text>
++    </View>
++  );
++}
++
++export function TeamThreadScreen() {
++  const params = useLocalSearchParams<{ teamId?: string; threadId?: string }>();
++  const teamId = readParam(params.teamId);
++  const threadId = readParam(params.threadId);
++  const { theme } = useUnistyles();
++  const [snapshot, setSnapshot] = useState<ThreadSnapshot | null>(null);
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState<string | null>(null);
++  const [promptText, setPromptText] = useState("");
++  const [answerText, setAnswerText] = useState("");
++  const [sending, setSending] = useState<"prompt" | "answer" | null>(null);
++  const bridgeReady = teamsBridgeAvailable();
++
++  const load = useCallback(async () => {
++    if (!bridgeReady) {
++      setLoading(false);
++      return;
++    }
++    if (!threadId) {
++      setError("A team thread id is needed.");
++      setLoading(false);
++      return;
++    }
++    setLoading(true);
++    const result = await callStarTeams<ThreadSnapshot>({ action: "thread", threadId });
++    setLoading(false);
++    if (!result.ok) {
++      setError(result.error);
++      return;
++    }
++    setError(null);
++    setSnapshot(result.data ?? {});
++  }, [bridgeReady, threadId]);
++
++  useEffect(() => {
++    void load();
++  }, [load]);
++
++  const access = useMemo(
++    () => accessFromSnapshot(snapshot ?? {}),
++    [snapshot]
++  );
++  const messages = useMemo(() => threadMessages(snapshot?.events), [snapshot]);
++  const waiting = useMemo(() => waitingRuns(snapshot?.runs), [snapshot]);
++  const mayPrompt = canPrompt(access);
++  const mayAnswer = canAnswer(access);
++  const readOnly = isReadOnly(access);
++  const teamName = displayName(access.team, teamId || "Team thread");
++  const role = teamRoleLabel(access.role);
++  const title = displayName(snapshot?.thread?.title, "Team thread");
++
++  const nextSequence = (snapshot?.last_sequence ?? 0) + 1;
++
++  const send = useCallback(
++    async (mode: "prompt" | "answer") => {
++      const text = mode === "prompt" ? promptText.trim() : answerText.trim();
++      if (!text) {
++        setError("Write a message first.");
++        return;
++      }
++      if (readOnly) {
++        setError(READ_ONLY_TEAM_THREAD_MESSAGE);
++        return;
++      }
++      if (mode === "prompt" && !mayPrompt) {
++        setError(READ_ONLY_TEAM_THREAD_MESSAGE);
++        return;
++      }
++      if (mode === "answer" && !mayAnswer) {
++        setError(READ_ONLY_TEAM_THREAD_MESSAGE);
++        return;
++      }
++      setSending(mode);
++      setError(null);
++      const result = await callStarTeams({
++        action: mode,
++        threadId,
++        text,
++        sequence: nextSequence,
++      });
++      setSending(null);
++      if (!result.ok) {
++        setError(result.error);
++        if (result.status === 409) await load();
++        return;
++      }
++      if (mode === "prompt") setPromptText("");
++      else setAnswerText("");
++      await load();
++    },
++    [answerText, load, mayAnswer, mayPrompt, nextSequence, promptText, readOnly, threadId]
++  );
++
++  if (!bridgeReady) {
++    return (
++      <View style={styles.container}>
++        <MenuHeader title="Team thread" />
++        <View style={styles.emptyContainer} testID="team-thread-unavailable">
++          <Text style={styles.emptyText}>Teams need Star Desktop.</Text>
++        </View>
++      </View>
++    );
++  }
++
++  return (
++    <View style={styles.container} testID="team-thread-screen">
++      <MenuHeader
++        title={title}
++        rightContent={
++          <Button
++            variant="ghost"
++            size="sm"
++            leftIcon={ChevronLeft}
++            onPress={() => {
++              if (router.canGoBack()) router.back();
++              else router.replace("/teams");
++            }}
++            testID="team-thread-back"
++          >
++            Back
++          </Button>
++        }
++      />
++      <View style={styles.identityBar} testID="team-thread-identity">
++        <Text style={styles.teamName} testID="team-thread-team-name">
++          {teamName}
++        </Text>
++        <Text style={styles.roleText} testID="team-thread-role">
++          Your role: {role}
++        </Text>
++      </View>
++
++      {error ? (
++        <View style={styles.errorBox} testID="team-thread-error">
++          <Text style={styles.errorText}>{error}</Text>
++        </View>
++      ) : null}
++
++      {readOnly ? (
++        <View style={styles.readOnlyBox} testID="team-thread-read-only">
++          <Text style={styles.readOnlyText}>{READ_ONLY_TEAM_THREAD_MESSAGE}</Text>
++        </View>
++      ) : null}
++
++      <ScrollView
++        style={styles.scroll}
++        contentContainerStyle={styles.messages}
++        keyboardShouldPersistTaps="handled"
++      >
++        {loading && !snapshot ? (
++          <View style={styles.loadingBox}>
++            <LoadingSpinner size="small" color={theme.colors.foregroundMuted} />
++          </View>
++        ) : messages.length === 0 ? (
++          <Text style={styles.emptyText}>No messages in this team thread yet.</Text>
++        ) : (
++          messages.map((message) => (
++            <MessageBlock
++              key={message.key}
++              message={message}
++              isMine={message.role === "user"}
++            />
++          ))
++        )}
++        {waiting.length > 0 ? (
++          <View style={styles.waitingBox} testID="team-thread-waiting">
++            <Text style={styles.waitingTitle}>A run is waiting on a person</Text>
++            {waiting.map((run) => (
++              <Text key={run.id} style={styles.hintText}>
++                Run {run.id}: {runStateLabel(run.state)}
++              </Text>
++            ))}
++          </View>
++        ) : null}
++      </ScrollView>
++
++      {!readOnly && mayAnswer && waiting.length > 0 ? (
++        <View style={styles.composer} testID="team-thread-answer-composer">
++          <Text style={styles.composerLabel}>Answer the waiting run</Text>
++          <View style={styles.composerRow}>
++            <TextInput
++              style={styles.input}
++              value={answerText}
++              onChangeText={setAnswerText}
++              placeholder="Write an answer"
++              placeholderTextColor={theme.colors.foregroundMuted}
++              testID="team-thread-answer-input"
++            />
++            <Button
++              size="sm"
++              onPress={() => void send("answer")}
++              disabled={sending !== null}
++              testID="team-thread-answer-send"
++            >
++              {sending === "answer" ? "Sending..." : "Answer"}
++            </Button>
++          </View>
++        </View>
++      ) : null}
++
++      {readOnly ? (
++        <View style={styles.composer} testID="team-thread-readonly-composer">
++          <View style={styles.composerRow}>
++            <TextInput
++              style={[styles.input, styles.inputDisabled]}
++              value=""
++              editable={false}
++              placeholder="Read only"
++              placeholderTextColor={theme.colors.foregroundMuted}
++              testID="team-thread-readonly-input"
++            />
++            <Button size="sm" disabled onPress={() => undefined} testID="team-thread-readonly-send">
++              Send
++            </Button>
++          </View>
++        </View>
++      ) : (
++        <View style={styles.composer} testID="team-thread-prompt-composer">
++          <View style={styles.composerRow}>
++            <TextInput
++              style={styles.input}
++              value={promptText}
++              onChangeText={setPromptText}
++              placeholder={mayPrompt ? "Write a prompt" : READ_ONLY_TEAM_THREAD_MESSAGE}
++              placeholderTextColor={theme.colors.foregroundMuted}
++              editable={mayPrompt}
++              multiline
++              testID="team-thread-prompt-input"
++            />
++            <Button
++              size="sm"
++              onPress={() => void send("prompt")}
++              disabled={sending !== null || !mayPrompt}
++              testID="team-thread-prompt-send"
++            >
++              {sending === "prompt" ? "Sending..." : "Send"}
++            </Button>
++          </View>
++        </View>
++      )}
++    </View>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  container: {
++    flex: 1,
++    backgroundColor: theme.colors.surface0,
++  },
++  emptyContainer: {
++    flex: 1,
++    justifyContent: "center",
++    alignItems: "center",
++    padding: theme.spacing[6],
++  },
++  emptyText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  identityBar: {
++    flexDirection: "row",
++    alignItems: "center",
++    justifyContent: "space-between",
++    gap: theme.spacing[3],
++    paddingHorizontal: {
++      xs: theme.spacing[3],
++      md: theme.spacing[6],
++    },
++    paddingVertical: theme.spacing[2],
++    borderBottomWidth: theme.borderWidth[1],
++    borderBottomColor: theme.colors.border,
++  },
++  teamName: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.base,
++    fontWeight: theme.fontWeight.semibold,
++  },
++  roleText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  errorBox: {
++    marginHorizontal: {
++      xs: theme.spacing[3],
++      md: theme.spacing[6],
++    },
++    marginTop: theme.spacing[2],
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.statusDanger,
++    borderRadius: theme.borderRadius.lg,
++    padding: theme.spacing[3],
++    backgroundColor: theme.colors.statusDangerTint,
++  },
++  errorText: {
++    color: theme.colors.statusDanger,
++    fontSize: theme.fontSize.sm,
++  },
++  readOnlyBox: {
++    marginHorizontal: {
++      xs: theme.spacing[3],
++      md: theme.spacing[6],
++    },
++    marginTop: theme.spacing[2],
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.border,
++    borderRadius: theme.borderRadius.lg,
++    padding: theme.spacing[3],
++    backgroundColor: theme.colors.surface2,
++  },
++  readOnlyText: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.sm,
++  },
++  scroll: {
++    flex: 1,
++  },
++  messages: {
++    paddingHorizontal: {
++      xs: theme.spacing[3],
++      md: theme.spacing[6],
++    },
++    paddingVertical: theme.spacing[4],
++    gap: theme.spacing[3],
++    maxWidth: 880,
++    width: "100%",
++    alignSelf: "center",
++  },
++  loadingBox: {
++    padding: theme.spacing[4],
++    alignItems: "center",
++  },
++  message: {
++    borderRadius: theme.borderRadius.lg,
++    borderWidth: theme.borderWidth[1],
++    padding: theme.spacing[3],
++    gap: theme.spacing[1],
++  },
++  messageUser: {
++    backgroundColor: theme.colors.surface2,
++    borderColor: theme.colors.border,
++  },
++  messageOther: {
++    backgroundColor: theme.colors.surface1,
++    borderColor: theme.colors.border,
++  },
++  messageRole: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++    fontWeight: theme.fontWeight.medium,
++  },
++  messageText: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.base,
++  },
++  waitingBox: {
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.border,
++    borderRadius: theme.borderRadius.lg,
++    padding: theme.spacing[3],
++    gap: theme.spacing[1],
++    backgroundColor: theme.colors.surface2,
++  },
++  waitingTitle: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.sm,
++    fontWeight: theme.fontWeight.medium,
++  },
++  hintText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  composer: {
++    borderTopWidth: theme.borderWidth[1],
++    borderTopColor: theme.colors.border,
++    paddingHorizontal: {
++      xs: theme.spacing[3],
++      md: theme.spacing[6],
++    },
++    paddingVertical: theme.spacing[3],
++    gap: theme.spacing[2],
++    backgroundColor: theme.colors.surface0,
++  },
++  composerLabel: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  composerRow: {
++    flexDirection: "row",
++    alignItems: "flex-end",
++    gap: theme.spacing[2],
++    maxWidth: 880,
++    width: "100%",
++    alignSelf: "center",
++  },
++  input: {
++    flex: 1,
++    minHeight: 36,
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.border,
++    borderRadius: theme.borderRadius.lg,
++    backgroundColor: theme.colors.surface2,
++    color: theme.colors.foreground,
++    paddingHorizontal: theme.spacing[3],
++    paddingVertical: theme.spacing[2],
++    fontSize: theme.fontSize.sm,
++  },
++  inputDisabled: {
++    opacity: theme.opacity[50],
++  },
++}));
+diff --git a/packages/app/src/screens/teams-screen.tsx b/packages/app/src/screens/teams-screen.tsx
+new file mode 100644
+index 0000000..d015b4e
+--- /dev/null
++++ b/packages/app/src/screens/teams-screen.tsx
+@@ -0,0 +1,545 @@
++import { useCallback, useEffect, useState } from "react";
++import { router } from "expo-router";
++import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
++import { StyleSheet, useUnistyles } from "react-native-unistyles";
++import ChevronLeft from "lucide-react-native/icons/chevron-left";
++import { MenuHeader } from "@/components/headers/menu-header";
++import { Button } from "@/components/ui/button";
++import { LoadingSpinner } from "@/components/ui/loading-spinner";
++import { copyToClipboard } from "@/utils/copy-to-clipboard";
++import { buildTeamThreadRoute } from "@/utils/host-routes";
++import {
++  callStarTeams,
++  inviteLinkFor,
++  teamsBridgeAvailable,
++  teamRoleLabel,
++  type AcceptedInvite,
++  type Team,
++  type TeamInvite,
++  type TeamProject,
++  type TeamThread,
++} from "@/teams/star-teams";
++
++function displayName(value: string | undefined, fallback: string): string {
++  const trimmed = (value ?? "").trim();
++  return trimmed || fallback;
++}
++
++export function TeamsScreen() {
++  const { theme } = useUnistyles();
++  const [teams, setTeams] = useState<Team[]>([]);
++  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
++  const [projects, setProjects] = useState<TeamProject[]>([]);
++  const [threads, setThreads] = useState<TeamThread[]>([]);
++  const [teamLoading, setTeamLoading] = useState(false);
++  const [loading, setLoading] = useState(true);
++  const [busyAction, setBusyAction] = useState<string | null>(null);
++  const [error, setError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++  const [newTeamName, setNewTeamName] = useState("");
++  const [inviteInput, setInviteInput] = useState("");
++  const [invite, setInvite] = useState<TeamInvite | null>(null);
++  const [copied, setCopied] = useState(false);
++  const bridgeReady = teamsBridgeAvailable();
++
++  const loadTeams = useCallback(async () => {
++    if (!bridgeReady) {
++      setLoading(false);
++      return;
++    }
++    setLoading(true);
++    const result = await callStarTeams<Team[]>({ action: "teams" });
++    setLoading(false);
++    if (!result.ok) {
++      setError(result.error);
++      setTeams([]);
++      return;
++    }
++    setError(null);
++    setTeams(result.data ?? []);
++  }, [bridgeReady]);
++
++  useEffect(() => {
++    void loadTeams();
++  }, [loadTeams]);
++
++  const openTeam = useCallback(
++    async (team: Team) => {
++      setSelectedTeamId(team.id);
++      setInvite(null);
++      setCopied(false);
++      setTeamLoading(true);
++      setError(null);
++      setNotice(null);
++      const [projectsResult, threadsResult] = await Promise.all([
++        callStarTeams<TeamProject[]>({ action: "teamProjects", teamId: team.id }),
++        callStarTeams<TeamThread[]>({ action: "teamThreads", teamId: team.id }),
++      ]);
++      setTeamLoading(false);
++      if (!projectsResult.ok) {
++        setError(projectsResult.error);
++        setProjects([]);
++        setThreads([]);
++        return;
++      }
++      if (!threadsResult.ok) {
++        setError(threadsResult.error);
++        setProjects(projectsResult.data ?? []);
++        setThreads([]);
++        return;
++      }
++      setProjects(projectsResult.data ?? []);
++      setThreads(threadsResult.data ?? []);
++    },
++    []
++  );
++
++  const handleCreateTeam = useCallback(async () => {
++    const name = newTeamName.trim();
++    if (!name) {
++      setError("A team needs a name.");
++      return;
++    }
++    setBusyAction("create");
++    setError(null);
++    setNotice(null);
++    const result = await callStarTeams<Team>({ action: "createTeam", name });
++    setBusyAction(null);
++    if (!result.ok) {
++      setError(result.error);
++      return;
++    }
++    setNewTeamName("");
++    setNotice(`Made team ${displayName(result.data?.name, result.data?.id ?? name)}.`);
++    await loadTeams();
++    if (result.data?.id) await openTeam(result.data);
++  }, [newTeamName, loadTeams, openTeam]);
++
++  const handleCreateInvite = useCallback(async () => {
++    if (!selectedTeamId) return;
++    setBusyAction("invite");
++    setError(null);
++    setNotice(null);
++    setCopied(false);
++    const result = await callStarTeams<TeamInvite>({
++      action: "createInvite",
++      teamId: selectedTeamId,
++      role: "member",
++    });
++    setBusyAction(null);
++    if (!result.ok) {
++      setError(result.error);
++      setInvite(null);
++      return;
++    }
++    setInvite(result.data);
++  }, [selectedTeamId]);
++
++  const handleCopyInvite = useCallback(async () => {
++    if (!invite) return;
++    const link = inviteLinkFor(invite);
++    if (!link) return;
++    try {
++      await copyToClipboard(link);
++      setCopied(true);
++    } catch {
++      setError("Could not copy the invite link.");
++    }
++  }, [invite]);
++
++  const handleAcceptInvite = useCallback(async () => {
++    const link = inviteInput.trim();
++    if (!link) {
++      setError("Paste an invite link or token first.");
++      return;
++    }
++    setBusyAction("accept");
++    setError(null);
++    setNotice(null);
++    const result = await callStarTeams<AcceptedInvite>({ action: "acceptInvite", link });
++    setBusyAction(null);
++    if (!result.ok) {
++      setError(result.error);
++      return;
++    }
++    const team = result.data?.team;
++    const name = displayName(team?.name, team?.id ?? "team");
++    const role = teamRoleLabel(result.data?.role ?? team?.role);
++    setInviteInput("");
++    setNotice(`Joined team ${name} as ${role}.`);
++    await loadTeams();
++  }, [inviteInput, loadTeams]);
++
++  if (!bridgeReady) {
++    return (
++      <View style={styles.container}>
++        <MenuHeader title="Teams" />
++        <View style={styles.emptyContainer} testID="teams-unavailable">
++          <Text style={styles.emptyText}>Teams need Star Desktop.</Text>
++        </View>
++      </View>
++    );
++  }
++
++  const selectedTeam = teams.find((team) => team.id === selectedTeamId) ?? null;
++
++  return (
++    <View style={styles.container} testID="teams-screen">
++      <MenuHeader
++        title="Teams"
++        rightContent={
++          selectedTeam ? (
++            <Button
++              variant="ghost"
++              size="sm"
++              leftIcon={ChevronLeft}
++              onPress={() => {
++                setSelectedTeamId(null);
++                setInvite(null);
++                setError(null);
++                setNotice(null);
++              }}
++            >
++              All teams
++            </Button>
++          ) : null
++        }
++      />
++      <ScrollView
++        style={styles.scroll}
++        contentContainerStyle={styles.content}
++        keyboardShouldPersistTaps="handled"
++      >
++        {error ? (
++          <View style={styles.errorBox} testID="teams-error">
++            <Text style={styles.errorText}>{error}</Text>
++          </View>
++        ) : null}
++        {notice ? (
++          <View style={styles.noticeBox} testID="teams-notice">
++            <Text style={styles.noticeText}>{notice}</Text>
++          </View>
++        ) : null}
++
++        {selectedTeam ? (
++          <View testID="team-detail">
++            <View style={styles.detailHeader}>
++              <Text style={styles.teamName}>{displayName(selectedTeam.name, selectedTeam.id)}</Text>
++              <Text style={styles.roleLine} testID="team-detail-role">
++                Your role: {teamRoleLabel(selectedTeam.role)}
++              </Text>
++            </View>
++
++            <View style={styles.card}>
++              <Text style={styles.cardTitle}>Invite link</Text>
++              <Text style={styles.hintText}>
++                A new person joins as a member. The link works for 7 days and is shown once.
++              </Text>
++              <View style={styles.rowButtons}>
++                <Button
++                  size="sm"
++                  onPress={() => void handleCreateInvite()}
++                  disabled={busyAction === "invite"}
++                  testID="team-create-invite"
++                >
++                  {busyAction === "invite" ? "Making link..." : "Make invite link"}
++                </Button>
++              </View>
++              {invite ? (
++                <View style={styles.inviteBox} testID="team-invite-result">
++                  <Text style={styles.inviteLink} selectable testID="team-invite-link">
++                    {inviteLinkFor(invite)}
++                  </Text>
++                  <Button
++                    size="sm"
++                    variant="secondary"
++                    onPress={() => void handleCopyInvite()}
++                    testID="team-invite-copy"
++                  >
++                    {copied ? "Copied" : "Copy"}
++                  </Button>
++                </View>
++              ) : null}
++            </View>
++
++            <Text style={styles.sectionTitle}>Projects</Text>
++            {teamLoading ? (
++              <LoadingSpinner size="small" color={theme.colors.foregroundMuted} />
++            ) : projects.length === 0 ? (
++              <Text style={styles.hintText}>No projects linked to this team.</Text>
++            ) : (
++              <View style={styles.card} testID="team-projects">
++                {projects.map((project) => (
++                  <View key={`${project.project_key}-${project.name ?? ""}`} style={styles.projectRow}>
++                    <Text style={styles.projectKey}>
++                      {displayName(project.project_key, project.name ?? "Project")}
++                    </Text>
++                    {project.name && project.name !== project.project_key ? (
++                      <Text style={styles.hintText}>{project.name}</Text>
++                    ) : null}
++                  </View>
++                ))}
++              </View>
++            )}
++
++            <Text style={styles.sectionTitle}>Team threads</Text>
++            {teamLoading ? null : threads.length === 0 ? (
++              <Text style={styles.hintText}>No team threads yet.</Text>
++            ) : (
++              <View style={styles.card} testID="team-threads">
++                {threads.map((thread) => (
++                  <Pressable
++                    key={thread.id}
++                    onPress={() => router.push(buildTeamThreadRoute(selectedTeam.id, thread.id))}
++                    style={styles.threadRow}
++                    testID={`team-thread-${thread.id}`}
++                  >
++                    <Text style={styles.threadTitle}>
++                      {displayName(thread.title, "Team thread")}
++                    </Text>
++                    <Text style={styles.hintText}>
++                      {displayName(thread.project_key, "Team project")}
++                      {thread.state ? `  ${thread.state}` : ""}
++                    </Text>
++                  </Pressable>
++                ))}
++              </View>
++            )}
++          </View>
++        ) : (
++          <>
++            <Text style={styles.sectionTitle}>Your teams</Text>
++            {loading ? (
++              <View style={styles.loadingBox}>
++                <LoadingSpinner size="small" color={theme.colors.foregroundMuted} />
++              </View>
++            ) : teams.length === 0 ? (
++              <Text style={styles.hintText}>No teams yet. Make one below.</Text>
++            ) : (
++              <View style={styles.card} testID="teams-list">
++                {teams.map((team) => (
++                  <Pressable
++                    key={team.id}
++                    onPress={() => void openTeam(team)}
++                    style={styles.teamRow}
++                    testID={`team-row-${team.id}`}
++                  >
++                    <View style={styles.teamRowText}>
++                      <Text style={styles.teamRowName}>{displayName(team.name, team.id)}</Text>
++                      <Text style={styles.hintText}>Your role: {teamRoleLabel(team.role)}</Text>
++                    </View>
++                  </Pressable>
++                ))}
++              </View>
++            )}
++          </>
++        )}
++
++        {!selectedTeam ? (
++          <>
++            <View style={styles.card}>
++              <Text style={styles.cardTitle}>Make a team</Text>
++              <TextInput
++                style={styles.input}
++                value={newTeamName}
++                onChangeText={setNewTeamName}
++                placeholder="Team name"
++                placeholderTextColor={theme.colors.foregroundMuted}
++                testID="team-name-input"
++              />
++              <View style={styles.rowButtons}>
++                <Button
++                  size="sm"
++                  onPress={() => void handleCreateTeam()}
++                  disabled={busyAction === "create"}
++                  testID="team-create-button"
++                >
++                  {busyAction === "create" ? "Making team..." : "Make team"}
++                </Button>
++              </View>
++            </View>
++
++            <View style={styles.card}>
++              <Text style={styles.cardTitle}>Join a team</Text>
++              <Text style={styles.hintText}>Paste an invite link or token.</Text>
++              <TextInput
++                style={styles.input}
++                value={inviteInput}
++                onChangeText={setInviteInput}
++                placeholder="Invite link or token"
++                placeholderTextColor={theme.colors.foregroundMuted}
++                autoCapitalize="none"
++                autoCorrect={false}
++                testID="team-invite-input"
++              />
++              <View style={styles.rowButtons}>
++                <Button
++                  size="sm"
++                  onPress={() => void handleAcceptInvite()}
++                  disabled={busyAction === "accept"}
++                  testID="team-accept-button"
++                >
++                  {busyAction === "accept" ? "Joining..." : "Accept invite"}
++                </Button>
++              </View>
++            </View>
++          </>
++        ) : null}
++      </ScrollView>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  container: {
++    flex: 1,
++    backgroundColor: theme.colors.surface0,
++  },
++  scroll: {
++    flex: 1,
++  },
++  content: {
++    paddingHorizontal: {
++      xs: theme.spacing[3],
++      md: theme.spacing[6],
++    },
++    paddingVertical: theme.spacing[4],
++    gap: theme.spacing[3],
++    maxWidth: 880,
++    width: "100%",
++    alignSelf: "center",
++  },
++  emptyContainer: {
++    flex: 1,
++    justifyContent: "center",
++    alignItems: "center",
++    padding: theme.spacing[6],
++  },
++  emptyText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.base,
++  },
++  errorBox: {
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.statusDanger,
++    borderRadius: theme.borderRadius.lg,
++    padding: theme.spacing[3],
++    backgroundColor: theme.colors.statusDangerTint,
++  },
++  errorText: {
++    color: theme.colors.statusDanger,
++    fontSize: theme.fontSize.sm,
++  },
++  noticeBox: {
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.border,
++    borderRadius: theme.borderRadius.lg,
++    padding: theme.spacing[3],
++    backgroundColor: theme.colors.surface2,
++  },
++  noticeText: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.sm,
++  },
++  loadingBox: {
++    padding: theme.spacing[4],
++    alignItems: "center",
++  },
++  card: {
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.border,
++    borderRadius: theme.borderRadius.lg,
++    backgroundColor: theme.colors.surface1,
++    padding: theme.spacing[3],
++    gap: theme.spacing[2],
++  },
++  cardTitle: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.base,
++    fontWeight: theme.fontWeight.medium,
++  },
++  hintText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  sectionTitle: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++    fontWeight: theme.fontWeight.medium,
++    marginTop: theme.spacing[2],
++  },
++  rowButtons: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: theme.spacing[2],
++  },
++  teamRow: {
++    paddingVertical: theme.spacing[2],
++    paddingHorizontal: theme.spacing[2],
++    borderRadius: theme.borderRadius.lg,
++  },
++  teamRowText: {
++    gap: theme.spacing[1],
++  },
++  teamRowName: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.base,
++    fontWeight: theme.fontWeight.medium,
++  },
++  detailHeader: {
++    gap: theme.spacing[1],
++    marginBottom: theme.spacing[2],
++  },
++  teamName: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.xl,
++    fontWeight: theme.fontWeight.semibold,
++  },
++  roleLine: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
++  inviteBox: {
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.border,
++    borderRadius: theme.borderRadius.lg,
++    backgroundColor: theme.colors.surface2,
++    padding: theme.spacing[2],
++    gap: theme.spacing[2],
++  },
++  inviteLink: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.sm,
++    fontFamily: theme.fontFamily.mono,
++  },
++  projectRow: {
++    paddingVertical: theme.spacing[1.5],
++    gap: theme.spacing[1],
++  },
++  projectKey: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.sm,
++    fontFamily: theme.fontFamily.mono,
++  },
++  threadRow: {
++    paddingVertical: theme.spacing[2],
++    paddingHorizontal: theme.spacing[2],
++    borderRadius: theme.borderRadius.lg,
++    gap: theme.spacing[1],
++  },
++  threadTitle: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.sm,
++    fontWeight: theme.fontWeight.medium,
++  },
++  input: {
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.border,
++    borderRadius: theme.borderRadius.lg,
++    backgroundColor: theme.colors.surface2,
++    color: theme.colors.foreground,
++    paddingHorizontal: theme.spacing[3],
++    paddingVertical: theme.spacing[2],
++    fontSize: theme.fontSize.sm,
++  },
++}));
+diff --git a/packages/app/src/teams/star-teams.test.ts b/packages/app/src/teams/star-teams.test.ts
+new file mode 100644
+index 0000000..fa5f5b2
+--- /dev/null
++++ b/packages/app/src/teams/star-teams.test.ts
+@@ -0,0 +1,105 @@
++import { describe, expect, it } from "vitest";
++import {
++  accessFromSnapshot,
++  canAnswer,
++  canPrompt,
++  inviteLinkFor,
++  isReadOnly,
++  READ_ONLY_TEAM_THREAD_MESSAGE,
++  threadMessages,
++  type ThreadSnapshot,
++} from "./star-teams";
++import { teamThreadAgent, TEAM_NAME_LABEL, TEAM_THREAD_ID_LABEL } from "./use-team-sessions";
++
++describe("team thread access", () => {
++  it("reads the role, permissions and team name from the snapshot", () => {
++    const snapshot: ThreadSnapshot = {
++      role: "viewer",
++      permissions: ["read"],
++      team_name: "Acme",
++    };
++    const access = accessFromSnapshot(snapshot);
++    expect(access.role).toBe("viewer");
++    expect(access.team).toBe("Acme");
++    expect(canPrompt(access)).toBe(false);
++    expect(canAnswer(access)).toBe(false);
++    expect(isReadOnly(access)).toBe(true);
++  });
++
++  it("lets a member prompt and answer", () => {
++    const access = accessFromSnapshot({
++      thread: { id: "t1", role: "member", permissions: ["read", "prompt", "answer", "cancel"] },
++      team_id: "team-1",
++    });
++    expect(access.team).toBe("team-1");
++    expect(canPrompt(access)).toBe(true);
++    expect(canAnswer(access)).toBe(true);
++    expect(isReadOnly(access)).toBe(false);
++  });
++
++  it("treats a role with no permission list as working access unless viewer", () => {
++    expect(canPrompt(accessFromSnapshot({ role: "admin" }))).toBe(true);
++    expect(canPrompt(accessFromSnapshot({ role: "viewer" }))).toBe(false);
++    expect(READ_ONLY_TEAM_THREAD_MESSAGE).toBe("You can only read this team thread.");
++  });
++
++  it("accepts a permission map from the API", () => {
++    const access = accessFromSnapshot({
++      access: { role: "member", permissions: { read: true, prompt: false, answer: false } },
++    });
++    expect(canPrompt(access)).toBe(false);
++    expect(canAnswer(access)).toBe(false);
++    expect(isReadOnly(access)).toBe(true);
++  });
++});
++
++describe("team thread transcript", () => {
++  it("rebuilds messages and keeps the newest text for one message id", () => {
++    const messages = threadMessages([
++      {
++        sequence: 1,
++        kind: "message",
++        payload: { message_id: "m1", role: "user", parts: [{ type: "text", text: "First" }] },
++      },
++      {
++        sequence: 2,
++        kind: "message",
++        payload: { message_id: "m2", role: "assistant", parts: [{ type: "text", text: "One" }] },
++      },
++      {
++        sequence: 3,
++        kind: "message",
++        payload: { message_id: "m2", role: "assistant", parts: [{ type: "text", text: "Two" }] },
++      },
++      { sequence: 4, kind: "run", payload: { state: "running" } },
++    ]);
++    expect(messages.map((message) => [message.role, message.text])).toEqual([
++      ["user", "First"],
++      ["assistant", "Two"],
++    ]);
++  });
++});
++
++describe("team helpers", () => {
++  it("builds the invite link from the server fields", () => {
++    expect(inviteLinkFor({ token: "tok", url: "https://example.test/teams/invite/accept?token=tok" })).toBe(
++      "https://example.test/teams/invite/accept?token=tok"
++    );
++    expect(inviteLinkFor({ token: "tok", accept_path: "/teams/invite/accept?token=tok" })).toBe(
++      "/teams/invite/accept?token=tok"
++    );
++  });
++
++  it("marks a team session with the team name and thread id", () => {
++    const agent = teamThreadAgent({
++      teamId: "team-1",
++      teamName: "Acme",
++      role: "member",
++      thread: { id: "thread-1", title: "Ship it", project_key: "github.com/acme/app" },
++    });
++    expect(agent.labels[TEAM_NAME_LABEL]).toBe("Acme");
++    expect(agent.labels[TEAM_THREAD_ID_LABEL]).toBe("thread-1");
++    expect(agent.serverId).toBe("star-teams");
++    expect(agent.title).toBe("Ship it");
++  });
++});
+diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
+new file mode 100644
+index 0000000..7f90786
+--- /dev/null
++++ b/packages/app/src/teams/star-teams.ts
+@@ -0,0 +1,255 @@
++import { getDesktopHost } from "@/desktop/host";
++
++export const READ_ONLY_TEAM_THREAD_MESSAGE = "You can only read this team thread.";
++
++export interface Team {
++  id: string;
++  name: string;
++  role?: string;
++  owner_id?: string;
++  owner_email?: string;
++  member_count?: number;
++  created_at?: string;
++}
++
++export interface TeamProject {
++  team_id?: string;
++  project_key: string;
++  name?: string;
++  created_at?: string;
++}
++
++export interface TeamThread {
++  id: string;
++  project_key?: string;
++  source?: string;
++  title?: string;
++  state?: string;
++  created_at?: string;
++  updated_at?: string;
++  last_event_at?: string;
++  role?: string;
++  permissions?: unknown;
++  team_id?: string;
++  team_name?: string;
++}
++
++export interface TeamInvite {
++  id?: string;
++  team_id?: string;
++  role?: string;
++  token: string;
++  accept_path?: string;
++  url?: string;
++  accept_url?: string;
++  expires_at?: string;
++}
++
++export interface AcceptedInvite {
++  team?: Team;
++  role?: string;
++}
++
++export interface ThreadRun {
++  id: string;
++  thread_id?: string;
++  machine?: string;
++  model?: string;
++  state?: string;
++  started_at?: string;
++  ended_at?: string;
++}
++
++export interface ThreadEvent {
++  id?: number;
++  thread_id?: string;
++  sequence: number;
++  kind: string;
++  payload?: unknown;
++  created_at?: string;
++}
++
++export interface ThreadSnapshot {
++  thread?: TeamThread;
++  runs?: ThreadRun[];
++  events?: ThreadEvent[];
++  last_sequence?: number;
++  role?: string;
++  permissions?: unknown;
++  team_id?: string;
++  team_name?: string;
++  access?: { role?: string; permissions?: unknown; team?: string };
++}
++
++export interface TeamAccess {
++  role: string;
++  permissions: string[];
++  team: string;
++}
++
++export type StarTeamsRequest =
++  | { action: "teams" }
++  | { action: "createTeam"; name: string }
++  | { action: "teamProjects"; teamId: string }
++  | { action: "teamThreads"; teamId: string }
++  | { action: "createInvite"; teamId: string; role?: string }
++  | { action: "acceptInvite"; link: string }
++  | { action: "thread"; threadId: string }
++  | { action: "prompt"; threadId: string; text: string; sequence: number }
++  | { action: "answer"; threadId: string; text: string; sequence: number };
++
++export type StarTeamsResult<T> =
++  | { ok: true; data: T }
++  | { ok: false; error: string; status?: number };
++
++export function teamsBridgeAvailable(): boolean {
++  return typeof getDesktopHost()?.starTeams === "function";
++}
++
++export async function callStarTeams<T>(request: StarTeamsRequest): Promise<StarTeamsResult<T>> {
++  const bridge = getDesktopHost()?.starTeams;
++  if (!bridge) {
++    return { ok: false, error: "Teams need Star Desktop." };
++  }
++  try {
++    const result = (await bridge(request)) as StarTeamsResult<T> | undefined;
++    if (!result || typeof result !== "object") {
++      return { ok: false, error: "Star Desktop returned no team response." };
++    }
++    return result;
++  } catch (error) {
++    const message = error instanceof Error ? error.message : String(error);
++    return { ok: false, error: message || "Team request failed." };
++  }
++}
++
++export function normalizePermissions(value: unknown): string[] {
++  if (!value) return [];
++  if (Array.isArray(value)) {
++    return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
++  }
++  if (typeof value === "string") {
++    return value
++      .split(",")
++      .map((part) => part.trim())
++      .filter((part) => part.length > 0);
++  }
++  if (typeof value === "object") {
++    const names: string[] = [];
++    for (const [name, allowed] of Object.entries(value as Record<string, unknown>)) {
++      if (allowed === true) names.push(name);
++    }
++    return names;
++  }
++  return [];
++}
++
++export function accessFromSnapshot(snapshot: ThreadSnapshot): TeamAccess {
++  let role = snapshot.role ?? snapshot.thread?.role ?? "";
++  let permissions = normalizePermissions(snapshot.permissions ?? snapshot.thread?.permissions);
++  if (!role && snapshot.access?.role) role = snapshot.access.role;
++  if (permissions.length === 0) permissions = normalizePermissions(snapshot.access?.permissions);
++  const team = (
++    snapshot.team_name ||
++    snapshot.thread?.team_name ||
++    snapshot.access?.team ||
++    snapshot.team_id ||
++    snapshot.thread?.team_id ||
++    ""
++  ).trim();
++  return { role: role.trim(), permissions, team };
++}
++
++export function accessHas(access: TeamAccess, permission: string): boolean {
++  if (access.permissions.length > 0) {
++    return access.permissions.some((item) => item.trim().toLowerCase() === permission.toLowerCase());
++  }
++  switch (access.role.trim().toLowerCase()) {
++    case "viewer":
++    case "read":
++    case "read-only":
++    case "readonly":
++    case "guest":
++      return false;
++    default:
++      return true;
++  }
++}
++
++export function canPrompt(access: TeamAccess): boolean {
++  return accessHas(access, "prompt");
++}
++
++export function canAnswer(access: TeamAccess): boolean {
++  return accessHas(access, "answer");
++}
++
++export function isReadOnly(access: TeamAccess): boolean {
++  return !canPrompt(access) && !canAnswer(access);
++}
++
++export function teamRoleLabel(role: string | undefined): string {
++  const trimmed = (role ?? "").trim();
++  return trimmed || "member";
++}
++
++export function inviteLinkFor(invite: TeamInvite): string {
++  for (const value of [invite.url, invite.accept_url]) {
++    if (value && value.trim()) return value.trim();
++  }
++  if (invite.accept_path && invite.accept_path.trim()) {
++    const path = invite.accept_path.trim().startsWith("/")
++      ? invite.accept_path.trim()
++      : `/${invite.accept_path.trim()}`;
++    return path;
++  }
++  if (invite.token) return `/deca/v1/teams/invites/${encodeURIComponent(invite.token)}`;
++  return "";
++}
++
++export interface ThreadMessage {
++  key: string;
++  role: string;
++  text: string;
++  createdAt?: string;
++}
++
++export function threadMessages(events: ThreadEvent[] | undefined): ThreadMessage[] {
++  const messages: ThreadMessage[] = [];
++  const positions = new Map<string, number>();
++  for (const event of events ?? []) {
++    if (event.kind !== "message") continue;
++    const payload = (event.payload ?? {}) as {
++      message_id?: string;
++      role?: string;
++      parts?: Array<{ type?: string; text?: string }>;
++      created_at?: string;
++    };
++    const parts = Array.isArray(payload.parts) ? payload.parts : [];
++    const text = parts
++      .filter((part) => part && part.type !== "reasoning" && typeof part.text === "string")
++      .map((part) => part.text ?? "")
++      .filter((item) => item.length > 0)
++      .join("\n");
++    const role = (payload.role ?? "assistant").toLowerCase();
++    const messageId = payload.message_id || `event-${event.sequence}`;
++    const existing = positions.get(messageId);
++    if (existing !== undefined) {
++      messages[existing] = {
++        ...messages[existing],
++        text: text || messages[existing].text,
++        createdAt: payload.created_at ?? messages[existing].createdAt,
++      };
++      continue;
++    }
++    if (!text) continue;
++    positions.set(messageId, messages.length);
++    messages.push({
++      key: `${messageId}-${event.sequence}`,
++      role,
++      text,
++      createdAt: payload.created_at ?? event.created_at,
++    });
++  }
++  return messages;
++}
+diff --git a/packages/app/src/teams/use-team-sessions.ts b/packages/app/src/teams/use-team-sessions.ts
+new file mode 100644
+index 0000000..4a9a10b
+--- /dev/null
++++ b/packages/app/src/teams/use-team-sessions.ts
+@@ -0,0 +1,101 @@
++import { useCallback, useEffect, useState } from "react";
++import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
++import { TURN_LIVENESS_IDLE } from "@/timeline/turn-liveness";
++import { callStarTeams, teamsBridgeAvailable, type TeamThread } from "./star-teams";
++
++export const TEAM_NAME_LABEL = "star.team.name";
++export const TEAM_ID_LABEL = "star.team.team-id";
++export const TEAM_ROLE_LABEL = "star.team.role";
++export const TEAM_THREAD_ID_LABEL = "star.team.thread-id";
++
++function timeValue(value: string | undefined, fallback: Date): Date {
++  if (!value) return fallback;
++  const parsed = new Date(value);
++  return Number.isNaN(parsed.getTime()) ? fallback : parsed;
++}
++
++export function teamAgentId(teamId: string, threadId: string): string {
++  return `team:${teamId}:${threadId}`;
++}
++
++export function teamThreadAgent(input: {
++  teamId: string;
++  teamName: string;
++  role?: string;
++  thread: TeamThread;
++}): AggregatedAgent {
++  const { teamId, teamName, role, thread } = input;
++  const now = new Date();
++  const createdAt = timeValue(thread.created_at, now);
++  const lastActivityAt = timeValue(thread.last_event_at ?? thread.updated_at, createdAt);
++  return {
++    id: teamAgentId(teamId, thread.id),
++    serverId: "star-teams",
++    serverLabel: "",
++    title: thread.title ?? "Team thread",
++    status: "closed",
++    turn: TURN_LIVENESS_IDLE,
++    lastActivityAt,
++    cwd: thread.project_key ?? "",
++    workspaceId: "",
++    provider: "star",
++    requiresAttention: false,
++    attentionReason: null,
++    attentionTimestamp: null,
++    archivedAt: null,
++    createdAt,
++    labels: {
++      [TEAM_NAME_LABEL]: teamName,
++      [TEAM_ID_LABEL]: teamId,
++      [TEAM_ROLE_LABEL]: role ?? "",
++      [TEAM_THREAD_ID_LABEL]: thread.id,
++    },
++    projectPlacement: null,
++  };
++}
++
++export function useTeamSessions(): { agents: AggregatedAgent[]; refresh: () => void } {
++  const [agents, setAgents] = useState<AggregatedAgent[]>([]);
++  const [refreshToken, setRefreshToken] = useState(0);
++  const refresh = useCallback(() => setRefreshToken((value) => value + 1), []);
++
++  useEffect(() => {
++    if (!teamsBridgeAvailable()) return;
++    let cancelled = false;
++    const load = async () => {
++      const teamsResult = await callStarTeams<Array<{ id: string; name?: string; role?: string }>>({
++        action: "teams",
++      });
++      if (cancelled || !teamsResult.ok) return;
++      const rows: AggregatedAgent[] = [];
++      for (const team of teamsResult.data ?? []) {
++        const teamName = (team.name ?? "").trim() || team.id;
++        const threadsResult = await callStarTeams<TeamThread[]>({
++          action: "teamThreads",
++          teamId: team.id,
++        });
++        if (cancelled) return;
++        if (!threadsResult.ok) continue;
++        for (const thread of threadsResult.data ?? []) {
++          rows.push(
++            teamThreadAgent({
++              teamId: team.id,
++              teamName,
++              role: team.role,
++              thread: { ...thread, team_name: thread.team_name ?? teamName },
++            })
++          );
++        }
++      }
++      if (cancelled) return;
++      rows.sort((a, b) => b.lastActivityAt.getTime() - a.lastActivityAt.getTime());
++      setAgents(rows);
++    };
++    void load().catch(() => undefined);
++    return () => {
++      cancelled = true;
++    };
++  }, [refreshToken]);
++
++  return { agents, refresh };
++}
+diff --git a/packages/app/src/utils/host-routes.ts b/packages/app/src/utils/host-routes.ts
+index 0ab7f6e..97709ce 100644
+--- a/packages/app/src/utils/host-routes.ts
++++ b/packages/app/src/utils/host-routes.ts
+@@ -432,6 +432,14 @@ export function buildSchedulesRoute() {
+   return "/schedules" as const;
+ }
+ 
++export function buildTeamsRoute() {
++  return "/teams" as const;
++}
++
++export function buildTeamThreadRoute(teamId: string, threadId: string) {
++  return `/teams/thread/${encodeURIComponent(teamId)}/${encodeURIComponent(threadId)}` as const;
++}
++
+ export function buildOpenProjectRoute() {
+   return "/open-project" as const;
+ }
+diff --git a/packages/desktop/src/features/star-teams.test.ts b/packages/desktop/src/features/star-teams.test.ts
+new file mode 100644
+index 0000000..f33734f
+--- /dev/null
++++ b/packages/desktop/src/features/star-teams.test.ts
+@@ -0,0 +1,153 @@
++import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
++import { afterEach, describe, expect, it } from "vitest";
++import { runStarTeamsRequest } from "./star-teams.js";
++
++const servers: ReturnType<typeof createServer>[] = [];
++const savedEnv = { ...process.env };
++
++afterEach(async () => {
++  process.env = { ...savedEnv };
++  while (servers.length > 0) {
++    const server = servers.pop()!;
++    await new Promise<void>((resolve) => server.close(() => resolve()));
++  }
++});
++
++async function startFakeApi(handler: (req: IncomingMessage, res: ServerResponse, body: string) => void) {
++  const server = createServer((req, res) => {
++    let body = "";
++    req.on("data", (chunk) => {
++      body += chunk;
++    });
++    req.on("end", () => handler(req, res, body));
++  });
++  servers.push(server);
++  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
++  const address = server.address();
++  if (!address || typeof address === "string") throw new Error("no address");
++  process.env.DECA_AGENT_API_BASE_URL = `http://127.0.0.1:${address.port}`;
++  process.env.DECA_SESSION_ID = "sid-test";
++  delete process.env.DECA_API_KEY;
++  return `http://127.0.0.1:${address.port}`;
++}
++
++function sendJson(res: ServerResponse, status: number, payload: unknown) {
++  res.writeHead(status, { "Content-Type": "application/json" });
++  res.end(JSON.stringify(payload));
++}
++
++describe("runStarTeamsRequest", () => {
++  it("lists teams, creates a team, lists projects and threads", async () => {
++    await startFakeApi((req, res, body) => {
++      if (req.url === "/deca/v1/teams" && req.method === "GET") {
++        expect(req.headers.cookie).toBe("sessionid=sid-test");
++        sendJson(res, 200, { teams: [{ id: "team-1", name: "Acme", role: "member" }] });
++      } else if (req.url === "/deca/v1/teams" && req.method === "POST") {
++        expect(JSON.parse(body)).toEqual({ name: "Beta" });
++        sendJson(res, 201, { team: { id: "team-2", name: "Beta" } });
++      } else if (req.url === "/deca/v1/teams/team-1/projects") {
++        sendJson(res, 200, { projects: [{ project_key: "github.com/acme/app" }] });
++      } else if (req.url === "/deca/v1/teams/team-1/threads") {
++        sendJson(res, 200, { threads: [{ id: "thread-1", title: "Ship it" }] });
++      } else {
++        sendJson(res, 404, { error: "not found" });
++      }
++    });
++
++    const teams = await runStarTeamsRequest({ action: "teams" });
++    expect(teams).toEqual({ ok: true, data: [{ id: "team-1", name: "Acme", role: "member" }] });
++    const created = await runStarTeamsRequest({ action: "createTeam", name: "Beta" });
++    expect(created).toEqual({ ok: true, data: { id: "team-2", name: "Beta" } });
++    const projects = await runStarTeamsRequest({ action: "teamProjects", teamId: "team-1" });
++    expect(projects.ok).toBe(true);
++    const threads = await runStarTeamsRequest({ action: "teamThreads", teamId: "team-1" });
++    expect(threads.ok).toBe(true);
++  });
++
++  it("makes and accepts invite links", async () => {
++    let baseURL = "";
++    await startFakeApi((req, res, body) => {
++      if (req.url === "/deca/v1/teams/team-1/invites" && req.method === "POST") {
++        expect(JSON.parse(body)).toEqual({ role: "member" });
++        sendJson(res, 201, {
++          token: "tok-abc",
++          accept_path: "/teams/invite/accept?token=tok-abc",
++          role: "member",
++        });
++      } else if (req.url === "/deca/v1/teams/invites/tok-abc/accept" && req.method === "POST") {
++        sendJson(res, 200, { team: { id: "team-1", name: "Acme" }, role: "member" });
++      } else {
++        sendJson(res, 404, { error: "not found" });
++      }
++    });
++    baseURL = process.env.DECA_AGENT_API_BASE_URL ?? "";
++
++    const invite = await runStarTeamsRequest({ action: "createInvite", teamId: "team-1" });
++    expect(invite.ok).toBe(true);
++    if (invite.ok) {
++      const data = invite.data as { token: string; url: string };
++      expect(data.token).toBe("tok-abc");
++      expect(data.url).toBe(`${baseURL}/teams/invite/accept?token=tok-abc`);
++    }
++    const accepted = await runStarTeamsRequest({
++      action: "acceptInvite",
++      link: `${baseURL}/teams/invite/accept?token=tok-abc`,
++    });
++    expect(accepted.ok).toBe(true);
++  });
++
++  it("turns a 403 into a plain message", async () => {
++    await startFakeApi((_req, res) => sendJson(res, 403, { error: "Forbidden" }));
++    const result = await runStarTeamsRequest({ action: "teams" });
++    expect(result).toEqual({
++      ok: false,
++      error: "You cannot see this account's teams.",
++      status: 403,
++    });
++    const promptResult = await runStarTeamsRequest({
++      action: "prompt",
++      threadId: "thread-1",
++      text: "Hello",
++      sequence: 1,
++    });
++    expect(promptResult).toEqual({
++      ok: false,
++      error: "You can only read this team thread.",
++      status: 403,
++    });
++  });
++
++  it("reads a thread with events and sends a prompt event", async () => {
++    await startFakeApi((req, res, body) => {
++      if (req.method === "GET" && req.url?.startsWith("/deca/v1/threads/thread-1")) {
++        sendJson(res, 200, {
++          thread: { id: "thread-1", title: "Ship it" },
++          events: [],
++          last_sequence: 4,
++          role: "member",
++          permissions: ["read", "prompt"],
++          team_name: "Acme",
++        });
++      } else if (req.url === "/deca/v1/threads/thread-1/events" && req.method === "POST") {
++        const payload = JSON.parse(body) as {
++          events: Array<{ sequence: number; kind: string; payload: { role: string; parts: unknown[] } }>;
++        };
++        expect(payload.events[0]?.sequence).toBe(5);
++        expect(payload.events[0]?.kind).toBe("message");
++        expect(payload.events[0]?.payload.role).toBe("user");
++        sendJson(res, 200, { appended: 1, last_sequence: 5 });
++      } else {
++        sendJson(res, 404, { error: "not found" });
++      }
++    });
++    const thread = await runStarTeamsRequest({ action: "thread", threadId: "thread-1" });
++    expect(thread.ok).toBe(true);
++    const sent = await runStarTeamsRequest({
++      action: "prompt",
++      threadId: "thread-1",
++      text: "Hello team",
++      sequence: 5,
++    });
++    expect(sent.ok).toBe(true);
++  });
++});
+diff --git a/packages/desktop/src/features/star-teams.ts b/packages/desktop/src/features/star-teams.ts
+new file mode 100644
+index 0000000..c0d836a
+--- /dev/null
++++ b/packages/desktop/src/features/star-teams.ts
+@@ -0,0 +1,369 @@
++import { existsSync, readFileSync } from "node:fs";
++import { homedir } from "node:os";
++import path from "node:path";
++
++export type StarTeamsResult<T = unknown> =
++  | { ok: true; data: T }
++  | { ok: false; error: string; status?: number };
++
++interface Credentials {
++  baseURL: string;
++  sessionID: string;
++  apiKey: string;
++}
++
++const DEFAULT_BASE_URL = "https://api.genlabs.dev";
++const TEAMS_ROUTE = "/deca/v1/teams";
++const THREADS_ROUTE = "/deca/v1/threads";
++const SIGNED_OUT_MESSAGE = "Teams need a sign-in: run `star login`, or set DECA_API_KEY";
++
++function configDirCandidates(): string[] {
++  const dirs: string[] = [];
++  const crushGlobal = process.env.CRUSH_GLOBAL_CONFIG?.trim();
++  if (crushGlobal) dirs.push(crushGlobal);
++  const xdg = process.env.XDG_CONFIG_HOME?.trim();
++  if (xdg) dirs.push(path.join(xdg, "crush"));
++  if (process.platform === "win32") {
++    const appData = process.env.APPDATA?.trim() || path.join(homedir(), "AppData", "Roaming");
++    dirs.push(path.join(appData, "crush"));
++  } else if (process.platform === "darwin") {
++    dirs.push(path.join(homedir(), "Library", "Application Support", "crush"));
++  } else {
++    dirs.push(path.join(homedir(), ".config", "crush"));
++  }
++  dirs.push(path.join(homedir(), ".config", "crush"));
++  return dirs;
++}
++
++function readStoredSessionID(): string {
++  for (const dir of configDirCandidates()) {
++    const file = path.join(dir, "deca-session.json");
++    if (!existsSync(file)) continue;
++    try {
++      const parsed = JSON.parse(readFileSync(file, "utf8")) as { session_id?: unknown };
++      if (typeof parsed.session_id === "string" && parsed.session_id.trim()) {
++        return parsed.session_id.trim();
++      }
++    } catch {
++      // An unreadable file is the same as no saved sign-in.
++    }
++  }
++  return "";
++}
++
++function resolveCredentials(): Credentials {
++  const base = process.env.DECA_AGENT_API_BASE_URL?.trim() || DEFAULT_BASE_URL;
++  const sessionID = process.env.DECA_SESSION_ID?.trim() || readStoredSessionID();
++  const apiKey = process.env.DECA_API_KEY?.trim() || "";
++  return {
++    baseURL: base.replace(/\/+$/, ""),
++    sessionID,
++    apiKey,
++  };
++}
++
++async function requestJson(
++  method: string,
++  route: string,
++  payload?: unknown,
++  forbiddenMessage = "You do not have access to this."
++): Promise<{ status: number; bodyText: string; parsed: unknown }> {
++  const creds = resolveCredentials();
++  const headers: Record<string, string> = { "User-Agent": "star-desktop-teams" };
++  if (payload !== undefined) headers["Content-Type"] = "application/json";
++  if (creds.sessionID) headers.Cookie = `sessionid=${creds.sessionID}`;
++  if (creds.apiKey) headers.Authorization = `Bearer ${creds.apiKey}`;
++  void forbiddenMessage;
++  const response = await fetch(creds.baseURL + route, {
++    method,
++    headers,
++    body: payload !== undefined ? JSON.stringify(payload) : undefined,
++    signal: AbortSignal.timeout(30_000),
++  });
++  const bodyText = await response.text();
++  let parsed: unknown = null;
++  if (bodyText.trim()) {
++    try {
++      parsed = JSON.parse(bodyText);
++    } catch {
++      parsed = null;
++    }
++  }
++  return { status: response.status, bodyText, parsed };
++}
++
++function errorMessageFromBody(bodyText: string, parsed: unknown, status: number): string {
++  if (parsed && typeof parsed === "object") {
++    const record = parsed as Record<string, unknown>;
++    for (const key of ["error", "message", "detail"]) {
++      const value = record[key];
++      if (typeof value === "string" && value.trim()) return value.trim();
++    }
++  }
++  const trimmed = bodyText.trim();
++  if (trimmed && trimmed.length <= 300 && !trimmed.startsWith("<")) return trimmed;
++  return `Thread request failed: HTTP ${status}`;
++}
++
++async function call<T>(
++  method: string,
++  route: string,
++  forbiddenMessage: string,
++  payload?: unknown
++): Promise<StarTeamsResult<T>> {
++  const creds = resolveCredentials();
++  if (!creds.sessionID && !creds.apiKey) {
++    return { ok: false, error: SIGNED_OUT_MESSAGE };
++  }
++  try {
++    const { status, bodyText, parsed } = await requestJson(method, route, payload);
++    if (status === 403) {
++      return { ok: false, error: forbiddenMessage, status };
++    }
++    if (status < 200 || status >= 300) {
++      return { ok: false, error: errorMessageFromBody(bodyText, parsed, status), status };
++    }
++    return { ok: true, data: (parsed ?? {}) as T };
++  } catch (error) {
++    const message = error instanceof Error ? error.message : String(error);
++    return { ok: false, error: `Thread request failed: ${message}` };
++  }
++}
++
++function inviteToken(value: string): string {
++  let trimmed = value.trim();
++  if (!trimmed) return "";
++  if (trimmed.includes("://")) {
++    try {
++      const url = new URL(trimmed);
++      const queryToken = url.searchParams.get("token")?.trim();
++      if (queryToken) return queryToken;
++      trimmed = url.pathname;
++    } catch {
++      // Keep the raw text and continue with path parsing.
++    }
++  }
++  const marker = "/invites/";
++  const index = trimmed.indexOf(marker);
++  if (index >= 0) trimmed = trimmed.slice(index + marker.length);
++  const cut = trimmed.search(/[?#]/);
++  if (cut >= 0) trimmed = trimmed.slice(0, cut);
++  trimmed = trimmed.replace(/^\/+|\/+$/g, "");
++  const slash = trimmed.indexOf("/");
++  if (slash >= 0) trimmed = trimmed.slice(0, slash);
++  try {
++    return decodeURIComponent(trimmed);
++  } catch {
++    return trimmed;
++  }
++}
++
++function inviteLink(invite: Record<string, unknown>, baseURL: string): string {
++  for (const key of ["url", "accept_url"]) {
++    const value = invite[key];
++    if (typeof value === "string" && value.trim()) return value.trim();
++  }
++  const base = baseURL.replace(/\/+$/, "");
++  const acceptPath = invite["accept_path"];
++  if (typeof acceptPath === "string" && acceptPath.trim()) {
++    const p = acceptPath.trim().startsWith("/") ? acceptPath.trim() : `/${acceptPath.trim()}`;
++    return `${base}${p}`;
++  }
++  const token = invite["token"];
++  if (typeof token === "string" && token.trim()) {
++    return `${base}${TEAMS_ROUTE}/invites/${encodeURIComponent(token.trim())}`;
++  }
++  return "";
++}
++
++function unwrapTeam(parsed: unknown): unknown {
++  if (parsed && typeof parsed === "object") {
++    const record = parsed as Record<string, unknown>;
++    if (record.team && typeof record.team === "object") return record.team;
++  }
++  return parsed;
++}
++
++async function appendEvent(
++  threadId: string,
++  text: string,
++  sequence: number
++): Promise<StarTeamsResult<unknown>> {
++  const messageID = `desktop-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
++  let nextSequence = sequence;
++  for (let attempt = 0; attempt < 2; attempt += 1) {
++    const result = await call<Record<string, unknown>>(
++      "POST",
++      `${THREADS_ROUTE}/${encodeURIComponent(threadId)}/events`,
++      "You can only read this team thread.",
++      {
++        events: [
++          {
++            sequence: nextSequence,
++            kind: "message",
++            payload: {
++              message_id: messageID,
++              role: "user",
++              parts: [{ type: "text", text }],
++              created_at: new Date().toISOString(),
++            },
++          },
++        ],
++      }
++    );
++    if (result.ok) return result;
++    if (result.status === 409) {
++      try {
++        const { parsed } = await requestJson(
++          "GET",
++          `${THREADS_ROUTE}/${encodeURIComponent(threadId)}?events=0`
++        );
++        const record = parsed as {
++          last_sequence?: unknown;
++          current?: { last_sequence?: unknown };
++        } | null;
++        const latest = record?.last_sequence ?? record?.current?.last_sequence;
++        if (typeof latest === "number") {
++          nextSequence = latest + 1;
++          continue;
++        }
++      } catch {
++        // Fall through and return the stale error.
++      }
++    }
++    return result;
++  }
++  return { ok: false, error: "Thread events were stale. Reload the thread and try again." };
++}
++
++export async function runStarTeamsRequest(raw: unknown): Promise<StarTeamsResult<unknown>> {
++  if (!raw || typeof raw !== "object") {
++    return { ok: false, error: "Invalid team request." };
++  }
++  const request = raw as Record<string, unknown>;
++  const action = typeof request.action === "string" ? request.action : "";
++  switch (action) {
++    case "teams": {
++      const result = await call<Record<string, unknown>>(
++        "GET",
++        TEAMS_ROUTE,
++        "You cannot see this account's teams."
++      );
++      if (!result.ok) return result;
++      const parsed = result.data;
++      const teams = Array.isArray(parsed)
++        ? parsed
++        : Array.isArray(parsed.teams)
++          ? parsed.teams
++          : [];
++      return { ok: true, data: teams };
++    }
++    case "createTeam": {
++      const name = typeof request.name === "string" ? request.name.trim() : "";
++      if (!name) return { ok: false, error: "A team needs a name." };
++      const result = await call<Record<string, unknown>>(
++        "POST",
++        TEAMS_ROUTE,
++        "You cannot make a team with this account.",
++        { name }
++      );
++      if (!result.ok) return result;
++      return { ok: true, data: unwrapTeam(result.data) };
++    }
++    case "teamProjects": {
++      const teamId = typeof request.teamId === "string" ? request.teamId.trim() : "";
++      if (!teamId) return { ok: false, error: "A team id is needed." };
++      const result = await call<Record<string, unknown>>(
++        "GET",
++        `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/projects`,
++        "You cannot see this team's projects."
++      );
++      if (!result.ok) return result;
++      const parsed = result.data;
++      return {
++        ok: true,
++        data: Array.isArray(parsed.projects) ? parsed.projects : [],
++      };
++    }
++    case "teamThreads": {
++      const teamId = typeof request.teamId === "string" ? request.teamId.trim() : "";
++      if (!teamId) return { ok: false, error: "A team id is needed." };
++      const result = await call<Record<string, unknown>>(
++        "GET",
++        `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/threads`,
++        "You cannot see this team's threads."
++      );
++      if (!result.ok) return result;
++      const parsed = result.data;
++      return {
++        ok: true,
++        data: Array.isArray(parsed.threads) ? parsed.threads : [],
++      };
++    }
++    case "createInvite": {
++      const teamId = typeof request.teamId === "string" ? request.teamId.trim() : "";
++      if (!teamId) return { ok: false, error: "A team id is needed." };
++      const rawRole = typeof request.role === "string" ? request.role.trim().toLowerCase() : "";
++      const role = rawRole || "member";
++      if (role !== "member" && role !== "admin") {
++        return { ok: false, error: "An invite role must be member or admin." };
++      }
++      const result = await call<Record<string, unknown>>(
++        "POST",
++        `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/invites`,
++        "Only a team owner or admin can make an invite link.",
++        { role }
++      );
++      if (!result.ok) return result;
++      const parsed = result.data;
++      const nested =
++        parsed.invite && typeof parsed.invite === "object"
++          ? (parsed.invite as Record<string, unknown>)
++          : parsed;
++      const invite: Record<string, unknown> = {
++        ...nested,
++        team_id: nested.team_id ?? parsed.team_id ?? teamId,
++        role: nested.role ?? parsed.role ?? role,
++      };
++      if (typeof invite.token !== "string" || !invite.token.trim()) {
++        return { ok: false, error: "Invite create returned no token." };
++      }
++      const creds = resolveCredentials();
++      const link = inviteLink(invite, creds.baseURL);
++      return { ok: true, data: { ...invite, url: link || invite.url || "" } };
++    }
++    case "acceptInvite": {
++      const link = typeof request.link === "string" ? request.link : "";
++      const token = inviteToken(link);
++      if (!token) return { ok: false, error: "Accept needs an invite link or token." };
++      const result = await call<Record<string, unknown>>(
++        "POST",
++        `${TEAMS_ROUTE}/invites/${encodeURIComponent(token)}/accept`,
++        "You do not have access to accept this invite link.",
++        {}
++      );
++      if (!result.ok) return result;
++      return { ok: true, data: result.data };
++    }
++    case "thread": {
++      const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
++      if (!threadId) return { ok: false, error: "A team thread id is needed." };
++      return call<Record<string, unknown>>(
++        "GET",
++        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}?events=200`,
++        "You do not have access to this team thread."
++      );
++    }
++    case "prompt":
++    case "answer": {
++      const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
++      const text = typeof request.text === "string" ? request.text.trim() : "";
++      const sequence = typeof request.sequence === "number" ? request.sequence : 0;
++      if (!threadId) return { ok: false, error: "A team thread id is needed." };
++      if (!text) return { ok: false, error: "Write a message first." };
++      return appendEvent(threadId, text, sequence);
++    }
++    default:
++      return { ok: false, error: `Unknown team action: ${action || "(none)"}` };
++  }
++}
+diff --git a/packages/desktop/src/main.ts b/packages/desktop/src/main.ts
+index 3155b14..711afe2 100644
+--- a/packages/desktop/src/main.ts
++++ b/packages/desktop/src/main.ts
+@@ -10,6 +10,7 @@ log.initialize({ spyRendererConsole: true });
+ import { inheritLoginShellEnv } from "./login-shell-env.js";
+ 
+ import { startStarCloudSession } from "./features/star-cloud.js";
++import { runStarTeamsRequest } from "./features/star-teams.js";
+ import { createBrowserProfileCatalog } from "./features/browser-profile-catalog.js";
+ import path from "node:path";
+ import { randomBytes, randomUUID } from "node:crypto";
+@@ -440,6 +441,7 @@ if (PASEO_DEBUG) {
+ // The renderer pulls the pending path on mount via IPC — this avoids
+ // a race where the push event arrives before React registers its listener.
+ ipcMain.handle("paseo:star-cloud-session", () => startStarCloudSession());
++ipcMain.handle("paseo:star-teams", (_event, request: unknown) => runStarTeamsRequest(request));
+ 
+ ipcMain.handle("paseo:get-pending-open-project", (event) => {
+   const webContentsId = event.sender.id;
+diff --git a/packages/desktop/src/preload.ts b/packages/desktop/src/preload.ts
+index fa93908..9b28c6e 100644
+--- a/packages/desktop/src/preload.ts
++++ b/packages/desktop/src/preload.ts
+@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld("paseoDesktop", {
+   // Star's cloud session: the renderer never spawns a process itself, and the
+   // desktop main process is the only place that can find the Star CLI.
+   startStarCloudSession: () => ipcRenderer.invoke("paseo:star-cloud-session"),
++  starTeams: (request: unknown) => ipcRenderer.invoke("paseo:star-teams", request),
+   getPendingOpenProject: () =>
+     ipcRenderer.invoke("paseo:get-pending-open-project") as Promise<string | null>,
+   agentNavigation: {

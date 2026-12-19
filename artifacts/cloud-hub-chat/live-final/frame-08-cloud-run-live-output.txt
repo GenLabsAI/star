@@ -1,0 +1,49 @@
+
+ │ • If the repository is not present in your working directory, clone it with  git clone https://github.             ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ com/GenLabsAI/star  and check out branch  main  before changing anything.                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ • GitHub credentials are already configured on this machine. Never ask the user for a token and never print one.   de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ • When the work is done, report the files you changed. Push or open a pull request when the user asks for it.      ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+ │                                                                                                                    ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+ │ This turn runs on a remote cloud machine, not on the user's computer. When the user asks to see something (a       ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+ │ page, a site, a built project, a demo), build it and start a server on a loopback port in the background, for      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+ │ example  python3 -m http.server 4173 --directory <dir>  or the project's own dev command bound to 127.0.0.1.
+ │ Star publishes every port this machine listens on as a link and puts it in the thread by itself. Leave the         Untitled Session
+ │ server running when you finish, never send the user a localhost address, and never mention tunnels, hosts or
+ │ ports unless the user asks.                                                                                        main
+ │                                                                                                                    ~/work/star
+ │ <project_memory>
+ │ Memory notes from the user's account for this project (names and first lines only; call the memory tool to read    ◇ Deca via Deca
+ │ one in full):                                                                                                        0% (0) $0.00
+ │
+ │ • proof-word [repo]: Proof word for this project: LIMONE-48.                                                       Modified Files ──────────────
+ │ • cloudsave-proof-20261218-012859 [repo]: Cloud memory check 20261218-012859. This harmless test note was saved
+ │ by a real cloud run.                                                                                               None
+ │ • secret-code [repo]: Secret code: MANGO-34.
+ │ • proof-word-limone-48 [repo]: Proof word for this task: LIMONE-48.                                                LSPs ────────────────────────
+ │ • favorite-color [global]: User's favorite color is cobalt.
+ │ </project_memory>                                                                                                  ● gopls unstarted
+ │ User request:
+ │ After counting, reply with exactly QUEUED-48.                                                                      MCPs ────────────────────────
+
+   ✓ Ran 1 command (double-click to expand)                                                                           None
+
+   ◇ Deca via Deca in 18m34s • Dec 19 00:04 ───────────────────────────────────────────────────────────────────────   Skills ──────────────────────
+
+   Cloud: The cloud agent is waiting for your answer.                                                                 ● builtin-skills
+                                                                                                                      ● crush-config
+   Cloud: Answer sent to the cloud agent (yes) (recorded as by opencode@genlabs-managed-account.com).                 ● crush-hooks
+                                                                                                                      ● jq
+   Cloud: The cloud agent is waiting for your answer.                                                                 ● shell-builtins
+                                                                                                                      ● tui-walkthrough
+   1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 QUEUED-48
+
+   ◇ Deca via Deca in 15s • 23:46 ─────────────────────────────────────────────────────────────────────────────────
+
+   Cloud: Cloud run finished.
+
+
+   > Thinking...
+ :::
+ :::
+
+ OKAY!  Cloud run finished.                                                                                    CLOUD

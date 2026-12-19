@@ -302,6 +302,9 @@ func (m *UI) clearCloudTurn(sessionID string) {
 // submission; when false, the normal local path owns the content.
 func (m *UI) handleCloudSubmit(content string, attachments []message.Attachment) (bool, tea.Cmd) {
 	trimmed := strings.TrimSpace(content)
+	if handled, cmd := m.handleTeamsSubmit(trimmed); handled {
+		return true, cmd
+	}
 	if trimmed == "/cloud work" || trimmed == "/cloud list" {
 		return true, m.openCloudWorkList()
 	}
@@ -314,7 +317,13 @@ func (m *UI) handleCloudSubmit(content string, attachments []message.Attachment)
 	if strings.HasPrefix(trimmed, "/cloud ") {
 		return true, util.ReportInfo("Type /cloud to move this thread and its files to the cloud. There is no way back.")
 	}
+	if sid := m.currentSessionID(); m.hubModeFor(sid) {
+		return true, m.handleHubSubmit(sid, m.hubThreadFor(sid), content, attachments)
+	}
 	if m.cloudModeFor(m.currentSessionID()) {
+		if refusal := m.teamPromptRefusal(m.currentSessionID()); refusal != "" {
+			return true, util.ReportInfo(refusal)
+		}
 		return true, m.sendCloudMessage(content, attachments)
 	}
 	return false, nil
@@ -326,6 +335,7 @@ func (m *UI) handleCloudSubmit(content string, attachments []message.Attachment)
 type cloudWorkLister interface {
 	CloudWork(ctx context.Context) ([]threads.Work, error)
 	OpenCloudWork(ctx context.Context, threadID, title string) (session.Session, error)
+	OpenTeamThread(ctx context.Context, threadID, title string) (session.Session, threads.Access, error)
 }
 
 // cloudSessionSync pulls account events into a session that already
@@ -341,8 +351,12 @@ type cloudWorkMsg struct {
 }
 
 // cloudWorkOpenedMsg carries the session a cloud turn now shows in.
+// access and hasAccess are set for a team thread.
 type cloudWorkOpenedMsg struct {
 	sessionID string
+	threadID  string
+	access    threads.Access
+	hasAccess bool
 	err       error
 }
 
@@ -369,14 +383,19 @@ func (m *UI) openCloudWorkList() tea.Cmd {
 }
 
 // openCloudWorkItem opens one cloud turn and imports its transcript.
-func (m *UI) openCloudWorkItem(threadID, title string) tea.Cmd {
+// A team thread opens through OpenTeamThread and carries its access.
+func (m *UI) openCloudWorkItem(threadID, title, team string) tea.Cmd {
 	lister := m.cloudWorkFor()
 	if lister == nil {
 		return util.ReportError(errors.New("Cloud work needs a local workspace (unavailable in client/server mode)"))
 	}
 	return func() tea.Msg {
+		if team != "" {
+			sess, access, err := lister.OpenTeamThread(context.Background(), threadID, title)
+			return cloudWorkOpenedMsg{sessionID: sess.ID, threadID: threadID, access: access, hasAccess: true, err: err}
+		}
 		sess, err := lister.OpenCloudWork(context.Background(), threadID, title)
-		return cloudWorkOpenedMsg{sessionID: sess.ID, err: err}
+		return cloudWorkOpenedMsg{sessionID: sess.ID, threadID: threadID, err: err}
 	}
 }
 
@@ -424,6 +443,9 @@ func (m *UI) handleCloudPush(branch string) tea.Cmd {
 		branch = "star/cloud-" + id
 	}
 	prompt := fmt.Sprintf("Commit all the changes you made on this cloud machine with a clear message, then push them to branch %q, creating it if needed. If the branch already exists, update it. Do not print credentials. Report the branch name, commit SHA, and files changed.", branch)
+	if sid := m.currentSessionID(); m.hubModeFor(sid) {
+		return m.handleHubSubmit(sid, m.hubThreadFor(sid), prompt, nil)
+	}
 	return m.sendCloudMessage(prompt, nil)
 }
 

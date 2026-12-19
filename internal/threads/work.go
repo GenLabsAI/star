@@ -22,27 +22,34 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/message"
 )
 
 // Work is one cloud run as a list shows it: what it was, its state, and
-// when it last did something.
+// when it last did something. TeamName marks a session that belongs to a
+// team, and is empty for the account's own sessions.
 type Work struct {
-	ThreadID     string
-	RunID        string
-	Title        string
-	State        string
-	Model        string
-	Machine      string
-	StartedAt    string
-	EndedAt      string
-	LastActivity string
+	ThreadID        string
+	RunID           string
+	Title           string
+	TeamName        string
+	State           string
+	Model           string
+	Machine         string
+	StartedAt       string
+	EndedAt         string
+	LastActivity    string
+	LastHeartbeatAt string
+	LeaseExpiresAt  string
+	LeaseSeconds    int
 }
 
 // Active reports whether the run has not reached a terminal state, so a
@@ -82,6 +89,8 @@ func (w Work) StateLabel() string {
 		return "stopped"
 	case RunCreated:
 		return "starting"
+	case "active", "open":
+		return "open"
 	}
 	if w.State == "" {
 		return "unknown"
@@ -112,6 +121,12 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 	if !ok {
 		return nil, nil
 	}
+	// The backend sweep runs on the reads below for runs that carry lease
+	// fields. SweepStaleRuns only patches runs from a backend that does not
+	// return those fields, so a dead run does not stay running there.
+	if _, serr := SweepStaleRuns(ctx, client, r.ProjectKey(), DefaultLeaseTTL, time.Now()); serr != nil {
+		slog.Warn("Failed to sweep stale cloud runs", "error", serr)
+	}
 	accountThreads, err := client.ListThreads(ctx, r.ProjectKey(), "")
 	if err != nil {
 		return nil, fmt.Errorf("Failed to list your cloud work: %w", err)
@@ -136,16 +151,51 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 			continue
 		}
 		work = append(work, Work{
-			ThreadID:     run.ThreadID,
-			RunID:        run.ID,
-			Title:        thread.Title,
-			State:        run.State,
-			Model:        run.Model,
-			Machine:      run.Machine,
-			StartedAt:    run.StartedAt,
-			EndedAt:      run.EndedAt,
-			LastActivity: thread.LastEventAt,
+			ThreadID:        run.ThreadID,
+			RunID:           run.ID,
+			Title:           thread.Title,
+			State:           run.State,
+			Model:           run.Model,
+			Machine:         run.Machine,
+			StartedAt:       run.StartedAt,
+			EndedAt:         run.EndedAt,
+			LastActivity:    thread.LastEventAt,
+			LastHeartbeatAt: run.LastHeartbeatAt,
+			LeaseExpiresAt:  run.LeaseExpiresAt,
+			LeaseSeconds:    run.LeaseSeconds,
 		})
+	}
+	// Team sessions appear beside the account's own sessions, marked
+	// with the team name. Team routes that are not deployed or refuse
+	// access leave the account's own work untouched.
+	if teams, terr := client.Teams(ctx); terr == nil {
+		byThread := make(map[string]int, len(work))
+		for i := range work {
+			byThread[work[i].ThreadID] = i
+		}
+		for _, team := range teams {
+			teamThreads, terr := client.TeamThreads(ctx, team.ID)
+			if terr != nil {
+				continue
+			}
+			for _, thread := range teamThreads {
+				if at, ok := byThread[thread.ID]; ok {
+					if work[at].TeamName == "" {
+						work[at].TeamName = team.Name
+					}
+					continue
+				}
+				byThread[thread.ID] = len(work)
+				work = append(work, Work{
+					ThreadID:     thread.ID,
+					Title:        thread.Title,
+					TeamName:     team.Name,
+					State:        thread.State,
+					StartedAt:    thread.CreatedAt,
+					LastActivity: thread.LastEventAt,
+				})
+			}
+		}
 	}
 	sort.SliceStable(work, func(i, j int) bool {
 		return work[i].LastActiveTime().After(work[j].LastActiveTime())
@@ -191,15 +241,18 @@ func (r *Recorder) ActiveRun(ctx context.Context, threadID string) (Work, bool, 
 		return Work{}, false, nil
 	}
 	work := Work{
-		ThreadID:     threadID,
-		RunID:        newest.ID,
-		Title:        snapshot.Thread.Title,
-		State:        newest.State,
-		Model:        newest.Model,
-		Machine:      newest.Machine,
-		StartedAt:    newest.StartedAt,
-		EndedAt:      newest.EndedAt,
-		LastActivity: snapshot.Thread.LastEventAt,
+		ThreadID:        threadID,
+		RunID:           newest.ID,
+		Title:           snapshot.Thread.Title,
+		State:           newest.State,
+		Model:           newest.Model,
+		Machine:         newest.Machine,
+		StartedAt:       newest.StartedAt,
+		EndedAt:         newest.EndedAt,
+		LastActivity:    snapshot.Thread.LastEventAt,
+		LastHeartbeatAt: newest.LastHeartbeatAt,
+		LeaseExpiresAt:  newest.LeaseExpiresAt,
+		LeaseSeconds:    newest.LeaseSeconds,
 	}
 	return work, work.Active(), nil
 }
@@ -344,6 +397,17 @@ func (r *Recorder) ImportThread(ctx context.Context, msgs MessageStore, sessionI
 		if len(parts) == 0 {
 			continue
 		}
+		if role == string(message.User) {
+			// The server's detached recorder stores the full wire prompt
+			// (brief, preview note, memory, request) as the user message.
+			// Show only what the user typed, which also matches the local
+			// copy of a turn this app already has.
+			for i, part := range parts {
+				if text, ok := part.(message.TextContent); ok {
+					parts[i] = message.TextContent{Text: cloud.UserPromptFromWire(text.Text)}
+				}
+			}
+		}
 		sig := signature(role, parts)
 		if seen[sig] {
 			continue
@@ -366,6 +430,15 @@ func (r *Recorder) ImportThread(ctx context.Context, msgs MessageStore, sessionI
 			parts = append(parts, message.Finish{Reason: message.FinishReasonEndTurn, Time: finishTime})
 		}
 		model, _ := payload["model"].(string)
+		if strings.TrimSpace(model) == "" {
+			model, _ = payload["model_name"].(string)
+		}
+		if strings.TrimSpace(model) == "" && role == string(message.Assistant) {
+			// Older records leave the message model empty; the run record
+			// still names the model that served the turn.
+			createdAt, _ := payload["created_at"].(string)
+			model = threadRunModel(snapshot.Runs, createdAt)
+		}
 		provider, _ := payload["provider"].(string)
 		stored, err := msgs.Create(ctx, sessionID, message.CreateMessageParams{
 			Role:     message.MessageRole(role),
@@ -408,6 +481,38 @@ func (r *Recorder) ImportThread(ctx context.Context, msgs MessageStore, sessionI
 	}
 	st.mu.Unlock()
 	return imported, nil
+}
+
+// threadRunModel picks the model name an imported assistant step should
+// show when its own payload has none. It prefers a run that covers the
+// step's time, then the newest run that names a model.
+func threadRunModel(runs []Run, createdAt string) string {
+	at, hasAt := parseRecordTime(createdAt)
+	newestModel := ""
+	var newestStart time.Time
+	bestModel := ""
+	var bestStart time.Time
+	for _, run := range runs {
+		model := strings.TrimSpace(run.Model)
+		if model == "" {
+			continue
+		}
+		start, hasStart := parseRecordTime(run.StartedAt)
+		end, hasEnd := parseRecordTime(run.EndedAt)
+		if hasAt && hasStart && !at.Before(start) && (!hasEnd || !at.After(end)) {
+			return model
+		}
+		if hasStart && (bestModel == "" || start.After(bestStart)) && (!hasAt || !start.After(at)) {
+			bestModel, bestStart = model, start
+		}
+		if newestModel == "" || (hasStart && start.After(newestStart)) {
+			newestModel, newestStart = model, start
+		}
+	}
+	if bestModel != "" {
+		return bestModel
+	}
+	return newestModel
 }
 
 // signature is what "the same message" means for an import: its role and

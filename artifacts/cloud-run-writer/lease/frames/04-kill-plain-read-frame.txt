@@ -1,0 +1,50 @@
+cd /workspace/chats/8d70a11a5101acb70bc4a38a && env -i PATH=/usr/bin:/bin HOME=$HOME STAR_CLOUD_WRITER_BACKEND_URL=http://127.0.0.1:8001 STAR_CLOUD_WRITER_SESSION=sess-star-local-test STAR_CLOUD_WRITER_API_KEY=key-star-l
+ocal-test ./artifacts/cloud-run-writer/realrun/realrun --mode read --thread 76597dc5-f43b-4142-a28f-4712385f4208 2>&1 | tee artifacts/cloud-run-writer/lease/frames/read.log; echo READ_EXIT=$?; sleep 3600
+fb8d70a11a5101acb70bc4a38a@v8kgg9qcwb:/workspace/chats/8d70a11a5101acb70bc4a38a$ cd /workspace/chats/8d70a11a5101acb70bc4a38a && env -i PATH=/usr/bin:/bin HOME=$HOME STAR_CLOUD_WRITER_BACKEND_URL=http://127.0.0.1:8001 ST
+AR_CLOUD_WRITER_SESSION=sess-star-local-test STAR_CLOUD_WRITER_API_KEY=key-star-local-test ./artifacts/cloud-run-writer/realrun/realrun --mode read --thread 76597dc5-f43b-4142-a28f-4712385f4208 2>&1 | tee artifacts/cloud
+-run-writer/lease/frames/read.log; echo READ_EXIT=$?; sleep 3600
+PLAIN_READ at=2026-12-19T23:25:48Z thread=76597dc5-f43b-4142-a28f-4712385f4208 run=4b7d1c86-a8dd-432e-8af5-2fd4d66bafd1 state=failed ended_at=2026-12-19T23:25:48.545266+00:00 last_heartbeat_at=2026-12-19T23:24:38.154118+
+00:00 lease_expires_at=2026-12-19T23:25:38.154118+00:00 lease_seconds=60 events=1 run_heartbeat_events=0
+STAR_ACTIVE_RUN thread=76597dc5-f43b-4142-a28f-4712385f4208 run=4b7d1c86-a8dd-432e-8af5-2fd4d66bafd1 state=failed active=false ended_at=2026-12-19T23:25:48.545266+00:00 last_heartbeat_at=2026-12-19T23:24:38.154118+00:00
+lease_expires_at=2026-12-19T23:25:38.154118+00:00 lease_seconds=60
+STAR_FALLBACK_SWEEP settled=0
+READ_EXIT=0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,29 @@
+Lease field proof: GenlabsAPI main 69a65b8 (local checkout) with local
+Postgres 16 on 127.0.0.1:55433, local Flask API on 127.0.0.1:8001, all
+production secrets unset (env -i), local test account only
+(star-local-test@example.test). No request reached api.genlabs.dev.
+
+Frames in frames/ are tmux capture-pane captures from the real terminal:
+  01-live-frame.txt             live run with four backend reads
+  02-kill-before-frame.txt      hold run ready, lease active
+  03-kill-after-kill-frame.txt  after kill -9
+  04-kill-plain-read-frame.txt  one plain read after lease expiry
+  live-run.log, kill-hold.log, read.log  raw command output
+
+Live cloud run (15s heartbeat, 60s lease):
+BACKEND_READ at=2026-12-19T23:23:24Z state=running last_heartbeat_at=2026-12-19T23:23:23.472448+00:00 lease_expires_at=2026-12-19T23:24:23.472448+00:00 lease_seconds=60 events=1
+BACKEND_READ at=2026-12-19T23:23:39Z state=running last_heartbeat_at=2026-12-19T23:23:38.482172+00:00 lease_expires_at=2026-12-19T23:24:38.482172+00:00 lease_seconds=60 events=1
+BACKEND_READ at=2026-12-19T23:23:54Z state=running last_heartbeat_at=2026-12-19T23:23:53.481386+00:00 lease_expires_at=2026-12-19T23:24:53.481386+00:00 lease_seconds=60 events=1
+BACKEND_READ at=2026-12-19T23:24:09Z state=running last_heartbeat_at=2026-12-19T23:24:08.481763+00:00 lease_expires_at=2026-12-19T23:25:08.481763+00:00 lease_seconds=60 events=1
+RUN_SETTLED state=done ended_at=2026-12-19T23:24:10.648733+00:00 events=2 (prompt + reply, no run_heartbeat event)
+
+Killed run (kill -9 at 23:24:41; lease from last heartbeat at 23:24:38
+expired at 23:25:38.154118):
+PLAIN_READ at=2026-12-19T23:25:48Z state=failed ended_at=2026-12-19T23:25:48.545266+00:00 last_heartbeat_at=2026-12-19T23:24:38.154118+00:00 lease_expires_at=2026-12-19T23:25:38.154118+00:00 lease_seconds=60 events=1 run_heartbeat_events=0
+STAR_ACTIVE_RUN state=failed active=false ended_at=2026-12-19T23:25:48.545266+00:00
+STAR_FALLBACK_SWEEP settled=0
+
+Focused tests against the same local backend (STAR_CLOUD_WRITER_BACKEND_URL):
+go test ./internal/threads -count=1 -run 'TestCloudWriter|TestSweepStale|TestLastActivity|TestCloudWork' -v
+All passed. TestCloudWriterKilledMidRunIsSwept took the lease-aware path:
+plain GetThread returned failed + ended_at, no client sweep ran.

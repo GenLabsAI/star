@@ -487,8 +487,22 @@ func (c *Commands) defaultCommands() []*CommandItem {
 			WithDescription("Move this thread and its working tree to a cloud machine, one way"),
 		NewCommandItem(c.com.Styles, "push_cloud_work", "Push Cloud Work", "", ActionPushCloudWork{}).
 			WithDescription("Commit and push this session's cloud changes"),
+		NewCommandItem(c.com.Styles, "watchtower", "Watchtower", "", ActionOpenDialog{WatchtowerID}).
+			WithDescription("Everything running here and in the cloud"),
 		NewCommandItem(c.com.Styles, "cloud_work", "Cloud Work", "", ActionOpenCloudWorkList{}).
 			WithDescription("Cloud turns on your account, running and finished"),
+		NewCommandItem(c.com.Styles, "teams", "Teams", "", ActionOpenTeams{}).
+			WithDescription("Your teams, their projects and shared threads"),
+		NewCommandItem(c.com.Styles, "teams_accept", "Accept Team Invite", "", ActionAcceptTeamInvite{
+			Arguments: []commands.Argument{{
+				ID:          "link",
+				Title:       "Invite link",
+				Description: "Paste the invite link or token",
+				Required:    true,
+			}},
+		}).
+			WithAliases("teams accept", "accept invite").
+			WithDescription("Join a team with an invite link or token"),
 	}
 
 	// Only show session-scoped commands if there's an active session.
