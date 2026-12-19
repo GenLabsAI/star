@@ -36,6 +36,10 @@ const (
 
 	// Event and run kinds kept in step with the API.
 	EventKindMessage = "message"
+	// EventKindHelper records a helper run's state in the parent thread.
+	EventKindHelper = "helper_run"
+	// EventKindAction records who acted on a thread (prompt, answer, cancel).
+	EventKindAction = "action"
 
 	// RunCreated is the state a run has the instant it is inserted.
 	RunCreated = "created"
