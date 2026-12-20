@@ -1,0 +1,41 @@
+Star session
+cloud · read-only · 4 days ago · star
+user
+Do this on the cloud machine and nothing else, no file reads or edits. Step one: run `echo CLOUD-STEP-ONE` and show its output. Step two: run `echo CLOUD-STEP-TWO && sleep 45` and show its output. Then reply with both outputs and the word DONE.
+tool
+CLOUD-STEP-ONE
+assistant
+[orb] setup done:
+Star: environment ready at /home/runner/work/star
+Cloning into '/home/runner/work/star'...
+
+I'll run both steps on the cloud machine. Step two has a 45-second sleep built in.
+bash {"command":"echo CLOUD-STEP-ONE","description":"Run step one echo"}
+assistant
+bash {"command":"echo CLOUD-STEP-TWO \u0026\u0026 sleep 45","description":"Run step two echo plus 45s sleep"}
+tool
+tool call was interrupted and did not produce a result, you may retry this call if the result is still needed
+tool
+CLOUD-STEP-ONE
+assistant
+I'll run both steps on the cloud machine. Step two has a 45-second sleep built in.
+bash {"command":"echo CLOUD-STEP-ONE","description":"Run step one echo"}
+tool
+CLOUD-STEP-TWO
+assistant
+bash {"command":"echo CLOUD-STEP-TWO \u0026\u0026 sleep 45","description":"Run step two echo plus 45s sleep"}
+assistant
+Here are the results of both steps run on the cloud machine:
+
+**Step one:**
+```
+CLOUD-STEP-ONE
+```
+
+**Step two:**
+```
+CLOUD-STEP-TWO
+```
+(after a 45-second sleep)
+
+DONE

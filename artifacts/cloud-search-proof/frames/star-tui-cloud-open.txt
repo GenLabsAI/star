@@ -1,0 +1,41 @@
+
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+          ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  feat/clo│ Cloud session (read-only) ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
+          │ (untitled cloud thread)                                                                                    │
+  ◇ Mock v│ star · 4d ago                                                                                              │
+          │ This thread is in the cloud. It opens here read-only.                                                      │
+  LSPs    │                                                                                                            │
+          │ you:                                                                                                       │
+  ● gopls │   Do this on the cloud machine and nothing else, no file reads or edits. Step one: run `echo CLOUD-STEP-   │
+          │   ONE` and show its output. Step two: run `echo CLOUD-STEP-TWO && sleep 45` and show its output. Then      │
+          │   reply with both outputs and the word DONE.                                                               │
+          │                                                                                                            │
+          │ tool:                                                                                                      │
+          │   CLOUD-STEP-ONE                                                                                           │
+          │                                                                                                            │
+          │ star:                                                                                                      │
+          │   [orb] setup done:                                                                                        │
+          │   Star: environment ready at /home/runner/work/star                                                        │
+          │   Cloning into '/home/runner/work/star'...                                                                 │
+          │                                                                                                            │
+          │   I'll run both steps on the cloud machine. Step two has a 45-second sleep built in.                       │
+          │   bash {"command":"echo CLOUD-STEP-ONE","description":"Run step one echo"}                                 │
+          │                                                                                                            │
+          │ star:                                                                                                      │
+          │   bash {"command":"echo CLOUD-STEP-TWO \u0026\u0026 sleep 45","description":"Run step two echo plus 45s    │
+          │   sleep"}                                                                                                  │
+          │                                                                                                            │
+          │ tool:                                                                                                      │
+          │   tool call was interrupted and did not produce a result, you may retry this call if the result is still   │
+          │   needed                                                                                                   │
+          │                                                                                                            │
+          │ tool:                                                                                                      │
+   > Ready│ ↑ scroll • space page • esc exit                                                                           │
+ :::      ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ :::
+
+ tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more

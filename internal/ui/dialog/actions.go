@@ -426,10 +426,15 @@ type ActionFilePickerSelected struct {
 	Path string
 }
 
-// ActionSearchJumpToMessage opens the session containing a search result.
+// ActionSearchJumpToMessage opens the session containing a search result. A
+// cloud hit opens its cloud thread read-only instead of a local session.
 type ActionSearchJumpToMessage struct {
 	SessionID string
 	MessageID string
+	Source    string
+	Title     string
+	Project   string
+	Time      int64
 }
 
 // Cmd returns a command that reads the file at path and sends a

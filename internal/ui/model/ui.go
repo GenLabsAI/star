@@ -55,6 +55,7 @@ import (
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/review"
+	"github.com/charmbracelet/crush/internal/search"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/shell"
 	"github.com/charmbracelet/crush/internal/skills"
@@ -3580,6 +3581,19 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 
 	case dialog.ActionSearchJumpToMessage:
 		m.dialog.CloseDialog(dialog.SearchID)
+		if msg.Source == search.SourceCloud {
+			// A cloud hit is not in the local database: open its cloud thread
+			// read-only, with the same account the search used.
+			reader, ok := m.com.Workspace.(dialog.CloudThreadReader)
+			if !ok {
+				cmds = append(cmds, util.ReportError(errors.New("Cloud sessions open read-only from a local workspace.")))
+				break
+			}
+			viewer := dialog.NewCloudThread(m.com, msg)
+			m.dialog.OpenDialog(viewer)
+			cmds = append(cmds, viewer.LoadCmd(reader))
+			break
+		}
 		cmds = append(cmds, m.loadSession(msg.SessionID))
 
 	// Open dialog message.
