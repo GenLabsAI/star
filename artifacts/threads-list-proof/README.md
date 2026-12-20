@@ -6,6 +6,8 @@ Both Star Desktop and the web app show the same account thread list from the sam
 
 - [Web member list](png/01-web-member-list.png)
 - [Desktop member list](png/02-desktop-member-list.png)
+- [Desktop member thread](png/03-desktop-thread.png)
+- [Desktop after prompt](png/04-desktop-after-prompt.png)
 - [Web member thread](png/member-thread.png)
 - [Web member after prompt](png/member-after-prompt.png)
 - [Web viewer list](png/viewer-list.png)
@@ -23,6 +25,7 @@ The member list in both apps, in order:
 - Member daemon on `127.0.0.1:6810` and viewer daemon on `127.0.0.1:6811`.
 - Web app rendered from the daemon web UI; Desktop rendered the exported app in Electron with its managed daemon on `127.0.0.1:6767`, pointed at the same local GenlabsAPI and member session.
 - Member and viewer lists, team markers, opening a team thread, member prompt submission (`POST .../prompt` returned `202`), and viewer read-only state.
+- Desktop opened `Fix login timeout` in the real Electron window and sent a prompt. The local API log shows `POST /deca/v1/threads/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3/prompt` returned `202`; see [desktop-thread-prompt.log](logs/desktop-thread-prompt.log).
 - Viewer thread shows `Your role: viewer` and `You can only read this team thread.`
 
 ## Checks
@@ -38,8 +41,7 @@ The member list in both apps, in order:
 
 ## Not proved live
 
-- Pressing to answer a waiting question: the local flow needs a connected live runner. The server route and UI code are unchanged from the existing flow; this run only verified the prompt path.
-- The full Desktop prompt/answer flow: the Desktop member list and thread open were captured in Electron, but the prompt was submitted in the web member session.
+- Pressing to answer a waiting question: no connected live runner is present in this local setup. The local API accepted the prompt with `202` and queued it, so no pending question was created and there was nothing to answer. A live cloud runner (or a GitHub dispatch and connected runner channel) is what is missing.
 
 ## Re-run notes
 

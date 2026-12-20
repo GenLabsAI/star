@@ -1,0 +1,17 @@
+LIST-URL http://localhost:8081/teams
+LIST-BODY-START
+Member local notes
+Shared with you
+Team threads
+[team-public] Fix login timeout
+github.com/acme/app  waiting for you
+Your role: member
+THREAD-URL http://localhost:8081/teams/thread/11111111-1111-1111-1111-111111111111/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3
+THREAD-BODY-START
+Fix login timeout
+Your role: member
+AFTER-BODY-START
+Fix login timeout
+Your role: member
+--- local API prompt request
+127.0.0.1 - - [20/Dec/2026 04:53:26] "[35m[1mPOST /deca/v1/threads/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa3/prompt HTTP/1.1[0m" 202 -
