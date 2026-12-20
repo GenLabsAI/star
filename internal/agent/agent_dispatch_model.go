@@ -216,15 +216,54 @@ func (c *coordinator) sendOnNewModel(ctx context.Context, entry *dispatchedAgent
 		return fantasy.NewTextErrorResponse(running)
 	}
 	override := AgentDispatchParams{Model: params.Model, Provider: params.Provider, Reasoning: params.Reasoning}
-	agent, sel, _, refusal := c.overrideDispatchAgent(ctx, entry.Access, entry.readOnly, override, parentSessionID)
-	if refusal != "" {
-		return fantasy.NewTextErrorResponse(refusal)
+	var (
+		agent       SessionAgent
+		sel         config.SelectedModel
+		hasOverride bool
+		refusal     string
+	)
+	if entry.agentName != "" {
+		agentCfg, refusal := c.namedAgentConfig(entry.agentName, entry.readOnly)
+		if refusal != "" {
+			return fantasy.NewTextErrorResponse(refusal)
+		}
+		parent, err := c.SessionModel(ctx, parentSessionID)
+		if err != nil {
+			return fantasy.NewTextErrorResponse("the parent session's model is unavailable: " + err.Error())
+		}
+		sel, hasOverride, refusal = c.resolveModelOverride(override, parent)
+		if refusal != "" {
+			return fantasy.NewTextErrorResponse(refusal)
+		}
+		var selPtr *config.SelectedModel
+		if hasOverride {
+			selPtr = &sel
+		} else {
+			defSel, hasDefSel, refusal := c.namedAgentSelection(agentCfg)
+			if refusal != "" {
+				return fantasy.NewTextErrorResponse(refusal)
+			}
+			if hasDefSel {
+				selPtr = &defSel
+			}
+		}
+		agent, refusal = c.buildNamedAgent(ctx, agentCfg, entry.readOnly, selPtr)
+		if refusal != "" {
+			return fantasy.NewTextErrorResponse(refusal)
+		}
+	} else {
+		agent, sel, hasOverride, refusal = c.overrideDispatchAgent(ctx, entry.Access, entry.readOnly, override, parentSessionID)
+		if refusal != "" {
+			return fantasy.NewTextErrorResponse(refusal)
+		}
 	}
 	if !c.reopen(entry, params.Message, agent) {
 		return fantasy.NewTextErrorResponse(running)
 	}
 	meta := AgentSendResponseMetadata{Label: entry.Label, Reopened: true, RunModel: modelDisplayName(agent.Model())}
-	meta.Model, meta.Provider, meta.Reasoning = overrideRecord(override, sel)
+	if hasOverride {
+		meta.Model, meta.Provider, meta.Reasoning = overrideRecord(override, sel)
+	}
 	return fantasy.WithResponseMetadata(fantasy.NewTextResponse(fmt.Sprintf(
 		"Moved %q to %s and delivered the message. It will answer in a new report.",
 		entry.Label, meta.RunModel,

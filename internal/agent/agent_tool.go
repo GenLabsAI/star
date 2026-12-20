@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"errors"
 	"slices"
+	"strings"
 
 	"charm.land/fantasy"
 	"golang.org/x/sync/errgroup"
@@ -12,6 +13,7 @@ import (
 	"github.com/charmbracelet/crush/internal/agent/prompt"
 	"github.com/charmbracelet/crush/internal/agent/tools"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/permission"
 )
 
 //go:embed templates/agent_tool.md
@@ -20,6 +22,7 @@ var agentToolDescription string
 type AgentParams struct {
 	Prompt string `json:"prompt" description:"Self-contained task brief"`
 	Access string `json:"access,omitempty" description:"read (default) or write"`
+	Name   string `json:"name,omitempty" description:"Name of a named agent to run instead of the built-in helper; see the list at the end of the description"`
 }
 
 const (
@@ -141,13 +144,23 @@ func (c *coordinator) agentTool(ctx context.Context, parentAgentID string) (fant
 	}
 	return fantasy.NewParallelAgentTool(
 		AgentToolName,
-		agentToolDescription,
+		strings.TrimSpace(agentToolDescription)+namedAgentCatalog(c.cfg.Config()),
 		func(ctx context.Context, params AgentParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
 			if params.Prompt == "" {
 				return fantasy.NewTextErrorResponse("prompt is required"), nil
 			}
 
-			agent, refusal := resolveSubAgent(agents, params.Access, readOnly)
+			var (
+				agent          SessionAgent
+				refusal        string
+				permissionMode permission.Mode
+				agentName      = strings.TrimSpace(params.Name)
+			)
+			if agentName != "" {
+				agent, permissionMode, refusal = c.namedSubAgent(ctx, agentName, readOnly)
+			} else {
+				agent, refusal = resolveSubAgent(agents, params.Access, readOnly)
+			}
 			if refusal != "" {
 				return fantasy.NewTextErrorResponse(refusal), nil
 			}
@@ -162,13 +175,14 @@ func (c *coordinator) agentTool(ctx context.Context, parentAgentID string) (fant
 				return fantasy.ToolResponse{}, errors.New("agent message id missing from context")
 			}
 
-			return c.runSubAgentMaybeBackground(ctx, AgentToolName, params.Access, subAgentParams{
+			return c.runSubAgentMaybeBackground(ctx, AgentToolName, params.Access, agentName, subAgentParams{
 				Agent:          agent,
 				SessionID:      sessionID,
 				AgentMessageID: agentMessageID,
 				ToolCallID:     call.ID,
 				Prompt:         params.Prompt,
 				SessionTitle:   "New Agent Session",
+				PermissionMode: permissionMode,
 			})
 		},
 	), nil

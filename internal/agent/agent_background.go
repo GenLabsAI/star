@@ -25,6 +25,8 @@ type AgentBackgroundMetadata struct {
 	Backgrounded bool   `json:"backgrounded"`
 	Access       string `json:"access,omitempty"`
 	Task         string `json:"task,omitempty"`
+	// Agent names the named agent that ran, so a restart rebuilds it.
+	Agent string `json:"agent,omitempty"`
 }
 
 // backgroundLabel labels an auto-backgrounded subagent after its tool call.
@@ -54,7 +56,7 @@ func backgroundLabel(toolName, callID string) string {
 // and agent_status, agent_send, and agent_stop can reach it meanwhile.
 func (c *coordinator) runSubAgentMaybeBackground(
 	ctx context.Context,
-	toolName, access string,
+	toolName, access, agentName string,
 	params subAgentParams,
 ) (fantasy.ToolResponse, error) {
 	if !c.interactive {
@@ -65,6 +67,8 @@ func (c *coordinator) runSubAgentMaybeBackground(
 	label := c.names.name(backgroundLabel(toolName, params.ToolCallID))
 	childSessionID := c.sessions.CreateAgentToolSessionID(params.AgentMessageID, params.ToolCallID)
 	entry := newDispatchedAgent(label, access, childSessionID, params.SessionID, params.Agent)
+	entry.agentName = agentName
+	entry.permissionMode = params.PermissionMode
 
 	// The background goroutine rolls the child's cost up itself, as a
 	// dispatched subagent does, so the synchronous rollup is turned off.
@@ -101,7 +105,7 @@ func (c *coordinator) runSubAgentMaybeBackground(
 		if !entry.detach(gen) {
 			return takeInline()
 		}
-		return backgroundNotice(label, access, params.Prompt, c.backgroundAfter), nil
+		return backgroundNotice(label, access, agentName, params.Prompt, c.backgroundAfter), nil
 	case <-ctx.Done():
 		// Cancelled before the handoff: stop it and surface the
 		// cancellation, as a blocking call would; no report is written.
@@ -114,7 +118,7 @@ func (c *coordinator) runSubAgentMaybeBackground(
 
 // backgroundNotice is what the model gets when a subagent is moved to the
 // background. It names the label so the model can follow up on it.
-func backgroundNotice(label, access, prompt string, after time.Duration) fantasy.ToolResponse {
+func backgroundNotice(label, access, agentName, prompt string, after time.Duration) fantasy.ToolResponse {
 	notice := fmt.Sprintf(
 		"Still working after %s, so this subagent moved to the background as %q. "+
 			"Its report arrives under that label when it finishes and wakes you, so carry on "+
@@ -129,6 +133,7 @@ func backgroundNotice(label, access, prompt string, after time.Duration) fantasy
 			Backgrounded: true,
 			Access:       access,
 			Task:         prompt,
+			Agent:        agentName,
 		},
 	)
 }

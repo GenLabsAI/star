@@ -4,7 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/commands"
+	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,6 +41,44 @@ func TestCommandsShowsScrollbar(t *testing.T) {
 	c := newPickerTestCommands(t)
 	text := strings.Join(drawFits(t, c, 100, 12), "\n")
 	require.Contains(t, text, "┃")
+}
+
+// namedAgentTestWorkspace is a picker workspace with one named agent.
+type namedAgentTestWorkspace struct{ pickerTestWorkspace }
+
+func (namedAgentTestWorkspace) Config() *config.Config {
+	return &config.Config{
+		Options: &config.Options{TUI: &config.TUIOptions{}},
+		Agents: map[string]config.Agent{
+			"reviewer": {
+				ID:          "reviewer",
+				Name:        "reviewer",
+				Description: "Reviews changes.",
+				Named:       true,
+			},
+		},
+	}
+}
+
+// TestCommandsAgentsTabListsNamedAgents verifies named agents appear by name
+// in the commands picker and selecting one asks to switch to it.
+func TestCommandsAgentsTabListsNamedAgents(t *testing.T) {
+	t.Parallel()
+	com := &common.Common{Styles: newPickerTestCommon().Styles, Workspace: namedAgentTestWorkspace{}}
+	c, err := NewCommands(com, "", false, false, false, false, nil, nil)
+	require.NoError(t, err)
+
+	// Tab from System to Agents.
+	c.HandleMsg(tea.KeyPressMsg{Code: tea.KeyTab})
+	text := strings.Join(drawFits(t, c, 100, 30), "\n")
+	require.Contains(t, text, "Agents")
+	require.Contains(t, text, "reviewer")
+	require.Contains(t, text, "Reviews changes.")
+
+	action := c.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
+	selectAgent, ok := action.(ActionSelectAgent)
+	require.True(t, ok, "expected ActionSelectAgent, got %T", action)
+	require.Equal(t, "reviewer", selectAgent.Name)
 }
 
 // TestCommandsHelpHidesTabWithoutLists verifies tab is only advertised

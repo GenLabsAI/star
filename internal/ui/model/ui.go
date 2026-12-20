@@ -3638,6 +3638,11 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		if cmd := m.selectMode(msg.Mode); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case dialog.ActionSelectAgent:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		if cmd := m.selectNamedAgent(msg.Name); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	case dialog.ActionSetDefaultMode:
 		// The menu stays open so the default tag can be seen moving.
 		cmds = append(cmds, m.setDefaultMode(msg.Mode))
@@ -6811,6 +6816,8 @@ func (m *UI) applyModeSwitch(msg modeSwitchedMsg) []tea.Cmd {
 		cmds = append(cmds, m.sendMessageInternal("Implement the plan.", true, false))
 	}
 	switch {
+	case msg.agentName != "":
+		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeInfo, Msg: "Switched to agent " + msg.agentName + "."}))
 	case msg.mode == uiInputModePlan:
 		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypePlan, Msg: planModeBannerMsg}))
 	case msg.perm == permission.ModeSysadmin:
@@ -6829,6 +6836,7 @@ type modeSwitchedMsg struct {
 	continueSessionID string
 	mode              uiInputMode
 	perm              permission.Mode
+	agentName         string
 	err               error
 }
 
@@ -6848,6 +6856,12 @@ func (m *UI) followMainAgent(agent string) bool {
 		mode = uiInputModeCode
 	case config.AgentPlan:
 		mode = uiInputModePlan
+	default:
+		if cfg := m.com.Config(); cfg != nil {
+			if a, ok := cfg.Agents[agent]; ok && a.Named {
+				mode = uiInputModeCode
+			}
+		}
 	}
 	if mode == m.mode {
 		return false

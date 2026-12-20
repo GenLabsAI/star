@@ -8,6 +8,8 @@ Use it to fan out work or offload heavy reading. For an answer you need before c
 
 The prompt is all it sees, not this conversation or other subagents. Say what to examine, what to do, and what to return.
 
-`model` picks another model; call the crush_info tool with `models: true` for the providers you can use, their models, and each model's reasoning levels. `provider` requires `model` and defaults to the parent's. `reasoning` sets how hard the subagent thinks. The override persists for follow-ups and resumes.
+Set `name` to run one of the named agents listed at the end of this description instead of the built-in helper. A named agent uses its own instructions, allowed tools, model and permission mode from its definition; `access` is ignored. In plan mode a named agent is still read-only and lacks bash.
+
+`model` picks another model; call the crush_info tool with `models: true` for the providers you can use, their models, and each model's reasoning levels. `provider` requires `model` and defaults to the parent's. `reasoning` sets how hard the subagent thinks. The override persists for follow-ups and resumes. Without a model override the subagent runs on the session's subagent model, or on the named agent's own model when `name` is set.
 
 Subagents survive user interrupts and accept `agent_send` follow-ups after reporting.

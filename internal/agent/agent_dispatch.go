@@ -17,7 +17,9 @@ import (
 	"charm.land/fantasy"
 
 	"github.com/charmbracelet/crush/internal/agent/tools"
+	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/message"
+	"github.com/charmbracelet/crush/internal/permission"
 )
 
 //go:embed templates/agent_dispatch_tool.md
@@ -45,6 +47,7 @@ type AgentDispatchParams struct {
 	Prompt string `json:"prompt" description:"Self-contained task brief"`
 	Label  string `json:"label" description:"Short scope label"`
 	Access string `json:"access,omitempty" description:"read (default) or write"`
+	Name   string `json:"name,omitempty" description:"Name of a named agent to run instead of the built-in helper; see the list at the end of the description"`
 
 	// Model override. When none of these is given the subagent runs on the
 	// session's subagent model with its configured settings.
@@ -72,6 +75,7 @@ type AgentSendResponseMetadata struct {
 // runs on the same provider whatever the session's model is by then.
 type AgentDispatchResponseMetadata struct {
 	Label     string `json:"label"`
+	Agent     string `json:"agent,omitempty"`
 	Model     string `json:"model,omitempty"`
 	Provider  string `json:"provider,omitempty"`
 	Reasoning string `json:"reasoning,omitempty"`
@@ -155,6 +159,10 @@ type dispatchedAgent struct {
 	// readOnly marks a subagent built for a read-only parent: no editing
 	// tools and no bash. Only these may be messaged from plan mode.
 	readOnly bool
+	// agentName is the named agent that ran, empty for the built-in task
+	// helper. permissionMode is its own permission mode, when set.
+	agentName      string
+	permissionMode permission.Mode
 	// agent is the SessionAgent instance actually running this subagent.
 	// Busy state and the message queue live on that instance, not on the
 	// coordinator's main agent, so a message meant for a subagent has to
@@ -394,7 +402,7 @@ func (c *coordinator) agentDispatchTool(ctx context.Context, parentAgentID strin
 
 	return fantasy.NewParallelAgentTool(
 		AgentDispatchToolName,
-		c.agentDispatchDescription(),
+		c.agentDispatchDescription()+namedAgentCatalog(c.cfg.Config()),
 		func(ctx context.Context, params AgentDispatchParams, call fantasy.ToolCall) (fantasy.ToolResponse, error) {
 			if params.Prompt == "" {
 				return fantasy.NewTextErrorResponse("prompt is required"), nil
@@ -403,10 +411,6 @@ func (c *coordinator) agentDispatchTool(ctx context.Context, parentAgentID strin
 				return fantasy.NewTextErrorResponse("label is required"), nil
 			}
 
-			agent, refusal := resolveSubAgent(agents, params.Access, readOnly)
-			if refusal != "" {
-				return fantasy.NewTextErrorResponse(refusal), nil
-			}
 			agentMessageID := tools.GetMessageFromContext(ctx)
 			if agentMessageID == "" {
 				return fantasy.ToolResponse{}, errors.New("agent message id missing from context")
@@ -421,12 +425,28 @@ func (c *coordinator) agentDispatchTool(ctx context.Context, parentAgentID strin
 			// It is resolved before the label is taken, so a refused
 			// override leaves the label free for an immediate retry.
 			access := accessOrRead(params.Access)
-			overrideAgent, sel, hasOverride, refusal := c.overrideDispatchAgent(ctx, access, readOnly, params, parentSessionID)
+			agentName := strings.TrimSpace(params.Name)
+			var (
+				agent          SessionAgent
+				permissionMode permission.Mode
+				sel            config.SelectedModel
+				hasOverride    bool
+				refusal        string
+			)
+			if agentName != "" {
+				agent, permissionMode, sel, hasOverride, refusal = c.namedDispatchAgent(ctx, agentName, readOnly, params, parentSessionID)
+			} else {
+				agent, refusal = resolveSubAgent(agents, params.Access, readOnly)
+				if refusal == "" {
+					var overrideAgent SessionAgent
+					overrideAgent, sel, hasOverride, refusal = c.overrideDispatchAgent(ctx, access, readOnly, params, parentSessionID)
+					if overrideAgent != nil {
+						agent = overrideAgent
+					}
+				}
+			}
 			if refusal != "" {
 				return fantasy.NewTextErrorResponse(refusal), nil
-			}
-			if overrideAgent != nil {
-				agent = overrideAgent
 			}
 
 			// The sub-session ID derives from the bare tool call ID so the
@@ -453,6 +473,8 @@ func (c *coordinator) agentDispatchTool(ctx context.Context, parentAgentID strin
 				agent,
 			)
 			entry.readOnly = readOnly
+			entry.agentName = agentName
+			entry.permissionMode = permissionMode
 			runCtx, gen, _ := entry.claim()
 			c.dispatched.Set(key, entry)
 			c.dispatchMu.Unlock()
@@ -465,12 +487,14 @@ func (c *coordinator) agentDispatchTool(ctx context.Context, parentAgentID strin
 					ToolCallID:     toolCallID,
 					Prompt:         params.Prompt,
 					SessionTitle:   "Subagent: " + label,
+					PermissionMode: permissionMode,
 					SkipCostRollup: true,
 				})
 			})
 
 			meta := AgentDispatchResponseMetadata{
 				Label:    label,
+				Agent:    agentName,
 				RunModel: modelDisplayName(agent.Model()),
 				ReadOnly: readOnly,
 			}
@@ -903,18 +927,6 @@ func (c *coordinator) rehydrateDispatch(ctx context.Context, parentSessionID, la
 		return nil, fmt.Errorf("subagent %q was a search and cannot be resumed", label)
 	}
 
-	// Rehydration replays the access level and tool set recorded in the
-	// transcript. A plan mode dispatch is recorded read-only: it only ever
-	// had the read variant, and comes back without bash.
-	agents, err := c.taskAgents(ctx, record.ReadOnly)
-	if err != nil {
-		return nil, err
-	}
-	agent, ok := agents[record.Access]
-	if !ok {
-		return nil, fmt.Errorf("unknown access %q", record.Access)
-	}
-
 	// An override resumes as it was asked for, re-resolved against the live
 	// config; if it no longer serves, the subagent is not quietly moved to
 	// the session default. One without an override follows its session.
@@ -927,12 +939,65 @@ func (c *coordinator) rehydrateDispatch(ctx context.Context, parentSessionID, la
 		}
 		params.Provider = provider
 	}
-	overrideAgent, _, _, refusal := c.overrideDispatchAgent(ctx, record.Access, record.ReadOnly, params, parentSessionID)
-	if refusal != "" {
-		return nil, fmt.Errorf("subagent %q cannot be resumed on its model override: %s", label, refusal)
-	}
-	if overrideAgent != nil {
-		agent = overrideAgent
+
+	var (
+		agent          SessionAgent
+		permissionMode permission.Mode
+	)
+	if record.Agent != "" {
+		agentCfg, refusal := c.namedAgentConfig(record.Agent, record.ReadOnly)
+		if refusal != "" {
+			return nil, fmt.Errorf("subagent %q cannot be resumed: %s", label, refusal)
+		}
+		var selPtr *config.SelectedModel
+		if params.Model != "" || params.Provider != "" || params.Reasoning != "" {
+			parent, err := c.SessionModel(ctx, parentSessionID)
+			if err != nil {
+				return nil, fmt.Errorf("subagent %q cannot be resumed: the parent session's model is unavailable: %w", label, err)
+			}
+			sel, ok, refusal := c.resolveModelOverride(params, parent)
+			if refusal != "" {
+				return nil, fmt.Errorf("subagent %q cannot be resumed on its model override: %s", label, refusal)
+			}
+			if ok {
+				selPtr = &sel
+			}
+		}
+		if selPtr == nil {
+			sel, ok, refusal := c.namedAgentSelection(agentCfg)
+			if refusal != "" {
+				return nil, fmt.Errorf("subagent %q cannot be resumed: %s", label, refusal)
+			}
+			if ok {
+				selPtr = &sel
+			}
+		}
+		var buildRefusal string
+		agent, buildRefusal = c.buildNamedAgent(ctx, agentCfg, record.ReadOnly, selPtr)
+		if buildRefusal != "" {
+			return nil, fmt.Errorf("subagent %q cannot be resumed: %s", label, buildRefusal)
+		}
+		permissionMode = agentCfg.PermissionMode
+	} else {
+		// Rehydration replays the access level and tool set recorded in the
+		// transcript. A plan mode dispatch is recorded read-only: it only ever
+		// had the read variant, and comes back without bash.
+		agents, err := c.taskAgents(ctx, record.ReadOnly)
+		if err != nil {
+			return nil, err
+		}
+		var ok bool
+		agent, ok = agents[record.Access]
+		if !ok {
+			return nil, fmt.Errorf("unknown access %q", record.Access)
+		}
+		overrideAgent, _, _, refusal := c.overrideDispatchAgent(ctx, record.Access, record.ReadOnly, params, parentSessionID)
+		if refusal != "" {
+			return nil, fmt.Errorf("subagent %q cannot be resumed on its model override: %s", label, refusal)
+		}
+		if overrideAgent != nil {
+			agent = overrideAgent
+		}
 	}
 
 	sessionID := c.sessions.CreateAgentToolSessionID(record.MessageID, record.CallID)
@@ -945,6 +1010,8 @@ func (c *coordinator) rehydrateDispatch(ctx context.Context, parentSessionID, la
 
 	entry := newDispatchedAgent(label, record.Access, sessionID, parentSessionID, agent)
 	entry.readOnly = record.ReadOnly
+	entry.agentName = record.Agent
+	entry.permissionMode = permissionMode
 	// Seed the roll-up with what the child has already cost. The parent was
 	// billed for all of it during the original run, so starting from zero
 	// would bill the whole total a second time.

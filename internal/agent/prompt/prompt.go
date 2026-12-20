@@ -149,6 +149,13 @@ func WithSkillOverrides(disabled, enabled func(ctx context.Context) []string) Op
 	}
 }
 
+// NewLiteralPrompt builds a prompt whose text is sent as written, with no
+// template expansion. Options still apply to the data Build prepares.
+func NewLiteralPrompt(name, text string, opts ...Option) (*Prompt, error) {
+	escaped := strings.ReplaceAll(text, "{{", `{{"{{"}}`)
+	return NewPrompt(name, escaped, opts...)
+}
+
 // NewPrompt parses promptTemplate up front, so a malformed template fails
 // here instead of on every turn that builds it.
 func NewPrompt(name, promptTemplate string, opts ...Option) (*Prompt, error) {

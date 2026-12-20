@@ -40,7 +40,7 @@ func TestRunSubAgentMaybeBackground_Headless(t *testing.T) {
 		return agentResultWithText("blocking answer"), nil
 	})
 
-	resp, err := coord.runSubAgentMaybeBackground(t.Context(), AgentToolName, accessRead, subAgentParams{
+	resp, err := coord.runSubAgentMaybeBackground(t.Context(), AgentToolName, accessRead, "", subAgentParams{
 		Agent:          agent,
 		SessionID:      parent.ID,
 		AgentMessageID: "msg-1",
@@ -70,7 +70,7 @@ func TestRunSubAgentMaybeBackground_Foreground(t *testing.T) {
 		return agentResultWithText("fast answer"), nil
 	})
 
-	resp, err := coord.runSubAgentMaybeBackground(t.Context(), AgentToolName, accessRead, subAgentParams{
+	resp, err := coord.runSubAgentMaybeBackground(t.Context(), AgentToolName, accessRead, "", subAgentParams{
 		Agent:          agent,
 		SessionID:      parent.ID,
 		AgentMessageID: "msg-1",
@@ -105,7 +105,7 @@ func TestRunSubAgentMaybeBackground_Background(t *testing.T) {
 		return nil, ctx.Err()
 	})
 
-	resp, err := coord.runSubAgentMaybeBackground(t.Context(), AgentToolName, accessRead, subAgentParams{
+	resp, err := coord.runSubAgentMaybeBackground(t.Context(), AgentToolName, accessRead, "", subAgentParams{
 		Agent:          agent,
 		SessionID:      parent.ID,
 		AgentMessageID: "msg-1",
@@ -223,7 +223,7 @@ func TestRunSubAgentMaybeBackground_ParentCancelStopsSubAgent(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	errc := make(chan error, 1)
 	go func() {
-		_, err := coord.runSubAgentMaybeBackground(ctx, AgentToolName, accessRead, subAgentParams{
+		_, err := coord.runSubAgentMaybeBackground(ctx, AgentToolName, accessRead, "", subAgentParams{
 			Agent:          agent,
 			SessionID:      parent.ID,
 			AgentMessageID: "msg-1",
