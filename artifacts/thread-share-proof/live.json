@@ -1,0 +1,58 @@
+{
+  "thread_id": "accbec42-7510-462d-9e47-9d783ba33ed2",
+  "thread_title": "Share link live proof (star#44)",
+  "share_url": "https://api.genlabs.dev/deca/v1/shared/threads/4d03eef6-5366-4455-9751-d783629b5949",
+  "share_token": "4d03eef6-5366-4455-9751-d783629b5949",
+  "same_token_across_roles": true,
+  "public_json_status": 200,
+  "public_html_status": 200,
+  "secrets_redacted": {
+    "token": true,
+    "api_key": true,
+    "env": true
+  },
+  "public_payload": {
+    "api_key": "[redacted]",
+    "env": "[redacted]",
+    "message_id": "share-proof-1",
+    "parts": [
+      {
+        "text": "Please share this thread. token=[redacted]",
+        "type": "text"
+      }
+    ],
+    "role": "user"
+  },
+  "comment_event": {
+    "sequence": 2,
+    "kind": "comment",
+    "payload": {
+      "author": "Sam",
+      "text": "Looks good from the link."
+    }
+  },
+  "prompt_event": {
+    "sequence": 3,
+    "kind": "message",
+    "payload": {
+      "author": "Alex",
+      "created_at": "2026-12-18T00:45:40.448800+00:00",
+      "message_id": "shared-ebd71007-7042-4435-9271-ce96aedddc5f",
+      "parts": [
+        {
+          "text": "Please run the share tests next.",
+          "type": "text"
+        }
+      ],
+      "role": "user"
+    }
+  },
+  "sequences_after_writes": [
+    1,
+    2,
+    3
+  ],
+  "revoked": true,
+  "old_link_after_revoke": 404,
+  "html_head": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Share link live proof (star#44) \u00b7 Star</title><style>body{font-family:system-ui,sans-serif;max-width:820px;margin:2rem auto;padding:0 1rem;line-height:1.5}article{bo"
+}
