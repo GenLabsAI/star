@@ -82,7 +82,7 @@ star run --fork {session-id} "Try the other approach instead"
 
 		// Stop on Ctrl+C, SIGTERM and SIGHUP: Execute cancels the command's
 		// context on each of them (see terminationSignals).
-		ctx := cmd.Context()
+		ctx := commandContext(cmd)
 
 		prompt := strings.Join(args, " ")
 

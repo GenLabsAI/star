@@ -30,7 +30,7 @@ streaming updates about agent activity.`,
 			return fmt.Errorf("Wakeups need a local workspace")
 		}
 		// The ACP loop is long-lived: host the durable wakeup timers.
-		if err := appWs.ArmWakeupTimers(cmd.Context()); err != nil {
+		if err := appWs.ArmWakeupTimers(commandContext(cmd)); err != nil {
 			return err
 		}
 
@@ -42,7 +42,7 @@ streaming updates about agent activity.`,
 		// cannot answer the interactive question tool, so build the headless
 		// coordinator.
 		if appWs.Config().IsConfigured() {
-			if err := appWs.InitCoderAgentNonInteractive(cmd.Context()); err != nil {
+			if err := appWs.InitCoderAgentNonInteractive(commandContext(cmd)); err != nil {
 				slog.Error("Failed to initialize coder agent", "error", err)
 			}
 		}
@@ -54,7 +54,7 @@ streaming updates about agent activity.`,
 		event.AppInitialized()
 		defer event.AppExited()
 
-		server := acp.NewServer(cmd.Context())
+		server := acp.NewServer(commandContext(cmd))
 		defer server.Shutdown()
 
 		agent := acp.NewAgent(appInstance)

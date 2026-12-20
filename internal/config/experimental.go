@@ -11,6 +11,9 @@ import (
 // is for decisions made before the full load, such as whether to start in
 // client/server mode.
 func LoadExperimental(ctx context.Context, workingDir string) (*ExperimentalOptions, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	cfg, _, err := loadFromConfigPaths(ctx, lookupConfigs(workingDir))
 	if err != nil || cfg.Options == nil {
 		return nil, err

@@ -26,7 +26,7 @@ var sshAskpassCmd = &cobra.Command{
 	// Disable flag parsing: the prompt is passed as positional text.
 	DisableFlagParsing: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runSSHAskpass(cmd.Context(), args)
+		return runSSHAskpass(commandContext(cmd), args)
 	},
 }
 

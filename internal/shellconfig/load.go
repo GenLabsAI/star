@@ -35,6 +35,9 @@ const loadTimeout = 30 * time.Second
 // The script starts from environ (os.Environ() when nil) and reports every
 // export that differs from it.
 func LoadShellConfig(ctx context.Context, path string, src []byte, environ []string) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	slog.Info("Loading shell config", "path", path)
 
 	ctx, cancel := context.WithTimeout(ctx, loadTimeout)

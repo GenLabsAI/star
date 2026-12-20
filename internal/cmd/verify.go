@@ -113,7 +113,7 @@ star verify --min-coverage 80
 		}
 
 		specs := verify.Plan(envreport.DetectStacks(dir), verifyInstall)
-		result, err := verify.Run(cmd.Context(), dir, specs, verify.Options{
+		result, err := verify.Run(commandContext(cmd), dir, specs, verify.Options{
 			Timeout:          timeout,
 			OutDir:           verifyOut,
 			Repeat:           verifyRepeat,

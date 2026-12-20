@@ -219,7 +219,7 @@ star --continue
 		program := tea.NewProgram(
 			splash,
 			tea.WithEnvironment(env),
-			tea.WithContext(cmd.Context()),
+			tea.WithContext(commandContext(cmd)),
 			tea.WithFilter(inputFilter.Filter),
 			// The launcher already opened the alternate screen for the splash
 			// and restores it when this process exits. Repeating the mode change
@@ -236,7 +236,7 @@ star --continue
 		// wait for the workspace so the splash stays on screen instead of a blank
 		// screen, reset the modes the launcher left set, and only then start the
 		// renderer. See its doc comment; do not start Run before it returns.
-		err = launchUI(cmd.Context(), splash, ready, restoreStderr, func(first splashReadyMsg) error {
+		err = launchUI(commandContext(cmd), splash, ready, restoreStderr, func(first splashReadyMsg) error {
 			go func() { program.Send(first) }()
 			_, runErr := program.Run()
 			restoreStderr()
@@ -429,6 +429,18 @@ func useClientServer(cmd *cobra.Command) bool {
 	return cmd.Flags().Changed("host") || clientServerEnabled(nil)
 }
 
+// commandContext returns the command's context. Cobra commands have no
+// context until one is set, so fall back to a background context instead of
+// passing nil to context functions.
+func commandContext(cmd *cobra.Command) context.Context {
+	if cmd != nil {
+		if ctx := cmd.Context(); ctx != nil {
+			return ctx
+		}
+	}
+	return context.Background()
+}
+
 // clientServerEnabled reports whether the client/server architecture is
 // on. The CRUSH_CLIENT_SERVER environment variable decides when set;
 // otherwise options.experimental.client_server does.
@@ -457,7 +469,7 @@ func clientServerMode(cmd *cobra.Command) (bool, *config.ConfigStore, error) {
 		if err != nil {
 			return false, nil, err
 		}
-		opts, err := config.LoadExperimental(cmd.Context(), cwd)
+		opts, err := config.LoadExperimental(commandContext(cmd), cwd)
 		if err != nil {
 			slog.Warn("Failed to read experimental options", "error", err)
 		}
@@ -486,7 +498,7 @@ func loadLocalConfig(cmd *cobra.Command) (*config.ConfigStore, error) {
 	if err != nil {
 		return nil, err
 	}
-	return config.Init(cmd.Context(), cwd, dataDir, debug)
+	return config.Init(commandContext(cmd), cwd, dataDir, debug)
 }
 
 // setupWorkspaceWithProgressBar wraps setupWorkspace with an optional
@@ -523,7 +535,7 @@ func setupWorkspace(cmd *cobra.Command) (workspace.Workspace, func(), error) {
 		return nil, nil, err
 	}
 	if ws.Config().IsConfigured() {
-		if err := ws.InitCoderAgent(cmd.Context()); err != nil {
+		if err := ws.InitCoderAgent(commandContext(cmd)); err != nil {
 			slog.Error("Failed to initialize coder agent", "error", err)
 		}
 	}
@@ -578,7 +590,7 @@ func setupLocalWorkspace(cmd *cobra.Command, store *config.ConfigStore) (workspa
 	debug, _ := cmd.Flags().GetBool("debug")
 	yeehaw, _ := cmd.Flags().GetBool("yeehaw")
 	channels, _ := cmd.Flags().GetStringSlice("channels")
-	ctx := cmd.Context()
+	ctx := commandContext(cmd)
 
 	prompts, err := promptOverrides(cmd)
 	if err != nil {
@@ -717,7 +729,7 @@ func setupClientServerWorkspace(cmd *cobra.Command) (workspace.Workspace, func()
 	))
 
 	if protoWs.Config.IsConfigured() {
-		if err := clientWs.InitCoderAgent(cmd.Context()); err != nil {
+		if err := clientWs.InitCoderAgent(commandContext(cmd)); err != nil {
 			slog.Error("Failed to initialize coder agent", "error", err)
 		}
 	}
@@ -783,7 +795,7 @@ func connectToServer(cmd *cobra.Command) (*client.Client, *proto.Workspace, func
 		Env:            os.Environ(),
 	}
 
-	ws, err := createWorkspaceOnLiveServer(cmd.Context(), c, wsReq, func() error {
+	ws, err := createWorkspaceOnLiveServer(commandContext(cmd), c, wsReq, func() error {
 		return replaceExitingServer(cmd, hostURL)
 	})
 	if err != nil {
@@ -888,10 +900,10 @@ func createWorkspaceOnLiveServer(
 // committed to exiting, then brings up a fresh one.
 func replaceExitingServer(cmd *cobra.Command, hostURL *url.URL) error {
 	if hostURL.Scheme == "unix" {
-		if err := awaitSocketGone(cmd.Context(), hostURL); err != nil {
+		if err := awaitSocketGone(commandContext(cmd), hostURL); err != nil {
 			return err
 		}
-	} else if err := awaitExitingServerGone(cmd.Context(), hostURL); err != nil {
+	} else if err := awaitExitingServerGone(commandContext(cmd), hostURL); err != nil {
 		return err
 	}
 	if err := spawnAndWaitReady(cmd, hostURL); err != nil {
@@ -955,7 +967,7 @@ func ensureServer(cmd *cobra.Command, hostURL *url.URL) error {
 	switch hostURL.Scheme {
 	case "unix", "npipe":
 		needsStart := false
-		statErr := statServerEndpoint(cmd.Context(), hostURL)
+		statErr := statServerEndpoint(commandContext(cmd), hostURL)
 		switch {
 		case statErr == nil:
 			// Probe the socket explicitly before the version-check
@@ -965,7 +977,7 @@ func ensureServer(cmd *cobra.Command, hostURL *url.URL) error {
 			// we detect it with a short DialTimeout and remove the
 			// orphaned file so the normal spawn path can run.
 			if hostURL.Scheme == "unix" {
-				removed, err := server.RemoveStaleSocket(cmd.Context(), hostURL.Host)
+				removed, err := server.RemoveStaleSocket(commandContext(cmd), hostURL.Host)
 				if err != nil {
 					return err
 				}
@@ -976,7 +988,7 @@ func ensureServer(cmd *cobra.Command, hostURL *url.URL) error {
 			}
 			restarted, err := restartIfStale(cmd, hostURL)
 			if err != nil {
-				if wedged := checkWedged(cmd.Context(), hostURL, err); wedged != nil {
+				if wedged := checkWedged(commandContext(cmd), hostURL, err); wedged != nil {
 					return wedged
 				}
 				slog.Warn("Failed to check server version", "error", err)
@@ -995,7 +1007,7 @@ func ensureServer(cmd *cobra.Command, hostURL *url.URL) error {
 			return nil
 		}
 
-		if err := waitForServerReady(cmd.Context(), hostURL, nil); err != nil {
+		if err := waitForServerReady(commandContext(cmd), hostURL, nil); err != nil {
 			// The server found here has committed to exiting and will
 			// never serve this client, so replace it.
 			if errors.Is(err, client.ErrServerShuttingDown) {
@@ -1028,14 +1040,14 @@ func spawnAndWaitReady(cmd *cobra.Command, hostURL *url.URL) error {
 	if err != nil {
 		return err
 	}
-	waitCtx, cancelWait := context.WithTimeout(cmd.Context(), 2*serverReadyTimeout(true))
+	waitCtx, cancelWait := context.WithTimeout(commandContext(cmd), 2*serverReadyTimeout(true))
 	release, err := lock.File(waitCtx, filepath.Join(chDir, "start.lock"))
 	cancelWait()
 	if err != nil {
 		// The user gave up (e.g. Ctrl+C) while we waited: spawning now
 		// would leave behind a server they aborted, racing the lock
 		// holder's own spawn.
-		if ctxErr := cmd.Context().Err(); ctxErr != nil {
+		if ctxErr := commandContext(cmd).Err(); ctxErr != nil {
 			return ctxErr
 		}
 		// If the lock itself is unavailable or its holder is stuck, fall
@@ -1045,14 +1057,14 @@ func spawnAndWaitReady(cmd *cobra.Command, hostURL *url.URL) error {
 		if err != nil {
 			return err
 		}
-		return waitForServerReady(cmd.Context(), hostURL, child)
+		return waitForServerReady(commandContext(cmd), hostURL, child)
 	}
 	defer release()
 
 	// Another client may have just finished spawning while we were
 	// waiting on the lock; if the server is already responsive, skip
 	// the spawn entirely.
-	probeCtx, cancel := context.WithTimeout(cmd.Context(), 200*time.Millisecond)
+	probeCtx, cancel := context.WithTimeout(commandContext(cmd), 200*time.Millisecond)
 	probeErr := quickHealthProbe(probeCtx, hostURL)
 	cancel()
 	if probeErr == nil {
@@ -1063,7 +1075,7 @@ func spawnAndWaitReady(cmd *cobra.Command, hostURL *url.URL) error {
 	if err != nil {
 		return err
 	}
-	return waitForServerReady(cmd.Context(), hostURL, child)
+	return waitForServerReady(commandContext(cmd), hostURL, child)
 }
 
 // perHostServerDir returns (and creates) the cache directory used for
@@ -1210,7 +1222,7 @@ func restartIfStale(cmd *cobra.Command, hostURL *url.URL) (restarted bool, err e
 	if err != nil {
 		return false, err
 	}
-	ctx, cancel := context.WithTimeout(cmd.Context(), versionCheckTimeout)
+	ctx, cancel := context.WithTimeout(commandContext(cmd), versionCheckTimeout)
 	defer cancel()
 	vi, err := c.VersionInfo(ctx)
 	if err != nil {
@@ -1241,7 +1253,7 @@ func restartIfStale(cmd *cobra.Command, hostURL *url.URL) (restarted bool, err e
 		}
 	}
 	slog.Info("Stale server accepted shutdown, restarting", versionFields...)
-	if err := awaitSocketGone(cmd.Context(), hostURL); err != nil {
+	if err := awaitSocketGone(commandContext(cmd), hostURL); err != nil {
 		return true, err
 	}
 	return true, nil

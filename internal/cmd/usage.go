@@ -36,7 +36,7 @@ crush usage example-plan`,
 		dataDir, _ := cmd.Flags().GetString("data-dir")
 		debug, _ := cmd.Flags().GetBool("debug")
 
-		store, err := config.Init(cmd.Context(), cwd, dataDir, debug)
+		store, err := config.Init(commandContext(cmd), cwd, dataDir, debug)
 		if err != nil {
 			return err
 		}
@@ -58,7 +58,7 @@ crush usage example-plan`,
 			reported++
 
 			fmt.Printf("%s\n", pc.Name)
-			meters, _, err := store.ProviderUsage(cmd.Context(), id)
+			meters, _, err := store.ProviderUsage(commandContext(cmd), id)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "  %v\n\n", err)
 				if firstErr == nil {

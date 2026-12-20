@@ -30,6 +30,25 @@ func TestResolveCwdReturnsAbsolutePath(t *testing.T) {
 	}
 }
 
+func TestClientServerModeWithoutContext(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("CRUSH_GLOBAL_CONFIG", t.TempDir())
+	t.Setenv("CRUSH_GLOBAL_DATA", t.TempDir())
+	t.Setenv("CRUSH_CLIENT_SERVER", "true")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "crushrc"),
+		[]byte("option ui timestamps 24h\n"), 0o644))
+
+	cmd := &cobra.Command{}
+	cmd.Flags().String("cwd", "", "")
+	cmd.Flags().String("host", "", "")
+
+	on, store, err := clientServerMode(cmd)
+	require.NoError(t, err)
+	require.True(t, on)
+	require.Nil(t, store)
+}
+
 func TestClientServerModeEnvDecides(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

@@ -154,7 +154,7 @@ func runPluginInstall(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	res, err := plugins.Install(cmd.Context(), plugins.Options{
+	res, err := plugins.Install(commandContext(cmd), plugins.Options{
 		Root:   root,
 		Source: src,
 		Ref:    ref,
@@ -228,7 +228,7 @@ func runPluginUpdate(cmd *cobra.Command, args []string) error {
 			failures = append(failures, err)
 			continue
 		}
-		res, err := plugins.Update(cmd.Context(), plugins.UpdateOptions{
+		res, err := plugins.Update(commandContext(cmd), plugins.UpdateOptions{
 			Root:   target.Root,
 			Source: src,
 			Ref:    tracked,

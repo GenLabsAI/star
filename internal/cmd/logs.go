@@ -53,7 +53,7 @@ var logsCmd = &cobra.Command{
 			log.SetColorProfile(colorprofile.NoTTY)
 		}
 
-		cfg, err := config.Load(cmd.Context(), cwd, dataDir, false)
+		cfg, err := config.Load(commandContext(cmd), cwd, dataDir, false)
 		if err != nil {
 			return fmt.Errorf("failed to load configuration: %v", err)
 		}
@@ -77,7 +77,7 @@ var logsCmd = &cobra.Command{
 		}
 
 		if follow {
-			return followLogs(cmd.Context(), logsFiles, tailLines)
+			return followLogs(commandContext(cmd), logsFiles, tailLines)
 		}
 
 		return showLogs(logsFiles, tailLines)

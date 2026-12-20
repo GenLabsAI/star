@@ -52,7 +52,7 @@ var teamsListCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		teams, err := client.Teams(cmd.Context())
+		teams, err := client.Teams(commandContext(cmd))
 		if err != nil {
 			return err
 		}
@@ -80,7 +80,7 @@ var teamsCreateCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		team, err := client.CreateTeam(cmd.Context(), args[0])
+		team, err := client.CreateTeam(commandContext(cmd), args[0])
 		if err != nil {
 			return err
 		}
@@ -98,7 +98,7 @@ var teamsProjectsCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		projects, err := client.TeamProjects(cmd.Context(), args[0])
+		projects, err := client.TeamProjects(commandContext(cmd), args[0])
 		if err != nil {
 			return err
 		}
@@ -122,7 +122,7 @@ var teamsThreadsCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		list, err := client.TeamThreads(cmd.Context(), args[0])
+		list, err := client.TeamThreads(commandContext(cmd), args[0])
 		if err != nil {
 			return err
 		}
@@ -150,7 +150,7 @@ var teamsMembersCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		members, err := client.TeamMembers(cmd.Context(), args[0])
+		members, err := client.TeamMembers(commandContext(cmd), args[0])
 		if err != nil {
 			return err
 		}
@@ -193,7 +193,7 @@ var teamsAcceptCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		accepted, err := client.AcceptTeamInvite(cmd.Context(), args[0])
+		accepted, err := client.AcceptTeamInvite(commandContext(cmd), args[0])
 		if err != nil {
 			return err
 		}

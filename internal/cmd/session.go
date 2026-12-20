@@ -166,7 +166,7 @@ func (s localSessionStore) Config() *config.Config {
 }
 
 func sessionSetup(cmd *cobra.Command) (context.Context, sessionStore, func(), error) {
-	ctx := cmd.Context()
+	ctx := commandContext(cmd)
 
 	clientServer, cfg, err := clientServerMode(cmd)
 	if err != nil {
@@ -213,7 +213,7 @@ func openLocalDB(cmd *cobra.Command, cfg *config.ConfigStore, opts ...db.Connect
 		if err != nil {
 			return nil, "", nil, err
 		}
-		cfg, err = config.Init(cmd.Context(), cwd, dataDir, false)
+		cfg, err = config.Init(commandContext(cmd), cwd, dataDir, false)
 		if err != nil {
 			return nil, "", nil, fmt.Errorf("failed to initialize config: %w", err)
 		}
@@ -222,7 +222,7 @@ func openLocalDB(cmd *cobra.Command, cfg *config.ConfigStore, opts ...db.Connect
 		dataDir = cfg.Config().Options.DataDirectory
 	}
 
-	conn, err := db.Connect(cmd.Context(), dataDir, opts...)
+	conn, err := db.Connect(commandContext(cmd), dataDir, opts...)
 	if err != nil {
 		return nil, "", nil, fmt.Errorf("failed to connect to database: %w", err)
 	}
@@ -443,7 +443,7 @@ func runSessionVacuum(cmd *cobra.Command, _ []string) error {
 	before := dbFilesSize(dataDir)
 	errOut := cmd.ErrOrStderr()
 	fmt.Fprintf(errOut, "Compacting database (%s)...\n", humanize.IBytes(before))
-	if err := db.Compact(cmd.Context(), conn); err != nil {
+	if err := db.Compact(commandContext(cmd), conn); err != nil {
 		return fmt.Errorf("failed to compact database: %w", err)
 	}
 	fmt.Fprintf(errOut, "Compacted database: %s -> %s\n", humanize.IBytes(before), humanize.IBytes(dbFilesSize(dataDir)))

@@ -24,7 +24,7 @@ var pinentryGpgCmd = &cobra.Command{
 	// Disable flag parsing: every argument belongs to gpg.
 	DisableFlagParsing: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runPinentryGpg(cmd.Context(), args)
+		return runPinentryGpg(commandContext(cmd), args)
 	},
 }
 

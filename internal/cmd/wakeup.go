@@ -58,14 +58,14 @@ var wakeupScheduleCmd = &cobra.Command{
 			return err
 		}
 		defer cleanup()
-		if _, err := ws.GetSession(cmd.Context(), wakeupSession); err != nil {
+		if _, err := ws.GetSession(commandContext(cmd), wakeupSession); err != nil {
 			return fmt.Errorf("Unknown session %q: %w", wakeupSession, err)
 		}
 		disp, err := wakeupDispatcherFor(ws)
 		if err != nil {
 			return err
 		}
-		result, err := disp.ScheduleAdvanced(cmd.Context(), tools.ScheduleRequest{
+		result, err := disp.ScheduleAdvanced(commandContext(cmd), tools.ScheduleRequest{
 			SessionID:     wakeupSession,
 			Delay:         time.Duration(wakeupDelay) * time.Second,
 			RepeatSeconds: int64(wakeupRepeat),
@@ -97,7 +97,7 @@ var wakeupListCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		schedules, err := disp.List(cmd.Context())
+		schedules, err := disp.List(commandContext(cmd))
 		if err != nil {
 			return err
 		}
@@ -137,7 +137,7 @@ var wakeupCancelCmd = &cobra.Command{
 			return err
 		}
 		if wakeupID != "" {
-			if err := disp.CancelSchedule(cmd.Context(), wakeupID); err != nil {
+			if err := disp.CancelSchedule(commandContext(cmd), wakeupID); err != nil {
 				return err
 			}
 			fmt.Printf("Cancelled schedule %s\n", wakeupID)
@@ -168,7 +168,7 @@ directly, so webhooks and CI can wake the agent without pre-arming.`,
 		if err != nil {
 			return err
 		}
-		fired, err := disp.FireEvent(cmd.Context(), wakeupEvent, wakeupSession, wakeupPrompt)
+		fired, err := disp.FireEvent(commandContext(cmd), wakeupEvent, wakeupSession, wakeupPrompt)
 		if err != nil {
 			return err
 		}
@@ -179,7 +179,7 @@ directly, so webhooks and CI can wake the agent without pre-arming.`,
 		if wakeupSession == "" || wakeupPrompt == "" {
 			return fmt.Errorf("No schedule is armed for event %q (add --session and --prompt to wake directly)", wakeupEvent)
 		}
-		if err := runWakeupDirect(cmd.Context(), ws, wakeupSession, wakeupPrompt, wakeupCloud); err != nil {
+		if err := runWakeupDirect(commandContext(cmd), ws, wakeupSession, wakeupPrompt, wakeupCloud); err != nil {
 			return err
 		}
 		fmt.Printf("Event %q woke session %s directly\n", wakeupEvent, wakeupSession)
@@ -205,7 +205,7 @@ sweep interval of its due time.`,
 		if err != nil {
 			return err
 		}
-		fired, err := disp.RunDue(cmd.Context())
+		fired, err := disp.RunDue(commandContext(cmd))
 		if err != nil {
 			return err
 		}
@@ -231,11 +231,11 @@ Run under systemd (or any supervisor) for machine-level wakeups.`,
 			return fmt.Errorf("Wakeups need a local workspace")
 		}
 		// This process hosts the timers for as long as it runs.
-		if err := appWs.ArmWakeupTimers(cmd.Context()); err != nil {
+		if err := appWs.ArmWakeupTimers(commandContext(cmd)); err != nil {
 			return err
 		}
 		fmt.Println("Wakeup dispatcher running; ctrl+c to stop.")
-		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
+		ctx, stop := signal.NotifyContext(commandContext(cmd), os.Interrupt)
 		defer stop()
 		<-ctx.Done()
 		return nil

@@ -80,7 +80,7 @@ started this way does not reap itself or its workspaces when idle.
 			return fmt.Errorf("failed to get debug flag: %v", err)
 		}
 
-		cfg, err := config.Load(cmd.Context(), config.GlobalWorkspaceDir(), dataDir, debug)
+		cfg, err := config.Load(commandContext(cmd), config.GlobalWorkspaceDir(), dataDir, debug)
 		if err != nil {
 			return fmt.Errorf("failed to load configuration: %v", err)
 		}
@@ -92,7 +92,7 @@ started this way does not reap itself or its workspaces when idle.
 			return fmt.Errorf("invalid server host: %v", err)
 		}
 		if !serverAllowRemote {
-			if err := server.CheckLoopback(cmd.Context(), hostURL); err != nil {
+			if err := server.CheckLoopback(commandContext(cmd), hostURL); err != nil {
 				return err
 			}
 		}
@@ -144,7 +144,7 @@ started this way does not reap itself or its workspaces when idle.
 			errch <- srv.ListenAndServe()
 		}()
 
-		if err = awaitStop(cmd.Context(), srv, errch); err != nil {
+		if err = awaitStop(commandContext(cmd), srv, errch); err != nil {
 			if !errors.Is(err, server.ErrServerClosed) {
 				_ = srv.Close()
 				slog.Error("Server error", "error", err)
@@ -158,7 +158,7 @@ started this way does not reap itself or its workspaces when idle.
 
 		// The signal already cancelled cmd.Context(); detach so the
 		// shutdown gets its full budget instead of none.
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(cmd.Context()), 15*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(commandContext(cmd)), 15*time.Second)
 		defer cancel()
 
 		slog.Info("Shutting down...")
