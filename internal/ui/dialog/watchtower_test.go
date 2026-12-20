@@ -606,7 +606,8 @@ func TestWatchtowerAnswersCloudRunQuestionFromCard(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	require.Equal(t, "/deca/v1/runs/run-4/answer", gotPath)
+	require.Equal(t, "/deca/v1/threads/thread-ask/answer", gotPath,
+		"a waiting card for a thread with an active run answers through the thread route")
 	require.Equal(t, "yes", gotBody["answer"])
 	require.Equal(t, "accept", gotBody["action"])
 	require.False(t, w.sending)

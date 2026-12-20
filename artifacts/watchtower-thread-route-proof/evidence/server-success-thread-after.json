@@ -1,0 +1,176 @@
+{
+ "events": [
+  {
+   "created_at": "2026-12-20T03:21:37.674533+00:00",
+   "id": 1,
+   "kind": "message",
+   "payload": {
+    "created_at": 1797736897,
+    "message_id": "44824b2a-65a7-4217-9002-effc408c9f61",
+    "model": "",
+    "parts": [
+     {
+      "text": "Please fix the login cookie path.",
+      "type": "text"
+     }
+    ],
+    "provider": "",
+    "role": "user"
+   },
+   "sequence": 1,
+   "thread_id": "e2d13d4c-4f16-460a-8c47-e211f14607c0"
+  },
+  {
+   "created_at": "2026-12-20T03:21:37.683803+00:00",
+   "id": 2,
+   "kind": "action",
+   "payload": {
+    "action": "prompt",
+    "actor": {
+     "credential": "session",
+     "key": "a4b526a4e90e",
+     "user_id": "owner@local.test"
+    },
+    "created_at": "2026-12-20T03:21:37.683679+00:00",
+    "prompt_id": "p_8b8fedfe6c904352",
+    "queued": false,
+    "reason": null,
+    "run_id": "1e938523-ad49-4e6d-a57f-048b9a86ad86",
+    "text": "Please fix the login cookie path.",
+    "thread_id": "e2d13d4c-4f16-460a-8c47-e211f14607c0"
+   },
+   "sequence": 2,
+   "thread_id": "e2d13d4c-4f16-460a-8c47-e211f14607c0"
+  },
+  {
+   "created_at": "2026-12-20T03:21:37.687991+00:00",
+   "id": 3,
+   "kind": "message",
+   "payload": {
+    "created_at": 1797736897,
+    "message_id": "07c972a9-2473-4eaf-ab95-875b9400c348",
+    "model": "",
+    "parts": [
+     {
+      "text": "I found the cookie path. One question before I patch it.\n\n",
+      "type": "text"
+     }
+    ],
+    "provider": "",
+    "role": "assistant"
+   },
+   "sequence": 3,
+   "thread_id": "e2d13d4c-4f16-460a-8c47-e211f14607c0"
+  },
+  {
+   "created_at": "2026-12-20T03:21:37.693213+00:00",
+   "id": 4,
+   "kind": "question",
+   "payload": {
+    "allow_free_text": false,
+    "answered": false,
+    "created_at": "2026-12-20T03:21:37.691428+00:00",
+    "id": "q-43b2abe2f5524d90",
+    "input_kind": "permission",
+    "jsonrpc_id": "q-1",
+    "method": "session/request_permission",
+    "options": [
+     {
+      "description": "",
+      "id": "yes",
+      "kind": "",
+      "label": "Yes, cover refresh too"
+     },
+     {
+      "description": "",
+      "id": "no",
+      "kind": "",
+      "label": "No, keep it small"
+     }
+    ],
+    "run_id": "1e938523-ad49-4e6d-a57f-048b9a86ad86",
+    "session_id": "1a18fb56-2701-4c13-b6dc-efa7c869d53d",
+    "text": "Should the fix also cover the refresh route?",
+    "thread_id": "e2d13d4c-4f16-460a-8c47-e211f14607c0"
+   },
+   "sequence": 4,
+   "thread_id": "e2d13d4c-4f16-460a-8c47-e211f14607c0"
+  },
+  {
+   "created_at": "2026-12-20T03:22:13.674291+00:00",
+   "id": 5,
+   "kind": "question_answer",
+   "payload": {
+    "action": "select",
+    "actor": {
+     "credential": "session",
+     "key": "a4b526a4e90e",
+     "user_id": "owner@local.test"
+    },
+    "answer": "Yes, cover refresh too",
+    "answered_at": "2026-12-20T03:22:13.671180+00:00",
+    "option_id": "yes",
+    "question_id": "q-43b2abe2f5524d90",
+    "run_id": "1e938523-ad49-4e6d-a57f-048b9a86ad86",
+    "thread_id": "e2d13d4c-4f16-460a-8c47-e211f14607c0"
+   },
+   "sequence": 5,
+   "thread_id": "e2d13d4c-4f16-460a-8c47-e211f14607c0"
+  },
+  {
+   "created_at": "2026-12-20T03:22:13.678024+00:00",
+   "id": 6,
+   "kind": "message",
+   "payload": {
+    "created_at": 1797736933,
+    "message_id": "07c972a9-2473-4eaf-ab95-875b9400c348",
+    "model": "",
+    "parts": [
+     {
+      "text": "I found the cookie path. One question before I patch it.\n\nThanks, I have the answer. Patching the login form and its refresh route now.",
+      "type": "text"
+     }
+    ],
+    "provider": "",
+    "role": "assistant"
+   },
+   "sequence": 6,
+   "thread_id": "e2d13d4c-4f16-460a-8c47-e211f14607c0"
+  }
+ ],
+ "last_sequence": 6,
+ "permissions": {
+  "can_answer": true,
+  "can_cancel": true,
+  "can_comment": true,
+  "can_prompt": true,
+  "can_steer": true,
+  "can_view": true
+ },
+ "role": "owner",
+ "runs": [
+  {
+   "ended_at": "2026-12-20T03:22:13.681538+00:00",
+   "id": "1e938523-ad49-4e6d-a57f-048b9a86ad86",
+   "last_heartbeat_at": null,
+   "lease_expires_at": null,
+   "lease_seconds": 0,
+   "machine": "",
+   "model": "",
+   "started_at": "2026-12-20T03:21:36.626946+00:00",
+   "state": "done",
+   "thread_id": "e2d13d4c-4f16-460a-8c47-e211f14607c0"
+  }
+ ],
+ "thread": {
+  "created_at": "2026-12-20T03:21:36.616748+00:00",
+  "id": "e2d13d4c-4f16-460a-8c47-e211f14607c0",
+  "last_event_at": "2026-12-20T03:22:13.678024+00:00",
+  "project_key": "github.com/genlabsai/star",
+  "source": "cloud",
+  "state": "active",
+  "title": "Thread route proof",
+  "updated_at": "2026-12-20T03:22:13.678024+00:00",
+  "visibility": "public"
+ }
+}

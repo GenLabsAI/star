@@ -595,6 +595,12 @@ func (w *Watchtower) submitHubAnswer(row watchtower.Session, responses []questio
 	}
 	hub := w.svc.Hub()
 	threadID, runID, rowID := row.ThreadID, row.RunID, row.ID
+	// A Watchtower card is a thread card. Answer through the thread route
+	// when the thread is known; that route finds the active run and sends
+	// the answer to its runner. The run route stays for run-only callers.
+	if threadID != "" {
+		runID = ""
+	}
 	w.sending = true
 	w.notice = "Sending answer…"
 	w.noticeUntil = time.Now().Add(30 * time.Second)
