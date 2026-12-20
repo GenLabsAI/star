@@ -1,12 +1,17 @@
 package dialog
 
 import (
+	"encoding/json"
 	"image"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/styles"
@@ -163,7 +168,7 @@ func TestWatchtowerScreenIsFullAndOrganised(t *testing.T) {
 	require.Contains(t, view, "deca-2.6-mini")
 	require.Contains(t, view, "Reading files")
 	require.Contains(t, view, "All tests pass.")
-	require.Contains(t, view, "enter to answer here")
+	require.Contains(t, view, "enter to type your answer")
 	require.Contains(t, view, "enter to open in chat")
 	require.NotContains(t, view, "can't answer from here")
 }
@@ -527,12 +532,161 @@ func watchtowerManyTestSnapshot() watchtower.Snapshot {
 	return snap
 }
 
+func cloudQuestionSnapshot(runID, role string) watchtower.Snapshot {
+	now := time.Now()
+	q := &cloud.HubQuestion{
+		ID:     "q-1",
+		Method: "session/request_permission",
+		Prompt: "Should the fix also cover the refresh route?",
+		Options: []cloud.HubQuestionOption{
+			{ID: "yes", Label: "Yes, cover refresh too"},
+			{ID: "no", Label: "No, keep it small"},
+		},
+	}
+	row := watchtower.Session{
+		ID: "cloud-ask", ThreadID: "thread-ask", Title: "Cloud asks",
+		Source: "cloud", Machine: "deca cloud", Model: "deca-2.5-mini",
+		State: watchtower.StateWaiting, RunID: runID,
+		HubQuestion: q,
+		Question:    watchtower.QuestionFromHub(q, "thread-ask", runID),
+		StartedAt:   now.Add(-time.Minute), LastActivity: now,
+	}
+	row.Access.Role = role
+	return watchtower.Snapshot{SignedIn: true, Machine: "here", At: now, Sessions: []watchtower.Session{row}}
+}
+
+func newWatchtowerWithHub(t *testing.T, baseURL string) *Watchtower {
+	t.Helper()
+	s := styles.CharmtonePantera()
+	com := &common.Common{Styles: &s}
+	svc := watchtower.New(nil, nil, "here", "", "")
+	svc.SetHubClient(cloud.NewClient(baseURL, "test-key", ""))
+	return newWatchtower(com, svc)
+}
+
+func answerCloudCard(t *testing.T, w *Watchtower) tea.Msg {
+	t.Helper()
+	selectWatchtowerTitle(t, w, 140, 45, "Cloud asks")
+	action := w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.Nil(t, action, "enter on a cloud question expands the card")
+	require.NotNil(t, w.form)
+	require.Equal(t, 0, w.expanded)
+
+	// Pick the first choice and submit it.
+	w.HandleMsg(tea.KeyPressMsg{Code: '1', Text: "1"})
+	action = w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.Contains(t, w.notice, "Sending", "the card says sending while the answer is on its way")
+	require.True(t, w.sending)
+	require.Contains(t, drawWatchtower(w, 140, 45), "Sending answer")
+	ac, ok := action.(ActionCmd)
+	require.True(t, ok, "the answer sends as a command")
+	require.NotNil(t, ac.Cmd)
+	return ac.Cmd()
+}
+
+func TestWatchtowerAnswersCloudRunQuestionFromCard(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var gotPath string
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		gotPath = r.URL.Path
+		_ = json.Unmarshal(body, &gotBody)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"ok":true,"event":{"kind":"action","payload":{"actor":{"user_id":"test@local.test"}}}}`))
+	}))
+	defer srv.Close()
+
+	w := newWatchtowerWithHub(t, srv.URL)
+	w.SetSnapshot(cloudQuestionSnapshot("run-4", "member"))
+	msg := answerCloudCard(t, w)
+	w.HandleMsg(msg)
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Equal(t, "/deca/v1/runs/run-4/answer", gotPath)
+	require.Equal(t, "yes", gotBody["answer"])
+	require.Equal(t, "accept", gotBody["action"])
+	require.False(t, w.sending)
+	require.Equal(t, -1, w.expanded, "the card closes once the run takes the answer")
+	require.Contains(t, w.notice, "Answered")
+	require.Contains(t, w.notice, "test@local.test")
+	require.Contains(t, drawWatchtower(w, 140, 45), "Answered")
+}
+
+func TestWatchtowerAnswersCloudThreadQuestionFromCard(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var gotPath string
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		gotPath = r.URL.Path
+		_ = json.Unmarshal(body, &gotBody)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+
+	w := newWatchtowerWithHub(t, srv.URL)
+	w.SetSnapshot(cloudQuestionSnapshot("", "member"))
+	msg := answerCloudCard(t, w)
+	w.HandleMsg(msg)
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Equal(t, "/deca/v1/threads/thread-ask/answer", gotPath,
+		"a question with no run id uses the thread answer route")
+	require.Equal(t, "yes", gotBody["answer"])
+	require.Contains(t, w.notice, "Answered")
+}
+
+func TestWatchtowerReadOnlyQuestionShowsReadOnly(t *testing.T) {
+	t.Parallel()
+	w := newWatchtowerWithHub(t, "http://127.0.0.1:1")
+	w.SetSnapshot(cloudQuestionSnapshot("run-9", "viewer"))
+	view := drawWatchtower(w, 140, 45)
+	require.Contains(t, view, "read-only · you cannot answer")
+
+	selectWatchtowerTitle(t, w, 140, 45, "Cloud asks")
+	action := w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
+	require.Nil(t, action)
+	require.Nil(t, w.form, "a read-only question does not open an answer form")
+	require.Equal(t, -1, w.expanded)
+	require.Contains(t, w.notice, "read-only")
+}
+
+func TestWatchtowerCloudAnswerFailureShowsPlainReason(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"viewer cannot answer"}`))
+	}))
+	defer srv.Close()
+
+	w := newWatchtowerWithHub(t, srv.URL)
+	w.SetSnapshot(cloudQuestionSnapshot("run-7", "member"))
+	msg := answerCloudCard(t, w)
+	w.HandleMsg(msg)
+
+	require.False(t, w.sending)
+	require.Equal(t, -1, w.expanded)
+	require.Contains(t, w.notice, "Could not send the answer")
+	require.Contains(t, w.notice, "read-only")
+	require.NotContains(t, w.notice, "HTTP 403")
+	require.Contains(t, drawWatchtower(w, 140, 45), "read-only · you cannot answer")
+}
+
 func TestWatchtowerEmptyStateAndLiveTick(t *testing.T) {
 	t.Parallel()
 	w := newWatchtowerForTest()
 	w.SetSnapshot(watchtower.Snapshot{SignedIn: true, Machine: "here", At: time.Now()})
 	view := drawWatchtower(w, 80, 24)
 	require.Contains(t, view, "Nothing is running right now.")
+	require.Contains(t, view, "/watchtower")
 
 	before := w.tickFrame
 	action := w.HandleMsg(watchtowerTickMsg{})

@@ -3,6 +3,7 @@ package dialog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -80,6 +81,8 @@ type Watchtower struct {
 	form          *QuestionForm
 	notice        string
 	noticeUntil   time.Time
+	// sending is true while a cloud answer is on its way to the run.
+	sending bool
 	// queuedCmd is a command a form callback queued for the next key
 	// handler to return (the form's OnAnswer cannot return one itself).
 	queuedCmd tea.Cmd
@@ -147,13 +150,13 @@ func newWatchtower(com *common.Common, svc *watchtower.Service) *Watchtower {
 	w.help.Styles = com.Styles.DialogHelpStyles()
 	w.keyMap.Move = key.NewBinding(
 		key.WithKeys("up", "down", "left", "right", "h", "j", "k", "l"),
-		key.WithHelp("←↑↓→/hjkl", "move"),
+		key.WithHelp("←↑↓→/hjkl", "pick a card"),
 	)
 	w.keyMap.Pan = key.NewBinding(
 		key.WithKeys("shift+up", "shift+down", "shift+left", "shift+right", "K", "J", "H", "L"),
 		key.WithHelp("shift+←↑↓→/HJKL", "pan"),
 	)
-	w.keyMap.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open"))
+	w.keyMap.Open = key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "answer or open"))
 	w.keyMap.Close = CloseKey
 	w.keyMap.Scroll = upDownKey("scroll")
 	w.keyMap.Quit = key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "close"))
@@ -300,10 +303,19 @@ func (w *Watchtower) handleKey(msg tea.KeyPressMsg) Action {
 }
 
 func (w *Watchtower) handleActionResult(msg watchtowerActionResultMsg) Action {
+	w.sending = false
 	row, _ := w.rowByID(msg.rowID)
 	title := firstText(row.Title, "the cloud thread")
 	if msg.err != nil {
-		w.notice = "Answer failed: " + msg.err.Error()
+		reason, readOnly := watchtowerAnswerError(msg.err)
+		if readOnly {
+			if idx := w.indexOfID(msg.rowID); idx >= 0 && idx < len(w.snap.Sessions) {
+				w.snap.Sessions[idx].Access.Role = "viewer"
+				w.snap.Sessions[idx].Access.Permissions = nil
+			}
+			w.collapseExpanded()
+		}
+		w.notice = "Could not send the answer: " + reason
 		w.noticeUntil = time.Now().Add(20 * time.Second)
 		return nil
 	}
@@ -320,10 +332,36 @@ func (w *Watchtower) handleActionResult(msg watchtowerActionResultMsg) Action {
 			w.snap.Sessions[idx].State = watchtower.StateRunning
 		}
 	}
-	w.notice = fmt.Sprintf("You answered %s: %s%s.", title, msg.text, by)
+	w.notice = fmt.Sprintf("Answered %s: %s%s.", title, msg.text, by)
 	w.noticeUntil = time.Now().Add(20 * time.Second)
 	w.needReveal = true
 	return ActionCmd{w.refreshCmd()}
+}
+
+// watchtowerAnswerError turns a failed answer call into plain words. It also
+// reports whether the account may not answer the question at all.
+func watchtowerAnswerError(err error) (string, bool) {
+	var hubErr *cloud.HubHTTPError
+	if errors.As(err, &hubErr) {
+		switch hubErr.Status {
+		case 401:
+			return "you are not signed in.", false
+		case 403:
+			return "read-only: you are not allowed to answer this question.", true
+		case 404:
+			return "the run or thread no longer exists.", false
+		case 409:
+			return "that question is no longer waiting.", false
+		}
+		if hubErr.Message != "" {
+			return hubErr.Message, false
+		}
+		return "the cloud service did not take the answer.", false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "the cloud service did not answer in time.", false
+	}
+	return "the cloud service could not be reached.", false
 }
 
 func (w *Watchtower) rowByID(id string) (watchtower.Session, bool) {
@@ -435,7 +473,7 @@ func (w *Watchtower) openForm(idx int) {
 		return
 	}
 	row := w.snap.Sessions[idx]
-	if row.Question == nil {
+	if row.Question == nil || !row.MayAnswer() {
 		return
 	}
 	w.expanded = idx
@@ -468,6 +506,9 @@ func (w *Watchtower) collapseExpanded() {
 // a local card, or through the hub answer route for a cloud card. It never
 // pretends an answer was sent.
 func (w *Watchtower) submitAnswer(responses []question.Answer) {
+	if w.sending {
+		return
+	}
 	idx := w.expanded
 	if idx < 0 || idx >= len(w.snap.Sessions) || w.form == nil {
 		w.collapseExpanded()
@@ -509,8 +550,18 @@ func (w *Watchtower) submitAnswer(responses []question.Answer) {
 // submitHubAnswer queues the hub answer call and lets handleActionResult
 // report the real reply and only then close the form.
 func (w *Watchtower) submitHubAnswer(row watchtower.Session, responses []question.Answer) {
+	if w.sending {
+		return
+	}
 	if w.svc == nil || w.svc.Hub() == nil {
 		w.notice = "Can't send this answer: sign in to use cloud threads."
+		w.noticeUntil = time.Now().Add(20 * time.Second)
+		return
+	}
+	if !row.MayAnswer() {
+		w.notice = "This question is read-only: you are not allowed to answer it."
+		w.noticeUntil = time.Now().Add(20 * time.Second)
+		w.collapseExpanded()
 		return
 	}
 	var ans question.Answer
@@ -544,6 +595,9 @@ func (w *Watchtower) submitHubAnswer(row watchtower.Session, responses []questio
 	}
 	hub := w.svc.Hub()
 	threadID, runID, rowID := row.ThreadID, row.RunID, row.ID
+	w.sending = true
+	w.notice = "Sending answer…"
+	w.noticeUntil = time.Now().Add(30 * time.Second)
 	w.queuedCmd = func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
@@ -561,17 +615,22 @@ func (w *Watchtower) openSelected() Action {
 		return nil
 	}
 	w.markSeen(row)
-	// Opening any cloud card goes to the normal chat view in cloud mode,
-	// including a card waiting on a question: the normal view shows the
-	// thread transcript and its inline QuestionForm.
-	if row.ThreadID != "" {
-		return ActionOpenCloudThread{ThreadID: row.ThreadID, Title: row.Title, LocalSessionID: row.LocalSessionID}
-	}
+	// A waiting card with a question opens its answer form in place, whether
+	// it is local or from the cloud. A read-only question stays on the card.
 	if row.State == watchtower.StateWaiting && row.Question != nil {
+		if !row.MayAnswer() {
+			w.notice = "This question is read-only: you are not allowed to answer it."
+			w.noticeUntil = time.Now().Add(20 * time.Second)
+			return nil
+		}
 		if w.expanded != w.selected || w.form == nil {
 			w.openForm(w.selected)
 		}
 		return nil
+	}
+	// Other cloud cards open in the normal chat view in cloud mode.
+	if row.ThreadID != "" {
+		return ActionOpenCloudThread{ThreadID: row.ThreadID, Title: row.Title, LocalSessionID: row.LocalSessionID}
 	}
 	if row.LocalSessionID == "" {
 		return nil
@@ -1372,7 +1431,11 @@ func (w *Watchtower) expandedBlock(row watchtower.Session, p canvasCard) []strin
 	if innerH > 2 {
 		content[2] = w.dimStyle().Render(ansi.Truncate(w.placeLine(row), innerW, "…"))
 	}
-	content[innerH-1] = w.dimStyle().Render(ansi.Truncate("esc closes the card · answers go straight to the agent", innerW, "…"))
+	footer := "type your answer, then press enter to send · esc closes the card"
+	if w.sending {
+		footer = "sending answer…"
+	}
+	content[innerH-1] = w.dimStyle().Render(ansi.Truncate(footer, innerW, "…"))
 	return boxBlock(content, p.w, p.h, doubleBorder, w.stateColor(row.State), true)
 }
 
@@ -1403,7 +1466,10 @@ func (w *Watchtower) waitingQuestionLine(row watchtower.Session, cw int) string 
 
 func (w *Watchtower) waitingHintLine(row watchtower.Session, cw int) string {
 	if row.Question != nil {
-		return w.stateStyle(watchtower.StateWaiting).Render(ansi.Truncate("enter to answer here", cw, "…"))
+		if !row.MayAnswer() {
+			return w.dimStyle().Render(ansi.Truncate("read-only · you cannot answer", cw, "…"))
+		}
+		return w.stateStyle(watchtower.StateWaiting).Render(ansi.Truncate("enter to type your answer", cw, "…"))
 	}
 	if row.ThreadID != "" {
 		return w.stateStyle(watchtower.StateWaiting).Render(ansi.Truncate("enter to open in chat", cw, "…"))
@@ -1526,6 +1592,9 @@ func (w *Watchtower) emptyBody(width, bodyH int) []string {
 	lines := []string{w.titleStyle().Render(msg)}
 	for _, l := range wrapPlain(sub, max(20, min(72, width-8))) {
 		lines = append(lines, w.dimStyle().Render(l))
+	}
+	if w.loaded {
+		lines = append(lines, w.dimStyle().Render("Open this screen from the chat prompt with /watchtower."))
 	}
 	top := max(1, (bodyH-len(lines))/2)
 	body := make([]string, 0, bodyH)

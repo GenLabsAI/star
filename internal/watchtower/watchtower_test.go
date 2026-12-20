@@ -334,6 +334,29 @@ func TestQuestionFromHubElicitationIsFreeText(t *testing.T) {
 	require.Equal(t, "e1", body["question_id"])
 }
 
+func TestHubViewerQuestionIsReadOnly(t *testing.T) {
+	t.Parallel()
+	row := Session{ThreadID: "thread-view", Title: "Shared thread"}
+	applyHubState(&row, cloud.HubState{
+		ThreadID:        "thread-view",
+		RunID:           "run-view",
+		State:           "waiting",
+		Role:            "viewer",
+		PendingQuestion: json.RawMessage(`{"question_id":"q1","method":"session/request_permission","prompt":"Allow the upload?"}`),
+	})
+	require.NotNil(t, row.Question)
+	require.Equal(t, StateWaiting, row.State)
+	require.False(t, row.MayAnswer(), "a viewer may only read the question")
+
+	member := Session{ThreadID: "thread-live", Title: "Live cloud agent"}
+	applyHubState(&member, cloud.HubState{
+		ThreadID: "thread-live", RunID: "run-live", State: "waiting", Role: "member",
+		PendingQuestion: json.RawMessage(`{"question_id":"q1","method":"session/request_permission","prompt":"Allow the upload?"}`),
+	})
+	require.True(t, member.MayAnswer(), "a member may answer")
+	require.True(t, Session{Title: "Local"}.MayAnswer(), "a local card may be answered here")
+}
+
 func TestWaitingAndRunningStayVisibleAfterBeingSeen(t *testing.T) {
 	t.Parallel()
 	account := &fakeAccount{

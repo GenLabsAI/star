@@ -91,6 +91,10 @@ type Session struct {
 	// HubQuestion is the raw cloud question behind Question, kept so the
 	// answer can be mapped back to the ACP option id or elicitation field.
 	HubQuestion *cloud.HubQuestion
+	// Access is what this account may do in the cloud thread, as the API
+	// reports it. An empty Access is the caller's own thread, which may be
+	// answered. A viewer is read-only.
+	Access threads.Access
 	// Live, Attached, Queued and SteeringSupported come from the cloud
 	// thread's state route when a hub client is available.
 	Live              bool
@@ -107,6 +111,15 @@ func (s Session) OnThisMachine() bool { return s.LocalSessionID != "" }
 
 // Active reports whether the agent is still going or is waiting on a person.
 func (s Session) Active() bool { return activeState(s.State) }
+
+// MayAnswer reports whether this account may answer a question on the session.
+// Local cards belong to this machine, so they may always be answered here.
+func (s Session) MayAnswer() bool {
+	if s.ThreadID == "" {
+		return true
+	}
+	return s.Access.CanAnswer()
+}
 
 // Snapshot is everything the screen draws at one moment.
 type Snapshot struct {
@@ -507,6 +520,14 @@ func applyHubState(row *Session, state cloud.HubState) {
 	if state.RunID != "" {
 		row.RunID = state.RunID
 	}
+	role := state.Role
+	if role == "" && state.Thread != nil {
+		role = state.Thread.Role
+	}
+	if role != "" {
+		row.Access.Role = role
+		row.Access.Permissions = nil
+	}
 	row.Live = state.Live
 	row.Attached = state.Attached
 	row.SteeringSupported = state.SteeringSupported
@@ -749,6 +770,12 @@ func (s *Service) sessionFromThread(thread threads.Thread, runs []threads.Run) S
 		Project:  thread.ProjectKey,
 		Source:   thread.Source,
 		State:    threadState(thread, runs),
+		Access: threads.Access{
+			Role:        thread.Role,
+			Permissions: thread.Permissions,
+			Team:        thread.TeamName,
+			Visibility:  thread.Visibility,
+		},
 	}
 	if len(runs) > 0 {
 		latest := runs[0]

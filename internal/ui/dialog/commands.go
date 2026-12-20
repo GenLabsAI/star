@@ -488,7 +488,7 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		NewCommandItem(c.com.Styles, "push_cloud_work", "Push Cloud Work", "", ActionPushCloudWork{}).
 			WithDescription("Commit and push this session's cloud changes"),
 		NewCommandItem(c.com.Styles, "watchtower", "Watchtower", "", ActionOpenDialog{WatchtowerID}).
-			WithDescription("Everything running here and in the cloud"),
+			WithDescription("Open from chat with /watchtower: see every agent and answer its questions"),
 		NewCommandItem(c.com.Styles, "cloud_work", "Cloud Work", "", ActionOpenCloudWorkList{}).
 			WithDescription("Cloud turns on your account, running and finished"),
 		NewCommandItem(c.com.Styles, "teams", "Teams", "", ActionOpenTeams{}).

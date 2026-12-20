@@ -1,0 +1,54 @@
+{
+ "answered": true,
+ "how_to_answer": {
+  "body": {
+   "action": "select | accept | decline | cancel",
+   "answer": "option id, option label, or text",
+   "option_id": "optional option id",
+   "question_id": null
+  },
+  "method": "POST",
+  "path": "/deca/v1/runs/598b3c15-1602-4352-8910-0313f180e889/answer"
+ },
+ "last_question": {
+  "allow_free_text": false,
+  "answer": "Yes, cover refresh too",
+  "answer_action": "select",
+  "answered": true,
+  "answered_at": "2026-12-20T03:07:00.995483+00:00",
+  "answered_by": {
+   "credential": "session",
+   "key": "347572f4cba6",
+   "user_id": "owner@local.test"
+  },
+  "created_at": "2026-12-20T03:06:33.767095+00:00",
+  "id": "q-b267a727676a479b",
+  "input_kind": "permission",
+  "jsonrpc_id": "q-1",
+  "method": "session/request_permission",
+  "option_id": "yes",
+  "options": [
+   {
+    "description": "",
+    "id": "yes",
+    "kind": "",
+    "label": "Yes, cover refresh too"
+   },
+   {
+    "description": "",
+    "id": "no",
+    "kind": "",
+    "label": "No, keep it small"
+   }
+  ],
+  "run_id": "598b3c15-1602-4352-8910-0313f180e889",
+  "session_id": "1bdc09e9-f299-46ab-97d2-704c96bdf25a",
+  "text": "Should the fix also cover the refresh route?",
+  "thread_id": "a7f2be5a-94d1-4709-a9a1-a06e2f7ef129"
+ },
+ "pending_question": null,
+ "question": null,
+ "run_id": "598b3c15-1602-4352-8910-0313f180e889",
+ "state": "done",
+ "thread_id": "a7f2be5a-94d1-4709-a9a1-a06e2f7ef129"
+}
