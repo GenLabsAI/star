@@ -1,0 +1,44 @@
+                                                                                                                                            
+ │ Remember the proof word LOCAL-48. Reply with exactly OK.                                                 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   OK                                                                                                       de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   ◇ Cloud Demo via Local Stub in 0s • 07:41 ────────────────────────────────────────────────────────────   ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+                                                                                                            Local Watchtower session        
+                                                                                                                                            
+                                                                                                            master                          
+                                                                                                            ~/work                          
+                                                                                                                                            
+                                                                                                            ◇ Cloud Demo via Local Stub     
+                                                                                                              ~1% (2.2K) $0.00              
+                                                                                                                                            
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Ready...                                                                                                                               
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+  LOCAL   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar •

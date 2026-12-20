@@ -2,8 +2,6 @@ package dialog
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -17,7 +15,6 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/ui/common"
@@ -74,19 +71,6 @@ type Watchtower struct {
 	lastViewW     int
 	lastViewH     int
 
-	// expanded is the card showing its question form in place, or -1.
-	expanded      int
-	expandedID    string
-	expandedBatch string
-	form          *QuestionForm
-	notice        string
-	noticeUntil   time.Time
-	// sending is true while a cloud answer is on its way to the run.
-	sending bool
-	// queuedCmd is a command a form callback queued for the next key
-	// handler to return (the form's OnAnswer cannot return one itself).
-	queuedCmd tea.Cmd
-
 	loading     bool
 	lastRefresh time.Time
 	tickFrame   int
@@ -123,7 +107,7 @@ func (l watchtowerLocal) Busy(sessionID string) bool {
 
 // NewWatchtower builds the screen over this machine and the account. The
 // optional pending function returns the question batches waiting on this
-// machine, so local waiting cards can be answered in place.
+// machine, so local waiting cards show their question.
 func NewWatchtower(com *common.Common, pending ...func() []question.Request) *Watchtower {
 	machine, _ := os.Hostname()
 	cursors := ""
@@ -145,7 +129,7 @@ func NewWatchtower(com *common.Common, pending ...func() []question.Request) *Wa
 
 // newWatchtower builds the screen over a given service, for tests.
 func newWatchtower(com *common.Common, svc *watchtower.Service) *Watchtower {
-	w := &Watchtower{com: com, svc: svc, loading: true, expanded: -1}
+	w := &Watchtower{com: com, svc: svc, loading: true}
 	w.help = help.New()
 	w.help.Styles = com.Styles.DialogHelpStyles()
 	w.keyMap.Move = key.NewBinding(
@@ -161,15 +145,6 @@ func newWatchtower(com *common.Common, svc *watchtower.Service) *Watchtower {
 	w.keyMap.Scroll = upDownKey("scroll")
 	w.keyMap.Quit = key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "close"))
 	return w
-}
-
-// Message for async hub actions started by the screen.
-type watchtowerActionResultMsg struct {
-	kind  string
-	rowID string
-	text  string
-	res   cloud.HubActionResult
-	err   error
 }
 
 // ID implements Dialog.
@@ -241,42 +216,15 @@ func (w *Watchtower) HandleMsg(msg tea.Msg) Action {
 		w.loading = false
 		w.err = snap.AccountErr
 		w.lastRefresh = time.Now()
-		if w.notice != "" && (w.noticeUntil.IsZero() || time.Now().After(w.noticeUntil)) {
-			w.notice = ""
-			w.noticeUntil = time.Time{}
-		}
 		w.afterSnapshot()
 		return nil
-	case watchtowerActionResultMsg:
-		return w.handleActionResult(msg)
 	case tea.KeyPressMsg:
 		return w.handleKey(msg)
-	case tea.PasteMsg:
-		if w.expanded >= 0 && w.form != nil {
-			if cmd := w.form.HandlePaste(msg); cmd != nil {
-				return ActionCmd{Cmd: cmd}
-			}
-		}
 	}
 	return nil
 }
 
 func (w *Watchtower) handleKey(msg tea.KeyPressMsg) Action {
-	if w.expanded >= 0 && w.form != nil {
-		_, cmd := w.form.HandleKey(msg)
-		if w.queuedCmd != nil {
-			queued := w.queuedCmd
-			w.queuedCmd = nil
-			if cmd != nil {
-				return ActionCmd{tea.Batch(cmd, queued)}
-			}
-			return ActionCmd{queued}
-		}
-		if cmd != nil {
-			return ActionCmd{Cmd: cmd}
-		}
-		return nil
-	}
 	switch msg.String() {
 	case "esc", "q":
 		return ActionClose{}
@@ -302,106 +250,11 @@ func (w *Watchtower) handleKey(msg tea.KeyPressMsg) Action {
 	return nil
 }
 
-func (w *Watchtower) handleActionResult(msg watchtowerActionResultMsg) Action {
-	w.sending = false
-	row, _ := w.rowByID(msg.rowID)
-	title := firstText(row.Title, "the cloud thread")
-	if msg.err != nil {
-		reason, readOnly := watchtowerAnswerError(msg.err)
-		if readOnly {
-			if idx := w.indexOfID(msg.rowID); idx >= 0 && idx < len(w.snap.Sessions) {
-				w.snap.Sessions[idx].Access.Role = "viewer"
-				w.snap.Sessions[idx].Access.Permissions = nil
-			}
-			w.collapseExpanded()
-		}
-		w.notice = "Could not send the answer: " + reason
-		w.noticeUntil = time.Now().Add(20 * time.Second)
-		return nil
-	}
-	actor := hubActorLabel(&msg.res)
-	by := ""
-	if actor != "" {
-		by = " (recorded as by " + actor + ")"
-	}
-	w.collapseExpanded()
-	if idx := w.indexOfID(msg.rowID); idx >= 0 && idx < len(w.snap.Sessions) {
-		w.snap.Sessions[idx].Question = nil
-		w.snap.Sessions[idx].HubQuestion = nil
-		if w.snap.Sessions[idx].State == watchtower.StateWaiting {
-			w.snap.Sessions[idx].State = watchtower.StateRunning
-		}
-	}
-	w.notice = fmt.Sprintf("Answered %s: %s%s.", title, msg.text, by)
-	w.noticeUntil = time.Now().Add(20 * time.Second)
-	w.needReveal = true
-	return ActionCmd{w.refreshCmd()}
-}
-
-// watchtowerAnswerError turns a failed answer call into plain words. It also
-// reports whether the account may not answer the question at all.
-func watchtowerAnswerError(err error) (string, bool) {
-	var hubErr *cloud.HubHTTPError
-	if errors.As(err, &hubErr) {
-		switch hubErr.Status {
-		case 401:
-			return "you are not signed in.", false
-		case 403:
-			return "read-only: you are not allowed to answer this question.", true
-		case 404:
-			return "the run or thread no longer exists.", false
-		case 409:
-			return "that question is no longer waiting.", false
-		}
-		if hubErr.Message != "" {
-			return hubErr.Message, false
-		}
-		return "the cloud service did not take the answer.", false
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "the cloud service did not answer in time.", false
-	}
-	return "the cloud service could not be reached.", false
-}
-
-func (w *Watchtower) rowByID(id string) (watchtower.Session, bool) {
-	if id == "" {
-		return watchtower.Session{}, false
-	}
-	if idx := w.indexOfID(id); idx >= 0 {
-		return w.snap.Sessions[idx], true
-	}
-	return watchtower.Session{}, false
-}
-
-func hubActorLabel(res *cloud.HubActionResult) string {
-	if res == nil || res.Event == nil {
-		return ""
-	}
-	actorAny, ok := res.Event.Payload["actor"]
-	if !ok {
-		return ""
-	}
-	data, err := json.Marshal(actorAny)
-	if err != nil {
-		return ""
-	}
-	var actor cloud.HubActor
-	if json.Unmarshal(data, &actor) != nil {
-		return ""
-	}
-	return actor.Label()
-}
-
 func (w *Watchtower) afterSnapshot() {
 	w.restoreSelection()
-	w.syncExpanded()
 	w.clampSelection()
 	w.needReveal = true
 	w.lastLayoutSig = ""
-	if len(w.snap.Sessions) == 0 {
-		w.collapseExpanded()
-	}
 }
 
 func (w *Watchtower) indexOfID(id string) int {
@@ -445,196 +298,15 @@ func (w *Watchtower) clampSelection() {
 	}
 }
 
-// syncExpanded keeps the open question card attached to its session across
-// refreshes, and collapses it once the question is resolved.
-func (w *Watchtower) syncExpanded() {
-	if w.form == nil || w.expandedID == "" {
-		w.collapseExpanded()
-		return
-	}
-	idx := w.indexOfID(w.expandedID)
-	if idx < 0 {
-		w.collapseExpanded()
-		return
-	}
-	row := w.snap.Sessions[idx]
-	if row.Question == nil || row.State != watchtower.StateWaiting {
-		w.collapseExpanded()
-		return
-	}
-	w.expanded = idx
-	if row.Question.ID != w.expandedBatch {
-		w.openForm(idx)
-	}
-}
-
-func (w *Watchtower) openForm(idx int) {
-	if idx < 0 || idx >= len(w.snap.Sessions) {
-		return
-	}
-	row := w.snap.Sessions[idx]
-	if row.Question == nil || !row.MayAnswer() {
-		return
-	}
-	w.expanded = idx
-	w.expandedID = row.ID
-	w.expandedBatch = row.Question.ID
-	w.selected = idx
-	w.selectedID = row.ID
-	w.needReveal = true
-	form := NewQuestionForm(w.com.Styles, *row.Question)
-	form.OnAnswer = func(ans []question.Answer) {
-		w.submitAnswer(ans)
-	}
-	form.OnCancel = func() {
-		w.collapseExpanded()
-	}
-	form.SetFocused(true)
-	w.form = form
-	w.lastLayoutSig = ""
-}
-
-func (w *Watchtower) collapseExpanded() {
-	w.expanded = -1
-	w.expandedID = ""
-	w.expandedBatch = ""
-	w.form = nil
-	w.lastLayoutSig = ""
-}
-
-// submitAnswer sends the answer through the workspace's question route for
-// a local card, or through the hub answer route for a cloud card. It never
-// pretends an answer was sent.
-func (w *Watchtower) submitAnswer(responses []question.Answer) {
-	if w.sending {
-		return
-	}
-	idx := w.expanded
-	if idx < 0 || idx >= len(w.snap.Sessions) || w.form == nil {
-		w.collapseExpanded()
-		return
-	}
-	row := w.snap.Sessions[idx]
-	batchID := w.expandedBatch
-	if batchID == "" {
-		batchID = w.form.BatchID
-	}
-	if row.ThreadID != "" {
-		w.submitHubAnswer(row, responses)
-		return
-	}
-	if w.com == nil || w.com.Workspace == nil {
-		w.notice = "Can't send this answer from here: no workspace connection."
-		return
-	}
-	if !w.com.Workspace.QuestionAnswer(batchID, responses) {
-		w.collapseExpanded()
-		w.notice = "That question was already answered."
-		return
-	}
-	// The answer was taken. Show the card back on the canvas as running
-	// until the next refresh replaces the snapshot with the real state.
-	if idx < len(w.snap.Sessions) {
-		w.snap.Sessions[idx].Question = nil
-		if w.snap.Sessions[idx].State == watchtower.StateWaiting {
-			w.snap.Sessions[idx].State = watchtower.StateRunning
-			w.snap.Sessions[idx].LastActivity = time.Now()
-		}
-	}
-	w.collapseExpanded()
-	w.notice = "Answer sent to " + firstText(row.Title, "the agent") + "."
-	w.needReveal = true
-	w.selectedID = row.ID
-}
-
-// submitHubAnswer queues the hub answer call and lets handleActionResult
-// report the real reply and only then close the form.
-func (w *Watchtower) submitHubAnswer(row watchtower.Session, responses []question.Answer) {
-	if w.sending {
-		return
-	}
-	if w.svc == nil || w.svc.Hub() == nil {
-		w.notice = "Can't send this answer: sign in to use cloud threads."
-		w.noticeUntil = time.Now().Add(20 * time.Second)
-		return
-	}
-	if !row.MayAnswer() {
-		w.notice = "This question is read-only: you are not allowed to answer it."
-		w.noticeUntil = time.Now().Add(20 * time.Second)
-		w.collapseExpanded()
-		return
-	}
-	var ans question.Answer
-	if len(responses) > 0 {
-		ans = responses[0]
-	}
-	q := row.HubQuestion
-	if q == nil {
-		q = &cloud.HubQuestion{}
-	}
-	payload := watchtower.HubAnswerFor(q, ans)
-	label := ans.FillInText
-	if len(ans.SelectedIDs) > 0 {
-		label = ans.SelectedIDs[0]
-		for _, opt := range q.Options {
-			if opt.ID == label && opt.Label != "" {
-				label = opt.Label
-				break
-			}
-		}
-	}
-	if label == "" && ans.Yes != nil {
-		if *ans.Yes {
-			label = "yes"
-		} else {
-			label = "no"
-		}
-	}
-	if label == "" {
-		label = "answer"
-	}
-	hub := w.svc.Hub()
-	threadID, runID, rowID := row.ThreadID, row.RunID, row.ID
-	// A Watchtower card is a thread card. Answer through the thread route
-	// when the thread is known; that route finds the active run and sends
-	// the answer to its runner. The run route stays for run-only callers.
-	if threadID != "" {
-		runID = ""
-	}
-	w.sending = true
-	w.notice = "Sending answer…"
-	w.noticeUntil = time.Now().Add(30 * time.Second)
-	w.queuedCmd = func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-		defer cancel()
-		res, err := hub.HubAnswer(ctx, threadID, runID, payload)
-		return watchtowerActionResultMsg{kind: "answer", rowID: rowID, text: label, res: res, err: err}
-	}
-}
-
-// openSelected expands a waiting card that can be answered here. Otherwise
-// it opens the conversation in the normal chat view: a cloud thread by its
-// account thread id, or the local session when this machine owns it.
+// openSelected opens the conversation in the normal chat view: a cloud
+// thread by its account thread id, or the local session when this machine
+// owns it. The dashboard has no chat view of its own.
 func (w *Watchtower) openSelected() Action {
 	row, ok := w.selectedRow()
 	if !ok {
 		return nil
 	}
 	w.markSeen(row)
-	// A waiting card with a question opens its answer form in place, whether
-	// it is local or from the cloud. A read-only question stays on the card.
-	if row.State == watchtower.StateWaiting && row.Question != nil {
-		if !row.MayAnswer() {
-			w.notice = "This question is read-only: you are not allowed to answer it."
-			w.noticeUntil = time.Now().Add(20 * time.Second)
-			return nil
-		}
-		if w.expanded != w.selected || w.form == nil {
-			w.openForm(w.selected)
-		}
-		return nil
-	}
-	// Other cloud cards open in the normal chat view in cloud mode.
 	if row.ThreadID != "" {
 		return ActionOpenCloudThread{ThreadID: row.ThreadID, Title: row.Title, LocalSessionID: row.LocalSessionID}
 	}
@@ -688,18 +360,16 @@ func (w *Watchtower) selectedRow() (watchtower.Session, bool) {
 type watchtowerCardKind int
 
 const (
-	cardKindTiny     watchtowerCardKind = iota // Running cards sit small at the edges.
-	cardKindSmall                              // Done, failed, stopped and starting cards.
-	cardKindBig                                // Waiting cards are larger and central.
-	cardKindExpanded                           // The open waiting card with its form.
+	cardKindTiny  watchtowerCardKind = iota // Running cards sit small at the edges.
+	cardKindSmall                           // Done, failed, stopped and starting cards.
+	cardKindBig                             // Waiting cards are larger and central.
 )
 
 type canvasCard struct {
-	index    int
-	x, y     int
-	w, h     int
-	kind     watchtowerCardKind
-	expanded bool
+	index int
+	x, y  int
+	w, h  int
+	kind  watchtowerCardKind
 }
 
 type canvasLayout struct {
@@ -818,7 +488,7 @@ func cardsOverlap(c canvasCard, placed []canvasCard) bool {
 // layoutWatchtower places every card on a calm, non-overlapping board. When
 // the cards fit, the board is the size of the viewport. With many cards the
 // board grows in both directions so the screen can pan over it.
-func layoutWatchtower(rows []watchtower.Session, viewW, viewH, expanded, expW, expH int) canvasLayout {
+func layoutWatchtower(rows []watchtower.Session, viewW, viewH int) canvasLayout {
 	n := len(rows)
 	if n == 0 || viewW <= 0 || viewH <= 0 {
 		return canvasLayout{}
@@ -827,19 +497,14 @@ func layoutWatchtower(rows []watchtower.Session, viewW, viewH, expanded, expW, e
 	for i, row := range rows {
 		kind := cardKindFor(row)
 		cw, ch := watchtowerCardSize(kind, viewW)
-		if i == expanded {
-			kind = cardKindExpanded
-			cw, ch = expW, expH
-		}
-		if i != expanded && cw > viewW {
+		if cw > viewW {
 			cw = viewW
 		}
 		cards[i] = canvasCard{
-			index:    i,
-			w:        max(8, cw),
-			h:        max(3, ch),
-			kind:     kind,
-			expanded: i == expanded,
+			index: i,
+			w:     max(8, cw),
+			h:     max(3, ch),
+			kind:  kind,
 		}
 	}
 
@@ -864,9 +529,6 @@ func layoutWatchtower(rows []watchtower.Session, viewW, viewH, expanded, expW, e
 			order = append(order, i)
 		}
 	}
-	if expanded >= 0 && expanded < n {
-		push(expanded)
-	}
 	for i, row := range rows {
 		if row.State == watchtower.StateWaiting {
 			push(i)
@@ -885,59 +547,15 @@ func layoutWatchtower(rows []watchtower.Session, viewW, viewH, expanded, expW, e
 	waitOrd := map[int]int{}
 	waitCount := 0
 	for i, row := range rows {
-		if row.State == watchtower.StateWaiting || i == expanded {
+		if row.State == watchtower.StateWaiting {
 			waitOrd[i] = waitCount
 			waitCount++
 		}
 	}
 	placed := make([]canvasCard, 0, n)
 	maxBottom, maxRight := 0, 0
-	// When a card is open, the other cards re-flow into tidy rows below it
-	// so the form and the other cards stay usable together.
-	if expanded >= 0 && expanded < n && expW > 0 && expH > 0 {
-		c := cards[expanded]
-		c.x = max(0, (boardW-c.w)/2)
-		c.y = 0
-		cards[expanded] = c
-		placed = append(placed, c)
-		maxBottom = c.y + c.h
-		maxRight = c.x + c.w
-		x, y, rowH := 0, c.y+c.h+watchtowerCardGapY, 0
-		for _, idx := range order {
-			if idx == expanded {
-				continue
-			}
-			nc := cards[idx]
-			if x > 0 && x+nc.w > boardW {
-				x = 0
-				y += rowH + watchtowerCardGapY
-				rowH = 0
-			}
-			nc.x, nc.y = x, y
-			x += nc.w + watchtowerCardGapX
-			rowH = max(rowH, nc.h)
-			cards[idx] = nc
-			placed = append(placed, nc)
-			maxBottom = max(maxBottom, nc.y+nc.h)
-			maxRight = max(maxRight, nc.x+nc.w)
-		}
-		return canvasLayout{
-			cards:  cards,
-			width:  max(viewW, maxRight),
-			height: max(viewH, maxBottom),
-		}
-	}
 	for _, idx := range order {
 		c := cards[idx]
-		if c.expanded {
-			c.x = max(0, (boardW-c.w)/2)
-			c.y = 0
-			cards[idx] = c
-			placed = append(placed, c)
-			maxBottom = max(maxBottom, c.y+c.h)
-			maxRight = max(maxRight, c.x+c.w)
-			continue
-		}
 		ord := waitOrd[idx]
 		ax, ay := watchtowerAnchor(rows[idx], c, boardW, viewH, ord, waitCount)
 		maxX := max(0, boardW-c.w)
@@ -1004,9 +622,6 @@ func (w *Watchtower) topLines(width int) []string {
 			w.dimStyle().Render(ansi.Truncate(w.err, max(8, width-32), "…"))
 		lines = append(lines, w.padLeft(notice, 1, width))
 	}
-	if w.notice != "" {
-		lines = append(lines, w.padLeft(w.activeStyle(w.com.Styles).Bold(true).Render(w.notice), 1, width))
-	}
 	return lines
 }
 
@@ -1016,35 +631,13 @@ func (w *Watchtower) bodyDims() (innerW, bodyH int) {
 	if w.err != "" && w.loaded {
 		top++
 	}
-	if w.notice != "" {
-		top++
-	}
 	bodyH = max(1, w.height-top-1)
 	return innerW, bodyH
 }
 
-// expandedSize is the open card's footprint. It is wide enough for the form
-// and tall enough for the whole question, capped to the screen so the form
-// keeps its own scrolling.
-func (w *Watchtower) expandedSize(innerW, bodyH int) (int, int) {
-	cardW := min(max(36, innerW-2), 86)
-	cardW = min(cardW, innerW)
-	cardW = max(cardW, min(innerW, 24))
-	formH := 8
-	if w.form != nil {
-		formH = w.form.Height(max(8, cardW-2))
-	}
-	desired := 2 + 4 + formH + 1
-	cardH := max(14, desired)
-	maxH := max(8, bodyH-1)
-	cardH = min(cardH, maxH)
-	cardH = max(cardH, min(11, maxH))
-	return cardW, cardH
-}
-
-func (w *Watchtower) layoutSignature(innerW, bodyH, expIdx, expW, expH int) string {
+func (w *Watchtower) layoutSignature(innerW, bodyH int) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "%d|%d|%d|%d|%d", innerW, bodyH, expIdx, expW, expH)
+	fmt.Fprintf(&sb, "%d|%d", innerW, bodyH)
 	for _, row := range w.snap.Sessions {
 		sb.WriteByte('|')
 		sb.WriteString(row.ID)
@@ -1055,17 +648,11 @@ func (w *Watchtower) layoutSignature(innerW, bodyH, expIdx, expW, expH int) stri
 }
 
 func (w *Watchtower) ensureLayout(innerW, bodyH int) canvasLayout {
-	expIdx := -1
-	expW, expH := 0, 0
-	if w.expanded >= 0 && w.expanded < len(w.snap.Sessions) && w.form != nil {
-		expIdx = w.expanded
-		expW, expH = w.expandedSize(innerW, bodyH)
-	}
-	sig := w.layoutSignature(innerW, bodyH, expIdx, expW, expH)
+	sig := w.layoutSignature(innerW, bodyH)
 	if sig == w.lastLayoutSig && w.lastViewW == innerW && w.lastViewH == bodyH {
 		return w.lastLayout
 	}
-	layout := layoutWatchtower(w.snap.Sessions, innerW, bodyH, expIdx, expW, expH)
+	layout := layoutWatchtower(w.snap.Sessions, innerW, bodyH)
 	w.lastLayout = layout
 	w.lastLayoutSig = sig
 	w.lastViewW, w.lastViewH = innerW, bodyH
@@ -1094,9 +681,6 @@ func revealAxis(cam, pos, size, view int) int {
 }
 
 func (w *Watchtower) focusIndex() int {
-	if w.expanded >= 0 && w.expanded < len(w.snap.Sessions) {
-		return w.expanded
-	}
 	return w.selected
 }
 
@@ -1288,46 +872,19 @@ func (w *Watchtower) drawCanvas(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	// Draw every card. Cards partly past an edge are cropped instead of
 	// being allowed to paint over the header or the footer.
-	var expanded *canvasCard
 	for _, p := range layout.cards {
-		if p.expanded {
-			p := p
-			expanded = &p
-			continue
-		}
 		if p.index < 0 || p.index >= len(w.snap.Sessions) {
 			continue
 		}
 		row := w.snap.Sessions[p.index]
-		selected := p.index == w.selected && w.expanded < 0
+		selected := p.index == w.selected
 		block := w.renderCardBlock(row, p, selected)
 		x0 := area.Min.X + 1 + p.x - w.camX
 		y0 := bodyTopY + p.y - w.camY
 		drawCardBlock(scr, block, x0, y0, p.w, p.h, bodyClip)
 	}
-	var cursor *tea.Cursor
-	if expanded != nil && expanded.index >= 0 && expanded.index < len(w.snap.Sessions) && w.form != nil {
-		row := w.snap.Sessions[expanded.index]
-		block := w.renderCardBlock(row, *expanded, true)
-		x0 := area.Min.X + 1 + expanded.x - w.camX
-		y0 := bodyTopY + expanded.y - w.camY
-		drawCardBlock(scr, block, x0, y0, expanded.w, expanded.h, bodyClip)
-		formX := x0 + 1
-		formY := y0 + 5
-		formW := max(6, expanded.w-2)
-		formH := max(1, expanded.h-7)
-		formArea := image.Rect(formX, formY, formX+formW, formY+formH)
-		formArea = formArea.Intersect(bodyClip)
-		if formArea.Dx() > 0 && formArea.Dy() > 0 {
-			cursor = w.form.Draw(scr, formArea)
-			if cursor != nil {
-				cursor.X += formArea.Min.X
-				cursor.Y += formArea.Min.Y
-			}
-		}
-	}
 	w.drawFooter(scr, area, width, w.panIndicator(layout, innerW, bodyH))
-	return cursor
+	return nil
 }
 
 func (w *Watchtower) drawFooter(scr uv.Screen, area uv.Rectangle, width int, indicator string) {
@@ -1402,9 +959,6 @@ func boxBlock(content []string, w, h int, border watchtowerBorder, color color.C
 }
 
 func (w *Watchtower) renderCardBlock(row watchtower.Session, p canvasCard, selected bool) []string {
-	if p.kind == cardKindExpanded {
-		return w.expandedBlock(row, p)
-	}
 	border := roundedBorder
 	borderColor := w.stateColor(row.State)
 	boldBorder := row.State == watchtower.StateWaiting || row.State == watchtower.StateDone
@@ -1424,25 +978,6 @@ func (w *Watchtower) renderCardBlock(row watchtower.Session, p canvasCard, selec
 		content = w.smallCardContent(row, cw)
 	}
 	return boxBlock(content, p.w, p.h, border, borderColor, boldBorder)
-}
-
-func (w *Watchtower) expandedBlock(row watchtower.Session, p canvasCard) []string {
-	innerW := max(4, p.w-2)
-	innerH := max(1, p.h-2)
-	content := make([]string, innerH)
-	content[0] = w.cardHead(row, innerW)
-	if innerH > 1 {
-		content[1] = w.activeStyle(w.com.Styles).Bold(true).Render(ansi.Truncate(firstText(row.Title, "Untitled Session"), innerW, "…"))
-	}
-	if innerH > 2 {
-		content[2] = w.dimStyle().Render(ansi.Truncate(w.placeLine(row), innerW, "…"))
-	}
-	footer := "type your answer, then press enter to send · esc closes the card"
-	if w.sending {
-		footer = "sending answer…"
-	}
-	content[innerH-1] = w.dimStyle().Render(ansi.Truncate(footer, innerW, "…"))
-	return boxBlock(content, p.w, p.h, doubleBorder, w.stateColor(row.State), true)
 }
 
 func (w *Watchtower) bigCardContent(row watchtower.Session, cw int) []string {
@@ -1475,7 +1010,7 @@ func (w *Watchtower) waitingHintLine(row watchtower.Session, cw int) string {
 		if !row.MayAnswer() {
 			return w.dimStyle().Render(ansi.Truncate("read-only · you cannot answer", cw, "…"))
 		}
-		return w.stateStyle(watchtower.StateWaiting).Render(ansi.Truncate("enter to type your answer", cw, "…"))
+		return w.stateStyle(watchtower.StateWaiting).Render(ansi.Truncate("enter to open in chat", cw, "…"))
 	}
 	if row.ThreadID != "" {
 		return w.stateStyle(watchtower.StateWaiting).Render(ansi.Truncate("enter to open in chat", cw, "…"))
@@ -1838,15 +1373,6 @@ func (w *Watchtower) stateGlyph(state watchtower.State) string {
 
 // ShortHelp implements [help.KeyMap].
 func (w *Watchtower) ShortHelp() []key.Binding {
-	if w.expanded >= 0 && w.form != nil {
-		bindings := append([]key.Binding(nil), w.form.ShortHelp()...)
-		for i, b := range bindings {
-			if b.Help().Key == "esc" {
-				bindings[i] = escKey("close card")
-			}
-		}
-		return bindings
-	}
 	return []key.Binding{w.keyMap.Open, w.keyMap.Move, w.keyMap.Pan, w.keyMap.Close, w.keyMap.Quit}
 }
 

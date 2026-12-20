@@ -1,0 +1,45 @@
+Watchtower  1 waiting on you · 1 to read                                                                       ● live · updated 1 second ago
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+                                                                                                                                            
+                                               ╭──────────────────────────────────────────────────╮                                         
+                                               │○ WAITING ON YOU                                6s│                                         
+                                               │Local cloud check                                 │                                         
+                                               │genlabsai/star                                    │                                         
+                                               │cloud · deca-2.6-mini                             │                                         
+                                               │? Approve local cloud check?                      │                                         
+                                               │enter to open in chat                             │                                         
+                                               │                                                  │                                         
+                                               ╰──────────────────────────────────────────────────╯                                         
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                             ╔══════════════════════════════════╗                                                           
+                                             ║✓ DONE unread       ended just now║                                                           
+                                             ║Local Watchtower session          ║                                                           
+                                             ║                                  ║                                                           
+                                             ║this machine                      ║                                                           
+                                             ╚══════════════════════════════════╝                                                           
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+ enter answer or open • ←↑↓→/hjkl pick a card • shift+←↑↓→/HJKL pan • esc exit • q close

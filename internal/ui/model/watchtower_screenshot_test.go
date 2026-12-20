@@ -18,17 +18,8 @@ import (
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/ui/dialog"
 	"github.com/charmbracelet/crush/internal/watchtower"
-	"github.com/charmbracelet/crush/internal/workspace"
 	uv "github.com/charmbracelet/ultraviolet"
 )
-
-// watchtowerShotWorkspace accepts answers so the answered screenshot shows
-// the real submit path completing.
-type watchtowerShotWorkspace struct {
-	workspace.Workspace
-}
-
-func (watchtowerShotWorkspace) QuestionAnswer(string, []question.Answer) bool { return true }
 
 // watchtowerProofSnapshot has the three key states together, plus a local
 // waiting card that can be answered here and a cloud waiting card that
@@ -179,17 +170,6 @@ func TestWatchtowerScreenshots(t *testing.T) {
 	dir := TUIShotDir(t)
 	empty := watchtower.Snapshot{SignedIn: true, Machine: "2a9e7br45r", At: time.Now()}
 
-	expand := func(u *UI, w *dialog.Watchtower) {
-		watchtowerDrawAt(w, u)
-		w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-	}
-	answerShot := openWatchtowerShot(watchtowerProofSnapshot(), func(u *UI, w *dialog.Watchtower) {
-		u.com.Workspace = watchtowerShotWorkspace{u.com.Workspace}
-		watchtowerDrawAt(w, u)
-		w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-		w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyLeft})
-		w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-	})
 	panShot := openWatchtowerShot(watchtowerManySnapshot(), func(u *UI, w *dialog.Watchtower) {
 		watchtowerDrawAt(w, u)
 		for i := 0; i < 12; i++ {
@@ -205,10 +185,6 @@ func TestWatchtowerScreenshots(t *testing.T) {
 	shots := []TUIShot{
 		{Name: "watchtower-canvas-140", Width: 140, Height: 45, Setup: openWatchtowerShot(watchtowerProofSnapshot(), nil)},
 		{Name: "watchtower-canvas-100", Width: 100, Height: 30, Setup: openWatchtowerShot(watchtowerProofSnapshot(), nil)},
-		{Name: "watchtower-expanded-140", Width: 140, Height: 45, Setup: openWatchtowerShot(watchtowerProofSnapshot(), expand)},
-		{Name: "watchtower-expanded-100", Width: 100, Height: 30, Setup: openWatchtowerShot(watchtowerProofSnapshot(), expand)},
-		{Name: "watchtower-answered-140", Width: 140, Height: 45, Setup: answerShot},
-		{Name: "watchtower-answered-100", Width: 100, Height: 30, Setup: answerShot},
 		{Name: "watchtower-many-140", Width: 140, Height: 45, Setup: panShot},
 		{Name: "watchtower-many-100", Width: 100, Height: 30, Setup: panShot},
 		{Name: "watchtower-detail-140", Width: 140, Height: 45, Setup: detailShot},

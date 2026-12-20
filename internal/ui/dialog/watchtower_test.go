@@ -1,12 +1,7 @@
 package dialog
 
 import (
-	"encoding/json"
 	"image"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"sync"
 	"testing"
 	"time"
 
@@ -16,7 +11,6 @@ import (
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/styles"
 	"github.com/charmbracelet/crush/internal/watchtower"
-	"github.com/charmbracelet/crush/internal/workspace"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
@@ -25,31 +19,6 @@ import (
 func newWatchtowerForTest() *Watchtower {
 	s := styles.CharmtonePantera()
 	com := &common.Common{Styles: &s}
-	return newWatchtower(com, watchtower.New(nil, nil, "here", "", ""))
-}
-
-type watchtowerAnswerCall struct {
-	batchID   string
-	responses []question.Answer
-}
-
-type watchtowerAnswerWorkspace struct {
-	workspace.Workspace
-	mu    sync.Mutex
-	calls []watchtowerAnswerCall
-	ok    bool
-}
-
-func (w *watchtowerAnswerWorkspace) QuestionAnswer(batchID string, responses []question.Answer) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.calls = append(w.calls, watchtowerAnswerCall{batchID: batchID, responses: responses})
-	return w.ok
-}
-
-func newWatchtowerWithWorkspace(ws workspace.Workspace) *Watchtower {
-	s := styles.CharmtonePantera()
-	com := &common.Common{Styles: &s, Workspace: ws}
 	return newWatchtower(com, watchtower.New(nil, nil, "here", "", ""))
 }
 
@@ -168,7 +137,7 @@ func TestWatchtowerScreenIsFullAndOrganised(t *testing.T) {
 	require.Contains(t, view, "deca-2.6-mini")
 	require.Contains(t, view, "Reading files")
 	require.Contains(t, view, "All tests pass.")
-	require.Contains(t, view, "enter to type your answer")
+	require.NotContains(t, view, "enter to type your answer")
 	require.Contains(t, view, "enter to open in chat")
 	require.NotContains(t, view, "can't answer from here")
 }
@@ -332,112 +301,22 @@ func TestWatchtowerRemoteWaitingOpensNormalChat(t *testing.T) {
 	require.Equal(t, "thread-wait", openAction.ThreadID)
 }
 
-func TestWatchtowerExpandedWaitingCardShovesOthersAside(t *testing.T) {
+func TestWatchtowerLocalWaitingCardOpensNormalChat(t *testing.T) {
 	t.Parallel()
 	w := newWatchtowerForTest()
 	w.SetSnapshot(watchtowerTestSnapshot())
-	drawWatchtower(w, 140, 45)
-
-	waitIdx := sliceIndex(w.Sessions(), "local-wait")
-	selectWatchtowerTitle(t, w, 140, 45, "Waiting local agent")
-	before := w.lastLayout
-	beforeWaiting := findCard(t, before, waitIdx)
-
-	w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-	require.Equal(t, waitIdx, w.expanded, "enter expands the waiting card in place")
-	require.NotNil(t, w.form)
-
 	view := drawWatchtower(w, 140, 45)
-	after := w.lastLayout
-	expanded := findCard(t, after, waitIdx)
-	require.Equal(t, cardKindExpanded, expanded.kind)
-	require.Greater(t, expanded.w, beforeWaiting.w, "the expanded card is bigger")
-	require.GreaterOrEqual(t, expanded.h, beforeWaiting.h, "the expanded card is taller")
+	require.Contains(t, view, "enter to open in chat")
+	require.NotContains(t, view, "enter to type your answer")
 
-	require.Contains(t, view, "Approve the release upload?")
-	require.Contains(t, view, "Yes")
-	require.Contains(t, view, "No")
-	require.Contains(t, view, "esc closes the card")
-
-	// The open card is fully on screen.
-	innerW, bodyH := w.bodyDims()
-	require.GreaterOrEqual(t, expanded.x-w.camX, 0)
-	require.LessOrEqual(t, expanded.x-w.camX+expanded.w, innerW)
-	require.GreaterOrEqual(t, expanded.y-w.camY, 0)
-	require.LessOrEqual(t, expanded.y-w.camY+expanded.h, bodyH)
-
-	// Every card still clears every other card.
-	for i := 0; i < len(after.cards); i++ {
-		for j := i + 1; j < len(after.cards); j++ {
-			require.False(t, cardsIntersect(after.cards[i], after.cards[j]),
-				"cards %d and %d must not overlap after expanding", i, j)
-		}
-	}
-	// Other cards were pushed aside to make room for the open card.
-	shifted := 0
-	for _, c := range after.cards {
-		if c.index == waitIdx {
-			continue
-		}
-		old := findCard(t, before, c.index)
-		if old.x != c.x || old.y != c.y {
-			shifted++
-		}
-	}
-	require.Greater(t, shifted, 0, "other cards should re-flow around the expanded card")
-}
-
-func TestWatchtowerAnswerFromExpandedCard(t *testing.T) {
-	t.Parallel()
-	ws := &watchtowerAnswerWorkspace{ok: true}
-	w := newWatchtowerWithWorkspace(ws)
-	w.SetSnapshot(watchtowerTestSnapshot())
 	selectWatchtowerTitle(t, w, 140, 45, "Waiting local agent")
+	action := w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
+	selectAction, ok := action.(ActionSelectSession)
+	require.True(t, ok, "a waiting local card opens the normal chat view")
+	require.Equal(t, "local-wait", selectAction.Session.ID)
 
-	w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-	require.NotNil(t, w.form)
-
-	// Yes to the yes/no question submits the form.
-	w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyLeft})
-	w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	require.Len(t, ws.calls, 1, "the answer must go through the workspace question route")
-	require.Equal(t, "batch-1", ws.calls[0].batchID)
-	require.Len(t, ws.calls[0].responses, 1)
-	require.NotNil(t, ws.calls[0].responses[0].Yes)
-	require.True(t, *ws.calls[0].responses[0].Yes)
-
-	require.Equal(t, -1, w.expanded, "the card collapses after the answer is sent")
-	require.Nil(t, w.form)
-	require.Contains(t, w.notice, "Answer sent")
-
-	view := drawWatchtower(w, 140, 45)
-	require.Contains(t, view, "Answer sent")
-	require.NotContains(t, view, "Approve the release upload?")
-	for _, row := range w.Sessions() {
-		if row.ID == "local-wait" {
-			require.Nil(t, row.Question)
-			require.NotEqual(t, watchtower.StateWaiting, row.State)
-		}
-	}
-}
-
-func TestWatchtowerAnswerNotFakedWhenWorkspaceRefuses(t *testing.T) {
-	t.Parallel()
-	ws := &watchtowerAnswerWorkspace{ok: false}
-	w := newWatchtowerWithWorkspace(ws)
-	w.SetSnapshot(watchtowerTestSnapshot())
-	selectWatchtowerTitle(t, w, 140, 45, "Waiting local agent")
-
-	w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-	require.NotNil(t, w.form)
-	w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyLeft})
-	w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	require.Len(t, ws.calls, 1)
-	require.Equal(t, -1, w.expanded)
-	require.Contains(t, w.notice, "already answered")
-	require.NotContains(t, w.notice, "Answer sent")
+	// The dashboard stays a dashboard: the waiting card is still there.
+	require.Contains(t, drawWatchtower(w, 140, 45), "Waiting local agent")
 }
 
 func TestWatchtowerPanningWithManyCards(t *testing.T) {
@@ -555,130 +434,27 @@ func cloudQuestionSnapshot(runID, role string) watchtower.Snapshot {
 	return watchtower.Snapshot{SignedIn: true, Machine: "here", At: now, Sessions: []watchtower.Session{row}}
 }
 
-func newWatchtowerWithHub(t *testing.T, baseURL string) *Watchtower {
-	t.Helper()
-	s := styles.CharmtonePantera()
-	com := &common.Common{Styles: &s}
-	svc := watchtower.New(nil, nil, "here", "", "")
-	svc.SetHubClient(cloud.NewClient(baseURL, "test-key", ""))
-	return newWatchtower(com, svc)
-}
-
-func answerCloudCard(t *testing.T, w *Watchtower) tea.Msg {
-	t.Helper()
-	selectWatchtowerTitle(t, w, 140, 45, "Cloud asks")
-	action := w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-	require.Nil(t, action, "enter on a cloud question expands the card")
-	require.NotNil(t, w.form)
-	require.Equal(t, 0, w.expanded)
-
-	// Pick the first choice and submit it.
-	w.HandleMsg(tea.KeyPressMsg{Code: '1', Text: "1"})
-	action = w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-	require.Contains(t, w.notice, "Sending", "the card says sending while the answer is on its way")
-	require.True(t, w.sending)
-	require.Contains(t, drawWatchtower(w, 140, 45), "Sending answer")
-	ac, ok := action.(ActionCmd)
-	require.True(t, ok, "the answer sends as a command")
-	require.NotNil(t, ac.Cmd)
-	return ac.Cmd()
-}
-
-func TestWatchtowerAnswersCloudRunQuestionFromCard(t *testing.T) {
+func TestWatchtowerWaitingQuestionOpensNormalChat(t *testing.T) {
 	t.Parallel()
-	var mu sync.Mutex
-	var gotPath string
-	var gotBody map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		mu.Lock()
-		gotPath = r.URL.Path
-		_ = json.Unmarshal(body, &gotBody)
-		mu.Unlock()
-		_, _ = w.Write([]byte(`{"ok":true,"event":{"kind":"action","payload":{"actor":{"user_id":"test@local.test"}}}}`))
-	}))
-	defer srv.Close()
+	for _, role := range []string{"member", "viewer"} {
+		t.Run(role, func(t *testing.T) {
+			t.Parallel()
+			w := newWatchtowerForTest()
+			w.SetSnapshot(cloudQuestionSnapshot("run-9", role))
+			view := drawWatchtower(w, 140, 45)
+			require.Contains(t, view, "Should the fix also cover the refresh route?")
+			if role == "viewer" {
+				require.Contains(t, view, "read-only · you cannot answer")
+			}
 
-	w := newWatchtowerWithHub(t, srv.URL)
-	w.SetSnapshot(cloudQuestionSnapshot("run-4", "member"))
-	msg := answerCloudCard(t, w)
-	w.HandleMsg(msg)
-
-	mu.Lock()
-	defer mu.Unlock()
-	require.Equal(t, "/deca/v1/threads/thread-ask/answer", gotPath,
-		"a waiting card for a thread with an active run answers through the thread route")
-	require.Equal(t, "yes", gotBody["answer"])
-	require.Equal(t, "accept", gotBody["action"])
-	require.False(t, w.sending)
-	require.Equal(t, -1, w.expanded, "the card closes once the run takes the answer")
-	require.Contains(t, w.notice, "Answered")
-	require.Contains(t, w.notice, "test@local.test")
-	require.Contains(t, drawWatchtower(w, 140, 45), "Answered")
-}
-
-func TestWatchtowerAnswersCloudThreadQuestionFromCard(t *testing.T) {
-	t.Parallel()
-	var mu sync.Mutex
-	var gotPath string
-	var gotBody map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		mu.Lock()
-		gotPath = r.URL.Path
-		_ = json.Unmarshal(body, &gotBody)
-		mu.Unlock()
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	defer srv.Close()
-
-	w := newWatchtowerWithHub(t, srv.URL)
-	w.SetSnapshot(cloudQuestionSnapshot("", "member"))
-	msg := answerCloudCard(t, w)
-	w.HandleMsg(msg)
-
-	mu.Lock()
-	defer mu.Unlock()
-	require.Equal(t, "/deca/v1/threads/thread-ask/answer", gotPath,
-		"a question with no run id uses the thread answer route")
-	require.Equal(t, "yes", gotBody["answer"])
-	require.Contains(t, w.notice, "Answered")
-}
-
-func TestWatchtowerReadOnlyQuestionShowsReadOnly(t *testing.T) {
-	t.Parallel()
-	w := newWatchtowerWithHub(t, "http://127.0.0.1:1")
-	w.SetSnapshot(cloudQuestionSnapshot("run-9", "viewer"))
-	view := drawWatchtower(w, 140, 45)
-	require.Contains(t, view, "read-only · you cannot answer")
-
-	selectWatchtowerTitle(t, w, 140, 45, "Cloud asks")
-	action := w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
-	require.Nil(t, action)
-	require.Nil(t, w.form, "a read-only question does not open an answer form")
-	require.Equal(t, -1, w.expanded)
-	require.Contains(t, w.notice, "read-only")
-}
-
-func TestWatchtowerCloudAnswerFailureShowsPlainReason(t *testing.T) {
-	t.Parallel()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-		_, _ = w.Write([]byte(`{"error":"viewer cannot answer"}`))
-	}))
-	defer srv.Close()
-
-	w := newWatchtowerWithHub(t, srv.URL)
-	w.SetSnapshot(cloudQuestionSnapshot("run-7", "member"))
-	msg := answerCloudCard(t, w)
-	w.HandleMsg(msg)
-
-	require.False(t, w.sending)
-	require.Equal(t, -1, w.expanded)
-	require.Contains(t, w.notice, "Could not send the answer")
-	require.Contains(t, w.notice, "read-only")
-	require.NotContains(t, w.notice, "HTTP 403")
-	require.Contains(t, drawWatchtower(w, 140, 45), "read-only · you cannot answer")
+			selectWatchtowerTitle(t, w, 140, 45, "Cloud asks")
+			action := w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
+			openAction, ok := action.(ActionOpenCloudThread)
+			require.True(t, ok, "a waiting cloud card opens the normal chat view")
+			require.Equal(t, "thread-ask", openAction.ThreadID)
+			require.Equal(t, "Cloud asks", openAction.Title)
+		})
+	}
 }
 
 func TestWatchtowerEmptyStateAndLiveTick(t *testing.T) {
