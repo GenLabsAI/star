@@ -1,0 +1,11 @@
+import { chromium } from "/workspace/chats/9b2a92c07d6ee67d9bf2e1a0/.work/paseo/node_modules/playwright/index.mjs";
+const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+page.on("console", (m) => console.log("console:", m.type(), m.text()));
+page.on("pageerror", (e) => console.log("pageerror:", e.message));
+await page.goto("http://127.0.0.1:6810/", { waitUntil: "networkidle" }).catch((e) => console.log("goto", e.message));
+await page.waitForTimeout(4000);
+console.log("URL", page.url());
+console.log((await page.locator("body").innerText()).slice(0, 3000));
+await page.screenshot({ path: "/workspace/chats/9b2a92c07d6ee67d9bf2e1a0/artifacts/threads-list-proof/logs/explore-web.png", fullPage: true });
+await browser.close();

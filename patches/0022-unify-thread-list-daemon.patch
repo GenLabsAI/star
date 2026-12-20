@@ -1,0 +1,984 @@
+diff --git a/packages/app/src/desktop/host.ts b/packages/app/src/desktop/host.ts
+index 1624a8d..619adc6 100644
+--- a/packages/app/src/desktop/host.ts
++++ b/packages/app/src/desktop/host.ts
+@@ -286,7 +286,6 @@ export interface DesktopHostBridge {
+   menu?: DesktopMenuBridge;
+   browser?: DesktopBrowserBridge;
+   startStarCloudSession?: () => Promise<StarCloudSession>;
+-  starTeams?: (request: unknown) => Promise<unknown>;
+ }
+ 
+ declare global {
+diff --git a/packages/app/src/screens/team-thread-screen.tsx b/packages/app/src/screens/team-thread-screen.tsx
+index 03d3e8e..98615ab 100644
+--- a/packages/app/src/screens/team-thread-screen.tsx
++++ b/packages/app/src/screens/team-thread-screen.tsx
+@@ -6,6 +6,7 @@ import ChevronLeft from "lucide-react-native/icons/chevron-left";
+ import { MenuHeader } from "@/components/headers/menu-header";
+ import { Button } from "@/components/ui/button";
+ import { LoadingSpinner } from "@/components/ui/loading-spinner";
++import "@/teams/star-teams-runtime";
+ import {
+   accessFromSnapshot,
+   callStarTeams,
+@@ -147,7 +148,12 @@ export function TeamThreadScreen() {
+   const mayPrompt = canPrompt(access);
+   const mayAnswer = canAnswer(access);
+   const readOnly = isReadOnly(access);
+-  const fallbackTeam = teamId === "shared" ? "Shared with you" : teamId || "Team thread";
++  const fallbackTeam =
++    teamId === "shared"
++      ? "Shared with you"
++      : teamId === "yours"
++        ? "Your thread"
++        : teamId || "Team thread";
+   const teamName = displayName(access.team, fallbackTeam);
+   const role = teamRoleLabel(access.role);
+   const marker = visibilityMarker(threadVisibility(snapshot ?? {}));
+@@ -213,7 +219,7 @@ export function TeamThreadScreen() {
+       <View style={styles.container}>
+         <MenuHeader title="Team thread" />
+         <View style={styles.emptyContainer} testID="team-thread-unavailable">
+-          <Text style={styles.emptyText}>Teams need Star Desktop.</Text>
++          <Text style={styles.emptyText}>Teams need a connected Star host.</Text>
+         </View>
+       </View>
+     );
+diff --git a/packages/app/src/screens/teams-screen.tsx b/packages/app/src/screens/teams-screen.tsx
+index f4d8789..104ddc5 100644
+--- a/packages/app/src/screens/teams-screen.tsx
++++ b/packages/app/src/screens/teams-screen.tsx
+@@ -8,13 +8,16 @@ import { Button } from "@/components/ui/button";
+ import { LoadingSpinner } from "@/components/ui/loading-spinner";
+ import { copyToClipboard } from "@/utils/copy-to-clipboard";
+ import { buildTeamThreadRoute } from "@/utils/host-routes";
++import "@/teams/star-teams-runtime";
+ import {
+   callStarTeams,
+   inviteLinkFor,
+   teamsBridgeAvailable,
+   teamRoleLabel,
++  threadStateWord,
+   visibilityMarker,
+   type AcceptedInvite,
++  type AccountThreadList,
+   type Team,
+   type TeamInvite,
+   type TeamMember,
+@@ -30,7 +33,7 @@ function displayName(value: string | undefined, fallback: string): string {
+ export function TeamsScreen() {
+   const { theme } = useUnistyles();
+   const [teams, setTeams] = useState<Team[]>([]);
+-  const [sharedThreads, setSharedThreads] = useState<TeamThread[]>([]);
++  const [threadList, setThreadList] = useState<AccountThreadList | null>(null);
+   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
+   const [projects, setProjects] = useState<TeamProject[]>([]);
+   const [threads, setThreads] = useState<TeamThread[]>([]);
+@@ -54,20 +57,25 @@ export function TeamsScreen() {
+       return;
+     }
+     setLoading(true);
+-    const [result, sharedResult] = await Promise.all([
++    const [result, listResult] = await Promise.all([
+       callStarTeams<Team[]>({ action: "teams" }),
+-      callStarTeams<TeamThread[]>({ action: "sharedThreads" }),
++      callStarTeams<AccountThreadList>({ action: "threads" }),
+     ]);
+     setLoading(false);
+     if (!result.ok) {
+       setError(result.error);
+       setTeams([]);
+-      setSharedThreads([]);
++      setThreadList(listResult.ok ? listResult.data : null);
+       return;
+     }
+     setError(null);
+     setTeams(result.data ?? []);
+-    setSharedThreads(sharedResult.ok ? (sharedResult.data ?? []) : []);
++    if (!listResult.ok) {
++      setThreadList(null);
++      setError(listResult.error);
++      return;
++    }
++    setThreadList(listResult.data);
+   }, [bridgeReady]);
+ 
+   useEffect(() => {
+@@ -199,7 +207,7 @@ export function TeamsScreen() {
+       <View style={styles.container}>
+         <MenuHeader title="Teams" />
+         <View style={styles.emptyContainer} testID="teams-unavailable">
+-          <Text style={styles.emptyText}>Teams need Star Desktop.</Text>
++          <Text style={styles.emptyText}>Teams need a connected Star host.</Text>
+         </View>
+       </View>
+     );
+@@ -350,8 +358,9 @@ export function TeamsScreen() {
+                       {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`}
+                     </Text>
+                     <Text style={styles.hintText}>
+-                      {displayName(thread.project_key, "Team project")}
+-                      {thread.state ? `  ${thread.state}` : ""}
++                      {displayName(thread.project_key, "Team project")}  {
++                        threadStateWord(thread)
++                      }
+                     </Text>
+                   </Pressable>
+                 ))}
+@@ -360,6 +369,48 @@ export function TeamsScreen() {
+           </View>
+         ) : (
+           <>
++            {threadList
++              ? threadList.sections.map((section) => (
++                  <View key={section.id} testID={`thread-section-${section.id}`}>
++                    <Text style={styles.sectionTitle}>{section.title}</Text>
++                    {section.threads.length === 0 ? (
++                      <Text style={styles.hintText}>No threads here yet.</Text>
++                    ) : (
++                      <View style={styles.card} testID={`thread-list-${section.id}`}>
++                        {section.threads.map((thread) => {
++                          const teamId =
++                            section.id === "team"
++                              ? thread.team_id ?? thread.team_name ?? "team"
++                              : section.id;
++                          const marker =
++                            section.id === "team" || thread.visibility
++                              ? `${visibilityMarker(thread.visibility)} `
++                              : "";
++                          const teamName =
++                            thread.team_name && section.id !== "team" ? `  ${thread.team_name}` : "";
++                          return (
++                            <Pressable
++                              key={thread.id}
++                              onPress={() => router.push(buildTeamThreadRoute(teamId, thread.id))}
++                              style={styles.threadRow}
++                              testID={`account-thread-${thread.id}`}
++                            >
++                              <Text style={styles.threadTitle}>
++                                {`${marker}${displayName(thread.title, "Untitled thread")}`}
++                              </Text>
++                              <Text style={styles.hintText}>
++                                {displayName(thread.project_key, "No project")}
++                                {`  ${threadStateWord(thread)}`}
++                                {teamName}
++                              </Text>
++                            </Pressable>
++                          );
++                        })}
++                      </View>
++                    )}
++                  </View>
++                ))
++              : null}
+             <Text style={styles.sectionTitle}>Your teams</Text>
+             {loading ? (
+               <View style={styles.loadingBox}>
+@@ -387,30 +438,6 @@ export function TeamsScreen() {
+           </>
+         )}
+ 
+-        {!selectedTeam && sharedThreads.length > 0 ? (
+-          <>
+-            <Text style={styles.sectionTitle}>Shared with you</Text>
+-            <View style={styles.card} testID="shared-threads">
+-              {sharedThreads.map((thread) => (
+-                <Pressable
+-                  key={thread.id}
+-                  onPress={() => router.push(buildTeamThreadRoute("shared", thread.id))}
+-                  style={styles.threadRow}
+-                  testID={`shared-thread-${thread.id}`}
+-                >
+-                  <Text style={styles.threadTitle}>
+-                    {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`}
+-                  </Text>
+-                  <Text style={styles.hintText}>
+-                    {displayName(thread.project_key, "Team project")}
+-                    {thread.role ? `  added as ${thread.role}` : ""}
+-                  </Text>
+-                </Pressable>
+-              ))}
+-            </View>
+-          </>
+-        ) : null}
+-
+         {!selectedTeam ? (
+           <>
+             <View style={styles.card}>
+diff --git a/packages/app/src/teams/star-teams-runtime.ts b/packages/app/src/teams/star-teams-runtime.ts
+new file mode 100644
+index 0000000..87d6a45
+--- /dev/null
++++ b/packages/app/src/teams/star-teams-runtime.ts
+@@ -0,0 +1,22 @@
++import { getHostRuntimeStore } from "@/runtime/host-runtime";
++import { setStarTeamsClientResolver, type StarTeamsClient } from "./star-teams";
++
++/**
++ * Finds the active daemon host client that both Star Desktop and the browser
++ * page use. The daemon is the single source of the account thread list.
++ */
++function activeStarTeamsClient(): StarTeamsClient | null {
++  const store = getHostRuntimeStore();
++  const onlineServerId = store.getEarliestOnlineHostServerId();
++  if (onlineServerId) {
++    const client = store.getClient(onlineServerId) as StarTeamsClient | null;
++    if (client) return client;
++  }
++  for (const host of store.getHosts()) {
++    const client = store.getClient(host.serverId) as StarTeamsClient | null;
++    if (client) return client;
++  }
++  return null;
++}
++
++setStarTeamsClientResolver(activeStarTeamsClient);
+diff --git a/packages/app/src/teams/star-teams.test.ts b/packages/app/src/teams/star-teams.test.ts
+index 43e4b6e..4e2bf90 100644
+--- a/packages/app/src/teams/star-teams.test.ts
++++ b/packages/app/src/teams/star-teams.test.ts
+@@ -7,6 +7,8 @@ import {
+   isReadOnly,
+   READ_ONLY_TEAM_THREAD_MESSAGE,
+   threadMessages,
++  threadStateLabel,
++  threadStateWord,
+   threadVisibility,
+   visibilityMarker,
+   type ThreadSnapshot,
+@@ -109,6 +111,18 @@ describe("team helpers", () => {
+     );
+   });
+ 
++  it("uses one set of state words in every client", () => {
++    expect(threadStateLabel("active")).toBe("active");
++    expect(threadStateLabel("waiting")).toBe("waiting for you");
++    expect(threadStateLabel("done")).toBe("done");
++    expect(threadStateLabel("archived")).toBe("archived");
++    expect(threadStateLabel("")).toBe("unknown");
++    expect(threadStateWord({ state: "waiting", state_label: "waiting for you" })).toBe(
++      "waiting for you"
++    );
++    expect(threadStateWord({ state: "done" })).toBe("done");
++  });
++
+   it("marks a thread as team-public or private", () => {
+     expect(visibilityMarker(undefined)).toBe("[team-public]");
+     expect(visibilityMarker("team-public")).toBe("[team-public]");
+diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
+index f2257c7..51c711c 100644
+--- a/packages/app/src/teams/star-teams.ts
++++ b/packages/app/src/teams/star-teams.ts
+@@ -1,5 +1,3 @@
+-import { getDesktopHost } from "@/desktop/host";
+-
+ export const READ_ONLY_TEAM_THREAD_MESSAGE = "You can only read this team thread.";
+ 
+ export interface Team {
+@@ -25,14 +23,50 @@ export interface TeamThread {
+   source?: string;
+   title?: string;
+   state?: string;
++  state_label?: string;
+   created_at?: string;
+   updated_at?: string;
+   last_event_at?: string;
++  last_activity_at?: string;
+   role?: string;
+   permissions?: unknown;
+   visibility?: string;
+   team_id?: string;
+   team_name?: string;
++  section?: AccountThreadSectionId;
++}
++
++export type AccountThreadSectionId = "yours" | "shared" | "team";
++
++export interface AccountThreadSection {
++  id: AccountThreadSectionId;
++  title: string;
++  threads: TeamThread[];
++}
++
++export interface AccountThreadList {
++  sections: AccountThreadSection[];
++}
++
++export function threadStateLabel(state: string | undefined): string {
++  switch ((state ?? "").trim().toLowerCase()) {
++    case "active":
++      return "active";
++    case "waiting":
++      return "waiting for you";
++    case "done":
++      return "done";
++    case "archived":
++      return "archived";
++    case "":
++      return "unknown";
++    default:
++      return (state ?? "").trim();
++  }
++}
++
++export function threadStateWord(thread: Pick<TeamThread, "state" | "state_label">): string {
++  return thread.state_label?.trim() || threadStateLabel(thread.state);
+ }
+ 
+ export interface TeamMember {
+@@ -125,6 +159,7 @@ export type StarTeamsRequest =
+   | { action: "createInvite"; teamId: string; email: string; role?: string }
+   | { action: "acceptInvite"; link: string }
+   | { action: "thread"; threadId: string }
++  | { action: "threads" }
+   | { action: "sharedThreads" }
+   | { action: "prompt"; threadId: string; text: string }
+   | {
+@@ -140,25 +175,57 @@ export type StarTeamsResult<T> =
+   | { ok: true; data: T }
+   | { ok: false; error: string; status?: number };
+ 
++export type StarTeamsClient = {
++  runStarTeamsRequest?: (request: unknown) => Promise<unknown>;
++};
++
++type StarTeamsClientResolver = () => StarTeamsClient | null;
++
++let clientResolver: StarTeamsClientResolver | null = null;
++
++export function setStarTeamsClientResolver(resolver: StarTeamsClientResolver): void {
++  clientResolver = resolver;
++}
++
++function connectedStarClient(): StarTeamsClient | null {
++  return clientResolver ? clientResolver() : null;
++}
++
++function wait(ms: number): Promise<void> {
++  return new Promise((resolve) => setTimeout(resolve, ms));
++}
++
+ export function teamsBridgeAvailable(): boolean {
+-  return typeof getDesktopHost()?.starTeams === "function";
++  return typeof document !== "undefined" || typeof window !== "undefined";
+ }
+ 
++/**
++ * Both Star Desktop and the browser page ask their daemon for the same
++ * GenlabsAPI-backed list. Neither client builds its own copy from
++ * separate calls.
++ */
+ export async function callStarTeams<T>(request: StarTeamsRequest): Promise<StarTeamsResult<T>> {
+-  const bridge = getDesktopHost()?.starTeams;
+-  if (!bridge) {
+-    return { ok: false, error: "Teams need Star Desktop." };
++  let client = connectedStarClient();
++  for (let attempt = 0; !client && clientResolver && attempt < 25; attempt += 1) {
++    await wait(200);
++    client = connectedStarClient();
+   }
+-  try {
+-    const result = (await bridge(request)) as StarTeamsResult<T> | undefined;
+-    if (!result || typeof result !== "object") {
+-      return { ok: false, error: "Star Desktop returned no team response." };
++  if (client && typeof client.runStarTeamsRequest === "function") {
++    try {
++      const result = (await client.runStarTeamsRequest(request)) as StarTeamsResult<T> | undefined;
++      if (!result || typeof result !== "object") {
++        return { ok: false, error: "The host returned no thread response." };
++      }
++      return result;
++    } catch (error) {
++      const message = error instanceof Error ? error.message : String(error);
++      return { ok: false, error: message || "Thread request failed." };
+     }
+-    return result;
+-  } catch (error) {
+-    const message = error instanceof Error ? error.message : String(error);
+-    return { ok: false, error: message || "Team request failed." };
+   }
++  if (client) {
++    return { ok: false, error: "Update the host to open Star threads." };
++  }
++  return { ok: false, error: "Teams need a connected Star host." };
+ }
+ 
+ export function normalizePermissions(value: unknown): string[] {
+diff --git a/packages/app/src/teams/use-team-sessions.ts b/packages/app/src/teams/use-team-sessions.ts
+index 114253c..dced994 100644
+--- a/packages/app/src/teams/use-team-sessions.ts
++++ b/packages/app/src/teams/use-team-sessions.ts
+@@ -1,7 +1,13 @@
+ import { useCallback, useEffect, useState } from "react";
+ import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
+ import { TURN_LIVENESS_IDLE } from "@/timeline/turn-liveness";
+-import { callStarTeams, teamsBridgeAvailable, type TeamThread } from "./star-teams";
++import "./star-teams-runtime";
++import {
++  callStarTeams,
++  teamsBridgeAvailable,
++  type AccountThreadList,
++  type TeamThread,
++} from "./star-teams";
+ 
+ export const TEAM_NAME_LABEL = "star.team.name";
+ export const TEAM_ID_LABEL = "star.team.team-id";
+@@ -63,50 +69,32 @@ export function useTeamSessions(): { agents: AggregatedAgent[]; refresh: () => v
+     if (!teamsBridgeAvailable()) return;
+     let cancelled = false;
+     const load = async () => {
+-      const teamsResult = await callStarTeams<Array<{ id: string; name?: string; role?: string }>>({
+-        action: "teams",
+-      });
+-      if (cancelled || !teamsResult.ok) return;
++      const listResult = await callStarTeams<AccountThreadList>({ action: "threads" });
++      if (cancelled || !listResult.ok) return;
+       const rows: AggregatedAgent[] = [];
+       const seenThreadIds = new Set<string>();
+-      for (const team of teamsResult.data ?? []) {
+-        const teamName = (team.name ?? "").trim() || team.id;
+-        const threadsResult = await callStarTeams<TeamThread[]>({
+-          action: "teamThreads",
+-          teamId: team.id,
+-        });
+-        if (cancelled) return;
+-        if (!threadsResult.ok) continue;
+-        for (const thread of threadsResult.data ?? []) {
+-          seenThreadIds.add(thread.id);
+-          rows.push(
+-            teamThreadAgent({
+-              teamId: team.id,
+-              teamName,
+-              role: team.role,
+-              thread: { ...thread, team_name: thread.team_name ?? teamName },
+-            })
+-          );
+-        }
+-      }
+-      const sharedResult = await callStarTeams<TeamThread[]>({ action: "sharedThreads" });
+-      if (cancelled) return;
+-      if (sharedResult.ok) {
+-        for (const thread of sharedResult.data ?? []) {
++      for (const section of listResult.data?.sections ?? []) {
++        if (section.id === "yours") continue;
++        for (const thread of section.threads ?? []) {
+           if (seenThreadIds.has(thread.id)) continue;
+           seenThreadIds.add(thread.id);
++          const teamId =
++            section.id === "team" ? thread.team_id ?? thread.team_name ?? "team" : "shared";
++          const teamName =
++            section.id === "team"
++              ? (thread.team_name ?? "").trim() || section.title
++              : "Shared with you";
+           rows.push(
+             teamThreadAgent({
+-              teamId: "shared",
+-              teamName: "Shared with you",
++              teamId,
++              teamName,
+               role: thread.role,
+-              thread: { ...thread, team_name: "Shared with you" },
++              thread: { ...thread, team_name: teamName },
+             })
+           );
+         }
+       }
+       if (cancelled) return;
+-      rows.sort((a, b) => b.lastActivityAt.getTime() - a.lastActivityAt.getTime());
+       setAgents(rows);
+     };
+     void load().catch(() => undefined);
+diff --git a/packages/client/src/daemon-client-core.ts b/packages/client/src/daemon-client-core.ts
+index 7d755b9..0b6d014 100644
+--- a/packages/client/src/daemon-client-core.ts
++++ b/packages/client/src/daemon-client-core.ts
+@@ -6915,6 +6915,19 @@ export class DaemonClientCore {
+     });
+   }
+ 
++  /** Runs a Star account thread or team request on the daemon host. */
++  async runStarTeamsRequest(request: unknown): Promise<unknown> {
++    const payload = await this.sendCorrelatedSessionRequest({
++      message: {
++        type: "star_threads.request",
++        request: (request ?? {}) as Record<string, unknown>,
++      },
++      responseType: "star_threads.response",
++      timeout: 60_000,
++    });
++    return payload.result;
++  }
++
+   async reloadDaemonConfig(requestId?: string): Promise<DaemonConfigReloadResponse["payload"]> {
+     this.requireDaemonConfigReloadSupport();
+     return this.sendNamespacedCorrelatedSessionRequest({
+diff --git a/packages/desktop/src/main.ts b/packages/desktop/src/main.ts
+index 711afe2..3155b14 100644
+--- a/packages/desktop/src/main.ts
++++ b/packages/desktop/src/main.ts
+@@ -10,7 +10,6 @@ log.initialize({ spyRendererConsole: true });
+ import { inheritLoginShellEnv } from "./login-shell-env.js";
+ 
+ import { startStarCloudSession } from "./features/star-cloud.js";
+-import { runStarTeamsRequest } from "./features/star-teams.js";
+ import { createBrowserProfileCatalog } from "./features/browser-profile-catalog.js";
+ import path from "node:path";
+ import { randomBytes, randomUUID } from "node:crypto";
+@@ -441,7 +440,6 @@ if (PASEO_DEBUG) {
+ // The renderer pulls the pending path on mount via IPC — this avoids
+ // a race where the push event arrives before React registers its listener.
+ ipcMain.handle("paseo:star-cloud-session", () => startStarCloudSession());
+-ipcMain.handle("paseo:star-teams", (_event, request: unknown) => runStarTeamsRequest(request));
+ 
+ ipcMain.handle("paseo:get-pending-open-project", (event) => {
+   const webContentsId = event.sender.id;
+diff --git a/packages/desktop/src/preload.ts b/packages/desktop/src/preload.ts
+index 9b28c6e..fa93908 100644
+--- a/packages/desktop/src/preload.ts
++++ b/packages/desktop/src/preload.ts
+@@ -50,7 +50,6 @@ contextBridge.exposeInMainWorld("paseoDesktop", {
+   // Star's cloud session: the renderer never spawns a process itself, and the
+   // desktop main process is the only place that can find the Star CLI.
+   startStarCloudSession: () => ipcRenderer.invoke("paseo:star-cloud-session"),
+-  starTeams: (request: unknown) => ipcRenderer.invoke("paseo:star-teams", request),
+   getPendingOpenProject: () =>
+     ipcRenderer.invoke("paseo:get-pending-open-project") as Promise<string | null>,
+   agentNavigation: {
+diff --git a/packages/protocol/src/messages.ts b/packages/protocol/src/messages.ts
+index ea8d336..4da1a3e 100644
+--- a/packages/protocol/src/messages.ts
++++ b/packages/protocol/src/messages.ts
+@@ -2226,6 +2226,12 @@ export const DaemonUpdateRequestMessageSchema = z.object({
+   requestId: z.string(),
+ });
+ 
++export const StarThreadsRequestMessageSchema = z.object({
++  type: z.literal("star_threads.request"),
++  requestId: z.string(),
++  request: z.record(z.string(), z.unknown()),
++});
++
+ export const AgentTimelineCursorSchema = z.object({
+   epoch: z.string(),
+   seq: z.number().int().nonnegative(),
+@@ -3965,6 +3971,7 @@ export const SessionInboundMessageSchema = z.discriminatedUnion("type", [
+   ShutdownServerRequestMessageSchema,
+   RestartServerRequestMessageSchema,
+   DaemonUpdateRequestMessageSchema,
++  StarThreadsRequestMessageSchema,
+   FetchAgentTimelineRequestMessageSchema,
+   AgentTimelineSearchRequestMessageSchema,
+   AgentTimelineListPromptsRequestMessageSchema,
+@@ -7912,6 +7919,16 @@ export const DaemonUpdateResponseSchema = z.object({
+ 
+ export type DaemonUpdateResponse = z.infer<typeof DaemonUpdateResponseSchema>;
+ 
++export const StarThreadsResponseSchema = z.object({
++  type: z.literal("star_threads.response"),
++  payload: z.object({
++    requestId: z.string(),
++    result: z.unknown(),
++  }),
++});
++
++export type StarThreadsResponse = z.infer<typeof StarThreadsResponseSchema>;
++
+ export const DaemonUpdateProgressMessageSchema = z.object({
+   type: z.literal("daemon.update.progress"),
+   payload: z.object({
+@@ -8538,6 +8555,7 @@ export const SessionOutboundMessageSchema = z.discriminatedUnion("type", [
+   LoopStopResponseSchema,
+   DaemonUpdateProgressMessageSchema,
+   DaemonUpdateResponseSchema,
++  StarThreadsResponseSchema,
+ ]);
+ 
+ export type SessionOutboundMessage = z.infer<typeof SessionOutboundMessageSchema>;
+diff --git a/packages/server/src/server/authorization/operation-permissions.ts b/packages/server/src/server/authorization/operation-permissions.ts
+index 5066465..7b0ad62 100644
+--- a/packages/server/src/server/authorization/operation-permissions.ts
++++ b/packages/server/src/server/authorization/operation-permissions.ts
+@@ -99,6 +99,7 @@ const INBOUND_PERMISSION = {
+   "daemon.get_status.request": "daemon.read",
+   "daemon.tailscale.set.request": "daemon.manage",
+   "daemon.update.request": "daemon.manage",
++  "star_threads.request": "daemon.read",
+   delete_agent_request: "workspace.write",
+   "diagnostics.request": "daemon.read",
+   dictation_stream_cancel: "workspace.write",
+@@ -373,6 +374,7 @@ const OUTBOUND_PERMISSION = {
+   "daemon.tailscale.set.response": "daemon.manage",
+   "daemon.update.progress": "daemon.manage",
+   "daemon.update.response": "daemon.manage",
++  "star_threads.response": "daemon.read",
+   "diagnostics.response": "daemon.read",
+   dictation_stream_ack: "workspace.write",
+   dictation_stream_error: "workspace.write",
+diff --git a/packages/server/src/server/session.ts b/packages/server/src/server/session.ts
+index f03dd80..f115047 100644
+--- a/packages/server/src/server/session.ts
++++ b/packages/server/src/server/session.ts
+@@ -16,6 +16,7 @@ import {
+ import type { WorkspaceBaseBranchSetRequest } from "@getpaseo/protocol/messages";
+ 
+ import { searchTimeline } from "./agent/chat-search/index.js";
++import { runStarTeamsRequest } from "./star-threads/star-teams.js";
+ import type { BrowserToolsBroker } from "./browser-tools/broker.js";
+ import { BrowserAutomationHostCapabilitySchema } from "@getpaseo/protocol/browser-automation/capabilities";
+ import type {
+@@ -3622,6 +3623,13 @@ export class Session {
+     source?: object,
+   ): Promise<void> | undefined {
+     switch (msg.type) {
++      case "star_threads.request":
++        return runStarTeamsRequest(msg.request).then((result) => {
++          this.emit({
++            type: "star_threads.response",
++            payload: { requestId: msg.requestId, result },
++          });
++        });
+       case "daemon.get_status.request":
+         return this.daemonSession.handleGetStatusRequest(
+           msg,
+diff --git a/packages/desktop/src/features/star-teams.test.ts b/packages/server/src/server/star-threads/star-teams.test.ts
+similarity index 74%
+rename from packages/desktop/src/features/star-teams.test.ts
+rename to packages/server/src/server/star-threads/star-teams.test.ts
+index 15854c1..8ee76b1 100644
+--- a/packages/desktop/src/features/star-teams.test.ts
++++ b/packages/server/src/server/star-threads/star-teams.test.ts
+@@ -242,4 +242,112 @@ describe("runStarTeamsRequest", () => {
+       ]);
+     }
+   });
++
++  it("builds one fixed section list with plain state words and last-activity order", async () => {
++    await startFakeApi((req, res) => {
++      if (req.url === "/deca/v1/teams") {
++        sendJson(res, 200, { teams: [{ id: "team-1", name: "Acme", role: "viewer" }] });
++      } else if (req.url === "/deca/v1/teams/team-1/threads") {
++        sendJson(res, 200, {
++          threads: [
++            {
++              id: "thread-team",
++              title: "Team only",
++              team_id: "team-1",
++              team_name: "Acme",
++              team_role: "viewer",
++              visibility: "private",
++              permissions: { can_prompt: false, can_answer: false },
++            },
++            {
++              id: "thread-own-team",
++              title: "My team thread",
++              team_id: "team-1",
++              team_name: "Acme",
++              visibility: "team-public",
++            },
++          ],
++        });
++      } else if (req.url === "/deca/v1/threads?limit=100") {
++        sendJson(res, 200, {
++          threads: [
++            {
++              id: "thread-old",
++              title: "Older own thread",
++              state: "done",
++              role: "owner",
++              last_event_at: "2026-01-01T10:00:00Z",
++            },
++            {
++              id: "thread-new",
++              title: "Newer own thread",
++              state: "waiting",
++              role: "owner",
++              last_event_at: "2026-01-02T10:00:00Z",
++            },
++            {
++              id: "thread-own-team",
++              title: "My team thread",
++              state: "active",
++              role: "owner",
++              last_event_at: "2026-01-03T10:00:00Z",
++            },
++            {
++              id: "thread-team",
++              title: "Team only",
++              state: "",
++              updated_at: "2026-01-04T10:00:00Z",
++            },
++            {
++              id: "thread-shared",
++              title: "Shared note",
++              state: "archived",
++              role: "prompt",
++              last_event_at: "2026-01-05T10:00:00Z",
++              visibility: "private",
++            },
++          ],
++        });
++      } else {
++        sendJson(res, 404, { error: "not found" });
++      }
++    });
++    const result = await runStarTeamsRequest({ action: "threads" });
++    expect(result.ok).toBe(true);
++    if (!result.ok) return;
++    const list = result.data as {
++      sections: Array<{ id: string; title: string; threads: Array<Record<string, unknown>> }>;
++    };
++    expect(list.sections.map((section) => section.title)).toEqual([
++      "Your threads",
++      "Shared with you",
++      "Team threads",
++    ]);
++    const [yours, shared, team] = list.sections;
++    expect(yours.threads.map((thread) => thread.id)).toEqual([
++      "thread-own-team",
++      "thread-new",
++      "thread-old",
++    ]);
++    expect(yours.threads.map((thread) => thread.state_label)).toEqual([
++      "active",
++      "waiting for you",
++      "done",
++    ]);
++    expect(shared.threads.map((thread) => thread.id)).toEqual(["thread-shared"]);
++    expect(shared.threads[0]).toMatchObject({
++      state_label: "archived",
++      role: "prompt",
++      visibility: "private",
++    });
++    expect(team.threads.map((thread) => thread.id)).toEqual(["thread-team"]);
++    expect(team.threads[0]).toMatchObject({
++      state_label: "unknown",
++      team_id: "team-1",
++      team_name: "Acme",
++      role: "viewer",
++      visibility: "private",
++      permissions: { can_prompt: false, can_answer: false },
++    });
++  });
+ });
+diff --git a/packages/desktop/src/features/star-teams.ts b/packages/server/src/server/star-threads/star-teams.ts
+similarity index 76%
+rename from packages/desktop/src/features/star-teams.ts
+rename to packages/server/src/server/star-threads/star-teams.ts
+index 24e5a7c..6965be4 100644
+--- a/packages/desktop/src/features/star-teams.ts
++++ b/packages/server/src/server/star-threads/star-teams.ts
+@@ -17,6 +17,77 @@ const TEAMS_ROUTE = "/deca/v1/teams";
+ const THREADS_ROUTE = "/deca/v1/threads";
+ const SIGNED_OUT_MESSAGE = "Teams need a sign-in: run `star login`, or set DECA_API_KEY";
+ 
++export type AccountThreadSectionId = "yours" | "shared" | "team";
++
++export interface AccountThread {
++  id: string;
++  section: AccountThreadSectionId;
++  title: string;
++  project_key: string;
++  source: string;
++  state: string;
++  state_label: string;
++  created_at?: string;
++  updated_at?: string;
++  last_event_at?: string;
++  last_activity_at: string;
++  role?: string;
++  permissions?: unknown;
++  visibility?: string;
++  team_id?: string;
++  team_name?: string;
++}
++
++export interface AccountThreadSection {
++  id: AccountThreadSectionId;
++  title: string;
++  threads: AccountThread[];
++}
++
++export interface AccountThreadList {
++  sections: AccountThreadSection[];
++}
++
++// One set of words for every client. The API's thread states stay stable
++// while the words a person reads stay plain and identical in every app.
++export function threadStateLabel(state: string | undefined): string {
++  switch ((state ?? "").trim().toLowerCase()) {
++    case "active":
++      return "active";
++    case "waiting":
++      return "waiting for you";
++    case "done":
++      return "done";
++    case "archived":
++      return "archived";
++    case "":
++      return "unknown";
++    default:
++      return (state ?? "").trim();
++  }
++}
++
++function visibilityWord(value: unknown, fallback: string): string {
++  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
++  if (text === "private") return "private";
++  if (text === "public" || text === "team-public") return "team-public";
++  return fallback;
++}
++
++function activityTime(row: AccountThread): number {
++  const parsed = Date.parse(row.last_activity_at);
++  return Number.isNaN(parsed) ? 0 : parsed;
++}
++
++function sortAccountThreads(rows: AccountThread[]): AccountThread[] {
++  return [...rows].sort((left, right) => {
++    const delta = activityTime(right) - activityTime(left);
++    if (delta !== 0) return delta;
++    if (left.id === right.id) return 0;
++    return left.id < right.id ? -1 : 1;
++  });
++}
++
+ function configDirCandidates(): string[] {
+   const dirs: string[] = [];
+   const crushGlobal = process.env.CRUSH_GLOBAL_CONFIG?.trim();
+@@ -69,7 +140,7 @@ async function requestJson(
+   forbiddenMessage = "You do not have access to this."
+ ): Promise<{ status: number; bodyText: string; parsed: unknown }> {
+   const creds = resolveCredentials();
+-  const headers: Record<string, string> = { "User-Agent": "star-desktop-teams" };
++  const headers: Record<string, string> = { "User-Agent": "star-daemon-threads" };
+   if (payload !== undefined) headers["Content-Type"] = "application/json";
+   if (creds.sessionID) headers.Cookie = `sessionid=${creds.sessionID}`;
+   if (creds.apiKey) headers.Authorization = `Bearer ${creds.apiKey}`;
+@@ -272,6 +343,126 @@ export async function runStarTeamsRequest(raw: unknown): Promise<StarTeamsResult
+         data: Array.isArray(parsed.projects) ? parsed.projects : [],
+       };
+     }
++    case "threads": {
++      const [teamsResult, threadsResult] = await Promise.all([
++        call<Record<string, unknown>>("GET", TEAMS_ROUTE, "You cannot see this account's teams."),
++        call<Record<string, unknown>>(
++          "GET",
++          `${THREADS_ROUTE}?limit=100`,
++          "You cannot see these threads."
++        ),
++      ]);
++      if (!threadsResult.ok) return threadsResult;
++      const teams = teamsResult.ok
++        ? Array.isArray(teamsResult.data)
++          ? teamsResult.data
++          : Array.isArray(teamsResult.data.teams)
++            ? teamsResult.data.teams
++            : []
++        : [];
++      const teamMeta = new Map<
++        string,
++        {
++          team_id: string;
++          team_name: string;
++          visibility: string;
++          role?: string;
++          permissions?: unknown;
++        }
++      >();
++      await Promise.all(
++        teams.map(async (item) => {
++          if (!item || typeof item !== "object") return;
++          const team = item as Record<string, unknown>;
++          const teamId = String(team.id ?? "").trim();
++          if (!teamId) return;
++          const teamName = String(team.name ?? "").trim() || teamId;
++          const teamRole = typeof team.role === "string" ? team.role.trim() : undefined;
++          const result = await call<Record<string, unknown>>(
++            "GET",
++            `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/threads`,
++            "You cannot see this team's threads."
++          );
++          if (!result.ok) return;
++          const rows = Array.isArray(result.data.threads) ? result.data.threads : [];
++          for (const row of rows) {
++            if (!row || typeof row !== "object") continue;
++            const record = row as Record<string, unknown>;
++            const id = String(record.id ?? "").trim();
++            if (!id) continue;
++            const rowRole =
++              typeof record.team_role === "string"
++                ? record.team_role
++                : typeof record.role === "string"
++                  ? record.role
++                  : teamRole;
++            teamMeta.set(id, {
++              team_id: String(record.team_id ?? teamId),
++              team_name: String(record.team_name ?? "").trim() || teamName,
++              visibility: visibilityWord(record.visibility, "team-public"),
++              role: rowRole,
++              permissions: record.permissions,
++            });
++          }
++        })
++      );
++
++      const list = Array.isArray(threadsResult.data.threads) ? threadsResult.data.threads : [];
++      const rows: AccountThread[] = [];
++      for (const item of list) {
++        if (!item || typeof item !== "object") continue;
++        const record = item as Record<string, unknown>;
++        const id = String(record.id ?? "").trim();
++        if (!id) continue;
++        const role = typeof record.role === "string" ? record.role.trim() : "";
++        const meta = teamMeta.get(id);
++        const section: AccountThreadSectionId =
++          role.toLowerCase() === "owner" ? "yours" : meta ? "team" : "shared";
++        const state = String(record.state ?? "").trim();
++        const createdAt = typeof record.created_at === "string" ? record.created_at : undefined;
++        const updatedAt = typeof record.updated_at === "string" ? record.updated_at : undefined;
++        const lastEventAt =
++          typeof record.last_event_at === "string" ? record.last_event_at : undefined;
++        const title = String(record.title ?? "").trim();
++        rows.push({
++          id,
++          section,
++          title: title || "Untitled thread",
++          project_key: String(record.project_key ?? ""),
++          source: String(record.source ?? ""),
++          state,
++          state_label: threadStateLabel(state),
++          ...(createdAt ? { created_at: createdAt } : {}),
++          ...(updatedAt ? { updated_at: updatedAt } : {}),
++          ...(lastEventAt ? { last_event_at: lastEventAt } : {}),
++          last_activity_at: lastEventAt ?? updatedAt ?? createdAt ?? "",
++          ...(role ? { role: meta?.role ?? role } : meta?.role ? { role: meta.role } : {}),
++          ...(meta?.permissions !== undefined
++            ? { permissions: meta.permissions }
++            : record.permissions !== undefined
++              ? { permissions: record.permissions }
++              : {}),
++          ...(section === "team"
++            ? { visibility: meta?.visibility ?? visibilityWord(record.visibility, "team-public") }
++            : meta
++              ? { visibility: meta.visibility }
++              : record.visibility !== undefined
++                ? { visibility: visibilityWord(record.visibility, "") }
++                : {}),
++          ...(meta ? { team_id: meta.team_id, team_name: meta.team_name } : {}),
++        });
++      }
++      const sections: AccountThreadSection[] = [
++        { id: "yours", title: "Your threads" },
++        { id: "shared", title: "Shared with you" },
++        { id: "team", title: "Team threads" },
++      ].map((definition) => ({
++        ...definition,
++        id: definition.id as AccountThreadSectionId,
++        threads: sortAccountThreads(rows.filter((row) => row.section === definition.id)),
++      }));
++      return { ok: true, data: { sections } };
++    }
+     case "teamThreads": {
+       const teamId = typeof request.teamId === "string" ? request.teamId.trim() : "";
+       if (!teamId) return { ok: false, error: "A team id is needed." };
