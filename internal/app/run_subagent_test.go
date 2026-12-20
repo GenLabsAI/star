@@ -47,7 +47,7 @@ func TestRunNonInteractiveOffersBlockingDelegation(t *testing.T) {
 	app := newRunTestApp(t, provider.URL)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	require.NoError(t, app.RunNonInteractive(ctx, io.Discard, "go", "", "", "", true, "", false))
+	require.NoError(t, app.RunNonInteractive(ctx, io.Discard, "go", "", "", "", true, "", false, nil))
 	require.True(t, sawBlocking.Load(), "the headless run never offered blocking delegation")
 	require.False(t, sawDetached.Load(), "the headless run offered detached delegation")
 }
@@ -104,7 +104,7 @@ func TestRunNonInteractiveApprovesSubAgentTools(t *testing.T) {
 	requests := app.Permissions.Subscribe(ctx)
 	done := make(chan error, 1)
 	go func() {
-		done <- app.RunNonInteractive(ctx, io.Discard, "go", "", "", "", true, "", false)
+		done <- app.RunNonInteractive(ctx, io.Discard, "go", "", "", "", true, "", false, nil)
 	}()
 
 	select {
