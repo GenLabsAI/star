@@ -243,10 +243,10 @@ index 2c77857..ca2ce01 100644
            onRefresh={handleRefresh}
 diff --git a/packages/app/src/screens/team-thread-screen.tsx b/packages/app/src/screens/team-thread-screen.tsx
 new file mode 100644
-index 0000000..986b29f
+index 0000000..03d3e8e
 --- /dev/null
 +++ b/packages/app/src/screens/team-thread-screen.tsx
-@@ -0,0 +1,499 @@
+@@ -0,0 +1,568 @@
 +import { useCallback, useEffect, useMemo, useState } from "react";
 +import { router, useLocalSearchParams } from "expo-router";
 +import { ScrollView, Text, TextInput, View } from "react-native";
@@ -267,6 +267,8 @@ index 0000000..986b29f
 +  threadMessages,
 +  threadVisibility,
 +  visibilityMarker,
++  type PendingQuestion,
++  type QuestionOption,
 +  type ThreadMessage,
 +  type ThreadRun,
 +  type ThreadSnapshot,
@@ -345,30 +347,41 @@ index 0000000..986b29f
 +  const [sending, setSending] = useState<"prompt" | "answer" | null>(null);
 +  const bridgeReady = teamsBridgeAvailable();
 +
-+  const load = useCallback(async () => {
-+    if (!bridgeReady) {
-+      setLoading(false);
-+      return;
-+    }
-+    if (!threadId) {
-+      setError("A team thread id is needed.");
-+      setLoading(false);
-+      return;
-+    }
-+    setLoading(true);
-+    const result = await callStarTeams<ThreadSnapshot>({ action: "thread", threadId });
-+    setLoading(false);
-+    if (!result.ok) {
-+      setError(result.error);
-+      return;
-+    }
-+    setError(null);
-+    setSnapshot(result.data ?? {});
-+  }, [bridgeReady, threadId]);
++  const load = useCallback(
++    async (showSpinner = true) => {
++      if (!bridgeReady) {
++        setLoading(false);
++        return;
++      }
++      if (!threadId) {
++        setError("A team thread id is needed.");
++        setLoading(false);
++        return;
++      }
++      if (showSpinner) setLoading(true);
++      const result = await callStarTeams<ThreadSnapshot>({ action: "thread", threadId });
++      if (showSpinner) setLoading(false);
++      if (!result.ok) {
++        if (showSpinner) setError(result.error);
++        return;
++      }
++      setError(null);
++      setSnapshot(result.data ?? {});
++    },
++    [bridgeReady, threadId]
++  );
 +
 +  useEffect(() => {
-+    void load();
++    void load(true);
 +  }, [load]);
++
++  useEffect(() => {
++    if (!bridgeReady || !threadId || error) return;
++    const timer = setInterval(() => {
++      void load(false);
++    }, 2500);
++    return () => clearInterval(timer);
++  }, [bridgeReady, error, load, threadId]);
 +
 +  const access = useMemo(
 +    () => accessFromSnapshot(snapshot ?? {}),
@@ -376,54 +389,72 @@ index 0000000..986b29f
 +  );
 +  const messages = useMemo(() => threadMessages(snapshot?.events), [snapshot]);
 +  const waiting = useMemo(() => waitingRuns(snapshot?.runs), [snapshot]);
++  const pending: PendingQuestion | null = snapshot?.pending_question ?? snapshot?.question ?? null;
++  const pendingOptions: QuestionOption[] = Array.isArray(pending?.options) ? pending.options : [];
++  const showFreeTextAnswer = pendingOptions.length === 0 || pending?.allow_free_text === true;
++  const hasSnapshot = snapshot !== null;
 +  const mayPrompt = canPrompt(access);
 +  const mayAnswer = canAnswer(access);
 +  const readOnly = isReadOnly(access);
-+  const teamName = displayName(access.team, teamId || "Team thread");
++  const fallbackTeam = teamId === "shared" ? "Shared with you" : teamId || "Team thread";
++  const teamName = displayName(access.team, fallbackTeam);
 +  const role = teamRoleLabel(access.role);
 +  const marker = visibilityMarker(threadVisibility(snapshot ?? {}));
 +  const title = displayName(snapshot?.thread?.title, "Team thread");
 +
-+  const nextSequence = (snapshot?.last_sequence ?? 0) + 1;
++  const sendPrompt = useCallback(async () => {
++    const text = promptText.trim();
++    if (!text) {
++      setError("Write a message first.");
++      return;
++    }
++    if (readOnly || !mayPrompt) {
++      setError(READ_ONLY_TEAM_THREAD_MESSAGE);
++      return;
++    }
++    setSending("prompt");
++    setError(null);
++    const result = await callStarTeams({ action: "prompt", threadId, text });
++    setSending(null);
++    if (!result.ok) {
++      setError(result.error);
++      return;
++    }
++    setPromptText("");
++    await load(false);
++  }, [load, mayPrompt, promptText, readOnly, threadId]);
 +
-+  const send = useCallback(
-+    async (mode: "prompt" | "answer") => {
-+      const text = mode === "prompt" ? promptText.trim() : answerText.trim();
-+      if (!text) {
-+        setError("Write a message first.");
++  const sendAnswer = useCallback(
++    async (option?: QuestionOption) => {
++      const questionId = pending?.id;
++      const text = option ? option.label : answerText.trim();
++      if (!option && !text) {
++        setError("Write an answer first.");
 +        return;
 +      }
-+      if (readOnly) {
++      if (readOnly || !mayAnswer) {
 +        setError(READ_ONLY_TEAM_THREAD_MESSAGE);
 +        return;
 +      }
-+      if (mode === "prompt" && !mayPrompt) {
-+        setError(READ_ONLY_TEAM_THREAD_MESSAGE);
-+        return;
-+      }
-+      if (mode === "answer" && !mayAnswer) {
-+        setError(READ_ONLY_TEAM_THREAD_MESSAGE);
-+        return;
-+      }
-+      setSending(mode);
++      setSending("answer");
 +      setError(null);
 +      const result = await callStarTeams({
-+        action: mode,
++        action: "answer",
 +        threadId,
 +        text,
-+        sequence: nextSequence,
++        questionId,
++        optionId: option?.id,
 +      });
 +      setSending(null);
 +      if (!result.ok) {
 +        setError(result.error);
-+        if (result.status === 409) await load();
++        await load(false);
 +        return;
 +      }
-+      if (mode === "prompt") setPromptText("");
-+      else setAnswerText("");
-+      await load();
++      setAnswerText("");
++      await load(false);
 +    },
-+    [answerText, load, mayAnswer, mayPrompt, nextSequence, promptText, readOnly, threadId]
++    [answerText, load, mayAnswer, pending?.id, readOnly, threadId]
 +  );
 +
 +  if (!bridgeReady) {
@@ -456,17 +487,19 @@ index 0000000..986b29f
 +          </Button>
 +        }
 +      />
-+      <View style={styles.identityBar} testID="team-thread-identity">
-+        <Text style={styles.teamName} testID="team-thread-team-name">
-+          {teamName}
-+        </Text>
-+        <Text style={styles.roleText} testID="team-thread-visibility">
-+          {marker}
-+        </Text>
-+        <Text style={styles.roleText} testID="team-thread-role">
-+          Your role: {role}
-+        </Text>
-+      </View>
++      {hasSnapshot ? (
++        <View style={styles.identityBar} testID="team-thread-identity">
++          <Text style={styles.teamName} testID="team-thread-team-name">
++            {teamName}
++          </Text>
++          <Text style={styles.roleText} testID="team-thread-visibility">
++            {marker}
++          </Text>
++          <Text style={styles.roleText} testID="team-thread-role">
++            Your role: {role}
++          </Text>
++        </View>
++      ) : null}
 +
 +      {error ? (
 +        <View style={styles.errorBox} testID="team-thread-error">
@@ -474,12 +507,13 @@ index 0000000..986b29f
 +        </View>
 +      ) : null}
 +
-+      {readOnly ? (
++      {hasSnapshot && readOnly ? (
 +        <View style={styles.readOnlyBox} testID="team-thread-read-only">
 +          <Text style={styles.readOnlyText}>{READ_ONLY_TEAM_THREAD_MESSAGE}</Text>
 +        </View>
 +      ) : null}
 +
++      {hasSnapshot ? (
 +      <ScrollView
 +        style={styles.scroll}
 +        contentContainerStyle={styles.messages}
@@ -500,10 +534,14 @@ index 0000000..986b29f
 +            />
 +          ))
 +        )}
-+        {waiting.length > 0 ? (
++        {waiting.length > 0 || pending ? (
 +          <View style={styles.waitingBox} testID="team-thread-waiting">
 +            <Text style={styles.waitingTitle}>A run is waiting on a person</Text>
-+            {waiting.map((run) => (
++            {pending?.text ? (
++              <Text style={styles.questionText} testID="team-thread-question-text">
++                {pending.text}
++              </Text>
++            ) : waiting.map((run) => (
 +              <Text key={run.id} style={styles.hintText}>
 +                Run {run.id}: {runStateLabel(run.state)}
 +              </Text>
@@ -511,32 +549,51 @@ index 0000000..986b29f
 +          </View>
 +        ) : null}
 +      </ScrollView>
++      ) : null}
 +
-+      {!readOnly && mayAnswer && waiting.length > 0 ? (
++      {hasSnapshot && !readOnly && mayAnswer && pending ? (
 +        <View style={styles.composer} testID="team-thread-answer-composer">
 +          <Text style={styles.composerLabel}>Answer the waiting run</Text>
-+          <View style={styles.composerRow}>
-+            <TextInput
-+              style={styles.input}
-+              value={answerText}
-+              onChangeText={setAnswerText}
-+              placeholder="Write an answer"
-+              placeholderTextColor={theme.colors.foregroundMuted}
-+              testID="team-thread-answer-input"
-+            />
-+            <Button
-+              size="sm"
-+              onPress={() => void send("answer")}
-+              disabled={sending !== null}
-+              testID="team-thread-answer-send"
-+            >
-+              {sending === "answer" ? "Sending..." : "Answer"}
-+            </Button>
-+          </View>
++          {pendingOptions.length > 0 ? (
++            <View style={styles.optionList} testID="team-thread-question-options">
++              {pendingOptions.map((option) => (
++                <Button
++                  key={option.id}
++                  size="sm"
++                  variant="secondary"
++                  onPress={() => void sendAnswer(option)}
++                  disabled={sending !== null}
++                  testID={`team-thread-option-${option.id}`}
++                >
++                  {option.label}
++                </Button>
++              ))}
++            </View>
++          ) : null}
++          {showFreeTextAnswer ? (
++            <View style={styles.composerRow}>
++              <TextInput
++                style={styles.input}
++                value={answerText}
++                onChangeText={setAnswerText}
++                placeholder="Write an answer"
++                placeholderTextColor={theme.colors.foregroundMuted}
++                testID="team-thread-answer-input"
++              />
++              <Button
++                size="sm"
++                onPress={() => void sendAnswer()}
++                disabled={sending !== null}
++                testID="team-thread-answer-send"
++              >
++                {sending === "answer" ? "Sending..." : "Answer"}
++              </Button>
++            </View>
++          ) : null}
 +        </View>
 +      ) : null}
 +
-+      {readOnly ? (
++      {!hasSnapshot ? null : readOnly ? (
 +        <View style={styles.composer} testID="team-thread-readonly-composer">
 +          <View style={styles.composerRow}>
 +            <TextInput
@@ -567,7 +624,7 @@ index 0000000..986b29f
 +            />
 +            <Button
 +              size="sm"
-+              onPress={() => void send("prompt")}
++              onPress={() => void sendPrompt()}
 +              disabled={sending !== null || !mayPrompt}
 +              testID="team-thread-prompt-send"
 +            >
@@ -707,6 +764,18 @@ index 0000000..986b29f
 +    color: theme.colors.foregroundMuted,
 +    fontSize: theme.fontSize.sm,
 +  },
++  questionText: {
++    color: theme.colors.foreground,
++    fontSize: theme.fontSize.base,
++  },
++  optionList: {
++    flexDirection: "row",
++    flexWrap: "wrap",
++    gap: theme.spacing[2],
++    maxWidth: 880,
++    width: "100%",
++    alignSelf: "center",
++  },
 +  composer: {
 +    borderTopWidth: theme.borderWidth[1],
 +    borderTopColor: theme.colors.border,
@@ -748,10 +817,10 @@ index 0000000..986b29f
 +}));
 diff --git a/packages/app/src/screens/teams-screen.tsx b/packages/app/src/screens/teams-screen.tsx
 new file mode 100644
-index 0000000..fb055fc
+index 0000000..f4d8789
 --- /dev/null
 +++ b/packages/app/src/screens/teams-screen.tsx
-@@ -0,0 +1,592 @@
+@@ -0,0 +1,657 @@
 +import { useCallback, useEffect, useState } from "react";
 +import { router } from "expo-router";
 +import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -784,6 +853,7 @@ index 0000000..fb055fc
 +export function TeamsScreen() {
 +  const { theme } = useUnistyles();
 +  const [teams, setTeams] = useState<Team[]>([]);
++  const [sharedThreads, setSharedThreads] = useState<TeamThread[]>([]);
 +  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
 +  const [projects, setProjects] = useState<TeamProject[]>([]);
 +  const [threads, setThreads] = useState<TeamThread[]>([]);
@@ -794,6 +864,7 @@ index 0000000..fb055fc
 +  const [error, setError] = useState<string | null>(null);
 +  const [notice, setNotice] = useState<string | null>(null);
 +  const [newTeamName, setNewTeamName] = useState("");
++  const [openThreadId, setOpenThreadId] = useState("");
 +  const [inviteEmail, setInviteEmail] = useState("");
 +  const [inviteInput, setInviteInput] = useState("");
 +  const [invite, setInvite] = useState<TeamInvite | null>(null);
@@ -806,15 +877,20 @@ index 0000000..fb055fc
 +      return;
 +    }
 +    setLoading(true);
-+    const result = await callStarTeams<Team[]>({ action: "teams" });
++    const [result, sharedResult] = await Promise.all([
++      callStarTeams<Team[]>({ action: "teams" }),
++      callStarTeams<TeamThread[]>({ action: "sharedThreads" }),
++    ]);
 +    setLoading(false);
 +    if (!result.ok) {
 +      setError(result.error);
 +      setTeams([]);
++      setSharedThreads([]);
 +      return;
 +    }
 +    setError(null);
 +    setTeams(result.data ?? []);
++    setSharedThreads(sharedResult.ok ? (sharedResult.data ?? []) : []);
 +  }, [bridgeReady]);
 +
 +  useEffect(() => {
@@ -1134,8 +1210,66 @@ index 0000000..fb055fc
 +          </>
 +        )}
 +
++        {!selectedTeam && sharedThreads.length > 0 ? (
++          <>
++            <Text style={styles.sectionTitle}>Shared with you</Text>
++            <View style={styles.card} testID="shared-threads">
++              {sharedThreads.map((thread) => (
++                <Pressable
++                  key={thread.id}
++                  onPress={() => router.push(buildTeamThreadRoute("shared", thread.id))}
++                  style={styles.threadRow}
++                  testID={`shared-thread-${thread.id}`}
++                >
++                  <Text style={styles.threadTitle}>
++                    {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`}
++                  </Text>
++                  <Text style={styles.hintText}>
++                    {displayName(thread.project_key, "Team project")}
++                    {thread.role ? `  added as ${thread.role}` : ""}
++                  </Text>
++                </Pressable>
++              ))}
++            </View>
++          </>
++        ) : null}
++
 +        {!selectedTeam ? (
 +          <>
++            <View style={styles.card}>
++              <Text style={styles.cardTitle}>Open a team thread</Text>
++              <Text style={styles.hintText}>
++                Paste a thread id to open a thread that was shared with you.
++              </Text>
++              <TextInput
++                style={styles.input}
++                value={openThreadId}
++                onChangeText={setOpenThreadId}
++                placeholder="Thread id"
++                placeholderTextColor={theme.colors.foregroundMuted}
++                autoCapitalize="none"
++                autoCorrect={false}
++                testID="team-open-thread-input"
++              />
++              <View style={styles.rowButtons}>
++                <Button
++                  size="sm"
++                  onPress={() => {
++                    const id = openThreadId.trim();
++                    if (!id) {
++                      setError("Paste a thread id first.");
++                      return;
++                    }
++                    setError(null);
++                    router.push(buildTeamThreadRoute("shared", id));
++                  }}
++                  testID="team-open-thread-button"
++                >
++                  Open thread
++                </Button>
++              </View>
++            </View>
++
 +            <View style={styles.card}>
 +              <Text style={styles.cardTitle}>Make a team</Text>
 +              <TextInput
@@ -1346,10 +1480,10 @@ index 0000000..fb055fc
 +}));
 diff --git a/packages/app/src/teams/star-teams.test.ts b/packages/app/src/teams/star-teams.test.ts
 new file mode 100644
-index 0000000..1b8eb56
+index 0000000..43e4b6e
 --- /dev/null
 +++ b/packages/app/src/teams/star-teams.test.ts
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,132 @@
 +import { describe, expect, it } from "vitest";
 +import {
 +  accessFromSnapshot,
@@ -1404,6 +1538,23 @@ index 0000000..1b8eb56
 +    expect(canPrompt(access)).toBe(false);
 +    expect(canAnswer(access)).toBe(false);
 +    expect(isReadOnly(access)).toBe(true);
++  });
++
++  it("reads the can_prompt and can_answer keys the API returns", () => {
++    const access = accessFromSnapshot({
++      role: "member",
++      permissions: {
++        can_view: true,
++        can_prompt: true,
++        can_answer: true,
++        can_cancel: false,
++        can_comment: true,
++        can_steer: false,
++      },
++    });
++    expect(canPrompt(access)).toBe(true);
++    expect(canAnswer(access)).toBe(true);
++    expect(isReadOnly(access)).toBe(false);
 +  });
 +});
 +
@@ -1467,10 +1618,10 @@ index 0000000..1b8eb56
 +});
 diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
 new file mode 100644
-index 0000000..05ace3b
+index 0000000..f2257c7
 --- /dev/null
 +++ b/packages/app/src/teams/star-teams.ts
-@@ -0,0 +1,273 @@
+@@ -0,0 +1,306 @@
 +import { getDesktopHost } from "@/desktop/host";
 +
 +export const READ_ONLY_TEAM_THREAD_MESSAGE = "You can only read this team thread.";
@@ -1529,6 +1680,8 @@ index 0000000..05ace3b
 +export interface AcceptedInvite {
 +  team?: Team;
 +  role?: string;
++  member?: { email?: string; role?: string; team_id?: string };
++  joined?: boolean;
 +}
 +
 +export interface ThreadRun {
@@ -1550,6 +1703,21 @@ index 0000000..05ace3b
 +  created_at?: string;
 +}
 +
++export interface QuestionOption {
++  id: string;
++  label: string;
++  description?: string;
++}
++
++export interface PendingQuestion {
++  id: string;
++  method?: string;
++  input_kind?: string;
++  text?: string;
++  options?: QuestionOption[];
++  allow_free_text?: boolean;
++}
++
 +export interface ThreadSnapshot {
 +  thread?: TeamThread;
 +  runs?: ThreadRun[];
@@ -1560,6 +1728,10 @@ index 0000000..05ace3b
 +  team_id?: string;
 +  team_name?: string;
 +  access?: { role?: string; permissions?: unknown; team?: string; visibility?: string };
++  pending_question?: PendingQuestion | null;
++  question?: PendingQuestion | null;
++  last_question?: PendingQuestion | null;
++  run_id?: string | null;
 +}
 +
 +export interface TeamAccess {
@@ -1577,8 +1749,16 @@ index 0000000..05ace3b
 +  | { action: "createInvite"; teamId: string; email: string; role?: string }
 +  | { action: "acceptInvite"; link: string }
 +  | { action: "thread"; threadId: string }
-+  | { action: "prompt"; threadId: string; text: string; sequence: number }
-+  | { action: "answer"; threadId: string; text: string; sequence: number };
++  | { action: "sharedThreads" }
++  | { action: "prompt"; threadId: string; text: string }
++  | {
++      action: "answer";
++      threadId: string;
++      text?: string;
++      questionId?: string;
++      optionId?: string;
++      choiceAction?: string;
++    };
 +
 +export type StarTeamsResult<T> =
 +  | { ok: true; data: T }
@@ -1619,7 +1799,7 @@ index 0000000..05ace3b
 +  if (typeof value === "object") {
 +    const names: string[] = [];
 +    for (const [name, allowed] of Object.entries(value as Record<string, unknown>)) {
-+      if (allowed === true) names.push(name);
++      if (allowed === true) names.push(name.replace(/^can_/i, ""));
 +    }
 +    return names;
 +  }
@@ -1644,7 +1824,11 @@ index 0000000..05ace3b
 +
 +export function accessHas(access: TeamAccess, permission: string): boolean {
 +  if (access.permissions.length > 0) {
-+    return access.permissions.some((item) => item.trim().toLowerCase() === permission.toLowerCase());
++    const wanted = permission.trim().toLowerCase();
++    return access.permissions.some((item) => {
++      const name = item.trim().toLowerCase().replace(/^can_/, "");
++      return name === wanted;
++    });
 +  }
 +  switch (access.role.trim().toLowerCase()) {
 +    case "viewer":
@@ -1746,10 +1930,10 @@ index 0000000..05ace3b
 +}
 diff --git a/packages/app/src/teams/use-team-sessions.ts b/packages/app/src/teams/use-team-sessions.ts
 new file mode 100644
-index 0000000..4a9a10b
+index 0000000..114253c
 --- /dev/null
 +++ b/packages/app/src/teams/use-team-sessions.ts
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,119 @@
 +import { useCallback, useEffect, useState } from "react";
 +import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
 +import { TURN_LIVENESS_IDLE } from "@/timeline/turn-liveness";
@@ -1820,6 +2004,7 @@ index 0000000..4a9a10b
 +      });
 +      if (cancelled || !teamsResult.ok) return;
 +      const rows: AggregatedAgent[] = [];
++      const seenThreadIds = new Set<string>();
 +      for (const team of teamsResult.data ?? []) {
 +        const teamName = (team.name ?? "").trim() || team.id;
 +        const threadsResult = await callStarTeams<TeamThread[]>({
@@ -1829,12 +2014,29 @@ index 0000000..4a9a10b
 +        if (cancelled) return;
 +        if (!threadsResult.ok) continue;
 +        for (const thread of threadsResult.data ?? []) {
++          seenThreadIds.add(thread.id);
 +          rows.push(
 +            teamThreadAgent({
 +              teamId: team.id,
 +              teamName,
 +              role: team.role,
 +              thread: { ...thread, team_name: thread.team_name ?? teamName },
++            })
++          );
++        }
++      }
++      const sharedResult = await callStarTeams<TeamThread[]>({ action: "sharedThreads" });
++      if (cancelled) return;
++      if (sharedResult.ok) {
++        for (const thread of sharedResult.data ?? []) {
++          if (seenThreadIds.has(thread.id)) continue;
++          seenThreadIds.add(thread.id);
++          rows.push(
++            teamThreadAgent({
++              teamId: "shared",
++              teamName: "Shared with you",
++              role: thread.role,
++              thread: { ...thread, team_name: "Shared with you" },
 +            })
 +          );
 +        }
@@ -1872,10 +2074,10 @@ index 0ab7f6e..97709ce 100644
  }
 diff --git a/packages/desktop/src/features/star-teams.test.ts b/packages/desktop/src/features/star-teams.test.ts
 new file mode 100644
-index 0000000..e0b8ae0
+index 0000000..15854c1
 --- /dev/null
 +++ b/packages/desktop/src/features/star-teams.test.ts
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,245 @@
 +import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 +import { afterEach, describe, expect, it } from "vitest";
 +import { runStarTeamsRequest } from "./star-teams.js";
@@ -1957,7 +2159,12 @@ index 0000000..e0b8ae0
 +          invite: { team_id: "team-1", email: "member@example.com", role: "member" },
 +        });
 +      } else if (req.url === "/deca/v1/teams/invites/tok-abc/accept" && req.method === "POST") {
-+        sendJson(res, 200, { team: { id: "team-1", name: "Acme" }, role: "member" });
++        sendJson(res, 200, {
++          member: { team_id: "team-1", email: "member@example.com", role: "member" },
++          joined: true,
++        });
++      } else if (req.url === "/deca/v1/teams" && req.method === "GET") {
++        sendJson(res, 200, { teams: [{ id: "team-1", name: "Acme", role: "member" }] });
 +      } else {
 +        sendJson(res, 404, { error: "not found" });
 +      }
@@ -1983,6 +2190,11 @@ index 0000000..e0b8ae0
 +      link: `${baseURL}/teams/invite/accept?token=tok-abc`,
 +    });
 +    expect(accepted.ok).toBe(true);
++    if (accepted.ok) {
++      const data = accepted.data as { team?: { name?: string }; role?: string };
++      expect(data.team?.name).toBe("Acme");
++      expect(data.role).toBe("member");
++    }
 +  });
 +
 +  it("shows the plain join refusal for an invite bound to another email", async () => {
@@ -2028,46 +2240,95 @@ index 0000000..e0b8ae0
 +    });
 +  });
 +
-+  it("reads a thread with events and sends a prompt event", async () => {
++  it("reads a thread with its pending question and sends real prompts and answers", async () => {
 +    await startFakeApi((req, res, body) => {
-+      if (req.method === "GET" && req.url?.startsWith("/deca/v1/threads/thread-1")) {
++      if (req.method === "GET" && req.url === "/deca/v1/threads/thread-1?events=200") {
 +        sendJson(res, 200, {
-+          thread: { id: "thread-1", title: "Ship it" },
++          thread: { id: "thread-1", title: "Ship it", visibility: "team-public" },
 +          events: [],
 +          last_sequence: 4,
 +          role: "member",
-+          permissions: ["read", "prompt"],
++          permissions: { can_prompt: true, can_answer: true },
 +          team_name: "Acme",
 +        });
-+      } else if (req.url === "/deca/v1/threads/thread-1/events" && req.method === "POST") {
-+        const payload = JSON.parse(body) as {
-+          events: Array<{ sequence: number; kind: string; payload: { role: string; parts: unknown[] } }>;
-+        };
-+        expect(payload.events[0]?.sequence).toBe(5);
-+        expect(payload.events[0]?.kind).toBe("message");
-+        expect(payload.events[0]?.payload.role).toBe("user");
-+        sendJson(res, 200, { appended: 1, last_sequence: 5 });
++      } else if (req.method === "GET" && req.url === "/deca/v1/threads/thread-1/question") {
++        sendJson(res, 200, {
++          pending_question: {
++            id: "q-1",
++            input_kind: "permission",
++            text: "Should the fix also cover the refresh route?",
++            options: [{ id: "yes", label: "Yes, cover refresh too" }],
++            allow_free_text: false,
++          },
++          last_question: null,
++        });
++      } else if (req.url === "/deca/v1/threads/thread-1/prompt" && req.method === "POST") {
++        expect(JSON.parse(body)).toEqual({ prompt: "Hello team" });
++        sendJson(res, 200, { ok: true, queued: true });
++      } else if (req.url === "/deca/v1/threads/thread-1/answer" && req.method === "POST") {
++        expect(JSON.parse(body)).toEqual({
++          question_id: "q-1",
++          answer: "Yes, cover refresh too",
++          option_id: "yes",
++        });
++        sendJson(res, 200, { ok: true });
 +      } else {
 +        sendJson(res, 404, { error: "not found" });
 +      }
 +    });
 +    const thread = await runStarTeamsRequest({ action: "thread", threadId: "thread-1" });
 +    expect(thread.ok).toBe(true);
++    if (thread.ok) {
++      const data = thread.data as { pending_question?: { id?: string; options?: unknown[] } };
++      expect(data.pending_question?.id).toBe("q-1");
++      expect(data.pending_question?.options?.length).toBe(1);
++    }
 +    const sent = await runStarTeamsRequest({
 +      action: "prompt",
 +      threadId: "thread-1",
 +      text: "Hello team",
-+      sequence: 5,
 +    });
 +    expect(sent.ok).toBe(true);
++    const answered = await runStarTeamsRequest({
++      action: "answer",
++      threadId: "thread-1",
++      text: "Yes, cover refresh too",
++      questionId: "q-1",
++      optionId: "yes",
++    });
++    expect(answered.ok).toBe(true);
++  });
++
++  it("lists threads shared directly with the account outside its teams", async () => {
++    await startFakeApi((req, res) => {
++      if (req.url === "/deca/v1/teams") {
++        sendJson(res, 200, { teams: [] });
++      } else if (req.url === "/deca/v1/threads?limit=100") {
++        sendJson(res, 200, {
++          threads: [
++            { id: "thread-own", title: "My private thread", visibility: "private", role: "owner" },
++            { id: "thread-priv", title: "Private notes", visibility: "private", role: "prompt" },
++          ],
++        });
++      } else {
++        sendJson(res, 404, { error: "not found" });
++      }
++    });
++    const result = await runStarTeamsRequest({ action: "sharedThreads" });
++    expect(result.ok).toBe(true);
++    if (result.ok) {
++      expect(result.data).toEqual([
++        { id: "thread-priv", title: "Private notes", visibility: "private", role: "prompt" },
++      ]);
++    }
 +  });
 +});
 diff --git a/packages/desktop/src/features/star-teams.ts b/packages/desktop/src/features/star-teams.ts
 new file mode 100644
-index 0000000..265222b
+index 0000000..24e5a7c
 --- /dev/null
 +++ b/packages/desktop/src/features/star-teams.ts
-@@ -0,0 +1,470 @@
+@@ -0,0 +1,588 @@
 +import { existsSync, readFileSync } from "node:fs";
 +import { homedir } from "node:os";
 +import path from "node:path";
@@ -2275,56 +2536,22 @@ index 0000000..265222b
 +  return parsed;
 +}
 +
-+async function appendEvent(
-+  threadId: string,
-+  text: string,
-+  sequence: number
-+): Promise<StarTeamsResult<unknown>> {
-+  const messageID = `desktop-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-+  let nextSequence = sequence;
-+  for (let attempt = 0; attempt < 2; attempt += 1) {
-+    const result = await call<Record<string, unknown>>(
-+      "POST",
-+      `${THREADS_ROUTE}/${encodeURIComponent(threadId)}/events`,
-+      "You can only read this team thread.",
-+      {
-+        events: [
-+          {
-+            sequence: nextSequence,
-+            kind: "message",
-+            payload: {
-+              message_id: messageID,
-+              role: "user",
-+              parts: [{ type: "text", text }],
-+              created_at: new Date().toISOString(),
-+            },
-+          },
-+        ],
-+      }
-+    );
-+    if (result.ok) return result;
-+    if (result.status === 409) {
-+      try {
-+        const { parsed } = await requestJson(
-+          "GET",
-+          `${THREADS_ROUTE}/${encodeURIComponent(threadId)}?events=0`
-+        );
-+        const record = parsed as {
-+          last_sequence?: unknown;
-+          current?: { last_sequence?: unknown };
-+        } | null;
-+        const latest = record?.last_sequence ?? record?.current?.last_sequence;
-+        if (typeof latest === "number") {
-+          nextSequence = latest + 1;
-+          continue;
-+        }
-+      } catch {
-+        // Fall through and return the stale error.
-+      }
++async function listTeamThreadIds(teamId: string): Promise<Set<string> | null> {
++  const result = await call<Record<string, unknown>>(
++    "GET",
++    `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/threads`,
++    "You cannot see this team's threads."
++  );
++  if (!result.ok) return null;
++  const list = Array.isArray(result.data.threads) ? result.data.threads : [];
++  const ids = new Set<string>();
++  for (const item of list) {
++    if (item && typeof item === "object") {
++      const id = String((item as Record<string, unknown>).id ?? "");
++      if (id) ids.add(id);
 +    }
-+    return result;
 +  }
-+  return { ok: false, error: "Thread events were stale. Reload the thread and try again." };
++  return ids;
 +}
 +
 +export async function runStarTeamsRequest(raw: unknown): Promise<StarTeamsResult<unknown>> {
@@ -2504,7 +2731,70 @@ index 0000000..265222b
 +        const plain = plainInviteError(result.error);
 +        return plain ? { ...result, error: plain } : result;
 +      }
-+      return { ok: true, data: result.data };
++      const member =
++        result.data.member && typeof result.data.member === "object"
++          ? (result.data.member as Record<string, unknown>)
++          : {};
++      const teamId = typeof member.team_id === "string" ? member.team_id : "";
++      let team: Record<string, unknown> | undefined;
++      if (teamId) {
++        const teamsResult = await call<Record<string, unknown>>(
++          "GET",
++          TEAMS_ROUTE,
++          "You cannot see this account's teams."
++        );
++        if (teamsResult.ok) {
++          const list = Array.isArray(teamsResult.data)
++            ? teamsResult.data
++            : Array.isArray(teamsResult.data.teams)
++              ? teamsResult.data.teams
++              : [];
++          team = list.find(
++            (item) => item && typeof item === "object" && String((item as Record<string, unknown>).id ?? "") === teamId
++          ) as Record<string, unknown> | undefined;
++        }
++        if (!team) team = { id: teamId };
++      }
++      const role = typeof member.role === "string" ? member.role : undefined;
++      return {
++        ok: true,
++        data: { ...result.data, role, team, member },
++      };
++    }
++    case "sharedThreads": {
++      const [teamsResult, threadsResult] = await Promise.all([
++        call<Record<string, unknown>>("GET", TEAMS_ROUTE, "You cannot see this account's teams."),
++        call<Record<string, unknown>>(
++          "GET",
++          `${THREADS_ROUTE}?limit=100`,
++          "You cannot see these threads."
++        ),
++      ]);
++      if (!teamsResult.ok) return teamsResult;
++      if (!threadsResult.ok) return threadsResult;
++      const teams = Array.isArray(teamsResult.data)
++        ? teamsResult.data
++        : Array.isArray(teamsResult.data.teams)
++          ? teamsResult.data.teams
++          : [];
++      const teamThreadIds = new Set<string>();
++      for (const team of teams) {
++        if (!team || typeof team !== "object") continue;
++        const teamId = String((team as Record<string, unknown>).id ?? "");
++        if (!teamId) continue;
++        const ids = await listTeamThreadIds(teamId);
++        if (ids) for (const id of ids) teamThreadIds.add(id);
++      }
++      const all = Array.isArray(threadsResult.data.threads) ? threadsResult.data.threads : [];
++      const shared = all.filter((item) => {
++        if (!item || typeof item !== "object") return false;
++        const record = item as Record<string, unknown>;
++        const id = String(record.id ?? "");
++        const role = String(record.role ?? "").trim().toLowerCase();
++        if (role === "owner") return false;
++        return Boolean(id) && !teamThreadIds.has(id);
++      });
++      return { ok: true, data: shared };
 +    }
 +    case "thread": {
 +      const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
@@ -2523,16 +2813,105 @@ index 0000000..265222b
 +          status: 404,
 +        };
 +      }
-+      return result;
++      if (!result.ok) return result;
++      const threadRecord =
++        result.data.thread && typeof result.data.thread === "object"
++          ? (result.data.thread as Record<string, unknown>)
++          : {};
++      let teamId = typeof threadRecord.team_id === "string" ? threadRecord.team_id : "";
++      let teamName = typeof threadRecord.team_name === "string" ? threadRecord.team_name : "";
++      if (!teamName) {
++        const teamsResult = await call<Record<string, unknown>>(
++          "GET",
++          TEAMS_ROUTE,
++          "You cannot see this account's teams."
++        );
++        if (teamsResult.ok) {
++          const teams = Array.isArray(teamsResult.data)
++            ? teamsResult.data
++            : Array.isArray(teamsResult.data.teams)
++              ? teamsResult.data.teams
++              : [];
++          const projectKey = String(threadRecord.project_key ?? "");
++          for (const team of teams) {
++            if (!team || typeof team !== "object") continue;
++            const record = team as Record<string, unknown>;
++            const candidateId = String(record.id ?? "");
++            if (!candidateId) continue;
++            const ids = await listTeamThreadIds(candidateId);
++            let matched = Boolean(ids?.has(threadId));
++            if (!matched && projectKey) {
++              const projectsResult = await call<Record<string, unknown>>(
++                "GET",
++                `${TEAMS_ROUTE}/${encodeURIComponent(candidateId)}/projects`,
++                "You cannot see this team's projects."
++              );
++              if (projectsResult.ok && Array.isArray(projectsResult.data.projects)) {
++                matched = projectsResult.data.projects.some(
++                  (item) =>
++                    item &&
++                    typeof item === "object" &&
++                    String((item as Record<string, unknown>).project_key ?? "") === projectKey
++                );
++              }
++            }
++            if (matched) {
++              teamId = candidateId;
++              teamName = String(record.name ?? "").trim() || candidateId;
++              break;
++            }
++          }
++        }
++      }
++      const questionResult = await call<Record<string, unknown>>(
++        "GET",
++        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}/question`,
++        "You do not have access to this team thread."
++      );
++      return {
++        ok: true,
++        data: {
++          ...result.data,
++          team_id: teamId || result.data.team_id,
++          team_name: teamName || result.data.team_name,
++          pending_question: questionResult.ok ? (questionResult.data.pending_question ?? null) : null,
++          question: questionResult.ok ? (questionResult.data.question ?? null) : null,
++          last_question: questionResult.ok ? (questionResult.data.last_question ?? null) : null,
++          run_id: questionResult.ok ? (questionResult.data.run_id ?? result.data.run_id ?? null) : (result.data.run_id ?? null),
++        },
++      };
 +    }
-+    case "prompt":
++    case "prompt": {
++      const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
++      const text = typeof request.text === "string" ? request.text.trim() : "";
++      if (!threadId) return { ok: false, error: "A team thread id is needed." };
++      if (!text) return { ok: false, error: "Write a message first." };
++      return call<Record<string, unknown>>(
++        "POST",
++        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}/prompt`,
++        "You can only read this team thread.",
++        { prompt: text }
++      );
++    }
 +    case "answer": {
 +      const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
 +      const text = typeof request.text === "string" ? request.text.trim() : "";
-+      const sequence = typeof request.sequence === "number" ? request.sequence : 0;
++      const questionId = typeof request.questionId === "string" ? request.questionId.trim() : "";
++      const optionId = typeof request.optionId === "string" ? request.optionId.trim() : "";
++      const choiceAction = typeof request.choiceAction === "string" ? request.choiceAction.trim() : "";
 +      if (!threadId) return { ok: false, error: "A team thread id is needed." };
-+      if (!text) return { ok: false, error: "Write a message first." };
-+      return appendEvent(threadId, text, sequence);
++      if (!text && !optionId && !choiceAction) return { ok: false, error: "Write an answer first." };
++      const payload: Record<string, unknown> = {};
++      if (questionId) payload.question_id = questionId;
++      if (text) payload.answer = text;
++      if (optionId) payload.option_id = optionId;
++      if (choiceAction) payload.action = choiceAction;
++      return call<Record<string, unknown>>(
++        "POST",
++        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}/answer`,
++        "You can only read this team thread.",
++        payload
++      );
 +    }
 +    default:
 +      return { ok: false, error: `Unknown team action: ${action || "(none)"}` };
