@@ -158,6 +158,16 @@ listing delay rather than a knowledge delay.
 
 ## Conflicts and staleness
 
+- Two notes that disagree about the same entry are decided by time, in
+  one rule (`memory.ResolveConflict`): the newer write wins, and on equal
+  times the account copy wins. The older version is not dropped. It is
+  kept as its own entry named `<name>--superseded-<unix time>`, with a
+  first line that says what replaced it and when. That entry is listed
+  and readable, marked superseded in `/memory` and the memory tool's
+  list; it is left out of the session index and of search, so a reader is
+  served the newer answer. The rule covers a local replace, a write the
+  account refuses, the startup refresh, the first-sign-in upload and a
+  queued write retried later.
 - `save` on a name that exists is refused, and the refusal shows the
   existing note. The agent has to read it and pass `replace` to supersede
   it. A silent overwrite would let a worse note win.

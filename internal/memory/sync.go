@@ -353,6 +353,22 @@ func (c *RemoteClient) Export(ctx context.Context, projectKey string, includeGlo
 	return out.Notes, nil
 }
 
+// NoteAt returns the account's current copy of one note. A conflict
+// response carries a body and a version but no time, so this is how the
+// conflict rule learns which side is newer.
+func (c *RemoteClient) NoteAt(ctx context.Context, projectKey string, scope Scope, name string) (RemoteNote, bool, error) {
+	notes, err := c.Export(ctx, projectKey, true)
+	if err != nil {
+		return RemoteNote{}, false, err
+	}
+	for _, note := range notes {
+		if note.Scope == scope && note.Name == name {
+			return note, true, nil
+		}
+	}
+	return RemoteNote{}, false, nil
+}
+
 // PutResult is the version and time returned by a successful write.
 type PutResult struct {
 	Name      string    `json:"name"`
@@ -445,12 +461,13 @@ type noteState struct {
 
 // pendingOp is a write that could not reach the account yet.
 type pendingOp struct {
-	Kind        string `json:"kind"` // create, replace, forget
-	Scope       Scope  `json:"scope"`
-	Name        string `json:"name"`
-	Body        string `json:"body,omitempty"`
-	Mode        string `json:"mode,omitempty"`
-	BaseVersion int    `json:"base_version,omitempty"`
+	Kind        string    `json:"kind"` // create, replace, forget
+	Scope       Scope     `json:"scope"`
+	Name        string    `json:"name"`
+	Body        string    `json:"body,omitempty"`
+	Mode        string    `json:"mode,omitempty"`
+	BaseVersion int       `json:"base_version,omitempty"`
+	WrittenAt   time.Time `json:"written_at,omitempty"`
 }
 
 type syncState struct {
@@ -607,6 +624,7 @@ func (s *Syncer) afterWrite(scope Scope, name, body string, replace bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	localAt := s.now().UTC()
 	st, tracked := s.state.Notes[key]
 	base := 0
 	if tracked {
@@ -620,20 +638,10 @@ func (s *Syncer) afterWrite(scope Scope, name, body string, replace bool) {
 	if err != nil {
 		var conflict *ConflictError
 		if errors.As(err, &conflict) {
-			if conflict.Reason == "exists" && conflict.Current != nil && replace {
-				if rerr := s.pushWriteLocked(ctx, scope, name, body, "replace", conflict.Current.Version); rerr == nil {
-					return
-				} else {
-					err = rerr
-				}
-			}
-			if errors.As(err, &conflict) {
-				s.addConflictLocked(fmt.Sprintf("%s note %q: %s; the local note was kept", scope, name, conflict.Reason))
-				s.saveLocked()
-				return
-			}
+			s.resolveWriteConflictLocked(ctx, scope, name, body, localAt, conflict)
+			return
 		}
-		s.queueLocked(pendingOp{Kind: mode, Scope: scope, Name: name, Body: body, Mode: mode, BaseVersion: base})
+		s.queueLocked(pendingOp{Kind: mode, Scope: scope, Name: name, Body: body, Mode: mode, BaseVersion: base, WrittenAt: localAt})
 		s.state.Status = fmt.Sprintf("Saved locally; sync with %s is queued.", s.identity.ProjectKey)
 		s.saveLocked()
 		slog.Info("Memory write queued for sync", "scope", scope, "name", name, "error", err)
@@ -641,17 +649,128 @@ func (s *Syncer) afterWrite(scope Scope, name, body string, replace bool) {
 	}
 }
 
+// resolveWriteConflictLocked applies the one conflict rule to a write the
+// account refused: the newer note wins and the older copy is kept marked
+// superseded. A conflict whose times cannot be read is queued, never
+// decided blindly.
+func (s *Syncer) resolveWriteConflictLocked(ctx context.Context, scope Scope, name, body string, localAt time.Time, conflict *ConflictError) {
+	if conflict.Current == nil {
+		s.addConflictLocked(fmt.Sprintf("%s note %q: %s; the local note was kept", scope, name, conflict.Reason))
+		s.saveLocked()
+		return
+	}
+	key := noteKey(scope, name)
+	local := Revision{Body: body, UpdatedAt: localAt}
+	account := Revision{Body: conflict.Current.Body}
+	note, found, err := s.remote.NoteAt(ctx, s.identity.ProjectKey, scope, name)
+	if err != nil {
+		s.queueLocked(pendingOp{Kind: "replace", Scope: scope, Name: name, Body: body, Mode: "replace", BaseVersion: conflict.Current.Version, WrittenAt: localAt})
+		s.state.Status = fmt.Sprintf("Saved locally; sync with %s is queued.", s.identity.ProjectKey)
+		s.saveLocked()
+		return
+	}
+	if found {
+		account.UpdatedAt = note.UpdatedAt
+		if note.Version > conflict.Current.Version {
+			conflict.Current.Version = note.Version
+		}
+	}
+	res := ResolveConflict(local, account)
+	if res.WinnerSide == "local" {
+		wres, werr := s.remote.Put(ctx, name, scope, s.projectKeyFor(scope), body, "replace", conflict.Current.Version)
+		if werr != nil {
+			s.queueLocked(pendingOp{Kind: "replace", Scope: scope, Name: name, Body: body, Mode: "replace", BaseVersion: conflict.Current.Version, WrittenAt: localAt})
+			s.state.Status = fmt.Sprintf("Saved locally; sync with %s is queued.", s.identity.ProjectKey)
+			s.saveLocked()
+		} else {
+			s.recordWriteLocked(key, wres, body)
+		}
+		s.keepLoserLocked(ctx, scope, name, res)
+		return
+	}
+	store, serr := s.stores.store(scope)
+	if serr != nil {
+		s.addConflictLocked(fmt.Sprintf("%s note %q: %s; the local note was kept", scope, name, conflict.Reason))
+		s.saveLocked()
+		return
+	}
+	if _, aerr := store.Add(name, account.Body); aerr != nil {
+		s.addConflictLocked(fmt.Sprintf("%s note %q: %s; the local note was kept", scope, name, conflict.Reason))
+		s.saveLocked()
+		return
+	}
+	s.keepLoserLocked(ctx, scope, name, res)
+	s.state.Notes[key] = noteState{Version: conflict.Current.Version, BodyHash: hashBody(account.Body), UpdatedAt: account.UpdatedAt}
+	s.clearConflictsLocked(fmt.Sprintf("%s note %q", scope, name))
+	s.state.Status = fmt.Sprintf("Kept the newer %s note %q from your account; the older copy is kept as superseded.", scope, name)
+	s.saveLocked()
+}
+
+// keepLoserLocked stores the losing version marked superseded, locally
+// and on the account. A loser that says the same thing as the winner is
+// not kept twice.
+func (s *Syncer) keepLoserLocked(ctx context.Context, scope Scope, name string, res Resolution) {
+	if strings.TrimSpace(res.Loser.Body) == "" || strings.TrimRight(res.Loser.Body, "\n") == strings.TrimRight(res.Winner.Body, "\n") {
+		return
+	}
+	winnerAt := res.Winner.UpdatedAt
+	loserAt := res.Loser.UpdatedAt
+	if winnerAt.IsZero() {
+		winnerAt = s.now().UTC()
+	}
+	if loserAt.IsZero() {
+		loserAt = winnerAt
+	}
+	supName, marked, err := s.stores.storedSuperseded(scope, name, winnerAt, loserAt, res.Loser.Body)
+	if err != nil {
+		return
+	}
+	s.pushSupersededLocked(ctx, scope, supName, marked)
+}
+
+// pushSuperseded creates the marked copy on the account. An account that
+// already has that superseded name already keeps the old version.
+func (s *Syncer) pushSupersededLocked(ctx context.Context, scope Scope, name, body string) {
+	key := noteKey(scope, name)
+	res, err := s.remote.Put(ctx, name, scope, s.projectKeyFor(scope), body, "create", 0)
+	if err != nil {
+		var conflict *ConflictError
+		if errors.As(err, &conflict) {
+			if conflict.Reason == "exists" {
+				if conflict.Current != nil {
+					s.state.Notes[key] = noteState{Version: conflict.Current.Version, BodyHash: hashBody(conflict.Current.Body), UpdatedAt: s.now().UTC()}
+					s.saveLocked()
+				}
+				return
+			}
+		}
+		s.queueLocked(pendingOp{Kind: "create", Scope: scope, Name: name, Body: body, Mode: "create", WrittenAt: s.now().UTC()})
+		s.saveLocked()
+		return
+	}
+	s.state.Notes[key] = noteState{Version: res.Version, BodyHash: hashBody(body), UpdatedAt: res.UpdatedAt}
+	s.saveLocked()
+}
+
+func (s *Syncer) pushSuperseded(scope Scope, name, body string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s.pushSupersededLocked(ctx, scope, name, body)
+}
+
 func (s *Syncer) pushWriteLocked(ctx context.Context, scope Scope, name, body, mode string, base int) error {
 	key := noteKey(scope, name)
 	if mode == "replace" {
 		if base <= 0 {
-			// Not tracked yet: create first, then replace an existing copy.
+			// Not tracked yet: create first. An "exists" conflict goes
+			// back to the caller, which decides it by time.
 			res, err := s.remote.Put(ctx, name, scope, s.projectKeyFor(scope), body, "create", 0)
 			if err != nil {
-				var conflict *ConflictError
-				if errors.As(err, &conflict) && conflict.Current != nil {
-					return s.pushWriteLocked(ctx, scope, name, body, "replace", conflict.Current.Version)
-				}
 				return err
 			}
 			s.recordWriteLocked(key, res, body)
@@ -659,14 +778,7 @@ func (s *Syncer) pushWriteLocked(ctx context.Context, scope Scope, name, body, m
 		}
 		res, err := s.remote.Put(ctx, name, scope, s.projectKeyFor(scope), body, "replace", base)
 		if err != nil {
-			var conflict *ConflictError
-			if errors.As(err, &conflict) && conflict.Reason == "stale" && conflict.Current != nil {
-				// The caller chose replace: retry against the current version.
-				res, err = s.remote.Put(ctx, name, scope, s.projectKeyFor(scope), body, "replace", conflict.Current.Version)
-			}
-			if err != nil {
-				return err
-			}
+			return err
 		}
 		s.recordWriteLocked(key, res, body)
 		return nil
@@ -812,18 +924,40 @@ func (s *Syncer) uploadLocalLocked(ctx context.Context) (uploaded, already int) 
 			res, err := s.remote.Put(ctx, doc.Name, scope, s.projectKeyFor(scope), doc.Body, "create", 0)
 			if err != nil {
 				var conflict *ConflictError
-				if errors.As(err, &conflict) && conflict.Reason == "exists" {
-					already++
-					if conflict.Current != nil {
-						s.state.Notes[key] = noteState{
-							Version:   conflict.Current.Version,
-							BodyHash:  hashBody(conflict.Current.Body),
-							UpdatedAt: s.now().UTC(),
+				if errors.As(err, &conflict) && conflict.Reason == "exists" && conflict.Current != nil {
+					local := Revision{Body: doc.Body, UpdatedAt: doc.Updated}
+					account := Revision{Body: conflict.Current.Body}
+					if note, found, lerr := s.remote.NoteAt(ctx, s.identity.ProjectKey, scope, doc.Name); lerr == nil && found {
+						account.UpdatedAt = note.UpdatedAt
+						if note.Version > conflict.Current.Version {
+							conflict.Current.Version = note.Version
 						}
+					}
+					decision := ResolveConflict(local, account)
+					if decision.WinnerSide == "local" {
+						if wres, werr := s.remote.Put(ctx, doc.Name, scope, s.projectKeyFor(scope), doc.Body, "replace", conflict.Current.Version); werr == nil {
+							uploaded++
+							s.state.Notes[key] = noteState{Version: wres.Version, BodyHash: hashBody(doc.Body), UpdatedAt: wres.UpdatedAt}
+							s.keepLoserLocked(ctx, scope, doc.Name, decision)
+							continue
+						}
+					}
+					already++
+					s.state.Notes[key] = noteState{
+						Version:   conflict.Current.Version,
+						BodyHash:  hashBody(account.Body),
+						UpdatedAt: account.UpdatedAt,
+					}
+					if decision.WinnerSide == "account" {
+						s.keepLoserLocked(ctx, scope, doc.Name, decision)
 					}
 					continue
 				}
-				s.queueLocked(pendingOp{Kind: "create", Scope: scope, Name: doc.Name, Body: doc.Body, Mode: "create"})
+				if errors.As(err, &conflict) && conflict.Reason == "exists" {
+					already++
+					continue
+				}
+				s.queueLocked(pendingOp{Kind: "create", Scope: scope, Name: doc.Name, Body: doc.Body, Mode: "create", WrittenAt: doc.Updated})
 				return uploaded, already
 			}
 			uploaded++
@@ -868,8 +1002,25 @@ func (s *Syncer) refreshLocked(ctx context.Context) (int, error) {
 		} else {
 			_, localBody, _ := store.Get(note.Name)
 			if strings.TrimRight(localBody, "\n") != strings.TrimRight(note.Body, "\n") {
-				if _, err := store.Add(note.Name, note.Body); err == nil {
-					refreshed++
+				decision := ResolveConflict(
+					Revision{Body: localBody, UpdatedAt: entry.Updated},
+					Revision{Body: note.Body, UpdatedAt: note.UpdatedAt},
+				)
+				if decision.WinnerSide == "account" {
+					if _, err := store.Add(note.Name, note.Body); err == nil {
+						refreshed++
+					}
+					s.keepLoserLocked(ctx, note.Scope, note.Name, decision)
+				} else {
+					// The local copy is newer: keep it and push it over the
+					// account's older text, which stays as superseded.
+					if wres, werr := s.remote.Put(ctx, note.Name, note.Scope, s.projectKeyFor(note.Scope), localBody, "replace", note.Version); werr == nil {
+						note.Version, note.UpdatedAt = wres.Version, wres.UpdatedAt
+						refreshed++
+					} else {
+						s.queueLocked(pendingOp{Kind: "replace", Scope: note.Scope, Name: note.Name, Body: localBody, Mode: "replace", BaseVersion: note.Version, WrittenAt: entry.Updated})
+					}
+					s.keepLoserLocked(ctx, note.Scope, note.Name, decision)
 				}
 			}
 		}
@@ -979,14 +1130,6 @@ func (s *Syncer) drainOneLocked(ctx context.Context, op pendingOp) error {
 		if err != nil {
 			var conflict *ConflictError
 			if errors.As(err, &conflict) {
-				if conflict.Reason == "stale" && conflict.Current != nil {
-					res, err = s.remote.Put(ctx, op.Name, op.Scope, s.projectKeyFor(op.Scope), op.Body, "replace", conflict.Current.Version)
-					if err != nil {
-						return err
-					}
-					s.recordWriteLocked(key, res, op.Body)
-					return nil
-				}
 				if conflict.Reason == "not found" || (conflict.Current == nil && conflict.Reason == "conflict") {
 					res, err = s.remote.Put(ctx, op.Name, op.Scope, s.projectKeyFor(op.Scope), op.Body, "create", 0)
 					if err != nil {
@@ -995,7 +1138,40 @@ func (s *Syncer) drainOneLocked(ctx context.Context, op pendingOp) error {
 					s.recordWriteLocked(key, res, op.Body)
 					return nil
 				}
-				return err
+				if conflict.Current == nil {
+					return err
+				}
+				localAt := op.WrittenAt
+				if localAt.IsZero() {
+					localAt = s.now().UTC()
+				}
+				local := Revision{Body: op.Body, UpdatedAt: localAt}
+				account := Revision{Body: conflict.Current.Body}
+				if note, found, lerr := s.remote.NoteAt(ctx, s.identity.ProjectKey, op.Scope, op.Name); lerr == nil && found {
+					account.UpdatedAt = note.UpdatedAt
+					if note.Version > conflict.Current.Version {
+						conflict.Current.Version = note.Version
+					}
+				}
+				decision := ResolveConflict(local, account)
+				if decision.WinnerSide != "local" {
+					store, serr := s.stores.store(op.Scope)
+					if serr != nil {
+						return err
+					}
+					_, _ = store.Add(op.Name, account.Body)
+					s.keepLoserLocked(ctx, op.Scope, op.Name, decision)
+					s.state.Notes[key] = noteState{Version: conflict.Current.Version, BodyHash: hashBody(account.Body), UpdatedAt: account.UpdatedAt}
+					s.saveLocked()
+					return nil
+				}
+				res, err = s.remote.Put(ctx, op.Name, op.Scope, s.projectKeyFor(op.Scope), op.Body, "replace", conflict.Current.Version)
+				if err != nil {
+					return err
+				}
+				s.recordWriteLocked(key, res, op.Body)
+				s.keepLoserLocked(ctx, op.Scope, op.Name, decision)
+				return nil
 			}
 			return err
 		}

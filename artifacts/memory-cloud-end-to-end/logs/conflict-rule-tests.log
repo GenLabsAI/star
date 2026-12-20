@@ -1,0 +1,16 @@
+=== RUN   TestResolveConflict
+=== PAUSE TestResolveConflict
+=== RUN   TestNewerAnswerServedAndOlderKeptSuperseded
+--- PASS: TestNewerAnswerServedAndOlderKeptSuperseded (0.03s)
+=== RUN   TestAccountNewerWinsOnCollision
+--- PASS: TestAccountNewerWinsOnCollision (0.00s)
+=== RUN   TestLocalReplaceKeepsOldBodySuperseded
+=== PAUSE TestLocalReplaceKeepsOldBodySuperseded
+=== RUN   TestCreateConflictNewerLocalWinsAndOldCopyKept
+--- PASS: TestCreateConflictNewerLocalWinsAndOldCopyKept (0.00s)
+=== CONT  TestResolveConflict
+=== CONT  TestLocalReplaceKeepsOldBodySuperseded
+--- PASS: TestResolveConflict (0.00s)
+--- PASS: TestLocalReplaceKeepsOldBodySuperseded (0.00s)
+PASS
+ok  	github.com/charmbracelet/crush/internal/memory	0.048s

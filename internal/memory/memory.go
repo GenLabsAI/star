@@ -50,6 +50,9 @@ type Item struct {
 	Size    int64     `json:"size"`
 	Updated time.Time `json:"updated"`
 	Path    string    `json:"path"`
+	// Superseded is true when this entry keeps an older version of a
+	// note that lost a conflict. It is listed, never served as the note.
+	Superseded bool `json:"superseded,omitempty"`
 }
 
 // Stores is the pair of knowledge stores an agent reads and writes. Both
@@ -133,14 +136,28 @@ func (s *Stores) write(scope Scope, name, body string, replace bool) (knowledge.
 	if err != nil {
 		return knowledge.Entry{}, err
 	}
-	if !replace {
-		if _, _, err := store.Get(name); err == nil {
+	var (
+		oldBody    string
+		oldUpdated time.Time
+		hadOld     bool
+	)
+	if existing, got, getErr := store.Get(name); getErr == nil {
+		hadOld, oldBody, oldUpdated = true, got, existing.Updated
+		if !replace {
 			return knowledge.Entry{}, fmt.Errorf("%s: %w", name, ErrExists)
 		}
 	}
 	entry, err := store.Add(name, body)
 	if err != nil {
 		return knowledge.Entry{}, err
+	}
+	// A replace is the newer version by definition, so the older body is
+	// kept marked superseded instead of vanishing.
+	if replace && hadOld && strings.TrimRight(oldBody, "\n") != strings.TrimRight(body, "\n") {
+		if oldUpdated.IsZero() {
+			oldUpdated = entry.Updated
+		}
+		s.supersede(scope, name, entry.Updated, oldUpdated, oldBody)
 	}
 	if s.syncer != nil {
 		stored := body
@@ -219,12 +236,13 @@ func (s *Stores) List() ([]Item, error) {
 		}
 		for _, entry := range entries {
 			items = append(items, Item{
-				Name:    entry.Name,
-				Scope:   scope,
-				Summary: entry.Summary,
-				Size:    entry.Size,
-				Updated: entry.Updated,
-				Path:    entry.Path,
+				Name:       entry.Name,
+				Scope:      scope,
+				Summary:    entry.Summary,
+				Size:       entry.Size,
+				Updated:    entry.Updated,
+				Path:       entry.Path,
+				Superseded: Superseded(entry.Name),
 			})
 		}
 	}
@@ -268,6 +286,10 @@ func (s *Stores) Search(query string, scope Scope, limit int) ([]Hit, error) {
 			return nil, err
 		}
 		for _, match := range matches {
+			// A superseded version is history, not an answer.
+			if Superseded(match.Name) {
+				continue
+			}
 			hits = append(hits, Hit{Match: match, Scope: sc})
 		}
 	}
@@ -313,6 +335,14 @@ func (s *Stores) Index(maxEntries int, maxBytes int) string {
 	var b strings.Builder
 	bytesUsed := 0
 	listed := 0
+	current := make([]Item, 0, len(items))
+	for _, item := range items {
+		if item.Superseded {
+			continue
+		}
+		current = append(current, item)
+	}
+	items = current
 	for _, item := range items {
 		if maxEntries > 0 && listed >= maxEntries {
 			break

@@ -1,0 +1,31 @@
+{
+  "api_base": "http://127.0.0.1:18100",
+  "get": {
+    "body": "This project builds with pnpm. Written by the cloud run (local stub model).\n",
+    "name": "build-tool",
+    "summary": "This project builds with pnpm. Written by the cloud run (local stub model)."
+  },
+  "in_index": true,
+  "list": [
+    {
+      "name": "build-tool",
+      "scope": "repo",
+      "summary": "This project builds with pnpm. Written by the cloud run (local stub model).",
+      "superseded": false,
+      "updated": "2026-12-20T08:46:03Z"
+    }
+  ],
+  "machine_only": false,
+  "project_key": "github.com/acme/widget",
+  "signed_in": true,
+  "sync": {
+    "Uploaded": 0,
+    "Already": 0,
+    "Refreshed": 1,
+    "Pending": 0,
+    "Conflicts": 0,
+    "Status": "Synced with github.com/acme/widget.",
+    "MachineKey": false
+  }
+}
+readback_ok: note "build-tool" from the cloud run is served by the app path

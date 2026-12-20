@@ -110,7 +110,7 @@ func (f *fakeMemoryServer) handle(w http.ResponseWriter, r *http.Request) {
 				"scope":      n.Scope,
 				"body":       n.Body,
 				"version":    n.Version,
-				"updated_at": n.UpdatedAt.Format(time.RFC3339),
+				"updated_at": n.UpdatedAt.Format(time.RFC3339Nano),
 			})
 		}
 		f.mu.Unlock()
@@ -149,7 +149,7 @@ func (f *fakeMemoryServer) handle(w http.ResponseWriter, r *http.Request) {
 			}
 			n := &fakeNote{Name: name, Scope: payload.Scope, ProjectKey: payload.ProjectKey, Body: payload.Body, Version: 1, UpdatedAt: time.Now().UTC()}
 			f.notes[key] = n
-			f.writeJSON(w, http.StatusOK, map[string]any{"name": name, "version": n.Version, "updated_at": n.UpdatedAt.Format(time.RFC3339)})
+			f.writeJSON(w, http.StatusOK, map[string]any{"name": name, "version": n.Version, "updated_at": n.UpdatedAt.Format(time.RFC3339Nano)})
 			return
 		}
 		if existing == nil {
@@ -166,7 +166,7 @@ func (f *fakeMemoryServer) handle(w http.ResponseWriter, r *http.Request) {
 		existing.Body = payload.Body
 		existing.Version++
 		existing.UpdatedAt = time.Now().UTC()
-		f.writeJSON(w, http.StatusOK, map[string]any{"name": name, "version": existing.Version, "updated_at": existing.UpdatedAt.Format(time.RFC3339)})
+		f.writeJSON(w, http.StatusOK, map[string]any{"name": name, "version": existing.Version, "updated_at": existing.UpdatedAt.Format(time.RFC3339Nano)})
 	case http.MethodDelete:
 		if failWrites {
 			f.writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "offline"})
@@ -336,7 +336,10 @@ func TestSaveWritesAndReplaceUsesVersion(t *testing.T) {
 	require.Contains(t, note.Body, "5435")
 }
 
-func TestCreateConflictKeepsLocalAndShowsInStatus(t *testing.T) {
+// TestCreateConflictNewerLocalWinsAndOldCopyKept: a local save is the
+// newer write, so it wins the account collision; the account's older
+// body is kept marked superseded instead of vanishing.
+func TestCreateConflictNewerLocalWinsAndOldCopyKept(t *testing.T) {
 	fake := newFakeMemoryServer(t, "tok")
 	project := "github.com/genlabsai/star"
 	fake.seed("repo", project, "ci-quirk", "Account body wins.", 4)
@@ -345,9 +348,40 @@ func TestCreateConflictKeepsLocalAndShowsInStatus(t *testing.T) {
 	_, err := stores.Save(ScopeRepo, "ci-quirk", "Local body.")
 	require.NoError(t, err, "the local save still lands on disk")
 	note := fake.get("repo", project, "ci-quirk")
-	require.Equal(t, "Account body wins.", note.Body)
-	require.Equal(t, 4, note.Version)
-	require.Contains(t, stores.AccountStatus(), "exists")
+	require.Contains(t, note.Body, "Local body.")
+	require.Equal(t, 5, note.Version, "the newer local write replaced the account copy")
+	require.NotContains(t, stores.AccountStatus(), "exists", "the conflict was decided, not left open")
+
+	_, body, err := stores.Get(ScopeRepo, "ci-quirk")
+	require.NoError(t, err)
+	require.Contains(t, body, "Local body.")
+
+	items, err := stores.List()
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	var supersededName string
+	for _, item := range items {
+		if item.Superseded {
+			supersededName = item.Name
+		}
+	}
+	require.NotEmpty(t, supersededName)
+	_, oldBody, err := stores.Get(ScopeRepo, supersededName)
+	require.NoError(t, err)
+	require.Contains(t, oldBody, "Account body wins.")
+	require.Contains(t, oldBody, "Superseded by `ci-quirk`")
+
+	// The account keeps the old body too, as its own marked note.
+	var accountOld string
+	fake.mu.Lock()
+	for _, n := range fake.notes {
+		if n.Name != "ci-quirk" && strings.Contains(n.Body, "Account body wins.") {
+			accountOld = n.Body
+		}
+	}
+	fake.mu.Unlock()
+	require.Contains(t, accountOld, "Account body wins.")
+	require.Contains(t, accountOld, "Superseded by `ci-quirk`")
 }
 
 func TestOfflineSaveQueuesAndDrainsLater(t *testing.T) {

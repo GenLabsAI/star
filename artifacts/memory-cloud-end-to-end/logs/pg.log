@@ -1,0 +1,3 @@
+/workspace/homes/90d81e77931b204d8181101f/venv/lib/python3.12/site-packages/platformdirs/api.py:443: RuntimeDirWarning: XDG_RUNTIME_DIR /workspace/homes/90d81e77931b204d8181101f/tmp has mode 0755, not 0700, falling back to /workspace/homes/90d81e77931b204d8181101f/tmp/runtime-151980167
+  return Path(self.user_runtime_dir)
+pg running postgresql://postgres:@/postgres?host=/workspace/homes/90d81e77931b204d8181101f/proofwork/pgdata

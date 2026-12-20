@@ -1,0 +1,22 @@
+2026/12/20 08:45:59 INFO Cloud session created cloudSession=88300934-51b4-4a62-b19f-9ae60fcbce56
+cloud_session_id: 88300934-51b4-4a62-b19f-9ae60fcbce56
+2026/12/20 08:45:59 INFO Cloud relay stream open resume=false since=0 attempt=0
+{
+  "base_url": "http://127.0.0.1:18100",
+  "duration_s": 3.081913781,
+  "model": "local-stub-model",
+  "model_base_url": "http://127.0.0.1:18101/v1",
+  "repo": "https://github.com/acme/widget branch=main",
+  "transcript": [
+    {
+      "model": "",
+      "role": "user",
+      "text": "Remember that this project builds with pnpm."
+    },
+    {
+      "model": "local-stub-model",
+      "role": "assistant",
+      "text": "Saved the build tool note (pnpm) to account memory.\n\n_Cloud work is ready on the cloud machine. Use `/cloud push` to commit and push it, or tell me the branch you want._"
+    }
+  ]
+}

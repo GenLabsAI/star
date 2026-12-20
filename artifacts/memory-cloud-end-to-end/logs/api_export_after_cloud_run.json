@@ -1,0 +1,11 @@
+{
+    "notes": [
+        {
+            "body": "This project builds with pnpm. Written by the cloud run (local stub model).",
+            "name": "build-tool",
+            "scope": "repo",
+            "updated_at": "2026-12-20T08:46:02.384354+00:00",
+            "version": 1
+        }
+    ]
+}

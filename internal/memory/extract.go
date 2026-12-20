@@ -312,7 +312,7 @@ func (e *Extractor) duplicate(scope Scope, name, body string, replace bool) stri
 	docs, err := e.stores.Documents(scope)
 	if err == nil {
 		for _, doc := range docs {
-			if doc.Name == name {
+			if doc.Name == name || Superseded(doc.Name) {
 				continue
 			}
 			if SimilarAt(body, doc.Body, e.gate.similarity()) {

@@ -162,7 +162,11 @@ func list(stores *Stores) (fantasy.ToolResponse, error) {
 	}
 	var b strings.Builder
 	for _, item := range items {
-		fmt.Fprintf(&b, "- %s [%s]: %s\n", item.Name, item.Scope, item.Summary)
+		mark := ""
+		if item.Superseded {
+			mark = " (superseded)"
+		}
+		fmt.Fprintf(&b, "- %s [%s]%s: %s\n", item.Name, item.Scope, mark, item.Summary)
 	}
 	return fantasy.NewTextResponse(strings.TrimRight(b.String(), "\n")), nil
 }

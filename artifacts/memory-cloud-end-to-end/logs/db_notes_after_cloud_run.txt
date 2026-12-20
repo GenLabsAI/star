@@ -1,0 +1,1 @@
+owner@local.test | repo | github.com/acme/widget | build-tool | 1 | This project builds with pnpm. Written by the cloud run (local stub model). | 2026-12-20 08:46:02.384354+00:00

@@ -229,6 +229,9 @@ func (m *Memory) innerContent(innerWidth int) string {
 		if item.Scope == memory.ScopeGlobal {
 			tag = "[global]"
 		}
+		if item.Superseded {
+			tag = "[superseded]"
+		}
 		line := tag + " " + item.Name + "  " + item.Summary
 		if i == m.cursor {
 			rows = append(rows, t.Dialog.SelectedItem.Render(truncateToWidth(line, innerWidth-2)))

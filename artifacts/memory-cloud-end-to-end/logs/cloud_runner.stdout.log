@@ -1,0 +1,6 @@
+{"ts": 1797756359.6279032, "event": "runner_connected", "relay_url": "ws://127.0.0.1:18100/terminal/runner/88300934-51b4-4a62-b19f-9ae60fcbce56"}
+{"ts": 1797756362.367652, "event": "acp_init_received", "model": "local-stub-model", "base_url": "http://127.0.0.1:18101/v1", "api_key_present": true, "memory_token_prefix": "deca_mem_eyJ...", "memory_project_key": "github.com/acme/widget", "memory_api_base": "http://127.0.0.1:18100", "repo_url": "https://github.com/acme/widget"}
+{"ts": 1797756362.3787618, "event": "model_call", "url": "http://127.0.0.1:18101/v1/chat/completions", "status": 200, "finish_reason": "tool_calls", "content": null}
+{"ts": 1797756362.3892944, "event": "memory_tool_put", "url": "http://127.0.0.1:18100/deca/v1/memory/build-tool", "scope": "repo", "project_key": "github.com/acme/widget", "token_prefix": "deca_mem_eyJ...", "status": 200, "response": {"name": "build-tool", "updated_at": "2026-12-20T08:46:02.384354+00:00", "version": 1}}
+{"ts": 1797756362.3927932, "event": "model_call", "url": "http://127.0.0.1:18101/v1/chat/completions", "status": 200, "finish_reason": "stop", "content": "Saved the build tool note (pnpm) to account memory."}
+{"ts": 1797756362.393348, "event": "prompt_done", "session_id": "cloud-local-1"}
