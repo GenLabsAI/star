@@ -1,0 +1,70 @@
+--- .scratch/acp_bridge.py	2026-12-20 05:23:58.398754948 +0000
++++ .scratch/harness/acp_bridge.py	2026-12-20 05:30:03.732558059 +0000
+@@ -179,6 +179,21 @@
+     return json.loads(data.decode())
+ 
+ 
++def prompt_text(params) -> str:
++    prompt = params.get("prompt") if isinstance(params, dict) else None
++    if isinstance(prompt, str):
++        return prompt
++    if isinstance(prompt, list):
++        parts = []
++        for block in prompt:
++            if isinstance(block, dict) and block.get("type") == "text":
++                text = block.get("text")
++                if isinstance(text, str):
++                    parts.append(text)
++        return "\n".join(parts)
++    return ""
++
++
+ async def main(url: str):
+     async with websockets.connect(url, max_size=4 * 1024 * 1024) as ws:
+         print("bridge: connected to relay, waiting for config", flush=True)
+@@ -226,13 +241,44 @@
+             elif method == "session/new":
+                 await send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": agent_session}})
+             elif method == "session/prompt":
++                prompt_here = prompt_text(msg.get("params")) or prompt
++
+                 async def _keepalive():
+                     await send({"jsonrpc": "2.0", "method": "session/update",
+                                 "params": {"sessionId": agent_session,
+                                           "update": {"sessionUpdate": "agent_message_chunk",
+                                                     "content": {"type": "text", "text": ""}}}},
+                                quiet=True)
+-                text, usage = await call_model(model, base_url, secret, prompt, keepalive=_keepalive)
++
++                # Local proof fix: the old reference bridge never read the relay
++                # socket while the model call ran, so an owner answer sent by
++                # the hub could not reach acp_questions. Pump incoming frames
++                # during inference on this real bridge copy.
++                stop_pump = asyncio.Event()
++
++                async def _pump_incoming():
++                    while not stop_pump.is_set():
++                        try:
++                            raw_in = await ws.recv()
++                        except Exception:
++                            return
++                        try:
++                            incoming = to_json(raw_in)
++                        except Exception:
++                            continue
++                        if isinstance(incoming, dict) and incoming.get("method") == "session/cancel":
++                            print("bridge: <- session/cancel", flush=True)
++
++                pump_task = asyncio.create_task(_pump_incoming())
++                try:
++                    text, usage = await call_model(model, base_url, secret, prompt_here, keepalive=_keepalive)
++                finally:
++                    stop_pump.set()
++                    pump_task.cancel()
++                    try:
++                        await pump_task
++                    except BaseException:
++                        pass
+                 halves = [text[: len(text) // 2], text[len(text) // 2:]] or [text]
+                 for part in halves:
+                     if part:
