@@ -380,6 +380,13 @@ func imageExtension(mimeType string) string {
 	}
 }
 
+// The image block draws its own picture, so the base tool item's terminal
+// image overlay stays off for it; otherwise the picture paints twice.
+func (*ViewToolMessageItem) SetShowImages(bool)           {}
+func (*ViewToolMessageItem) DecodeImage() tea.Cmd         { return nil }
+func (*ViewToolMessageItem) SetImage(string, image.Image) {}
+func (*ViewToolMessageItem) Images(int) []tea.Image       { return nil }
+
 // imageBlock returns the block for this call, creating or reusing it as
 // needed so keys and renders share one state.
 func (v *ViewToolMessageItem) imageBlock() *imageBlock {

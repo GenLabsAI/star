@@ -311,14 +311,6 @@ Memory files store commands, preferences, and codebase info. Update them when yo
 You also have a `memory` tool for durable notes that outlive this session. Save what is still true next week and not obvious from the code: a command with a required flag, an environment trap, a decision and its reason, what "done" means here. Do not save what you did, status, or anything the store already says; search first. Notes in <project_memory> below are already loaded by name; call the memory tool to read one in full, and only when a task touches it.
 </memory_instructions>
 
-{{if .Memory}}
-<project_memory>
-Durable notes from earlier sessions in this project and from this user. They were true when written; if one contradicts what you observe, trust the code, then correct the note.
-
-{{.Memory}}
-</project_memory>
-{{end}}
-
 <code_conventions>
 Before writing code:
 1. Check if library exists (look at imports, package.json)
@@ -393,6 +385,13 @@ Adapt verbosity to match the work completed:
 - Don't use "Here's what I did" or "Let me know if..." style preambles/postambles
 - Keep tone direct and factual, like handing off work to a teammate
 </final_answers>
+{{end}}
+{{if .Memory}}
+<project_memory>
+Durable notes from earlier sessions in this project and from this user. They were true when written; if one contradicts what you observe, trust the code, then correct the note.
+
+{{.Memory}}
+</project_memory>
 {{end}}
 <env>
 Working directory: {{.WorkingDir}}

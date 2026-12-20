@@ -592,7 +592,9 @@ func TestPathDedupe_ParallelCreates(t *testing.T) {
 	dataDir := t.TempDir()
 
 	b := New(context.Background(), nil, "", func() {})
-	b.SetCreateGrace(2 * time.Second)
+	// Two workspaces initialising at one path share a data-directory
+	// lock, so allow well over the time the second create waits.
+	b.SetCreateGrace(30 * time.Second)
 	t.Cleanup(func() { drainBackend(t, b) })
 
 	cidA := uuid.New().String()

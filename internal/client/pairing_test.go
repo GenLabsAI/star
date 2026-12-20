@@ -3,10 +3,10 @@ package client
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/crush/internal/client/clienttest"
 	"github.com/charmbracelet/crush/internal/pairing"
 	"github.com/stretchr/testify/require"
 )
@@ -19,7 +19,7 @@ func TestClientPresentsPairingToken(t *testing.T) {
 	t.Setenv(pairing.EnvTokenFile, "")
 
 	var authorization string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := clienttest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authorization = r.Header.Get("Authorization")
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -36,7 +36,7 @@ func TestClientWithoutTokenSendsNoAuthorization(t *testing.T) {
 	t.Setenv(pairing.EnvTokenFile, "")
 
 	var authorization string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := clienttest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authorization = r.Header.Get("Authorization")
 		w.WriteHeader(http.StatusOK)
 	}))

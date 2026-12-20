@@ -77,7 +77,7 @@ func (v *ViewToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *
 		return b.render(sty, cappedWidth)
 	}
 
-	if !opts.HasResult() || !opts.ExpandedContent {
+	if !opts.HasResult() {
 		return header
 	}
 

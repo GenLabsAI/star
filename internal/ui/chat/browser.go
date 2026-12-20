@@ -2,6 +2,7 @@ package chat
 
 import (
 	"encoding/json"
+	"image"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/agent/tools"
@@ -31,6 +32,13 @@ func NewBrowserToolMessageItem(
 		baseToolMessageItem: newBaseToolMessageItem(sty, toolCall, result, &BrowserToolRenderContext{}, canceled),
 	}
 }
+
+// The screenshot block draws its own picture, so the base tool item's
+// terminal image overlay stays off for it; otherwise the picture paints twice.
+func (*BrowserToolMessageItem) SetShowImages(bool)           {}
+func (*BrowserToolMessageItem) DecodeImage() tea.Cmd         { return nil }
+func (*BrowserToolMessageItem) SetImage(string, image.Image) {}
+func (*BrowserToolMessageItem) Images(int) []tea.Image       { return nil }
 
 // BrowserToolRenderContext renders browser tool messages. It holds the block
 // state for a screenshot, so a repaint keeps the picture and its notice.

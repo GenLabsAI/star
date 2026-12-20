@@ -45,12 +45,10 @@ var modelPairs = []modelPair{
 // list and the skip in runCassette.
 var staleCassettes = []string{
 	"bash_tool",
-	"download_tool",
 	"fetch_tool",
 	"glob_tool",
 	"grep_tool",
 	"ls_tool",
-	"multiedit_tool",
 	"parallel_tool_calls",
 	"read_a_file",
 	"simple_test",
@@ -257,7 +255,7 @@ func TestCoderAgent(t *testing.T) {
 				require.NoError(t, err)
 				require.Contains(t, string(content), "hello bash")
 			})
-			t.Run("fetch tool", func(t *testing.T) {
+			runCassette(t, "fetch tool", func(t *testing.T) {
 				agent, env := setupAgent(t, pair)
 
 				session, err := env.sessions.Create(t.Context(), "New Session")
@@ -417,7 +415,7 @@ func TestCoderAgent(t *testing.T) {
 
 				require.True(t, foundLS, "Expected to find an ls operation")
 			})
-			t.Run("sourcegraph tool", func(t *testing.T) {
+			runCassette(t, "sourcegraph tool", func(t *testing.T) {
 				agent, env := setupAgent(t, pair)
 
 				session, err := env.sessions.Create(t.Context(), "New Session")

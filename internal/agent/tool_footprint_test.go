@@ -13,7 +13,10 @@ import (
 // toolFootprintBudget bounds the bytes of every built-in tool's description
 // and schema in a default interactive session. Each byte is sent on every
 // request; raise it only for a tool that measurably earns its cost.
-const toolFootprintBudget = 24 * 1024
+// Star's extra default tools (browser, plan mode, memory, monitors, team,
+// schedules, search history, session move, worktrees) add about 16 KiB on
+// top of upstream's set.
+const toolFootprintBudget = 48 * 1024
 
 // TestToolFootprint logs each built-in tool's size (run with -v) and fails
 // when the default set outgrows toolFootprintBudget.

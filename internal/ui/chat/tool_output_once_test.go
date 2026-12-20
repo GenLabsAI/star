@@ -119,6 +119,8 @@ func toolItemBase(t *testing.T, it ToolMessageItem) *baseToolMessageItem {
 	switch v := it.(type) {
 	case *BashToolMessageItem:
 		return v.baseToolMessageItem
+	case *ViewToolMessageItem:
+		return v.baseToolMessageItem
 	case *baseToolMessageItem:
 		return v
 	}

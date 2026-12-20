@@ -28,68 +28,37 @@ func newImageViewItem(t *testing.T, show bool) ToolMessageItem {
 			MIMEType:   "image/png",
 		}, false, "/tmp",
 	)
-	shower := item.(ImageShower)
-	shower.SetShowImages(show)
-	if cmd := shower.DecodeImage(); cmd != nil {
-		msg := cmd().(ImageDecodedMsg)
-		require.Equal(t, "c1", msg.ID)
-		shower.SetImage(msg.Data, msg.Img)
-	}
-	require.Nil(t, shower.DecodeImage(), "a picture is decoded once")
+	item.(ImageShower).SetShowImages(show)
 	return item
 }
 
-func TestToolImageWaitsForDecode(t *testing.T) {
-	t.Parallel()
-
-	decoded := newImageViewItem(t, true).Render(120)
-	item := newImageViewItem(t, false)
-	shower := item.(ImageShower)
-	shower.SetShowImages(true)
-	cmd := shower.DecodeImage()
-	require.NotNil(t, cmd)
-
-	// Rendering before the picture arrives leaves no room for it.
-	require.Less(t, strings.Count(item.Render(120), "\n"), strings.Count(decoded, "\n"))
-	require.Empty(t, shower.Images(120))
-
-	msg := cmd().(ImageDecodedMsg)
-	shower.SetImage(msg.Data, msg.Img)
-	require.Equal(t, decoded, item.Render(120))
-	require.Len(t, shower.Images(120), 1)
-}
-
+// A view of an image draws the image block's header and thumbnail. The base
+// tool item's terminal image overlay stays off so the picture does not paint
+// twice.
 func TestToolImageShown(t *testing.T) {
 	t.Parallel()
 
 	item := newImageViewItem(t, true)
-	out := item.Render(120)
-	height := strings.Count(out, "\n") + 1
+	out := ansi.Strip(item.Render(120))
 
-	imgs := item.(ImageShower).Images(120)
-	require.Len(t, imgs, 1)
-	img := imgs[0]
-	require.NotNil(t, img.Image)
-	// A 200×200 picture is 20×10 cells with the default cell size.
-	require.Equal(t, 20, img.Width)
-	require.Equal(t, 10, img.Height)
-	// The picture covers the last rows, which are left blank for it.
-	require.Equal(t, height-img.Height, img.Y)
-	lines := strings.Split(out, "\n")
-	for _, line := range lines[img.Y:] {
-		require.Empty(t, strings.TrimSpace(ansi.Strip(ansi.Cut(line, img.X, 120))))
-	}
-	require.Contains(t, ansi.Strip(out), "Loaded Image")
+	require.Contains(t, out, "image cat.png")
+	require.Contains(t, out, "200x200")
+	require.Contains(t, out, "double-click to open")
+	require.NotContains(t, out, "Loaded Image")
+	require.Empty(t, item.(ImageShower).Images(120))
+	require.Nil(t, item.(ImageShower).DecodeImage())
+	require.True(t, item.(*ViewToolMessageItem).OwnRow())
 }
 
+// The show-images toggle belongs to the base overlay, which is off for an
+// image block: the block keeps its single look either way.
 func TestToolImageHidden(t *testing.T) {
 	t.Parallel()
 
-	shown := newImageViewItem(t, true).Render(120)
-	item := newImageViewItem(t, false)
-	out := item.Render(120)
+	shown := ansi.Strip(newImageViewItem(t, true).Render(120))
+	hidden := ansi.Strip(newImageViewItem(t, false).Render(120))
 
-	require.Empty(t, item.(ImageShower).Images(120))
-	require.Contains(t, ansi.Strip(out), "Loaded Image")
-	require.Less(t, strings.Count(out, "\n"), strings.Count(shown, "\n"))
+	require.Equal(t, strings.Count(shown, "\n"), strings.Count(hidden, "\n"))
+	require.Contains(t, hidden, "image cat.png")
+	require.Empty(t, newImageViewItem(t, false).(ImageShower).Images(120))
 }
