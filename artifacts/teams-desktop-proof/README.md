@@ -1,3 +1,11 @@
+> **Update (2026-12-20):** `patches/0021-star-teams.patch` was updated for
+> the owner's rules that are now live on GenlabsAPI: invites are by email and
+> bind the join to that verified email, the Teams screen shows the full member
+> list and a plain join refusal, and threads show `[team-public]` / `[private]`
+> markers. Desktop source edits and unit tests were updated, but these Electron
+> screenshots are from the earlier run and were **not** rerun against the new
+> rules. The real-backend TUI proof is in `artifacts/teams-proof/real/`.
+
 # Teams desktop proof (issue #105)
 
 This folder holds a real run of Star Desktop built from

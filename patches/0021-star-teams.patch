@@ -243,10 +243,10 @@ index 2c77857..ca2ce01 100644
            onRefresh={handleRefresh}
 diff --git a/packages/app/src/screens/team-thread-screen.tsx b/packages/app/src/screens/team-thread-screen.tsx
 new file mode 100644
-index 0000000..58a5ced
+index 0000000..986b29f
 --- /dev/null
 +++ b/packages/app/src/screens/team-thread-screen.tsx
-@@ -0,0 +1,493 @@
+@@ -0,0 +1,499 @@
 +import { useCallback, useEffect, useMemo, useState } from "react";
 +import { router, useLocalSearchParams } from "expo-router";
 +import { ScrollView, Text, TextInput, View } from "react-native";
@@ -265,6 +265,8 @@ index 0000000..58a5ced
 +  teamsBridgeAvailable,
 +  teamRoleLabel,
 +  threadMessages,
++  threadVisibility,
++  visibilityMarker,
 +  type ThreadMessage,
 +  type ThreadRun,
 +  type ThreadSnapshot,
@@ -379,6 +381,7 @@ index 0000000..58a5ced
 +  const readOnly = isReadOnly(access);
 +  const teamName = displayName(access.team, teamId || "Team thread");
 +  const role = teamRoleLabel(access.role);
++  const marker = visibilityMarker(threadVisibility(snapshot ?? {}));
 +  const title = displayName(snapshot?.thread?.title, "Team thread");
 +
 +  const nextSequence = (snapshot?.last_sequence ?? 0) + 1;
@@ -456,6 +459,9 @@ index 0000000..58a5ced
 +      <View style={styles.identityBar} testID="team-thread-identity">
 +        <Text style={styles.teamName} testID="team-thread-team-name">
 +          {teamName}
++        </Text>
++        <Text style={styles.roleText} testID="team-thread-visibility">
++          {marker}
 +        </Text>
 +        <Text style={styles.roleText} testID="team-thread-role">
 +          Your role: {role}
@@ -742,10 +748,10 @@ index 0000000..58a5ced
 +}));
 diff --git a/packages/app/src/screens/teams-screen.tsx b/packages/app/src/screens/teams-screen.tsx
 new file mode 100644
-index 0000000..d015b4e
+index 0000000..fb055fc
 --- /dev/null
 +++ b/packages/app/src/screens/teams-screen.tsx
-@@ -0,0 +1,545 @@
+@@ -0,0 +1,592 @@
 +import { useCallback, useEffect, useState } from "react";
 +import { router } from "expo-router";
 +import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -761,9 +767,11 @@ index 0000000..d015b4e
 +  inviteLinkFor,
 +  teamsBridgeAvailable,
 +  teamRoleLabel,
++  visibilityMarker,
 +  type AcceptedInvite,
 +  type Team,
 +  type TeamInvite,
++  type TeamMember,
 +  type TeamProject,
 +  type TeamThread,
 +} from "@/teams/star-teams";
@@ -779,12 +787,14 @@ index 0000000..d015b4e
 +  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
 +  const [projects, setProjects] = useState<TeamProject[]>([]);
 +  const [threads, setThreads] = useState<TeamThread[]>([]);
++  const [members, setMembers] = useState<TeamMember[]>([]);
 +  const [teamLoading, setTeamLoading] = useState(false);
 +  const [loading, setLoading] = useState(true);
 +  const [busyAction, setBusyAction] = useState<string | null>(null);
 +  const [error, setError] = useState<string | null>(null);
 +  const [notice, setNotice] = useState<string | null>(null);
 +  const [newTeamName, setNewTeamName] = useState("");
++  const [inviteEmail, setInviteEmail] = useState("");
 +  const [inviteInput, setInviteInput] = useState("");
 +  const [invite, setInvite] = useState<TeamInvite | null>(null);
 +  const [copied, setCopied] = useState(false);
@@ -819,25 +829,32 @@ index 0000000..d015b4e
 +      setTeamLoading(true);
 +      setError(null);
 +      setNotice(null);
-+      const [projectsResult, threadsResult] = await Promise.all([
++      const [projectsResult, threadsResult, membersResult] = await Promise.all([
 +        callStarTeams<TeamProject[]>({ action: "teamProjects", teamId: team.id }),
 +        callStarTeams<TeamThread[]>({ action: "teamThreads", teamId: team.id }),
++        callStarTeams<TeamMember[]>({ action: "teamMembers", teamId: team.id }),
 +      ]);
 +      setTeamLoading(false);
 +      if (!projectsResult.ok) {
 +        setError(projectsResult.error);
 +        setProjects([]);
 +        setThreads([]);
-+        return;
-+      }
-+      if (!threadsResult.ok) {
-+        setError(threadsResult.error);
-+        setProjects(projectsResult.data ?? []);
-+        setThreads([]);
++        setMembers([]);
 +        return;
 +      }
 +      setProjects(projectsResult.data ?? []);
-+      setThreads(threadsResult.data ?? []);
++      if (!threadsResult.ok) {
++        setError(threadsResult.error);
++        setThreads([]);
++      } else {
++        setThreads(threadsResult.data ?? []);
++      }
++      if (!membersResult.ok) {
++        setError(membersResult.error);
++        setMembers([]);
++      } else {
++        setMembers(membersResult.data ?? []);
++      }
 +    },
 +    []
 +  );
@@ -865,6 +882,11 @@ index 0000000..d015b4e
 +
 +  const handleCreateInvite = useCallback(async () => {
 +    if (!selectedTeamId) return;
++    const email = inviteEmail.trim();
++    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
++      setError("An invite needs an email address.");
++      return;
++    }
 +    setBusyAction("invite");
 +    setError(null);
 +    setNotice(null);
@@ -872,6 +894,7 @@ index 0000000..d015b4e
 +    const result = await callStarTeams<TeamInvite>({
 +      action: "createInvite",
 +      teamId: selectedTeamId,
++      email,
 +      role: "member",
 +    });
 +    setBusyAction(null);
@@ -881,7 +904,7 @@ index 0000000..d015b4e
 +      return;
 +    }
 +    setInvite(result.data);
-+  }, [selectedTeamId]);
++  }, [inviteEmail, selectedTeamId]);
 +
 +  const handleCopyInvite = useCallback(async () => {
 +    if (!invite) return;
@@ -979,10 +1002,20 @@ index 0000000..d015b4e
 +            </View>
 +
 +            <View style={styles.card}>
-+              <Text style={styles.cardTitle}>Invite link</Text>
++              <Text style={styles.cardTitle}>Invite by email</Text>
 +              <Text style={styles.hintText}>
-+                A new person joins as a member. The link works for 7 days and is shown once.
++                Only the signed-in account with that verified email can join. The invite works once.
 +              </Text>
++              <TextInput
++                style={styles.input}
++                value={inviteEmail}
++                onChangeText={setInviteEmail}
++                placeholder="person@example.com"
++                placeholderTextColor={theme.colors.foregroundMuted}
++                autoCapitalize="none"
++                autoCorrect={false}
++                testID="team-invite-email"
++              />
 +              <View style={styles.rowButtons}>
 +                <Button
 +                  size="sm"
@@ -990,11 +1023,14 @@ index 0000000..d015b4e
 +                  disabled={busyAction === "invite"}
 +                  testID="team-create-invite"
 +                >
-+                  {busyAction === "invite" ? "Making link..." : "Make invite link"}
++                  {busyAction === "invite" ? "Making invite..." : "Make invite"}
 +                </Button>
 +              </View>
 +              {invite ? (
 +                <View style={styles.inviteBox} testID="team-invite-result">
++                  <Text style={styles.hintText} testID="team-invite-for-email">
++                    Share this link with {displayName(invite.email, inviteEmail.trim())}. Only the signed-in account with that verified email can join.
++                  </Text>
 +                  <Text style={styles.inviteLink} selectable testID="team-invite-link">
 +                    {inviteLinkFor(invite)}
 +                  </Text>
@@ -1030,6 +1066,21 @@ index 0000000..d015b4e
 +              </View>
 +            )}
 +
++            <Text style={styles.sectionTitle}>Members</Text>
++            {teamLoading ? null : members.length === 0 ? (
++              <Text style={styles.hintText}>No members to show.</Text>
++            ) : (
++              <View style={styles.card} testID="team-members">
++                {members.map((member) => (
++                  <View key={member.email} style={styles.projectRow} testID={`team-member-${member.email}`}>
++                    <Text style={styles.projectKey}>{
++                      `${member.email} · ${teamRoleLabel(member.role)}`
++                    }</Text>
++                  </View>
++                ))}
++              </View>
++            )}
++
 +            <Text style={styles.sectionTitle}>Team threads</Text>
 +            {teamLoading ? null : threads.length === 0 ? (
 +              <Text style={styles.hintText}>No team threads yet.</Text>
@@ -1043,7 +1094,7 @@ index 0000000..d015b4e
 +                    testID={`team-thread-${thread.id}`}
 +                  >
 +                    <Text style={styles.threadTitle}>
-+                      {displayName(thread.title, "Team thread")}
++                      {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`}
 +                    </Text>
 +                    <Text style={styles.hintText}>
 +                      {displayName(thread.project_key, "Team project")}
@@ -1109,7 +1160,9 @@ index 0000000..d015b4e
 +
 +            <View style={styles.card}>
 +              <Text style={styles.cardTitle}>Join a team</Text>
-+              <Text style={styles.hintText}>Paste an invite link or token.</Text>
++              <Text style={styles.hintText}>
++                Paste an invite link or token. Only the account with the email the invite was sent to can join.
++              </Text>
 +              <TextInput
 +                style={styles.input}
 +                value={inviteInput}
@@ -1293,10 +1346,10 @@ index 0000000..d015b4e
 +}));
 diff --git a/packages/app/src/teams/star-teams.test.ts b/packages/app/src/teams/star-teams.test.ts
 new file mode 100644
-index 0000000..fa5f5b2
+index 0000000..1b8eb56
 --- /dev/null
 +++ b/packages/app/src/teams/star-teams.test.ts
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,115 @@
 +import { describe, expect, it } from "vitest";
 +import {
 +  accessFromSnapshot,
@@ -1306,6 +1359,8 @@ index 0000000..fa5f5b2
 +  isReadOnly,
 +  READ_ONLY_TEAM_THREAD_MESSAGE,
 +  threadMessages,
++  threadVisibility,
++  visibilityMarker,
 +  type ThreadSnapshot,
 +} from "./star-teams";
 +import { teamThreadAgent, TEAM_NAME_LABEL, TEAM_THREAD_ID_LABEL } from "./use-team-sessions";
@@ -1389,6 +1444,14 @@ index 0000000..fa5f5b2
 +    );
 +  });
 +
++  it("marks a thread as team-public or private", () => {
++    expect(visibilityMarker(undefined)).toBe("[team-public]");
++    expect(visibilityMarker("team-public")).toBe("[team-public]");
++    expect(visibilityMarker("private")).toBe("[private]");
++    expect(threadVisibility({ thread: { id: "t1", visibility: "private" } })).toBe("private");
++    expect(threadVisibility({ access: { visibility: "team-public" } })).toBe("team-public");
++  });
++
 +  it("marks a team session with the team name and thread id", () => {
 +    const agent = teamThreadAgent({
 +      teamId: "team-1",
@@ -1404,10 +1467,10 @@ index 0000000..fa5f5b2
 +});
 diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
 new file mode 100644
-index 0000000..7f90786
+index 0000000..05ace3b
 --- /dev/null
 +++ b/packages/app/src/teams/star-teams.ts
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,273 @@
 +import { getDesktopHost } from "@/desktop/host";
 +
 +export const READ_ONLY_TEAM_THREAD_MESSAGE = "You can only read this team thread.";
@@ -1440,13 +1503,21 @@ index 0000000..7f90786
 +  last_event_at?: string;
 +  role?: string;
 +  permissions?: unknown;
++  visibility?: string;
 +  team_id?: string;
 +  team_name?: string;
++}
++
++export interface TeamMember {
++  email: string;
++  role?: string;
++  created_at?: string;
 +}
 +
 +export interface TeamInvite {
 +  id?: string;
 +  team_id?: string;
++  email?: string;
 +  role?: string;
 +  token: string;
 +  accept_path?: string;
@@ -1488,7 +1559,7 @@ index 0000000..7f90786
 +  permissions?: unknown;
 +  team_id?: string;
 +  team_name?: string;
-+  access?: { role?: string; permissions?: unknown; team?: string };
++  access?: { role?: string; permissions?: unknown; team?: string; visibility?: string };
 +}
 +
 +export interface TeamAccess {
@@ -1502,7 +1573,8 @@ index 0000000..7f90786
 +  | { action: "createTeam"; name: string }
 +  | { action: "teamProjects"; teamId: string }
 +  | { action: "teamThreads"; teamId: string }
-+  | { action: "createInvite"; teamId: string; role?: string }
++  | { action: "teamMembers"; teamId: string }
++  | { action: "createInvite"; teamId: string; email: string; role?: string }
 +  | { action: "acceptInvite"; link: string }
 +  | { action: "thread"; threadId: string }
 +  | { action: "prompt"; threadId: string; text: string; sequence: number }
@@ -1601,6 +1673,15 @@ index 0000000..7f90786
 +export function teamRoleLabel(role: string | undefined): string {
 +  const trimmed = (role ?? "").trim();
 +  return trimmed || "member";
++}
++
++export function visibilityMarker(visibility: string | undefined): string {
++  const trimmed = (visibility ?? "").trim().toLowerCase();
++  return trimmed === "private" ? "[private]" : "[team-public]";
++}
++
++export function threadVisibility(snapshot: ThreadSnapshot): string {
++  return (snapshot.thread?.visibility ?? snapshot.access?.visibility ?? "").trim().toLowerCase();
 +}
 +
 +export function inviteLinkFor(invite: TeamInvite): string {
@@ -1791,10 +1872,10 @@ index 0ab7f6e..97709ce 100644
  }
 diff --git a/packages/desktop/src/features/star-teams.test.ts b/packages/desktop/src/features/star-teams.test.ts
 new file mode 100644
-index 0000000..f33734f
+index 0000000..e0b8ae0
 --- /dev/null
 +++ b/packages/desktop/src/features/star-teams.test.ts
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,186 @@
 +import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 +import { afterEach, describe, expect, it } from "vitest";
 +import { runStarTeamsRequest } from "./star-teams.js";
@@ -1846,6 +1927,8 @@ index 0000000..f33734f
 +        sendJson(res, 200, { projects: [{ project_key: "github.com/acme/app" }] });
 +      } else if (req.url === "/deca/v1/teams/team-1/threads") {
 +        sendJson(res, 200, { threads: [{ id: "thread-1", title: "Ship it" }] });
++      } else if (req.url === "/deca/v1/teams/team-1/members") {
++        sendJson(res, 200, { members: [{ email: "owner@example.com", role: "owner" }] });
 +      } else {
 +        sendJson(res, 404, { error: "not found" });
 +      }
@@ -1859,17 +1942,19 @@ index 0000000..f33734f
 +    expect(projects.ok).toBe(true);
 +    const threads = await runStarTeamsRequest({ action: "teamThreads", teamId: "team-1" });
 +    expect(threads.ok).toBe(true);
++    const members = await runStarTeamsRequest({ action: "teamMembers", teamId: "team-1" });
++    expect(members).toEqual({ ok: true, data: [{ email: "owner@example.com", role: "owner" }] });
 +  });
 +
 +  it("makes and accepts invite links", async () => {
 +    let baseURL = "";
 +    await startFakeApi((req, res, body) => {
 +      if (req.url === "/deca/v1/teams/team-1/invites" && req.method === "POST") {
-+        expect(JSON.parse(body)).toEqual({ role: "member" });
++        expect(JSON.parse(body)).toEqual({ email: "member@example.com", role: "member" });
 +        sendJson(res, 201, {
 +          token: "tok-abc",
 +          accept_path: "/teams/invite/accept?token=tok-abc",
-+          role: "member",
++          invite: { team_id: "team-1", email: "member@example.com", role: "member" },
 +        });
 +      } else if (req.url === "/deca/v1/teams/invites/tok-abc/accept" && req.method === "POST") {
 +        sendJson(res, 200, { team: { id: "team-1", name: "Acme" }, role: "member" });
@@ -1879,11 +1964,18 @@ index 0000000..f33734f
 +    });
 +    baseURL = process.env.DECA_AGENT_API_BASE_URL ?? "";
 +
-+    const invite = await runStarTeamsRequest({ action: "createInvite", teamId: "team-1" });
++    const missingEmail = await runStarTeamsRequest({ action: "createInvite", teamId: "team-1" });
++    expect(missingEmail).toEqual({ ok: false, error: "An invite needs an email address." });
++    const invite = await runStarTeamsRequest({
++      action: "createInvite",
++      teamId: "team-1",
++      email: "member@example.com",
++    });
 +    expect(invite.ok).toBe(true);
 +    if (invite.ok) {
-+      const data = invite.data as { token: string; url: string };
++      const data = invite.data as { token: string; url: string; email: string };
 +      expect(data.token).toBe("tok-abc");
++      expect(data.email).toBe("member@example.com");
 +      expect(data.url).toBe(`${baseURL}/teams/invite/accept?token=tok-abc`);
 +    }
 +    const accepted = await runStarTeamsRequest({
@@ -1891,6 +1983,18 @@ index 0000000..f33734f
 +      link: `${baseURL}/teams/invite/accept?token=tok-abc`,
 +    });
 +    expect(accepted.ok).toBe(true);
++  });
++
++  it("shows the plain join refusal for an invite bound to another email", async () => {
++    await startFakeApi((_req, res) =>
++      sendJson(res, 403, { error: "invite is for a different email" })
++    );
++    const denied = await runStarTeamsRequest({ action: "acceptInvite", link: "tok-abc" });
++    expect(denied).toEqual({
++      ok: false,
++      error: "This invite is for a different email address. Sign in with the email it was sent to.",
++      status: 403,
++    });
 +  });
 +
 +  it("turns a 403 into a plain message", async () => {
@@ -1911,6 +2015,16 @@ index 0000000..f33734f
 +      ok: false,
 +      error: "You can only read this team thread.",
 +      status: 403,
++    });
++  });
++
++  it("explains a private thread refusal in plain words", async () => {
++    await startFakeApi((_req, res) => sendJson(res, 404, { error: "not found" }));
++    const result = await runStarTeamsRequest({ action: "thread", threadId: "thread-1" });
++    expect(result).toEqual({
++      ok: false,
++      error: "This thread is not shared with your account. It may be private.",
++      status: 404,
 +    });
 +  });
 +
@@ -1950,10 +2064,10 @@ index 0000000..f33734f
 +});
 diff --git a/packages/desktop/src/features/star-teams.ts b/packages/desktop/src/features/star-teams.ts
 new file mode 100644
-index 0000000..c0d836a
+index 0000000..265222b
 --- /dev/null
 +++ b/packages/desktop/src/features/star-teams.ts
-@@ -0,0 +1,369 @@
+@@ -0,0 +1,470 @@
 +import { existsSync, readFileSync } from "node:fs";
 +import { homedir } from "node:os";
 +import path from "node:path";
@@ -2065,7 +2179,8 @@ index 0000000..c0d836a
 +  method: string,
 +  route: string,
 +  forbiddenMessage: string,
-+  payload?: unknown
++  payload?: unknown,
++  plainOnForbidden = false
 +): Promise<StarTeamsResult<T>> {
 +  const creds = resolveCredentials();
 +  if (!creds.sessionID && !creds.apiKey) {
@@ -2074,6 +2189,9 @@ index 0000000..c0d836a
 +  try {
 +    const { status, bodyText, parsed } = await requestJson(method, route, payload);
 +    if (status === 403) {
++      if (plainOnForbidden) {
++        return { ok: false, error: errorMessageFromBody(bodyText, parsed, status), status };
++      }
 +      return { ok: false, error: forbiddenMessage, status };
 +    }
 +    if (status < 200 || status >= 300) {
@@ -2128,6 +2246,23 @@ index 0000000..c0d836a
 +  const token = invite["token"];
 +  if (typeof token === "string" && token.trim()) {
 +    return `${base}${TEAMS_ROUTE}/invites/${encodeURIComponent(token.trim())}`;
++  }
++  return "";
++}
++
++function plainInviteError(message: string): string {
++  const code = message.trim().toLowerCase();
++  if (code === "invite is for a different email") {
++    return "This invite is for a different email address. Sign in with the email it was sent to.";
++  }
++  if (code.includes("verify") || code.includes("unverified")) {
++    return "Verify your email address before you join this team.";
++  }
++  if (code.includes("expired")) return "This invite has expired.";
++  if (code.includes("revoked")) return "This invite was revoked.";
++  if (code.includes("used")) return "This invite was already used.";
++  if (code === "not found" || code.includes("invite not found")) {
++    return "This invite link is not valid.";
 +  }
 +  return "";
 +}
@@ -2244,31 +2379,92 @@ index 0000000..c0d836a
 +    case "teamThreads": {
 +      const teamId = typeof request.teamId === "string" ? request.teamId.trim() : "";
 +      if (!teamId) return { ok: false, error: "A team id is needed." };
++      const [teamResult, listResult, projectResult] = await Promise.all([
++        call<Record<string, unknown>>(
++          "GET",
++          `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/threads`,
++          "You cannot see this team's threads."
++        ),
++        call<Record<string, unknown>>(
++          "GET",
++          `${THREADS_ROUTE}?limit=100`,
++          "You cannot see these threads."
++        ),
++        call<Record<string, unknown>>(
++          "GET",
++          `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/projects`,
++          "You cannot see this team's projects."
++        ),
++      ]);
++      if (!teamResult.ok) return teamResult;
++      const teamThreads = Array.isArray(teamResult.data.threads) ? teamResult.data.threads : [];
++      const projectKeys = new Set<string>();
++      if (projectResult.ok && Array.isArray(projectResult.data.projects)) {
++        for (const item of projectResult.data.projects) {
++          const key = typeof (item as Record<string, unknown>).project_key === "string"
++            ? String((item as Record<string, unknown>).project_key)
++            : "";
++          if (key) projectKeys.add(key);
++        }
++      }
++      const merged = new Map<string, Record<string, unknown>>();
++      for (const item of teamThreads) {
++        if (item && typeof item === "object") {
++          const record = item as Record<string, unknown>;
++          const id = String(record.id ?? "");
++          if (id) merged.set(id, { visibility: "public", ...record });
++        }
++      }
++      if (listResult.ok && Array.isArray(listResult.data.threads)) {
++        for (const item of listResult.data.threads) {
++          if (!item || typeof item !== "object") continue;
++          const record = item as Record<string, unknown>;
++          const id = String(record.id ?? "");
++          if (!id) continue;
++          const project = String(record.project_key ?? "");
++          if (projectKeys.size > 0 && !projectKeys.has(project)) continue;
++          const existing = merged.get(id);
++          merged.set(id, {
++            ...record,
++            ...existing,
++            visibility: existing?.visibility ?? record.visibility ?? "public",
++          });
++        }
++      }
++      return { ok: true, data: Array.from(merged.values()) };
++    }
++    case "teamMembers": {
++      const teamId = typeof request.teamId === "string" ? request.teamId.trim() : "";
++      if (!teamId) return { ok: false, error: "A team id is needed." };
 +      const result = await call<Record<string, unknown>>(
 +        "GET",
-+        `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/threads`,
-+        "You cannot see this team's threads."
++        `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/members`,
++        "You cannot see this team's members."
 +      );
 +      if (!result.ok) return result;
 +      const parsed = result.data;
 +      return {
 +        ok: true,
-+        data: Array.isArray(parsed.threads) ? parsed.threads : [],
++        data: Array.isArray(parsed.members) ? parsed.members : [],
 +      };
 +    }
 +    case "createInvite": {
 +      const teamId = typeof request.teamId === "string" ? request.teamId.trim() : "";
 +      if (!teamId) return { ok: false, error: "A team id is needed." };
++      const email = typeof request.email === "string" ? request.email.trim() : "";
++      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
++        return { ok: false, error: "An invite needs an email address." };
++      }
 +      const rawRole = typeof request.role === "string" ? request.role.trim().toLowerCase() : "";
 +      const role = rawRole || "member";
-+      if (role !== "member" && role !== "admin") {
-+        return { ok: false, error: "An invite role must be member or admin." };
++      if (role !== "member" && role !== "admin" && role !== "viewer") {
++        return { ok: false, error: "An invite role must be member, admin or viewer." };
 +      }
 +      const result = await call<Record<string, unknown>>(
 +        "POST",
 +        `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/invites`,
 +        "Only a team owner or admin can make an invite link.",
-+        { role }
++        { email, role }
 +      );
 +      if (!result.ok) return result;
 +      const parsed = result.data;
@@ -2279,9 +2475,14 @@ index 0000000..c0d836a
 +      const invite: Record<string, unknown> = {
 +        ...nested,
 +        team_id: nested.team_id ?? parsed.team_id ?? teamId,
++        email: nested.email ?? parsed.email ?? email,
 +        role: nested.role ?? parsed.role ?? role,
++        token: nested.token ?? parsed.token,
++        accept_path: nested.accept_path ?? parsed.accept_path,
++        url: nested.url ?? parsed.url,
++        accept_url: nested.accept_url ?? parsed.accept_url,
 +      };
-+      if (typeof invite.token !== "string" || !invite.token.trim()) {
++      if (typeof invite.token !== "string" || !String(invite.token).trim()) {
 +        return { ok: false, error: "Invite create returned no token." };
 +      }
 +      const creds = resolveCredentials();
@@ -2296,19 +2497,33 @@ index 0000000..c0d836a
 +        "POST",
 +        `${TEAMS_ROUTE}/invites/${encodeURIComponent(token)}/accept`,
 +        "You do not have access to accept this invite link.",
-+        {}
++        {},
++        true
 +      );
-+      if (!result.ok) return result;
++      if (!result.ok) {
++        const plain = plainInviteError(result.error);
++        return plain ? { ...result, error: plain } : result;
++      }
 +      return { ok: true, data: result.data };
 +    }
 +    case "thread": {
 +      const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
 +      if (!threadId) return { ok: false, error: "A team thread id is needed." };
-+      return call<Record<string, unknown>>(
++      const result = await call<Record<string, unknown>>(
 +        "GET",
 +        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}?events=200`,
-+        "You do not have access to this team thread."
++        "You do not have access to this team thread.",
++        undefined,
++        true
 +      );
++      if (!result.ok && result.status === 404) {
++        return {
++          ok: false,
++          error: "This thread is not shared with your account. It may be private.",
++          status: 404,
++        };
++      }
++      return result;
 +    }
 +    case "prompt":
 +    case "answer": {
