@@ -24,8 +24,9 @@ type teamWorkspace interface {
 	Teams(ctx context.Context) ([]threads.Team, error)
 	TeamProjects(ctx context.Context, teamID string) ([]threads.TeamProject, error)
 	TeamThreads(ctx context.Context, teamID string) ([]threads.Thread, error)
+	TeamMembers(ctx context.Context, teamID string) ([]threads.TeamMember, error)
 	CreateTeam(ctx context.Context, name string) (threads.Team, error)
-	CreateTeamInvite(ctx context.Context, teamID, role string) (threads.Invite, error)
+	CreateTeamInvite(ctx context.Context, teamID, email, role string) (threads.Invite, error)
 	AcceptTeamInvite(ctx context.Context, tokenOrLink string) (threads.AcceptedInvite, error)
 }
 
@@ -60,14 +61,20 @@ func (m *UI) teamLine(width int) string {
 	}
 	role := strings.TrimSpace(access.Role)
 	team := strings.TrimSpace(access.Team)
+	visibility := access.VisibilityLabel()
+	parts := make([]string, 0, 3)
+	if team != "" {
+		parts = append(parts, team)
+	}
+	if role != "" {
+		parts = append(parts, role)
+	}
+	if visibility != "" {
+		parts = append(parts, visibility)
+	}
 	text := "Team thread"
-	switch {
-	case team != "" && role != "":
-		text = team + " · " + role
-	case team != "":
-		text = team
-	case role != "":
-		text = role
+	if len(parts) > 0 {
+		text = strings.Join(parts, " · ")
 	}
 	if width <= 0 {
 		return text
@@ -111,6 +118,7 @@ func (m *UI) teamAnswerRefusal(sessionID string) string {
 type teamsLoadedMsg struct {
 	teams    []threads.Team
 	projects map[string][]threads.TeamProject
+	members  map[string][]threads.TeamMember
 	err      error
 }
 
@@ -139,19 +147,25 @@ func (m *UI) handleTeamsSubmit(trimmed string) (bool, tea.Cmd) {
 		return true, m.createTeamCmd(name)
 	case strings.HasPrefix(trimmed, "/teams invite "):
 		fields := strings.Fields(strings.TrimPrefix(trimmed, "/teams invite "))
-		if len(fields) == 0 {
-			return true, util.ReportInfo("Use /teams invite <team id> [admin] to make an invite link.")
+		if len(fields) < 2 {
+			return true, util.ReportInfo("Use /teams invite <team id> <email> [member|admin|viewer] to make an invite link for one email.")
 		}
 		role := threads.RoleMember
-		if len(fields) > 1 {
-			role = fields[1]
+		if len(fields) > 2 {
+			role = fields[2]
 		}
-		return true, m.createTeamInviteCmd(fields[0], role)
+		return true, m.createTeamInviteCmd(fields[0], fields[1], role)
+	case strings.HasPrefix(trimmed, "/teams open "):
+		id := strings.TrimSpace(strings.TrimPrefix(trimmed, "/teams open "))
+		if id == "" {
+			return true, util.ReportInfo("Use /teams open <thread id>.")
+		}
+		return true, m.openTeamThreadByID(id)
 	case strings.HasPrefix(trimmed, "/teams accept "):
 		link := strings.TrimSpace(strings.TrimPrefix(trimmed, "/teams accept "))
 		return true, m.acceptTeamInviteCmd(link)
 	case strings.HasPrefix(trimmed, "/teams "):
-		return true, util.ReportInfo("Use /teams to see your teams, /teams create <name>, /teams invite <team id> [admin], or /teams accept <link>.")
+		return true, util.ReportInfo("Use /teams to see your teams, /teams create <name>, /teams invite <team id> <email> [role], /teams open <thread id>, or /teams accept <link>.")
 	}
 	return false, nil
 }
@@ -169,14 +183,20 @@ func (m *UI) openTeams() tea.Cmd {
 			return teamsLoadedMsg{err: err}
 		}
 		projects := make(map[string][]threads.TeamProject, len(teams))
+		members := make(map[string][]threads.TeamMember, len(teams))
 		for _, team := range teams {
 			items, perr := ws.TeamProjects(ctx, team.ID)
 			if perr != nil {
 				return teamsLoadedMsg{err: perr}
 			}
 			projects[team.ID] = items
+			people, merr := ws.TeamMembers(ctx, team.ID)
+			if merr != nil {
+				return teamsLoadedMsg{err: merr}
+			}
+			members[team.ID] = people
 		}
-		return teamsLoadedMsg{teams: teams, projects: projects}
+		return teamsLoadedMsg{teams: teams, projects: projects, members: members}
 	}
 }
 
@@ -218,13 +238,27 @@ func (m *UI) createTeamCmd(name string) tea.Cmd {
 	}
 }
 
-func (m *UI) createTeamInviteCmd(teamID, role string) tea.Cmd {
+// openTeamThreadByID opens any thread the caller can access, including a
+// private team thread the caller owns or was added to directly. A
+// private thread the caller cannot open comes back as a plain refusal.
+func (m *UI) openTeamThreadByID(threadID string) tea.Cmd {
+	lister := m.cloudWorkFor()
+	if lister == nil {
+		return util.ReportError(errors.New("Teams need a local workspace."))
+	}
+	return func() tea.Msg {
+		sess, access, err := lister.OpenTeamThread(context.Background(), threadID, "Team thread")
+		return cloudWorkOpenedMsg{sessionID: sess.ID, threadID: threadID, access: access, hasAccess: true, err: err}
+	}
+}
+
+func (m *UI) createTeamInviteCmd(teamID, email, role string) tea.Cmd {
 	ws := m.teamFor()
 	if ws == nil {
 		return util.ReportError(errors.New("Teams need a local workspace."))
 	}
 	return func() tea.Msg {
-		invite, err := ws.CreateTeamInvite(context.Background(), teamID, role)
+		invite, err := ws.CreateTeamInvite(context.Background(), teamID, email, role)
 		if err != nil {
 			return teamCommandMsg{err: err}
 		}
@@ -238,11 +272,22 @@ func (m *UI) acceptTeamInviteCmd(link string) tea.Cmd {
 		return util.ReportError(errors.New("Teams need a local workspace."))
 	}
 	return func() tea.Msg {
-		accepted, err := ws.AcceptTeamInvite(context.Background(), link)
+		ctx := context.Background()
+		accepted, err := ws.AcceptTeamInvite(ctx, link)
 		if err != nil {
 			return teamCommandMsg{err: err}
 		}
 		name := accepted.Team.Name
+		if name == "" && accepted.Team.ID != "" {
+			if teams, terr := ws.Teams(ctx); terr == nil {
+				for _, team := range teams {
+					if team.ID == accepted.Team.ID {
+						name = team.Name
+						break
+					}
+				}
+			}
+		}
 		if name == "" {
 			name = accepted.Team.ID
 		}
@@ -261,7 +306,7 @@ func (m *UI) handleTeamsMsg(msg tea.Msg) (tea.Cmd, bool) {
 		if msg.err != nil {
 			return util.ReportError(msg.err), true
 		}
-		m.dialog.OpenDialog(dialog.NewTeams(m.com, msg.teams, msg.projects))
+		m.dialog.OpenDialog(dialog.NewTeams(m.com, msg.teams, msg.projects, msg.members))
 		return nil, true
 	case teamThreadsLoadedMsg:
 		if msg.err != nil {
@@ -274,7 +319,7 @@ func (m *UI) handleTeamsMsg(msg tea.Msg) (tea.Cmd, bool) {
 			return util.ReportError(msg.err), true
 		}
 		if msg.invite != nil {
-			m.dialog.OpenDialog(dialog.NewTeamInvite(m.com, msg.invite.Link("")))
+			m.dialog.OpenDialog(dialog.NewTeamInvite(m.com, msg.invite.Link(""), msg.invite.Email))
 			return nil, true
 		}
 		if msg.message != "" {

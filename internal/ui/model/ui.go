@@ -1627,7 +1627,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, m.handleHubStreamMsg(msg)...)
 	case hubReconnectMsg:
 		if msg.sessionID == m.currentSessionID() && msg.seq == m.hubStream.seq && m.hubStream.stream != nil {
-			cmds = append(cmds, m.hubStreamStepCmd(&m.hubStream))
+			// Open a fresh stream and sync the thread. A stream that ended
+			// while the thread had no live run does not see a run started
+			// afterwards unless it reconnects and reads the thread again.
+			if tid := m.hubThreadFor(msg.sessionID); tid != "" {
+				cmds = append(cmds, m.startHubThread(msg.sessionID, tid))
+			} else {
+				cmds = append(cmds, m.hubStreamStepCmd(&m.hubStream))
+			}
 		}
 	case hubActionMsg:
 		cmds = append(cmds, m.handleHubAction(msg)...)
@@ -3510,7 +3517,44 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		cmds = append(cmds, m.openTeamProject(msg.TeamID, msg.TeamName, msg.ProjectKey))
 
 	case dialog.ActionCreateTeamInvite:
-		cmds = append(cmds, m.createTeamInviteCmd(msg.TeamID, threads.RoleMember))
+		if len(msg.Arguments) > 0 && msg.Args == nil {
+			m.dialog.CloseFrontDialog()
+			title := "Invite by email"
+			if name := strings.TrimSpace(msg.TeamName); name != "" {
+				title = "Invite to " + name
+			}
+			m.dialog.OpenDialog(dialog.NewArguments(
+				m.com,
+				title,
+				m.com.Styles.Dialog.Arguments.InputLabelBlurred.Render("Only the signed-in account with this verified email can join. The link works once."),
+				msg.Arguments,
+				msg,
+			))
+			break
+		}
+		email := strings.TrimSpace(msg.Args["email"])
+		role := strings.TrimSpace(msg.Args["role"])
+		if role == "" {
+			role = threads.RoleMember
+		}
+		m.dialog.CloseFrontDialog()
+		cmds = append(cmds, m.createTeamInviteCmd(msg.TeamID, email, role))
+
+	case dialog.ActionOpenTeamThread:
+		if len(msg.Arguments) > 0 && msg.Args == nil {
+			m.dialog.CloseFrontDialog()
+			m.dialog.OpenDialog(dialog.NewArguments(
+				m.com,
+				"Open Team Thread",
+				m.com.Styles.Dialog.Arguments.InputLabelBlurred.Render("Open a team thread you can access by its id. A private thread you were not added to will be refused."),
+				msg.Arguments,
+				msg,
+			))
+			break
+		}
+		threadID := strings.TrimSpace(msg.Args["thread"])
+		m.dialog.CloseFrontDialog()
+		cmds = append(cmds, m.openTeamThreadByID(threadID))
 
 	case dialog.ActionAcceptTeamInvite:
 		if len(msg.Arguments) > 0 && msg.Args == nil {

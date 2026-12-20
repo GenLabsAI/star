@@ -493,6 +493,16 @@ func (c *Commands) defaultCommands() []*CommandItem {
 			WithDescription("Cloud turns on your account, running and finished"),
 		NewCommandItem(c.com.Styles, "teams", "Teams", "", ActionOpenTeams{}).
 			WithDescription("Your teams, their projects and shared threads"),
+		NewCommandItem(c.com.Styles, "teams_open", "Open Team Thread", "", ActionOpenTeamThread{
+			Arguments: []commands.Argument{{
+				ID:          "thread",
+				Title:       "Thread id",
+				Description: "Open a team thread you can access by its id",
+				Required:    true,
+			}},
+		}).
+			WithAliases("teams open", "open team thread").
+			WithDescription("Open a team thread by id"),
 		NewCommandItem(c.com.Styles, "teams_accept", "Accept Team Invite", "", ActionAcceptTeamInvite{
 			Arguments: []commands.Argument{{
 				ID:          "link",

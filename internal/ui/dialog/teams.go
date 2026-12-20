@@ -11,6 +11,7 @@ import (
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/threads"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/x/ansi"
@@ -30,14 +31,15 @@ const (
 // TeamsDialogMaxHeight bounds the teams list.
 const TeamsDialogMaxHeight = 16
 
-// teamRow is one selectable row: a team with no projects, or a project
-// inside a team.
+// teamRow is one row: a team header, a project inside a team, or a
+// non-selectable line for one team member.
 type teamRow struct {
 	teamID     string
 	teamName   string
 	projectKey string
 	label      string
 	header     bool
+	selectable bool
 }
 
 // Teams lists the account's teams and their projects.
@@ -60,8 +62,9 @@ type Teams struct {
 
 var _ Dialog = (*Teams)(nil)
 
-// NewTeams creates the teams dialog.
-func NewTeams(com *common.Common, teams []threads.Team, projects map[string][]threads.TeamProject) *Teams {
+// NewTeams creates the teams dialog. Each team shows its full member
+// list, then its projects.
+func NewTeams(com *common.Common, teams []threads.Team, projects map[string][]threads.TeamProject, members map[string][]threads.TeamMember) *Teams {
 	d := &Teams{com: com}
 	d.help = help.New()
 	d.help.Styles = com.Styles.DialogHelpStyles()
@@ -80,15 +83,32 @@ func NewTeams(com *common.Common, teams []threads.Team, projects map[string][]th
 			role = " (" + team.Role + ")"
 		}
 		teamProjects := projects[team.ID]
+		headerLabel := name + role
 		if len(teamProjects) == 0 {
-			d.rows = append(d.rows, teamRow{
-				teamID:   team.ID,
-				teamName: name,
-				label:    name + role + " · no projects",
-			})
-			continue
+			headerLabel += " · no projects"
 		}
-		d.rows = append(d.rows, teamRow{label: name + role, header: true})
+		d.rows = append(d.rows, teamRow{
+			teamID:     team.ID,
+			teamName:   name,
+			label:      headerLabel,
+			header:     true,
+			selectable: true,
+		})
+		teamMembers := members[team.ID]
+		if len(teamMembers) > 0 {
+			d.rows = append(d.rows, teamRow{label: "  Members:"})
+			for _, member := range teamMembers {
+				email := strings.TrimSpace(member.Email)
+				if email == "" {
+					email = "(no email)"
+				}
+				line := "    " + email
+				if member.Role != "" {
+					line += " · " + member.Role
+				}
+				d.rows = append(d.rows, teamRow{label: line})
+			}
+		}
 		for _, project := range teamProjects {
 			key := strings.TrimSpace(project.ProjectKey)
 			if key == "" {
@@ -99,6 +119,7 @@ func NewTeams(com *common.Common, teams []threads.Team, projects map[string][]th
 				teamName:   name,
 				projectKey: key,
 				label:      "  " + key,
+				selectable: true,
 			})
 		}
 	}
@@ -121,7 +142,7 @@ func (d *Teams) firstSelectable() int {
 func (*Teams) ID() string { return TeamsID }
 
 func (d *Teams) selectable(index int) bool {
-	return index >= 0 && index < len(d.rows) && !d.rows[index].header
+	return index >= 0 && index < len(d.rows) && d.rows[index].selectable
 }
 
 func (d *Teams) move(delta int) {
@@ -156,7 +177,14 @@ func (d *Teams) HandleMsg(msg tea.Msg) Action {
 				return nil
 			}
 			row := d.rows[d.selected]
-			return ActionCreateTeamInvite{TeamID: row.teamID, TeamName: row.teamName}
+			return ActionCreateTeamInvite{
+				TeamID:   row.teamID,
+				TeamName: row.teamName,
+				Arguments: []commands.Argument{
+					{ID: "email", Title: "Email", Description: "The invite works only for this email address", Required: true},
+					{ID: "role", Title: "Role", Description: "member, admin or viewer (default member)"},
+				},
+			}
 		}
 	}
 	return nil
@@ -305,6 +333,11 @@ func (d *TeamThreads) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 			if title == "" {
 				title = "Team thread"
 			}
+			marker := item.VisibilityLabel()
+			if marker == "" {
+				marker = "team-public"
+			}
+			title = "[" + marker + "] " + title
 			info := item.State
 			if item.Role != "" {
 				info = item.Role
@@ -358,6 +391,7 @@ type TeamInvite struct {
 	com    *common.Common
 	help   help.Model
 	link   string
+	email  string
 	keyMap struct {
 		Close key.Binding
 	}
@@ -365,9 +399,9 @@ type TeamInvite struct {
 
 var _ Dialog = (*TeamInvite)(nil)
 
-// NewTeamInvite creates the invite link dialog.
-func NewTeamInvite(com *common.Common, link string) *TeamInvite {
-	d := &TeamInvite{com: com, link: link}
+// NewTeamInvite creates the invite link dialog for one email address.
+func NewTeamInvite(com *common.Common, link, email string) *TeamInvite {
+	d := &TeamInvite{com: com, link: link, email: email}
 	d.help = help.New()
 	d.help.Styles = com.Styles.DialogHelpStyles()
 	d.keyMap.Close = CloseKey
@@ -390,8 +424,14 @@ func (d *TeamInvite) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := d.com.Styles
 	width := max(0, min(defaultDialogMaxWidth, area.Dx()-t.Dialog.View.GetHorizontalBorderSize()))
 	innerWidth := width - t.Dialog.View.GetHorizontalFrameSize()
-	note := t.Dialog.NormalItem.Render(ansi.Wrap("Share this link. It works once and can add only one new person.", max(1, innerWidth), ""))
-	linkWidth := max(1, innerWidth)
+	noteText := "Share this link. It works once and can add only one new person."
+	if strings.TrimSpace(d.email) != "" {
+		noteText = "Share this link with " + strings.TrimSpace(d.email) + ". Only the signed-in account with that verified email can join. It works once."
+	}
+	note := t.Dialog.NormalItem.Render(ansi.Wrap(noteText, max(1, innerWidth), ""))
+	// The selected style adds one cell of padding on each side, so keep
+	// each piece two cells narrower than the dialog content.
+	linkWidth := max(1, innerWidth-2)
 	// A URL has no spaces to break on, so split it into fixed-width pieces
 	// to show the whole one-time link inside the dialog.
 	linkRunes := []rune(d.link)

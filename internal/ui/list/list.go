@@ -665,13 +665,13 @@ func (l *List) renderWindow(budget int) []string {
 // top-left corner, and clipped to the viewport. Call it after [List.Render]
 // so the positions match the rendered frame. A reversed list shows none.
 func (l *List) Images(origin image.Point) []tea.Image {
-	if l.reverse {
+	if l.reverse || len(l.items) == 0 {
 		return nil
 	}
 	var imgs []tea.Image
 	view := image.Rect(0, 0, l.width, l.height).Add(origin)
 	y := -l.offsetLine
-	for idx := l.offsetIdx; idx < len(l.items) && y < l.height; idx++ {
+	for idx := max(l.offsetIdx, 0); idx < len(l.items) && y < l.height; idx++ {
 		if item, ok := l.items[idx].(ImageItem); ok {
 			for _, img := range item.Images(l.width) {
 				img.X += origin.X
@@ -706,7 +706,11 @@ func (l *List) PrependItems(items ...Item) {
 func (l *List) SetItems(items ...Item) {
 	l.items = items
 	l.selectedIdx = min(l.selectedIdx, len(l.items)-1)
-	l.offsetIdx = min(l.offsetIdx, len(l.items)-1)
+	if len(l.items) == 0 {
+		l.offsetIdx = 0
+	} else {
+		l.offsetIdx = min(l.offsetIdx, len(l.items)-1)
+	}
 	l.offsetLine = 0
 	l.retainCacheFor(items)
 	l.totalHeightValid = false

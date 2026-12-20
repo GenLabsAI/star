@@ -25,7 +25,8 @@ var teamsCmd = &cobra.Command{
   star teams create <name>           # make a new team
   star teams projects <team id>      # projects linked to a team
   star teams threads <team id>       # shared threads in a team
-  star teams invite <team id> [role] # make an invite link (member or admin)
+  star teams members <team id>       # every account on the team
+  star teams invite <team id> <email> [role] # make an invite for one email
   star teams accept <link or token>  # join a team with an invite link`,
 }
 
@@ -140,20 +141,40 @@ var teamsThreadsCmd = &cobra.Command{
 	},
 }
 
+var teamsMembersCmd = &cobra.Command{
+	Use:   "members <team id>",
+	Short: "List every account on a team",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		client, err := teamsClient()
+		if err != nil {
+			return err
+		}
+		members, err := client.TeamMembers(cmd.Context(), args[0])
+		if err != nil {
+			return err
+		}
+		for _, member := range members {
+			fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\n", member.Email, member.Role)
+		}
+		return nil
+	},
+}
+
 var teamsInviteCmd = &cobra.Command{
-	Use:   "invite <team id> [role]",
-	Short: "Make an invite link for a team",
-	Args:  cobra.RangeArgs(1, 2),
+	Use:   "invite <team id> <email> [role]",
+	Short: "Make an invite for one email on a team",
+	Args:  cobra.RangeArgs(2, 3),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		client, err := teamsClient()
 		if err != nil {
 			return err
 		}
 		role := threads.RoleMember
-		if len(args) > 1 {
-			role = args[1]
+		if len(args) > 2 {
+			role = args[2]
 		}
-		invite, err := client.CreateTeamInvite(context.Background(), args[0], role)
+		invite, err := client.CreateTeamInvite(context.Background(), args[0], args[1], role)
 		if err != nil {
 			return err
 		}
@@ -195,6 +216,7 @@ func init() {
 		teamsCreateCmd,
 		teamsProjectsCmd,
 		teamsThreadsCmd,
+		teamsMembersCmd,
 		teamsInviteCmd,
 		teamsAcceptCmd,
 	)

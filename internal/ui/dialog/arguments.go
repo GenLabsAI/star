@@ -248,6 +248,12 @@ func (a *Arguments) HandleMsg(msg tea.Msg) Action {
 				case ActionAcceptTeamInvite:
 					action.Args = args
 					return action
+				case ActionCreateTeamInvite:
+					action.Args = args
+					return action
+				case ActionOpenTeamThread:
+					action.Args = args
+					return action
 				}
 			}
 			a.focusInput(a.focused + 1)

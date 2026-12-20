@@ -146,7 +146,14 @@ func (c *CloudWork) row(index, width int) string {
 		title = "Cloud turn"
 	}
 	if item.TeamName != "" {
-		title = "[" + item.TeamName + "] " + title
+		label := "team-public"
+		switch strings.ToLower(strings.TrimSpace(item.Visibility)) {
+		case "private":
+			label = "private"
+		case "public", "team-public":
+			label = "team-public"
+		}
+		title = "[" + item.TeamName + " · " + label + "] " + title
 	}
 	style := t.Dialog.NormalItem
 	if index == c.selected {

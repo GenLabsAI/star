@@ -66,10 +66,24 @@ type Thread struct {
 	CreatedAt   string         `json:"created_at"`
 	UpdatedAt   string         `json:"updated_at"`
 	LastEventAt string         `json:"last_event_at"`
+	Visibility  string         `json:"visibility,omitempty"`
 	Role        string         `json:"role,omitempty"`
 	Permissions PermissionList `json:"permissions,omitempty"`
 	TeamID      string         `json:"team_id,omitempty"`
 	TeamName    string         `json:"team_name,omitempty"`
+}
+
+// VisibilityLabel is the plain word a thread row shows for who can see
+// the thread: "team-public" for a shared team thread, "private" for a
+// thread only its owner and the people directly on it can open.
+func (t Thread) VisibilityLabel() string {
+	switch strings.ToLower(strings.TrimSpace(t.Visibility)) {
+	case "private":
+		return "private"
+	case "public", "team-public":
+		return "team-public"
+	}
+	return ""
 }
 
 // Run is one agent turn as the API carries it.
@@ -129,7 +143,10 @@ type Snapshot struct {
 // Access merges the role and permissions the server sent at the top
 // level, inside the thread, or under access.
 func (s Snapshot) Access() Access {
-	access := Access{Role: s.Role, Permissions: s.Permissions, Team: s.TeamLabel()}
+	access := Access{Role: s.Role, Permissions: s.Permissions, Team: s.TeamLabel(), Visibility: s.Thread.Visibility}
+	if access.Visibility == "" && s.AccessInfo != nil {
+		access.Visibility = s.AccessInfo.Visibility
+	}
 	if access.Role == "" {
 		access.Role = s.Thread.Role
 	}
@@ -375,6 +392,9 @@ func (c *Client) GetThread(ctx context.Context, threadID string, events int) (Sn
 	}
 	if status == http.StatusForbidden {
 		return Snapshot{}, forbidden("You do not have access to this team thread.")
+	}
+	if status == http.StatusNotFound {
+		return Snapshot{}, forbidden("This thread is not shared with your account. It may be private.")
 	}
 	if status != http.StatusOK {
 		return Snapshot{}, &StatusError{Status: status, Body: string(body)}

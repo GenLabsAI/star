@@ -48,6 +48,15 @@ type Team struct {
 	CreatedAt   string `json:"created_at,omitempty"`
 }
 
+// TeamMember is one account on a team, with its role there.
+type TeamMember struct {
+	ID        string `json:"id,omitempty"`
+	TeamID    string `json:"team_id,omitempty"`
+	Email     string `json:"email"`
+	Role      string `json:"role"`
+	CreatedAt string `json:"created_at,omitempty"`
+}
+
 // TeamProject is one project linked to a team.
 type TeamProject struct {
 	TeamID     string `json:"team_id,omitempty"`
@@ -61,6 +70,7 @@ type TeamProject struct {
 type Invite struct {
 	ID         string `json:"id,omitempty"`
 	TeamID     string `json:"team_id,omitempty"`
+	Email      string `json:"email,omitempty"`
 	Role       string `json:"role,omitempty"`
 	Token      string `json:"token"`
 	AcceptPath string `json:"accept_path,omitempty"`
@@ -164,6 +174,18 @@ type Access struct {
 	Role        string         `json:"role,omitempty"`
 	Permissions PermissionList `json:"permissions,omitempty"`
 	Team        string         `json:"team,omitempty"`
+	Visibility  string         `json:"visibility,omitempty"`
+}
+
+// VisibilityLabel is the plain word for who can see the thread.
+func (a Access) VisibilityLabel() string {
+	switch strings.ToLower(strings.TrimSpace(a.Visibility)) {
+	case "private":
+		return "private"
+	case "public", "team-public":
+		return "team-public"
+	}
+	return ""
 }
 
 // Has reports whether the access carries one permission. When the server
@@ -180,7 +202,7 @@ func (a Access) Has(permission string) bool {
 		return false
 	}
 	switch strings.ToLower(strings.TrimSpace(a.Role)) {
-	case RoleViewer, "read", "read-only", "readonly", "guest":
+	case RoleViewer, "view", "comment", "read", "read-only", "readonly", "guest":
 		return false
 	}
 	// An empty role is the caller's own thread. owner, admin and member
@@ -305,7 +327,33 @@ func (c *Client) TeamProjects(ctx context.Context, teamID string) ([]TeamProject
 	return wrapper.Projects, nil
 }
 
-// TeamThreads lists the threads in one team's projects.
+// TeamMembers lists every account on one team. Any member of the team,
+// including a viewer, can read the full list.
+func (c *Client) TeamMembers(ctx context.Context, teamID string) ([]TeamMember, error) {
+	path := teamsRoute + "/" + url.PathEscape(teamID) + "/members"
+	body, status, err := c.do(ctx, http.MethodGet, path, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	if status == http.StatusForbidden || status == http.StatusNotFound {
+		return nil, forbidden("You cannot see this team's members.")
+	}
+	if status != http.StatusOK {
+		return nil, &StatusError{Status: status, Body: string(body)}
+	}
+	var wrapper struct {
+		Members []TeamMember `json:"members"`
+	}
+	if err := json.Unmarshal(body, &wrapper); err != nil {
+		return nil, fmt.Errorf("Failed to decode the team members: %w", err)
+	}
+	return wrapper.Members, nil
+}
+
+// TeamThreads lists the threads in one team's projects the caller can
+// see: every team-public thread, plus the caller's own or directly
+// shared private threads in those project keys. Private threads that
+// belong to someone else are never returned.
 func (c *Client) TeamThreads(ctx context.Context, teamID string) ([]Thread, error) {
 	path := teamsRoute + "/" + url.PathEscape(teamID) + "/threads"
 	body, status, err := c.do(ctx, http.MethodGet, path, nil, nil)
@@ -324,26 +372,115 @@ func (c *Client) TeamThreads(ctx context.Context, teamID string) ([]Thread, erro
 	if err := json.Unmarshal(body, &wrapper); err != nil {
 		return nil, fmt.Errorf("Failed to decode the team threads: %w", err)
 	}
-	return wrapper.Threads, nil
+	threads := wrapper.Threads
+	for i := range threads {
+		if threads[i].Visibility == "" {
+			threads[i].Visibility = "public"
+		}
+	}
+	seen := make(map[string]bool, len(threads))
+	for _, thread := range threads {
+		seen[thread.ID] = true
+	}
+	projects, perr := c.TeamProjects(ctx, teamID)
+	if perr != nil || len(projects) == 0 {
+		return threads, nil
+	}
+	keys := make(map[string]bool, len(projects))
+	for _, project := range projects {
+		keys[project.ProjectKey] = true
+	}
+	all, lerr := c.ListThreads(ctx, "", "")
+	if lerr != nil {
+		return threads, nil
+	}
+	for _, thread := range all {
+		if seen[thread.ID] || !keys[thread.ProjectKey] {
+			continue
+		}
+		if thread.Visibility == "" {
+			thread.Visibility = "private"
+		}
+		seen[thread.ID] = true
+		threads = append(threads, thread)
+	}
+	return threads, nil
 }
 
-// CreateTeamInvite makes an invite link for a team. Only a team owner or
-// admin can do this. The link is returned once.
-func (c *Client) CreateTeamInvite(ctx context.Context, teamID, role string) (Invite, error) {
+// apiErrorText reads the "error" sentence from a JSON error body.
+func apiErrorText(body []byte) string {
+	var payload struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(body, &payload) != nil {
+		return ""
+	}
+	return strings.TrimSpace(payload.Error)
+}
+
+// plainInviteError turns an invite refusal into a sentence a person can
+// act on.
+func plainInviteError(status int, body []byte) error {
+	switch strings.ToLower(apiErrorText(body)) {
+	case "invite is for a different email":
+		return forbidden("This invite is for a different email address. Sign in with the email it was sent to.")
+	case "email must be verified to accept a team invite":
+		return forbidden("Verify your email address before you join this team.")
+	case "invite link has expired":
+		return forbidden("This invite link has expired. Ask for a new one.")
+	case "invite link was revoked":
+		return forbidden("This invite link was turned off.")
+	case "invite link has already been used":
+		return forbidden("This invite link has already been used.")
+	case "invite link not found":
+		return forbidden("This invite link was not found.")
+	case "invite role is not allowed":
+		return forbidden("This invite role cannot be used.")
+	}
+	switch status {
+	case http.StatusForbidden:
+		return forbidden("You cannot join with this invite link.")
+	case http.StatusNotFound:
+		return forbidden("This invite link was not found.")
+	case http.StatusGone:
+		return forbidden("This invite link is no longer valid. Ask for a new one.")
+	case http.StatusConflict:
+		return forbidden("This invite link has already been used.")
+	}
+	return &StatusError{Status: status, Body: string(body)}
+}
+
+// CreateTeamInvite makes an invite link for one email address on a team.
+// Only a team owner or admin can do this. The link is returned once and
+// only the signed-in account with that verified email can accept it.
+func (c *Client) CreateTeamInvite(ctx context.Context, teamID, email, role string) (Invite, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		return Invite{}, fmt.Errorf("An invite needs an email address.")
+	}
 	role = strings.ToLower(strings.TrimSpace(role))
 	if role == "" {
 		role = RoleMember
 	}
-	if role != RoleMember && role != RoleAdmin {
-		return Invite{}, fmt.Errorf("An invite role must be member or admin.")
+	if role != RoleMember && role != RoleAdmin && role != RoleViewer {
+		return Invite{}, fmt.Errorf("An invite role must be member, admin or viewer.")
 	}
 	path := teamsRoute + "/" + url.PathEscape(teamID) + "/invites"
-	body, status, err := c.do(ctx, http.MethodPost, path, nil, map[string]any{"role": role})
+	body, status, err := c.do(ctx, http.MethodPost, path, nil, map[string]any{"email": email, "role": role})
 	if err != nil {
 		return Invite{}, err
 	}
 	if status == http.StatusForbidden {
+		if text := strings.ToLower(apiErrorText(body)); text != "" && text != "forbidden" {
+			return Invite{}, forbidden("You cannot make an invite link for this team.")
+		}
 		return Invite{}, forbidden("Only a team owner or admin can make an invite link.")
+	}
+	if status == http.StatusBadRequest {
+		return Invite{}, fmt.Errorf("Enter a valid email address for the invite.")
+	}
+	if status == http.StatusNotFound {
+		return Invite{}, forbidden("This team was not found.")
 	}
 	if status != http.StatusCreated && status != http.StatusOK {
 		return Invite{}, &StatusError{Status: status, Body: string(body)}
@@ -363,6 +500,9 @@ func (c *Client) CreateTeamInvite(ctx context.Context, teamID, role string) (Inv
 		}
 		if invite.TeamID == "" {
 			invite.TeamID = wrapper.InviteNested.TeamID
+		}
+		if invite.Email == "" {
+			invite.Email = wrapper.InviteNested.Email
 		}
 		if invite.Role == "" {
 			invite.Role = wrapper.InviteNested.Role
@@ -395,6 +535,9 @@ func (c *Client) CreateTeamInvite(ctx context.Context, teamID, role string) (Inv
 	if invite.Role == "" {
 		invite.Role = role
 	}
+	if invite.Email == "" {
+		invite.Email = email
+	}
 	if link := invite.Link(c.baseURL); link != "" {
 		invite.URL = link
 	}
@@ -412,28 +555,32 @@ func (c *Client) AcceptTeamInvite(ctx context.Context, tokenOrLink string) (Acce
 	if err != nil {
 		return AcceptedInvite{}, err
 	}
-	if status == http.StatusForbidden {
-		return AcceptedInvite{}, forbidden("You do not have access to accept this invite link.")
-	}
 	if status != http.StatusOK && status != http.StatusCreated {
-		return AcceptedInvite{}, &StatusError{Status: status, Body: string(body)}
+		return AcceptedInvite{}, plainInviteError(status, body)
 	}
 	var accepted AcceptedInvite
 	if err := json.Unmarshal(body, &accepted); err != nil {
 		return AcceptedInvite{}, fmt.Errorf("Failed to decode the accepted invite: %w", err)
 	}
-	if accepted.Team.ID == "" {
-		var wrapper struct {
-			Team  *Team  `json:"team"`
-			Role  string `json:"role"`
-			Teams []Team `json:"teams"`
+	var wrapper struct {
+		Team   *Team       `json:"team"`
+		Member *TeamMember `json:"member"`
+		Role   string      `json:"role"`
+		Joined bool        `json:"joined"`
+	}
+	if err := json.Unmarshal(body, &wrapper); err == nil {
+		if wrapper.Team != nil {
+			accepted.Team = *wrapper.Team
 		}
-		if err := json.Unmarshal(body, &wrapper); err == nil {
-			if wrapper.Team != nil {
-				accepted.Team = *wrapper.Team
+		if accepted.Role == "" {
+			accepted.Role = wrapper.Role
+		}
+		if wrapper.Member != nil {
+			if accepted.Team.ID == "" {
+				accepted.Team.ID = wrapper.Member.TeamID
 			}
 			if accepted.Role == "" {
-				accepted.Role = wrapper.Role
+				accepted.Role = wrapper.Member.Role
 			}
 		}
 	}
@@ -506,7 +653,7 @@ func (r *Recorder) TeamProjects(ctx context.Context, teamID string) ([]TeamProje
 	return client.TeamProjects(ctx, teamID)
 }
 
-// TeamThreads lists a team's threads.
+// TeamThreads lists a team's threads the caller can see.
 func (r *Recorder) TeamThreads(ctx context.Context, teamID string) ([]Thread, error) {
 	client, err := r.accountClientForTeam()
 	if err != nil {
@@ -515,13 +662,22 @@ func (r *Recorder) TeamThreads(ctx context.Context, teamID string) ([]Thread, er
 	return client.TeamThreads(ctx, teamID)
 }
 
-// CreateTeamInvite makes an invite link for a team.
-func (r *Recorder) CreateTeamInvite(ctx context.Context, teamID, role string) (Invite, error) {
+// TeamMembers lists every account on a team.
+func (r *Recorder) TeamMembers(ctx context.Context, teamID string) ([]TeamMember, error) {
+	client, err := r.accountClientForTeam()
+	if err != nil {
+		return nil, err
+	}
+	return client.TeamMembers(ctx, teamID)
+}
+
+// CreateTeamInvite makes an invite link for one email on a team.
+func (r *Recorder) CreateTeamInvite(ctx context.Context, teamID, email, role string) (Invite, error) {
 	client, err := r.accountClientForTeam()
 	if err != nil {
 		return Invite{}, err
 	}
-	return client.CreateTeamInvite(ctx, teamID, role)
+	return client.CreateTeamInvite(ctx, teamID, email, role)
 }
 
 // AcceptTeamInvite accepts an invite by token or link.

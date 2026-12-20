@@ -392,6 +392,9 @@ func (m *UI) openCloudWorkItem(threadID, title, team string) tea.Cmd {
 	return func() tea.Msg {
 		if team != "" {
 			sess, access, err := lister.OpenTeamThread(context.Background(), threadID, title)
+			if err == nil && access.Team == "" {
+				access.Team = team
+			}
 			return cloudWorkOpenedMsg{sessionID: sess.ID, threadID: threadID, access: access, hasAccess: true, err: err}
 		}
 		sess, err := lister.OpenCloudWork(context.Background(), threadID, title)

@@ -61,13 +61,22 @@ func (w *AppWorkspace) CreateTeam(ctx context.Context, name string) (threads.Tea
 	return recorder.CreateTeam(ctx, name)
 }
 
-// CreateTeamInvite makes an invite link for a team.
-func (w *AppWorkspace) CreateTeamInvite(ctx context.Context, teamID, role string) (threads.Invite, error) {
+// TeamMembers lists every account on a team.
+func (w *AppWorkspace) TeamMembers(ctx context.Context, teamID string) ([]threads.TeamMember, error) {
+	recorder, err := w.teamRecorder()
+	if err != nil {
+		return nil, err
+	}
+	return recorder.TeamMembers(ctx, teamID)
+}
+
+// CreateTeamInvite makes an invite link for one email on a team.
+func (w *AppWorkspace) CreateTeamInvite(ctx context.Context, teamID, email, role string) (threads.Invite, error) {
 	recorder, err := w.teamRecorder()
 	if err != nil {
 		return threads.Invite{}, err
 	}
-	return recorder.CreateTeamInvite(ctx, teamID, role)
+	return recorder.CreateTeamInvite(ctx, teamID, email, role)
 }
 
 // AcceptTeamInvite joins a team with an invite link or token.

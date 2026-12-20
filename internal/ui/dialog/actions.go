@@ -83,10 +83,22 @@ type ActionOpenTeamProject struct {
 	ProjectKey string
 }
 
-// ActionCreateTeamInvite asks the UI to make an invite link for a team.
+// ActionCreateTeamInvite collects the invite email and role in the
+// arguments dialog and then asks the UI to make an invite for that
+// email. Args is nil on the first pass.
 type ActionCreateTeamInvite struct {
-	TeamID   string
-	TeamName string
+	TeamID    string
+	TeamName  string
+	Arguments []commands.Argument
+	Args      map[string]string
+}
+
+// ActionOpenTeamThread collects a thread id in the arguments dialog and
+// then asks the UI to open that thread in the normal chat view. Args is
+// nil on the first pass.
+type ActionOpenTeamThread struct {
+	Arguments []commands.Argument
+	Args      map[string]string
 }
 
 // ActionAcceptTeamInvite collects an invite link in the arguments dialog

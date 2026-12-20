@@ -41,6 +41,7 @@ type Work struct {
 	RunID           string
 	Title           string
 	TeamName        string
+	Visibility      string
 	State           string
 	Model           string
 	Machine         string
@@ -154,6 +155,7 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 			ThreadID:        run.ThreadID,
 			RunID:           run.ID,
 			Title:           thread.Title,
+			Visibility:      thread.Visibility,
 			State:           run.State,
 			Model:           run.Model,
 			Machine:         run.Machine,
@@ -183,6 +185,9 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 					if work[at].TeamName == "" {
 						work[at].TeamName = team.Name
 					}
+					if work[at].Visibility == "" {
+						work[at].Visibility = thread.Visibility
+					}
 					continue
 				}
 				byThread[thread.ID] = len(work)
@@ -190,6 +195,7 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 					ThreadID:     thread.ID,
 					Title:        thread.Title,
 					TeamName:     team.Name,
+					Visibility:   thread.Visibility,
 					State:        thread.State,
 					StartedAt:    thread.CreatedAt,
 					LastActivity: thread.LastEventAt,
