@@ -229,10 +229,26 @@ func TestParseProjectKey(t *testing.T) {
 	}
 }
 
-func TestResolveIdentityLocalFallback(t *testing.T) {
+// isolateAccountEnv clears every account credential and points the
+// config and data directories at a temp home, so a developer's real
+// sign-in cannot decide what a test sees.
+func isolateAccountEnv(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	t.Setenv("CRUSH_GLOBAL_CONFIG", filepath.Join(home, "config", "crush"))
+	t.Setenv("CRUSH_GLOBAL_DATA", filepath.Join(home, "data", "crush"))
 	t.Setenv("DECA_SESSION_ID", "")
 	t.Setenv("DECA_API_KEY", "")
-	t.Setenv("CRUSH_GLOBAL_DATA", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("DECA_AGENT_API_BASE_URL", "")
+	t.Setenv("DECA_AGENT_WORKER_TOKEN", "")
+	return home
+}
+
+func TestResolveIdentityLocalFallback(t *testing.T) {
+	isolateAccountEnv(t)
 	dir := t.TempDir()
 	identity := ResolveIdentity(dir)
 	require.True(t, strings.HasPrefix(identity.ProjectKey, "local:"))
@@ -241,13 +257,7 @@ func TestResolveIdentityLocalFallback(t *testing.T) {
 }
 
 func TestSignedOutStaysLocal(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("DECA_SESSION_ID", "")
-	t.Setenv("DECA_API_KEY", "")
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
-	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
-	t.Setenv("CRUSH_GLOBAL_DATA", filepath.Join(home, "crush.json"))
+	home := isolateAccountEnv(t)
 	project := filepath.Join(home, "project")
 	require.NoError(t, os.MkdirAll(project, 0o755))
 	runGit(t, project, "init")

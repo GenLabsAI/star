@@ -7,6 +7,8 @@ package model
 //	python3 artifacts/render_tui.py --pattern 'tui-memory*.json' artifacts/
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,9 +46,14 @@ func TestMemoryAccountScreenshots(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
 	t.Setenv("CRUSH_GLOBAL_DATA", filepath.Join(home, "crush.json"))
+	// Use a local fake server, never a real account backend.
+	fakeAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.NotFound(w, nil)
+	}))
+	t.Cleanup(fakeAPI.Close)
 	t.Setenv("DECA_API_KEY", "test-token")
 	t.Setenv("DECA_SESSION_ID", "")
-	t.Setenv("DECA_AGENT_API_BASE_URL", "http://127.0.0.1:1")
+	t.Setenv("DECA_AGENT_API_BASE_URL", fakeAPI.URL)
 
 	repoDir := filepath.Join(home, "widget")
 	require.NoError(t, os.MkdirAll(repoDir, 0o755))

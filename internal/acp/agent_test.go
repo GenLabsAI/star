@@ -431,6 +431,17 @@ func TestFilenameFromURI(t *testing.T) {
 func setupAgentTestEnv(t *testing.T) (*Agent, *app.App) {
 	t.Helper()
 
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
+	t.Setenv("CRUSH_GLOBAL_CONFIG", filepath.Join(home, "config", "crush"))
+	t.Setenv("CRUSH_GLOBAL_DATA", filepath.Join(home, "data", "crush"))
+	t.Setenv("DECA_API_KEY", "")
+	t.Setenv("DECA_SESSION_ID", "")
+	t.Setenv("DECA_AGENT_API_BASE_URL", "")
+	t.Setenv("DECA_AGENT_WORKER_TOKEN", "")
+
 	workingDir := t.TempDir()
 	dataDir := t.TempDir()
 

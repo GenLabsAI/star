@@ -832,8 +832,12 @@ func TestBeginAuth_NonOAuth(t *testing.T) {
 // the first is outstanding, and succeeds once the first has finished.
 func TestBeginAuth_Concurrent(t *testing.T) {
 	const name = "oauth-http"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	}))
+	t.Cleanup(server.Close)
 	cfg := config.NewTestStore(&config.Config{
-		MCP: config.MCPs{name: {Type: config.MCPHttp, URL: "https://example.com/mcp", OAuth: true}},
+		MCP: config.MCPs{name: {Type: config.MCPHttp, URL: server.URL + "/mcp", OAuth: true}},
 	})
 	mgr := NewManager(cfg)
 

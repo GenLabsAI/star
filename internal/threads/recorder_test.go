@@ -303,9 +303,12 @@ func TestCloudRunUsesItsMintedToken(t *testing.T) {
 // TestSignedOutKeepsTodayBehaviour: no credential means no network call,
 // no error, and the local transcript is untouched.
 func TestSignedOutKeepsTodayBehaviour(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	t.Setenv("CRUSH_GLOBAL_CONFIG", filepath.Join(home, "config", "crush"))
 	t.Setenv("DECA_SESSION_ID", "")
 	t.Setenv("DECA_API_KEY", "")
-	t.Setenv("HOME", t.TempDir())
 
 	fake := newFakeAPI(t)
 	server := fake.start(t)

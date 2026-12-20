@@ -25,6 +25,16 @@ import (
 
 func TestMain(m *testing.M) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	// Provider catalog refreshes are background network calls unrelated to
+	// config parsing. Catalog tests opt back in with newCatwalkStub.
+	_ = os.Setenv("CRUSH_DISABLE_PROVIDER_AUTO_UPDATE", "1")
+	// hyper.BaseURL is cached once per process; keep it on loopback so a
+	// catalog revalidation can never reach the real Hyper service.
+	_ = os.Setenv("HYPER_URL", "http://127.0.0.1:1")
+	_ = os.Unsetenv("DECA_API_KEY")
+	_ = os.Unsetenv("DECA_SESSION_ID")
+	_ = os.Unsetenv("DECA_AGENT_API_BASE_URL")
+	_ = os.Unsetenv("DECA_AGENT_WORKER_TOKEN")
 	os.Exit(m.Run())
 }
 
@@ -1211,11 +1221,16 @@ func TestConfig_configureProvidersCustomProviderValidation(t *testing.T) {
 	})
 
 	t.Run("custom provider with no models attempts discovery and is removed on failure", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		}))
+		defer server.Close()
+
 		cfg := &Config{
 			Providers: csync.NewMapFrom(map[string]ProviderConfig{
 				"custom": {
 					APIKey:  "test-key",
-					BaseURL: "https://api.custom.com/v1",
+					BaseURL: server.URL + "/v1",
 					Models:  []catwalk.Model{},
 				},
 			}),
@@ -1227,7 +1242,7 @@ func TestConfig_configureProvidersCustomProviderValidation(t *testing.T) {
 		err := cfg.configureProviders(context.Background(), testStore(cfg), env, resolver, []catwalk.Provider{})
 		require.NoError(t, err)
 
-		// Discovery fails (unreachable URL) so provider is removed.
+		// Discovery fails against the local fake server so provider is removed.
 		require.Equal(t, 0, cfg.Providers.Len())
 		_, exists := cfg.Providers.Get("custom")
 		require.False(t, exists)
@@ -1765,11 +1780,16 @@ func TestConfig_defaultModelSelection(t *testing.T) {
 			},
 		}
 
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		}))
+		defer server.Close()
+
 		cfg := &Config{
 			Providers: csync.NewMapFrom(map[string]ProviderConfig{
 				"custom": {
 					APIKey:  "test-key",
-					BaseURL: "https://api.custom.com/v1",
+					BaseURL: server.URL + "/v1",
 					Models:  []catwalk.Model{},
 				},
 			}),
@@ -1973,6 +1993,11 @@ func TestConfig_configureProvidersDisableDefaultProviders(t *testing.T) {
 	})
 
 	t.Run("when enabled, provider missing models attempts discovery but still triggers no-custom-providers error", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+		}))
+		defer server.Close()
+
 		cfg := &Config{
 			Options: &Options{
 				DisableDefaultProviders: true,
@@ -1980,7 +2005,7 @@ func TestConfig_configureProvidersDisableDefaultProviders(t *testing.T) {
 			Providers: csync.NewMapFrom(map[string]ProviderConfig{
 				"my-llm": {
 					APIKey:  "test-key",
-					BaseURL: "https://my-llm.example.com/v1",
+					BaseURL: server.URL + "/v1",
 					Models:  []catwalk.Model{}, // No models.
 				},
 			}),
@@ -1992,7 +2017,7 @@ func TestConfig_configureProvidersDisableDefaultProviders(t *testing.T) {
 		err := cfg.configureProviders(context.Background(), testStore(cfg), env, resolver, []catwalk.Provider{})
 		require.ErrorContains(t, err, "no custom providers")
 
-		// Discovery fails (unreachable URL) so provider is removed.
+		// Discovery fails against the local fake server so provider is removed.
 		require.Equal(t, 0, cfg.Providers.Len())
 	})
 

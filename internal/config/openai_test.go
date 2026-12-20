@@ -336,6 +336,7 @@ func newCatwalkStub(t *testing.T, status int, catalog []catwalk.Provider) {
 
 	t.Setenv("CATWALK_URL", server.URL)
 	t.Setenv("HYPER_URL", server.URL)
+	t.Setenv("CRUSH_DISABLE_PROVIDER_AUTO_UPDATE", "0")
 }
 
 // isolateLoadEnv points the config discovery at throwaway directories.

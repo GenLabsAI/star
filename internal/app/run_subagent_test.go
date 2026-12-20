@@ -130,6 +130,12 @@ func newRunTestApp(t *testing.T, baseURL string) *App {
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	t.Setenv("CRUSH_GLOBAL_CONFIG", filepath.Join(home, ".config", "crush"))
 	t.Setenv("CRUSH_GLOBAL_DATA", filepath.Join(home, ".local", "share", "crush"))
+	// Keep any real account credential out of the app under test: it must
+	// stay signed out and make no account calls.
+	t.Setenv("DECA_API_KEY", "")
+	t.Setenv("DECA_SESSION_ID", "")
+	t.Setenv("DECA_AGENT_API_BASE_URL", "")
+	t.Setenv("DECA_AGENT_WORKER_TOKEN", "")
 
 	workingDir, dataDir := t.TempDir(), t.TempDir()
 	crushJSON := fmt.Sprintf(`{

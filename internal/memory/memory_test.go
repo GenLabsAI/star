@@ -28,10 +28,9 @@ func newTestStores(t *testing.T) *Stores {
 // TestNewStoresPaths pins where each scope lives: the repository's data
 // directory, and the user's global data directory.
 func TestNewStoresPaths(t *testing.T) {
-	home := t.TempDir()
+	home := isolateAccountEnv(t)
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "share"))
 	t.Setenv("CRUSH_GLOBAL_DATA", "")
-	t.Setenv("HOME", home)
 
 	dataDir := filepath.Join(home, "project-data")
 	stores := NewStores(filepath.Join(home, "project"), dataDir)
