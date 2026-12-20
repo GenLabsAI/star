@@ -1,0 +1,13 @@
+run-acp success
+  1 Set up job success 2026-12-20T09:43:22Z -> 2026-12-20T09:43:23Z
+  2 Checkout harness success 2026-12-20T09:43:23Z -> 2026-12-20T09:43:23Z
+  3 Set up Python success 2026-12-20T09:43:23Z -> 2026-12-20T09:43:24Z
+  4 Install bridge dependencies success 2026-12-20T09:43:24Z -> 2026-12-20T09:43:26Z
+  5 Install the browser tool success 2026-12-20T09:43:26Z -> 2026-12-20T09:43:52Z
+  6 Restore agent state success 2026-12-20T09:43:52Z -> 2026-12-20T09:43:52Z
+  7 Unseal harness payload success 2026-12-20T09:43:52Z -> 2026-12-20T09:43:53Z
+  8 Run ACP bridge success 2026-12-20T09:43:53Z -> 2026-12-20T09:44:20Z
+  9 Save agent state success 2026-12-20T09:44:20Z -> 2026-12-20T09:44:23Z
+  17 Post Set up Python success 2026-12-20T09:44:23Z -> 2026-12-20T09:44:23Z
+  18 Post Checkout harness success 2026-12-20T09:44:23Z -> 2026-12-20T09:44:23Z
+  19 Complete job success 2026-12-20T09:44:23Z -> 2026-12-20T09:44:23Z

@@ -1,0 +1,10 @@
+127.0.0.1 - - [20/Dec/2026 09:43:17] "POST /deca/v1/cloud/acp/session HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:43:58] "POST /v1/chat/completions HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:43:59] "PUT /deca/v1/memory/cloud-actions-note HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:00] "POST /v1/chat/completions HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:01] "GET /terminal/browser/c311a9e1-75de-42e3-87ac-fcef81ae14ea HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:02] "GET /deca/v1/memory/export?project_key=github.com/acme/widget&include_global=true HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:14] "POST /local/close-relay/c311a9e1-75de-42e3-87ac-fcef81ae14ea HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:14] "GET /terminal/runner/c311a9e1-75de-42e3-87ac-fcef81ae14ea?preview=1 HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:28] "GET /deca/v1/memory/export?include_global=true&project_key=github.com/acme/widget HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:28] "GET /deca/v1/memory/export?include_global=true&project_key=github.com/acme/widget HTTP/1.1" 200 -

@@ -1,0 +1,61 @@
+2026/12/20 09:43:17 INFO Cloud session created cloudSession=c311a9e1-75de-42e3-87ac-fcef81ae14ea
+cloud_session_id: c311a9e1-75de-42e3-87ac-fcef81ae14ea
+2026/12/20 09:43:18 INFO Cloud relay stream open resume=false since=0 attempt=0
+{
+  "base_url": "https://4ac220a68320e723-51-81-243-221.serveousercontent.com",
+  "duration_s": 49.416043419,
+  "model": "local-stub-model",
+  "model_base_url": "https://4ac220a68320e723-51-81-243-221.serveousercontent.com/v1",
+  "repo": "https://github.com/acme/widget branch=main",
+  "transcript": [
+    {
+      "model": "",
+      "parts": [
+        {
+          "kind": "text",
+          "text": "Remember that this project builds with pnpm."
+        }
+      ],
+      "role": "user",
+      "text": "Remember that this project builds with pnpm."
+    },
+    {
+      "model": "local-stub-model",
+      "parts": [
+        {
+          "id": "call_memory_1",
+          "input": "{\"action\":\"save\",\"body\":\"Written by the real GitHub Actions cloud runner through the sealed bridge memory tool.\",\"name\":\"cloud-actions-note\",\"scope\":\"repo\"}",
+          "kind": "tool_call",
+          "name": "memory"
+        }
+      ],
+      "role": "assistant",
+      "text": ""
+    },
+    {
+      "model": "",
+      "parts": [
+        {
+          "content": "Saved repo note \"cloud-actions-note\" (version 1, 86 bytes). It is in the user's account and will be listed for future sessions on this project.",
+          "id": "call_memory_1",
+          "is_error": false,
+          "kind": "tool_result",
+          "name": "memory"
+        }
+      ],
+      "role": "tool",
+      "text": ""
+    },
+    {
+      "model": "local-stub-model",
+      "parts": [
+        {
+          "kind": "text",
+          "text": "Saved the runner-proof note to account memory from the GitHub Actions runner.\n\n_Cloud work is ready on the cloud machine. Use `/cloud push` to commit and push it, or tell me the branch you want._"
+        }
+      ],
+      "role": "assistant",
+      "text": "Saved the runner-proof note to account memory from the GitHub Actions runner.\n\n_Cloud work is ready on the cloud machine. Use `/cloud push` to commit and push it, or tell me the branch you want._"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+DEBUG: Database params: {'dbname': 'postgres', 'user': 'postgres.local', 'password': '******', 'host': '/workspace/chats/bb8e39f721580d228726ab29/.work/runner-proof-work/pgdata', 'port': '5432'}
+local GenlabsAPI on 18200 db /workspace/chats/bb8e39f721580d228726ab29/.work/runner-proof-work/pgdata public https://4ac220a68320e723-51-81-243-221.serveousercontent.com
+ * Serving Flask app 'serve_api'
+ * Debug mode: off
+[31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on http://127.0.0.1:18200
+[33mPress CTRL+C to quit[0m
+127.0.0.1 - - [20/Dec/2026 09:43:10] "GET /healthz HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:43:10] "GET /healthz HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:43:11] "GET /healthz HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:43:17] "POST /deca/v1/cloud/acp/session HTTP/1.1" 200 -
+Failed to get terminal session c311a9e1-75de-42e3-87ac-fcef81ae14ea: column "scrollback_encrypted" does not exist
+LINE 3:                            status, scrollback_encrypted, cre...
+                                           ^
+Traceback (most recent call last):
+  File "/workspace/chats/bb8e39f721580d228726ab29/.work/genlabsapi/endpoints/deca/v2_5_ultra_api/db_utils.py", line 337, in get_terminal_session_db
+    cur.execute(
+psycopg2.errors.UndefinedColumn: column "scrollback_encrypted" does not exist
+LINE 3:                            status, scrollback_encrypted, cre...
+                                           ^
+
+127.0.0.1 - - [20/Dec/2026 09:43:56] "[33mPOST /deca/v1/terminal/session/c311a9e1-75de-42e3-87ac-fcef81ae14ea/heartbeat HTTP/1.1[0m" 404 -
+127.0.0.1 - - [20/Dec/2026 09:43:58] "POST /v1/chat/completions HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:43:59] "PUT /deca/v1/memory/cloud-actions-note HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:00] "POST /v1/chat/completions HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:01] "[33mGET /v1/models HTTP/1.1[0m" 404 -
+127.0.0.1 - - [20/Dec/2026 09:44:01] "GET /terminal/browser/c311a9e1-75de-42e3-87ac-fcef81ae14ea HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:02] "GET /deca/v1/memory/export?project_key=github.com/acme/widget&include_global=true HTTP/1.1" 200 -
+DEBUG: get_user_email_from_api_key: Connected to DB
+DEBUG: get_user_email_from_api_key: Found user owner@local.test
+DEBUG: get_user_email_from_api_key: Connected to DB
+DEBUG: get_user_email_from_api_key: Found user owner@local.test
+local control: closed relay session c311a9e1-75de-42e3-87ac-fcef81ae14ea
+127.0.0.1 - - [20/Dec/2026 09:44:14] "POST /local/close-relay/c311a9e1-75de-42e3-87ac-fcef81ae14ea HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:14] "GET /terminal/runner/c311a9e1-75de-42e3-87ac-fcef81ae14ea?preview=1 HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:28] "GET /deca/v1/memory/export?include_global=true&project_key=github.com/acme/widget HTTP/1.1" 200 -
+127.0.0.1 - - [20/Dec/2026 09:44:28] "GET /deca/v1/memory/export?include_global=true&project_key=github.com/acme/widget HTTP/1.1" 200 -

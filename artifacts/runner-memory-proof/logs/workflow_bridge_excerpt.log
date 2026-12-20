@@ -1,0 +1,10 @@
+# workflow run: https://github.com/GenLabsAI/opencode-action-harness/actions/runs/50609069171
+# source step log: 8_Run ACP bridge.txt
+2026-12-20T09:43:55.1475453Z bridge: connected to relay, waiting for config
+2026-12-20T09:43:55.1477532Z bridge: memory tool configured for github.com/acme/widget
+2026-12-20T09:43:55.1478927Z bridge: config: {"api_key": "***REDACTED***", "base_url": "https://4ac220a68320e723-51-81-243-221.serveousercontent.com/v1", "git_token": "", "memory_api_base": "https://4ac220a68320e723-51-81-243-221.serveousercontent.com", "memory_project_key": "github.com/acme/widget", "memory_token": "***REDACTED***", "model": "local-stub-model", "repo_branch": "main", "repo_commit": "", "repo_url": "https://github.com/acme/widget", "resume_key": "star-runner-proof-1797759792", "resume_script": "", "setup_hash": "", "setup_script": "", "type": "acp_init"}
+2026-12-20T09:43:58.7366833Z bridge: -> {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "sess-cloud-1", "update": {"sessionUpdate": "tool_call", "toolCallId": "call_memory_1", "title": "memory", "kind": "other", "status": "in_progress", "rawInput": {"action": "save", "scope": "repo", "name": "cloud-actions-note", "b
+2026-12-20T09:43:59.6632649Z bridge: -> {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "sess-cloud-1", "update": {"sessionUpdate": "tool_call_update", "toolCallId": "call_memory_1", "status": "completed", "content": [{"type": "content", "content": {"type": "text", "text": "Saved repo note \"cloud-actions-note\" (ve
+2026-12-20T09:44:06.2702085Z bridge: prompt complete, idle up to 1200s for follow-up
+2026-12-20T09:44:14.9258772Z bridge: relay closed, saving state and exiting
+2026-12-20T09:44:20.3103305Z bridge: workspace snapshot stashed (relay closed)

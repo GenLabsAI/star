@@ -1,0 +1,31 @@
+{
+  "api_base": "http://127.0.0.1:18200",
+  "get": {
+    "body": "Written by the real GitHub Actions cloud runner through the sealed bridge memory tool.\n",
+    "name": "cloud-actions-note",
+    "summary": "Written by the real GitHub Actions cloud runner through the sealed bridge memory tool."
+  },
+  "in_index": true,
+  "list": [
+    {
+      "name": "cloud-actions-note",
+      "scope": "repo",
+      "summary": "Written by the real GitHub Actions cloud runner through the sealed bridge memory tool.",
+      "superseded": false,
+      "updated": "2026-12-20T09:44:28Z"
+    }
+  ],
+  "machine_only": false,
+  "project_key": "github.com/acme/widget",
+  "signed_in": true,
+  "sync": {
+    "Uploaded": 0,
+    "Already": 0,
+    "Refreshed": 1,
+    "Pending": 0,
+    "Conflicts": 0,
+    "Status": "Synced with github.com/acme/widget.",
+    "MachineKey": false
+  }
+}
+readback_ok: note "cloud-actions-note" from the cloud run is served by the app path

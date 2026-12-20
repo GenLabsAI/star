@@ -1,0 +1,3 @@
+/workspace/chats/bb8e39f721580d228726ab29/.work/venv/lib/python3.12/site-packages/platformdirs/api.py:443: RuntimeDirWarning: XDG_RUNTIME_DIR is not set, falling back to /workspace/chats/bb8e39f721580d228726ab29/.work/gohome/tmp/runtime-196766271
+  return Path(self.user_runtime_dir)
+pg running
