@@ -49,6 +49,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0021-star-teams.patch` | Star Desktop teams: list teams, create a team, open a team's projects and threads, open a team thread in a chat view with team name and role, read-only viewer note, create and accept invite links with Copy, team sessions marked with the team name in History, plain 403 messages, using the same `/deca/v1` account routes as the terminal client |
 | `0022-unify-thread-list-daemon.patch` | One account thread list for Star Desktop and the web app: the daemon owns the GenlabsAPI call (`threads` action), both clients read fixed sections (`Your threads`, `Shared with you`, `Team threads`) in one order with shared state words, and the Desktop-only IPC bridge is removed |
 | `0023-session-search.patch` | History search also matches Star's message text: the desktop main process runs `star session search <words> --all --json`, and hits show the time, the session title and one line around the match; a hit the app already imported opens that thread, any other hit opens `star session show --json` read-only |
+| `0024-watchtower-screen.patch` | Watchtower screen in Star Desktop: a sidebar row and canvas of live session cards by state (light and dark), a waiting question on the card with inline answer on expand, pan beyond one screen, and opening a session in the normal chat view; the daemon relays `star watchtower --json --watch` and attaches local agent ids |
 
 
 ## Kept on purpose

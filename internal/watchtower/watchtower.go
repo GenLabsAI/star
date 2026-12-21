@@ -40,70 +40,70 @@ const (
 
 // Helper is one agent a session dispatched.
 type Helper struct {
-	ID     string
-	Name   string
-	State  State
-	LastAt time.Time
+	ID     string    `json:"id"`
+	Name   string    `json:"name"`
+	State  State     `json:"state"`
+	LastAt time.Time `json:"last_at"`
 }
 
 // Event is one readable transcript entry, kept short: the screen shows
 // the newest few so a session on another machine stays readable.
 type Event struct {
-	At   time.Time
-	Kind string
-	Role string
-	Text string
+	At   time.Time `json:"at"`
+	Kind string    `json:"kind"`
+	Role string    `json:"role"`
+	Text string    `json:"text"`
 }
 
 // Session is one conversation, wherever it runs.
 type Session struct {
 	// ID is the stable id used by the screen. It is the local session id
 	// when the conversation exists on this machine, else the thread id.
-	ID string
+	ID string `json:"id"`
 	// ThreadID is the account thread, empty for a local-only session.
-	ThreadID string
+	ThreadID string `json:"thread_id"`
 	// LocalSessionID is set only when this machine owns the conversation,
 	// so the screen can open it. Empty means it lives elsewhere.
-	LocalSessionID string
-	Title          string
+	LocalSessionID string `json:"local_session_id"`
+	Title          string `json:"title"`
 	// Prompt is what the session was asked, one line, for the list.
-	Prompt  string
-	Project string
-	Source  string
-	Machine string
-	Model   string
-	State   State
+	Prompt  string `json:"prompt"`
+	Project string `json:"project"`
+	Source  string `json:"source"`
+	Machine string `json:"machine"`
+	Model   string `json:"model"`
+	State   State  `json:"state"`
 	// RunID is the newest account run, empty for a local-only session.
-	RunID string
+	RunID string `json:"run_id"`
 	// EndedAt is when the newest run ended, zero while it still runs.
-	EndedAt time.Time
+	EndedAt time.Time `json:"ended_at"`
 	// StartedAt is when the newest run started, zero when unknown.
-	StartedAt time.Time
+	StartedAt time.Time `json:"started_at"`
 	// LastActivity is the newest event, update or end time.
-	LastActivity time.Time
+	LastActivity time.Time `json:"last_activity"`
 	// Seen is true when the owner already opened this finished run. It is
 	// set by the service from the saved seen state, not by the screen.
-	Seen bool
+	Seen bool `json:"seen"`
 	// Question is the pending question batch when this agent stopped to
 	// ask. Local cards answer it through the workspace; cloud cards answer
 	// the same form through the hub.
-	Question *question.Request
+	Question *question.Request `json:"question"`
 	// HubQuestion is the raw cloud question behind Question, kept so the
 	// answer can be mapped back to the ACP option id or elicitation field.
-	HubQuestion *cloud.HubQuestion
+	HubQuestion *cloud.HubQuestion `json:"hub_question"`
 	// Access is what this account may do in the cloud thread, as the API
 	// reports it. An empty Access is the caller's own thread, which may be
 	// answered. A viewer is read-only.
-	Access threads.Access
+	Access threads.Access `json:"access"`
 	// Live, Attached, Queued and SteeringSupported come from the cloud
 	// thread's state route when a hub client is available.
-	Live              bool
-	Attached          bool
-	Queued            []string
-	SteeringSupported bool
-	Helpers           []Helper
+	Live              bool     `json:"live"`
+	Attached          bool     `json:"attached"`
+	Queued            []string `json:"queued"`
+	SteeringSupported bool     `json:"steering_supported"`
+	Helpers           []Helper `json:"helpers"`
 	// Recent is newest first, for the view of another machine.
-	Recent []Event
+	Recent []Event `json:"recent"`
 }
 
 // OnThisMachine reports whether the session can be opened from here.
@@ -123,13 +123,13 @@ func (s Session) MayAnswer() bool {
 
 // Snapshot is everything the screen draws at one moment.
 type Snapshot struct {
-	Sessions []Session
-	SignedIn bool
-	Machine  string
-	At       time.Time
+	Sessions []Session `json:"sessions"`
+	SignedIn bool      `json:"signed_in"`
+	Machine  string    `json:"machine"`
+	At       time.Time `json:"at"`
 	// AccountErr says why account records could not be read. Sessions then
 	// holds what this machine knows.
-	AccountErr string
+	AccountErr string `json:"account_err"`
 }
 
 // Account is the slice of the threads API the screen needs. It is

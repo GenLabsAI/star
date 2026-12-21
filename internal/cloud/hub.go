@@ -117,20 +117,20 @@ type HubActionResult struct {
 // tolerant of the exact hub payload: permission requests and elicitations
 // both flatten to a prompt, an id and a list of options.
 type HubQuestion struct {
-	ID      string
-	Method  string
-	Prompt  string
-	Title   string
-	Options []HubQuestionOption
-	Raw     json.RawMessage
+	ID      string              `json:"id"`
+	Method  string              `json:"method"`
+	Prompt  string              `json:"prompt"`
+	Title   string              `json:"title"`
+	Options []HubQuestionOption `json:"options"`
+	Raw     json.RawMessage     `json:"raw,omitempty"`
 }
 
 // HubQuestionOption is one choice on a pending question.
 type HubQuestionOption struct {
-	ID          string
-	Label       string
-	Description string
-	Kind        string
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Kind        string `json:"kind"`
 }
 
 // HubHTTPError is a non-success hub reply with a clear message.
