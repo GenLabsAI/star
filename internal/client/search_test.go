@@ -3,10 +3,10 @@ package client
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"testing"
 
+	"github.com/charmbracelet/crush/internal/client/clienttest"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/stretchr/testify/require"
 )
@@ -18,7 +18,7 @@ func TestSearchMessagesSendsQueryAndDecodes(t *testing.T) {
 	t.Parallel()
 
 	var gotQuery url.Values
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := clienttest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "/v1/workspaces/ws1/search", r.URL.Path)
 		gotQuery = r.URL.Query()
 		w.Header().Set("Content-Type", "application/json")

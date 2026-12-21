@@ -498,16 +498,20 @@ func (c *coordinator) SetMainAgent(agentName string) error {
 	c.agentMu.Lock()
 	defer c.agentMu.Unlock()
 	agent, ok := c.agents[agentName]
-	if cfgAgent, exists := c.cfg.Config().Agents[agentName]; exists && cfgAgent.Named {
-		// Named agents are rebuilt on each switch so edits to their
-		// definition apply without a restart.
-		built, err := c.buildNamedMainAgent(context.Background(), agentName)
-		if err != nil {
-			return err
+	if c.cfg != nil {
+		if cfgAgent, exists := c.cfg.Config().Agents[agentName]; exists && cfgAgent.Named {
+			// Named agents are rebuilt on each switch so edits to their
+			// definition apply without a restart.
+			built, err := c.buildNamedMainAgent(context.Background(), agentName)
+			if err != nil {
+				return err
+			}
+			c.agents[agentName] = built
+			agent = built
+			ok = true
 		}
-		c.agents[agentName] = built
-		agent = built
-	} else if !ok {
+	}
+	if !ok {
 		return fmt.Errorf("%w: %s", errMainAgentNotFound, agentName)
 	}
 	c.mainAgent = agent
