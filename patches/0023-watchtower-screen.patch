@@ -1,0 +1,2711 @@
+diff --git a/packages/app/src/app/_layout.tsx b/packages/app/src/app/_layout.tsx
+index f1a1926c2..a4cb30bb5 100644
+--- a/packages/app/src/app/_layout.tsx
++++ b/packages/app/src/app/_layout.tsx
+@@ -890,6 +890,7 @@ function AppWithSidebar({ children }: { children: ReactNode }) {
+       pathname === "/schedules" ||
+       pathname === "/teams" ||
+       pathname.startsWith("/teams/") ||
++      pathname === "/watchtower" ||
+       routeHasKnownHost);
+ 
+   return <AppContainer chromeEnabled={shouldShowAppChrome}>{children}</AppContainer>;
+@@ -929,6 +930,7 @@ function RootStack() {
+         <Stack.Screen name="schedules" />
+         <Stack.Screen name="teams" />
+         <Stack.Screen name="teams/thread/[teamId]/[threadId]" />
++        <Stack.Screen name="watchtower" />
+       </Stack.Protected>
+       <Stack.Screen name="h/[serverId]" />
+       <Stack.Screen name="settings/device-hosts/[serverId]" />
+diff --git a/packages/app/src/app/watchtower.tsx b/packages/app/src/app/watchtower.tsx
+new file mode 100644
+index 000000000..b22ae8110
+--- /dev/null
++++ b/packages/app/src/app/watchtower.tsx
+@@ -0,0 +1,10 @@
++import { HostRouteBootstrapBoundary } from "@/components/host-route-bootstrap-boundary";
++import { WatchtowerScreen } from "@/screens/watchtower-screen";
++
++export default function WatchtowerRoute() {
++  return (
++    <HostRouteBootstrapBoundary>
++      <WatchtowerScreen />
++    </HostRouteBootstrapBoundary>
++  );
++}
+diff --git a/packages/app/src/components/sidebar/sidebar-nav-rows.tsx b/packages/app/src/components/sidebar/sidebar-nav-rows.tsx
+index 771463586..438d4549d 100644
+--- a/packages/app/src/components/sidebar/sidebar-nav-rows.tsx
++++ b/packages/app/src/components/sidebar/sidebar-nav-rows.tsx
+@@ -1,6 +1,7 @@
+ import { router, usePathname } from "expo-router";
+ import CalendarClock from "lucide-react-native/icons/calendar-clock";
+ import Users from "lucide-react-native/icons/users";
++import Radar from "lucide-react-native/icons/radar";
+ import History from "lucide-react-native/icons/rotate-ccw-clock";
+ import Plus from "lucide-react-native/icons/plus";
+ import Search from "lucide-react-native/icons/search";
+@@ -27,6 +28,7 @@ import {
+   buildSchedulesRoute,
+   buildSessionsRoute,
+   buildTeamsRoute,
++  buildWatchtowerRoute,
+ } from "@/utils/host-routes";
+ 
+ interface SidebarNavRowProps {
+@@ -85,6 +87,7 @@ export function SidebarNavRows({ style, onBeforeNavigate, firstRowTrailing }: Si
+       )}
+       {restRows}
+       <SidebarTeamsRow onBeforeNavigate={onBeforeNavigate} />
++      <SidebarWatchtowerRow onBeforeNavigate={onBeforeNavigate} />
+     </View>
+   );
+ }
+@@ -195,6 +198,25 @@ function SidebarTeamsRow({ onBeforeNavigate }: SidebarNavRowProps) {
+   );
+ }
+ 
++function SidebarWatchtowerRow({ onBeforeNavigate }: SidebarNavRowProps) {
++  const pathname = usePathname();
++  const handlePress = useCallback(() => {
++    onBeforeNavigate?.();
++    router.push(buildWatchtowerRoute());
++  }, [onBeforeNavigate]);
++
++  return (
++    <SidebarHeaderRow
++      icon={Radar}
++      label="Watchtower"
++      onPress={handlePress}
++      isActive={pathname === "/watchtower"}
++      testID="sidebar-watchtower"
++      variant="compact"
++    />
++  );
++}
++
+ function SidebarSchedulesRow({ onBeforeNavigate }: SidebarNavRowProps) {
+   const { t } = useTranslation();
+   const pathname = usePathname();
+diff --git a/packages/app/src/screens/watchtower-screen.tsx b/packages/app/src/screens/watchtower-screen.tsx
+new file mode 100644
+index 000000000..d34b207dc
+--- /dev/null
++++ b/packages/app/src/screens/watchtower-screen.tsx
+@@ -0,0 +1,1274 @@
++import { useCallback, useEffect, useMemo, useRef, useState } from "react";
++import { PanResponder, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
++import { router } from "expo-router";
++import { StyleSheet, useUnistyles } from "react-native-unistyles";
++import ChevronLeft from "lucide-react-native/icons/chevron-left";
++import ChevronRight from "lucide-react-native/icons/chevron-right";
++import RefreshCw from "lucide-react-native/icons/refresh-cw";
++import Radar from "lucide-react-native/icons/radar";
++import { MenuHeader } from "@/components/headers/menu-header";
++import { Button } from "@/components/ui/button";
++import { LoadingSpinner } from "@/components/ui/loading-spinner";
++import { getHostRuntimeStore, useHosts } from "@/runtime/host-runtime";
++import { buildSessionsRoute, buildTeamThreadRoute } from "@/utils/host-routes";
++import { navigateToAgent } from "@/utils/navigate-to-agent";
++import "@/teams/star-teams-runtime";
++import { callStarTeams, teamsBridgeAvailable, type StarTeamsResult } from "@/teams/star-teams";
++import type { Theme } from "@/styles/theme";
++import {
++  activityLine,
++  ageText,
++  ageTextCompact,
++  agoShort,
++  answerPayloadFor,
++  buildWatchtowerLayout,
++  clampPan,
++  countStates,
++  firstQuestion,
++  helperStateWord,
++  isActiveState,
++  mayAnswerRow,
++  normalizeState,
++  normalizeWatchtowerSnapshot,
++  panIndicator,
++  placeLabel,
++  projectLabel,
++  stateColorKey,
++  stateLabel,
++  stateWord,
++  type CanvasPan,
++  type WatchtowerCard,
++  type WatchtowerSession,
++  type WatchtowerSnapshot,
++} from "@/watchtower/watchtower";
++
++const REFRESH_MS = 2000;
++const PAN_STEP_X = 360;
++const PAN_STEP_Y = 220;
++
++interface StateTone {
++  fg: string;
++  bg: string;
++  dot: string;
++}
++
++function stateTone(theme: Theme, state: string): StateTone {
++  const colors = theme.colors;
++  switch (stateColorKey(state)) {
++    case "running":
++      return {
++        fg: colors.statusSuccess,
++        bg: colors.statusSuccessTint,
++        dot: colors.statusDotSuccess,
++      };
++    case "waiting":
++      return {
++        fg: colors.statusWarning,
++        bg: colors.statusWarningTint,
++        dot: colors.statusDotWarning,
++      };
++    case "danger":
++      return {
++        fg: colors.statusDanger,
++        bg: colors.statusDangerTint,
++        dot: colors.statusDotDanger,
++      };
++    case "done":
++      return {
++        fg: colors.statusDotRunning,
++        bg: colors.surface2,
++        dot: colors.statusDotRunning,
++      };
++    default:
++      return {
++        fg: colors.foregroundMuted,
++        bg: colors.surface2,
++        dot: colors.foregroundExtraMuted,
++      };
++  }
++}
++
++function stop(event: { stopPropagation?: () => void } | undefined): void {
++  event?.stopPropagation?.();
++}
++
++interface WatchtowerCardViewProps {
++  row: WatchtowerSession;
++  card: WatchtowerCard;
++  machine: string;
++  selected: boolean;
++  expanded: boolean;
++  answering: boolean;
++  answerError: string | null;
++  answerText: string;
++  onSelect: () => void;
++  onOpen: () => void;
++  onChangeAnswerText: (value: string) => void;
++  onAnswerChoice: (choiceId: string) => void;
++  onAnswerText: () => void;
++}
++
++function WatchtowerCardView({
++  row,
++  card,
++  machine,
++  selected,
++  expanded,
++  answering,
++  answerError,
++  answerText,
++  onSelect,
++  onOpen,
++  onChangeAnswerText,
++  onAnswerChoice,
++  onAnswerText,
++}: WatchtowerCardViewProps) {
++  const { theme } = useUnistyles();
++  const tone = stateTone(theme, row.state);
++  const question = firstQuestion(row);
++  const waiting = normalizeState(row.state) === "waiting";
++  const active = isActiveState(row.state);
++  const answerable = waiting && question !== null && mayAnswerRow(row);
++  const place = placeLabel(row, machine);
++  const project = projectLabel(row.project);
++  const metaParts = [place, row.model, project].filter(Boolean);
++  const helpers = row.helpers ?? [];
++  const compact = card.w < 300;
++  const age = compact ? ageTextCompact(row) : ageText(row);
++  const latest = active ? activityLine(row) : activityLine(row);
++  const showResultGlyph = !active;
++
++  return (
++    <Pressable
++      onPress={onSelect}
++      accessibilityRole="button"
++      accessibilityLabel={`${row.title}. ${stateWord(row.state)}.`}
++      testID={`watchtower-card-${row.id}`}
++      style={[
++        styles.card,
++        {
++          left: card.x,
++          top: card.y,
++          width: card.w,
++          height: card.h,
++          backgroundColor: theme.colors.surface0,
++          borderColor: selected ? theme.colors.accentBright : tone.fg,
++          borderLeftColor: tone.fg,
++          shadowColor: theme.colors.foreground,
++        },
++        waiting && styles.cardWaiting,
++        selected && styles.cardSelected,
++      ]}
++    >
++      <View style={styles.cardHead}>
++        <View style={styles.cardHeadLeft}>
++          <View style={[styles.stateDot, { backgroundColor: tone.dot }]} />
++          <Text style={[styles.stateLabel, { color: tone.fg }]} numberOfLines={1}>
++            {stateLabel(row.state)}
++          </Text>
++          {!active && !row.seen ? (
++            compact ? (
++              <View
++                accessibilityLabel="Unread"
++                style={[styles.unreadDot, { backgroundColor: tone.fg }]}
++              />
++            ) : (
++              <View style={[styles.unreadBadge, { backgroundColor: tone.bg }]}>
++                <Text style={[styles.unreadText, { color: tone.fg }]}>unread</Text>
++              </View>
++            )
++          ) : null}
++        </View>
++        <View style={styles.cardHeadRight}>
++          {age ? <Text style={styles.ageText}>{age}</Text> : null}
++          <Pressable
++            onPress={(event) => {
++              stop(event);
++              onOpen();
++            }}
++            accessibilityRole="button"
++            testID={`watchtower-card-open-${row.id}`}
++            style={({ pressed }) => [styles.openLink, pressed && { opacity: 0.65 }]}
++          >
++            <Text style={styles.openLinkText}>Open</Text>
++            <ChevronRight color={theme.colors.foregroundMuted} size={14} />
++          </Pressable>
++        </View>
++      </View>
++
++      <Text
++        style={[styles.cardTitle, card.kind === "tiny" && styles.cardTitleSmall]}
++        numberOfLines={card.kind === "tiny" ? 1 : 2}
++      >
++        {row.title}
++      </Text>
++
++      {waiting && question ? (
++        <View style={[styles.questionBox, { backgroundColor: tone.bg, borderColor: tone.fg }]}>
++          <Text style={styles.questionText} numberOfLines={expanded ? 4 : 2}>
++            {`? ${question.question}`}
++          </Text>
++          {!expanded ? (
++            <Text style={[styles.questionHint, { color: tone.fg }]}>
++              {answerable ? "Click to answer here  →" : "Click to open the session"}
++            </Text>
++          ) : null}
++        </View>
++      ) : (
++        <View style={styles.resultLine}>
++          <Text style={[styles.resultGlyph, { color: tone.fg }]}>
++            {showResultGlyph ? "→" : "▸"}
++          </Text>
++          <Text
++            style={[styles.resultText, active && styles.resultTextActive]}
++            numberOfLines={card.kind === "tiny" ? 1 : 2}
++          >
++            {latest}
++          </Text>
++        </View>
++      )}
++
++      {expanded && waiting && question ? (
++        <View style={styles.answerArea} testID={`watchtower-answer-${row.id}`}>
++          {question.description ? (
++            <Text style={styles.questionDescription} numberOfLines={2}>
++              {question.description}
++            </Text>
++          ) : null}
++          {answerable ? (
++            <>
++              {(question.choices ?? []).length > 0 ? (
++                <View style={styles.choiceRow}>
++                  {(question.choices ?? []).map((choice) => (
++                    <Pressable
++                      key={choice.id}
++                      disabled={answering}
++                      onPress={(event) => {
++                        stop(event);
++                        onAnswerChoice(choice.id);
++                      }}
++                      accessibilityRole="button"
++                      testID={`watchtower-answer-${row.id}-choice-${choice.id}`}
++                      style={({ pressed }) => [
++                        styles.choiceButton,
++                        {
++                          borderColor: tone.fg,
++                          backgroundColor: pressed ? tone.bg : theme.colors.surface0,
++                        },
++                        answering && { opacity: 0.6 },
++                      ]}
++                    >
++                      <Text style={[styles.choiceLabel, { color: tone.fg }]} numberOfLines={1}>
++                        {choice.label}
++                      </Text>
++                    </Pressable>
++                  ))}
++                </View>
++              ) : (
++                <View style={styles.choiceRow}>
++                  <Pressable
++                    disabled={answering}
++                    onPress={(event) => {
++                      stop(event);
++                      onAnswerChoice("yes");
++                    }}
++                    testID={`watchtower-answer-${row.id}-yes`}
++                    style={[styles.choiceButton, { borderColor: tone.fg }]}
++                  >
++                    <Text style={[styles.choiceLabel, { color: tone.fg }]}>Yes</Text>
++                  </Pressable>
++                  <Pressable
++                    disabled={answering}
++                    onPress={(event) => {
++                      stop(event);
++                      onAnswerChoice("no");
++                    }}
++                    testID={`watchtower-answer-${row.id}-no`}
++                    style={[styles.choiceButton, { borderColor: tone.fg }]}
++                  >
++                    <Text style={[styles.choiceLabel, { color: tone.fg }]}>No</Text>
++                  </Pressable>
++                </View>
++              )}
++              <View style={styles.answerInputRow}>
++                <TextInput
++                  style={[
++                    styles.answerInput,
++                    {
++                      color: theme.colors.foreground,
++                      borderColor: theme.colors.border,
++                      backgroundColor: theme.colors.surface1,
++                    },
++                  ]}
++                  value={answerText}
++                  onChangeText={onChangeAnswerText}
++                  placeholder="Or type an answer"
++                  placeholderTextColor={theme.colors.foregroundMuted}
++                  testID={`watchtower-answer-input-${row.id}`}
++                />
++                <Pressable
++                  disabled={answering}
++                  onPress={(event) => {
++                    stop(event);
++                    onAnswerText();
++                  }}
++                  accessibilityRole="button"
++                  testID={`watchtower-answer-send-${row.id}`}
++                  style={({ pressed }) => [
++                    styles.sendButton,
++                    {
++                      backgroundColor: theme.colors.accent,
++                      opacity: pressed || answering ? 0.7 : 1,
++                    },
++                  ]}
++                >
++                  <Text style={styles.sendButtonText}>{answering ? "Sending…" : "Answer"}</Text>
++                </Pressable>
++              </View>
++              {answerError ? (
++                <Text style={styles.answerError} numberOfLines={2}>
++                  {answerError}
++                </Text>
++              ) : null}
++            </>
++          ) : (
++            <Text style={styles.readOnlyNote}>
++              {row.thread_id
++                ? "Read-only · you cannot answer this question."
++                : "Open the session to answer this question."}
++            </Text>
++          )}
++        </View>
++      ) : null}
++
++      {card.kind !== "tiny" ? (
++        <View style={styles.metaRow}>
++          {metaParts.map((part, index) => (
++            <Text
++              key={`${part}-${index}`}
++              style={[styles.metaText, index === 0 && styles.metaPlace]}
++              numberOfLines={1}
++            >
++              {part}
++            </Text>
++          ))}
++        </View>
++      ) : null}
++
++      {card.kind !== "tiny" && helpers.length > 0 ? (
++        <View style={styles.helperRow}>
++          <Text style={styles.helperLabel}>Helpers</Text>
++          {helpers.slice(0, 3).map((helper) => {
++            const helperTone = stateTone(theme, helper.state);
++            return (
++              <View
++                key={helper.id}
++                style={[
++                  styles.helperChip,
++                  { borderColor: helperTone.fg, backgroundColor: helperTone.bg },
++                ]}
++              >
++                <Text style={[styles.helperChipText, { color: helperTone.fg }]} numberOfLines={1}>
++                  {`${helper.name} · ${helperStateWord(helper.state)}`}
++                </Text>
++              </View>
++            );
++          })}
++          {helpers.length > 3 ? (
++            <Text style={styles.helperLabel}>{`+${helpers.length - 3}`}</Text>
++          ) : null}
++        </View>
++      ) : null}
++    </Pressable>
++  );
++}
++
++export function WatchtowerScreen() {
++  const { theme } = useUnistyles();
++  const hosts = useHosts();
++  const bridgeReady = teamsBridgeAvailable();
++  const [snapshot, setSnapshot] = useState<WatchtowerSnapshot | null>(null);
++  const [loading, setLoading] = useState(true);
++  const [error, setError] = useState<string | null>(null);
++  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
++  const [selectedId, setSelectedId] = useState<string | null>(null);
++  const [expandedId, setExpandedId] = useState<string | null>(null);
++  const [answerTexts, setAnswerTexts] = useState<Record<string, string>>({});
++  const [answerErrors, setAnswerErrors] = useState<Record<string, string | null>>({});
++  const [answeringId, setAnsweringId] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++  const requestSeq = useRef(0);
++  const mounted = useRef(true);
++
++  const [viewport, setViewport] = useState({ w: 0, h: 0 });
++  const window = useWindowDimensions();
++  // The canvas sits inside the sidebar and header. onLayout gives the exact
++  // size; this fallback covers web builds where the first layout arrives as 0.
++  const effectiveViewport = useMemo(
++    () =>
++      viewport.w > 1 && viewport.h > 1
++        ? viewport
++        : {
++            w: Math.max(1, Math.round(window.width - 352)),
++            h: Math.max(1, Math.round(window.height - 198)),
++          },
++    [viewport, window.width, window.height],
++  );
++  const [pan, setPan] = useState<CanvasPan>({ x: 0, y: 0 });
++  const viewportRef = useRef(effectiveViewport);
++  viewportRef.current = effectiveViewport;
++  const panRef = useRef(pan);
++  panRef.current = pan;
++
++  const rows = snapshot?.sessions ?? [];
++  const layout = useMemo(
++    () =>
++      buildWatchtowerLayout(rows, {
++        viewportWidth: effectiveViewport.w,
++        viewportHeight: effectiveViewport.h,
++        expandedId,
++      }),
++    [rows, effectiveViewport.w, effectiveViewport.h, expandedId],
++  );
++  const layoutRef = useRef(layout);
++  layoutRef.current = layout;
++
++  useEffect(() => {
++    mounted.current = true;
++    return () => {
++      mounted.current = false;
++    };
++  }, []);
++
++  const load = useCallback(
++    async (showSpinner: boolean) => {
++      if (!bridgeReady) {
++        setLoading(false);
++        setError("Watchtower needs a connected Star host.");
++        return;
++      }
++      const seq = ++requestSeq.current;
++      if (showSpinner) setLoading(true);
++      const result: StarTeamsResult<WatchtowerSnapshot> = await callStarTeams<WatchtowerSnapshot>({
++        action: "watchtower",
++      });
++      if (!mounted.current || seq !== requestSeq.current) return;
++      if (showSpinner) setLoading(false);
++      if (!result.ok) {
++        // Keep the last good list and say why it did not refresh.
++        setError(result.error);
++        return;
++      }
++      const next = normalizeWatchtowerSnapshot(result.data);
++      setSnapshot(next);
++      setError(null);
++      setUpdatedAt(Date.parse(next.at) || Date.now());
++      setLoading(false);
++      setSelectedId((current) => {
++        if (current && next.sessions.some((row) => row.id === current)) return current;
++        return next.sessions[0]?.id ?? null;
++      });
++      setExpandedId((current) => {
++        if (!current) return current;
++        const row = next.sessions.find((item) => item.id === current);
++        return row && firstQuestion(row) ? current : null;
++      });
++    },
++    [bridgeReady],
++  );
++
++  useEffect(() => {
++    void load(true);
++  }, [load]);
++
++  useEffect(() => {
++    if (!bridgeReady) return;
++    const timer = setInterval(() => {
++      void load(false);
++    }, REFRESH_MS);
++    return () => clearInterval(timer);
++  }, [bridgeReady, load]);
++
++  useEffect(() => {
++    const next = clampPan(panRef.current, layout, effectiveViewport.w, effectiveViewport.h);
++    if (next.x !== panRef.current.x || next.y !== panRef.current.y) {
++      panRef.current = next;
++      setPan(next);
++    }
++  }, [layout, effectiveViewport.w, effectiveViewport.h]);
++
++  const dragStart = useRef<CanvasPan>({ x: 0, y: 0 });
++  const panResponder = useMemo(
++    () =>
++      PanResponder.create({
++        onStartShouldSetPanResponder: () => false,
++        onMoveShouldSetPanResponder: (_, gesture) =>
++          Math.abs(gesture.dx) > 6 || Math.abs(gesture.dy) > 6,
++        onPanResponderGrant: () => {
++          dragStart.current = panRef.current;
++        },
++        onPanResponderMove: (_, gesture) => {
++          const next = clampPan(
++            {
++              x: dragStart.current.x - gesture.dx,
++              y: dragStart.current.y - gesture.dy,
++            },
++            layoutRef.current,
++            viewportRef.current.w,
++            viewportRef.current.h,
++          );
++          panRef.current = next;
++          setPan(next);
++        },
++      }),
++    [],
++  );
++
++  const nudgePan = useCallback((dx: number, dy: number) => {
++    const next = clampPan(
++      { x: panRef.current.x + dx, y: panRef.current.y + dy },
++      layoutRef.current,
++      viewportRef.current.w,
++      viewportRef.current.h,
++    );
++    panRef.current = next;
++    setPan(next);
++  }, []);
++
++  const openSession = useCallback(
++    (row: WatchtowerSession) => {
++      setNotice(null);
++      if (row.thread_id) {
++        const teamId = row.access?.role === "owner" || !row.access?.role ? "yours" : "shared";
++        router.push(buildTeamThreadRoute(teamId, row.thread_id));
++        return;
++      }
++      if (row.agent_id) {
++        const store = getHostRuntimeStore();
++        const serverId = store.getEarliestOnlineHostServerId() ?? hosts[0]?.serverId ?? "";
++        if (serverId) {
++          navigateToAgent({
++            serverId,
++            agentId: row.agent_id,
++            workspaceId: row.workspace_id ?? undefined,
++          });
++          return;
++        }
++      }
++      setNotice(
++        "This session is not open in Star Desktop yet. Open it from the terminal with /watchtower.",
++      );
++    },
++    [hosts],
++  );
++
++  const selectCard = useCallback((row: WatchtowerSession) => {
++    setSelectedId(row.id);
++    if (normalizeState(row.state) === "waiting" && firstQuestion(row)) {
++      setExpandedId((current) => (current === row.id ? null : row.id));
++    }
++  }, []);
++
++  const sendAnswer = useCallback(
++    async (row: WatchtowerSession, input: { choiceId?: string; text?: string }) => {
++      if (!row.thread_id) {
++        setAnswerErrors((current) => ({
++          ...current,
++          [row.id]: "Open this session to answer its question.",
++        }));
++        return;
++      }
++      const payload = answerPayloadFor(row, input);
++      if (!payload) {
++        setAnswerErrors((current) => ({
++          ...current,
++          [row.id]: "Write an answer first.",
++        }));
++        return;
++      }
++      if (!row.hub_question && !row.thread_id) {
++        setAnswerErrors((current) => ({
++          ...current,
++          [row.id]: "This question cannot be answered from here.",
++        }));
++        return;
++      }
++      setAnsweringId(row.id);
++      setAnswerErrors((current) => ({ ...current, [row.id]: null }));
++      const result = await callStarTeams({
++        action: "answer",
++        threadId: row.thread_id,
++        questionId: payload.questionId,
++        optionId: payload.optionId || undefined,
++        text: payload.text,
++        choiceAction: payload.action,
++      });
++      if (!mounted.current) return;
++      setAnsweringId((current) => (current === row.id ? null : current));
++      if (!result.ok) {
++        setAnswerErrors((current) => ({
++          ...current,
++          [row.id]: `Could not send the answer: ${result.error}`,
++        }));
++        return;
++      }
++      setAnswerTexts((current) => ({ ...current, [row.id]: "" }));
++      setNotice(`Answer sent to ${row.title}.`);
++      await load(false);
++    },
++    [load],
++  );
++
++  const counts = useMemo(() => countStates(rows), [rows]);
++  const indicator = panIndicator(pan, layout, effectiveViewport.w, effectiveViewport.h);
++  const accountNotice = snapshot?.account_err
++    ? `Account records unavailable: ${snapshot.account_err}`
++    : null;
++  const shown = error ?? accountNotice;
++  const updatedText = updatedAt ? agoShort(new Date(updatedAt).toISOString()) : "";
++  const liveText = updatedAt ? `Live · updated ${updatedText || "just now"}` : "Live";
++  const canPanLeft = pan.x > 0;
++  const canPanRight = pan.x < Math.max(0, layout.width - effectiveViewport.w);
++  const canPanUp = pan.y > 0;
++  const canPanDown = pan.y < Math.max(0, layout.height - effectiveViewport.h);
++  const showCanvas = rows.length > 0;
++
++  return (
++    <View style={styles.container} testID="watchtower-screen">
++      <MenuHeader
++        title="Watchtower"
++        rightContent={
++          <View style={styles.liveBadge} testID="watchtower-live">
++            <View style={styles.liveDot} />
++            <Text style={styles.liveText}>{liveText}</Text>
++          </View>
++        }
++      />
++
++      <View style={styles.hero}>
++        <View style={styles.heroText}>
++          <Text style={styles.heroTitle}>Everything running now</Text>
++          <Text style={styles.heroSubtitle}>
++            Every session on this machine and in the cloud, in one place.
++          </Text>
++        </View>
++        {rows.length > 0 ? (
++          <View style={styles.chipRow}>
++            <Text style={styles.chipAll}>{`All ${rows.length}`}</Text>
++            {(["waiting", "running", "failed", "done"] as const).map((state) => {
++              const count = counts[state];
++              if (count === 0) return null;
++              const tone = stateTone(theme, state);
++              return (
++                <View
++                  key={state}
++                  style={[styles.countChip, { backgroundColor: tone.bg, borderColor: tone.fg }]}
++                >
++                  <Text style={[styles.countChipText, { color: tone.fg }]}>
++                    {`${stateWord(state)} ${count}`}
++                  </Text>
++                </View>
++              );
++            })}
++          </View>
++        ) : null}
++      </View>
++
++      {shown ? (
++        <View style={styles.noticeBar} testID="watchtower-notice">
++          <Text style={styles.noticeText} numberOfLines={2}>
++            {shown}
++          </Text>
++          <Pressable
++            onPress={() => void load(false)}
++            accessibilityRole="button"
++            testID="watchtower-retry"
++            style={styles.retryButton}
++          >
++            <RefreshCw color={theme.colors.foregroundMuted} size={14} />
++            <Text style={styles.retryText}>Try again</Text>
++          </Pressable>
++        </View>
++      ) : null}
++
++      {notice ? (
++        <View style={styles.infoBar} testID="watchtower-info">
++          <Text style={styles.infoText}>{notice}</Text>
++        </View>
++      ) : null}
++
++      {loading && !snapshot ? (
++        <View style={styles.centered} testID="watchtower-loading">
++          <LoadingSpinner size="large" color={theme.colors.foregroundMuted} />
++          <Text style={styles.emptySubtitle}>Reading your agents…</Text>
++        </View>
++      ) : !showCanvas ? (
++        <View style={styles.centered} testID="watchtower-empty">
++          <View style={styles.emptyIcon}>
++            <Radar color={theme.colors.foregroundMuted} size={28} />
++          </View>
++          <Text style={styles.emptyTitle}>Nothing is running right now.</Text>
++          <Text style={styles.emptySubtitle}>
++            {snapshot && !snapshot.signed_in
++              ? "This machine only. Sign in to see cloud and other-machine agents too."
++              : "Agents that are running, waiting on you, or finished and not yet read will appear here."}
++          </Text>
++          <View style={styles.emptyButtons}>
++            <Button size="sm" onPress={() => router.push("/new")} testID="watchtower-empty-new">
++              New session
++            </Button>
++            <Button
++              size="sm"
++              variant="outline"
++              onPress={() => router.push(buildSessionsRoute())}
++              testID="watchtower-empty-history"
++            >
++              Open history
++            </Button>
++          </View>
++        </View>
++      ) : (
++        <View
++          style={styles.canvasFrame}
++          testID="watchtower-canvas"
++          onLayout={(event) => {
++            const { width, height } = event.nativeEvent.layout;
++            setViewport({ w: Math.round(width), h: Math.round(height) });
++          }}
++          {...panResponder.panHandlers}
++        >
++          <View
++            style={[
++              styles.canvasBoard,
++              {
++                width: layout.width,
++                height: layout.height,
++                transform: [{ translateX: -pan.x }, { translateY: -pan.y }],
++              },
++            ]}
++            testID="watchtower-board"
++          >
++            {layout.cards.map((card) => {
++              const row = rows[card.index];
++              if (!row) return null;
++              return (
++                <WatchtowerCardView
++                  key={row.id}
++                  row={row}
++                  card={card}
++                  machine={snapshot?.machine ?? ""}
++                  selected={row.id === selectedId}
++                  expanded={row.id === expandedId}
++                  answering={answeringId === row.id}
++                  answerError={answerErrors[row.id] ?? null}
++                  answerText={answerTexts[row.id] ?? ""}
++                  onSelect={() => selectCard(row)}
++                  onOpen={() => openSession(row)}
++                  onChangeAnswerText={(value) =>
++                    setAnswerTexts((current) => ({ ...current, [row.id]: value }))
++                  }
++                  onAnswerChoice={(choiceId) => void sendAnswer(row, { choiceId })}
++                  onAnswerText={() => void sendAnswer(row, { text: answerTexts[row.id] ?? "" })}
++                />
++              );
++            })}
++          </View>
++
++          <View style={styles.panControls} pointerEvents="box-none">
++            <Pressable
++              onPress={() => nudgePan(-PAN_STEP_X, 0)}
++              disabled={!canPanLeft}
++              accessibilityRole="button"
++              accessibilityLabel="Pan left"
++              testID="watchtower-pan-left"
++              style={[styles.panButton, !canPanLeft && styles.panButtonDisabled]}
++            >
++              <ChevronLeft color={theme.colors.foreground} size={16} />
++            </Pressable>
++            <View style={styles.panVertical}>
++              <Pressable
++                onPress={() => nudgePan(0, -PAN_STEP_Y)}
++                disabled={!canPanUp}
++                accessibilityRole="button"
++                accessibilityLabel="Pan up"
++                testID="watchtower-pan-up"
++                style={[styles.panButton, !canPanUp && styles.panButtonDisabled]}
++              >
++                <Text style={styles.panArrowText}>↑</Text>
++              </Pressable>
++              <Pressable
++                onPress={() => nudgePan(0, PAN_STEP_Y)}
++                disabled={!canPanDown}
++                accessibilityRole="button"
++                accessibilityLabel="Pan down"
++                testID="watchtower-pan-down"
++                style={[styles.panButton, !canPanDown && styles.panButtonDisabled]}
++              >
++                <Text style={styles.panArrowText}>↓</Text>
++              </Pressable>
++            </View>
++            <Pressable
++              onPress={() => nudgePan(PAN_STEP_X, 0)}
++              disabled={!canPanRight}
++              accessibilityRole="button"
++              accessibilityLabel="Pan right"
++              testID="watchtower-pan-right"
++              style={[styles.panButton, !canPanRight && styles.panButtonDisabled]}
++            >
++              <ChevronRight color={theme.colors.foreground} size={16} />
++            </Pressable>
++          </View>
++        </View>
++      )}
++
++      <View style={styles.footer}>
++        <Text style={styles.footerText}>
++          Watchtower updates by itself every 2 seconds. Drag the canvas or use the arrows to pan.
++        </Text>
++        <View style={styles.footerRight}>
++          {indicator ? (
++            <Text style={styles.footerIndicator} testID="watchtower-pan-indicator">
++              {indicator}
++            </Text>
++          ) : null}
++          <Text style={styles.footerText}>Finished sessions leave after you open them.</Text>
++        </View>
++      </View>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create((theme) => ({
++  container: {
++    flex: 1,
++    minHeight: 0,
++    backgroundColor: theme.colors.surface0,
++  },
++  liveBadge: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 6,
++    paddingHorizontal: 10,
++    paddingVertical: 4,
++    borderRadius: theme.borderRadius.full,
++    borderWidth: 1,
++    borderColor: theme.colors.border,
++    backgroundColor: theme.colors.surface1,
++  },
++  liveDot: {
++    width: 7,
++    height: 7,
++    borderRadius: 4,
++    backgroundColor: theme.colors.statusDotSuccess,
++  },
++  liveText: {
++    fontSize: theme.fontSize.sm,
++    color: theme.colors.foregroundMuted,
++  },
++  hero: {
++    paddingHorizontal: 24,
++    paddingTop: 14,
++    paddingBottom: 10,
++    gap: 10,
++  },
++  heroText: {
++    gap: 4,
++  },
++  heroTitle: {
++    fontSize: theme.fontSize["4xl"],
++    fontWeight: "600",
++    color: theme.colors.foreground,
++  },
++  heroSubtitle: {
++    fontSize: theme.fontSize.base,
++    color: theme.colors.foregroundMuted,
++  },
++  chipRow: {
++    flexDirection: "row",
++    flexWrap: "wrap",
++    alignItems: "center",
++    gap: 8,
++  },
++  chipAll: {
++    fontSize: theme.fontSize.sm,
++    fontWeight: "600",
++    color: "#1a1305",
++    backgroundColor: "#F5A623",
++    paddingHorizontal: 12,
++    paddingVertical: 5,
++    borderRadius: theme.borderRadius.full,
++    overflow: "hidden",
++  },
++  countChip: {
++    paddingHorizontal: 10,
++    paddingVertical: 4,
++    borderRadius: theme.borderRadius.full,
++    borderWidth: 1,
++  },
++  countChipText: {
++    fontSize: theme.fontSize.sm,
++    fontWeight: "600",
++  },
++  noticeBar: {
++    marginHorizontal: 24,
++    marginBottom: 8,
++    paddingHorizontal: 12,
++    paddingVertical: 8,
++    borderRadius: theme.borderRadius.lg,
++    borderWidth: 1,
++    borderColor: theme.colors.statusDanger,
++    backgroundColor: theme.colors.statusDangerTint,
++    flexDirection: "row",
++    alignItems: "center",
++    justifyContent: "space-between",
++    gap: 12,
++  },
++  noticeText: {
++    flex: 1,
++    fontSize: theme.fontSize.sm,
++    color: theme.colors.statusDanger,
++  },
++  retryButton: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 6,
++  },
++  retryText: {
++    fontSize: theme.fontSize.sm,
++    color: theme.colors.foregroundMuted,
++  },
++  infoBar: {
++    marginHorizontal: 24,
++    marginBottom: 8,
++    paddingHorizontal: 12,
++    paddingVertical: 8,
++    borderRadius: theme.borderRadius.lg,
++    borderWidth: 1,
++    borderColor: theme.colors.statusSuccess,
++    backgroundColor: theme.colors.statusSuccessTint,
++  },
++  infoText: {
++    fontSize: theme.fontSize.sm,
++    color: theme.colors.statusSuccess,
++  },
++  centered: {
++    flex: 1,
++    alignItems: "center",
++    justifyContent: "center",
++    padding: 32,
++    gap: 10,
++  },
++  emptyIcon: {
++    width: 56,
++    height: 56,
++    borderRadius: 28,
++    alignItems: "center",
++    justifyContent: "center",
++    backgroundColor: theme.colors.surface2,
++    marginBottom: 4,
++  },
++  emptyTitle: {
++    fontSize: theme.fontSize.xl,
++    fontWeight: "600",
++    color: theme.colors.foreground,
++  },
++  emptySubtitle: {
++    fontSize: theme.fontSize.base,
++    color: theme.colors.foregroundMuted,
++    textAlign: "center",
++    maxWidth: 460,
++  },
++  emptyButtons: {
++    flexDirection: "row",
++    gap: 10,
++    marginTop: 8,
++  },
++  canvasFrame: {
++    flex: 1,
++    minHeight: 0,
++    marginHorizontal: 16,
++    marginBottom: 8,
++    borderRadius: theme.borderRadius.xl,
++    borderWidth: 1,
++    borderColor: theme.colors.border,
++    backgroundColor: theme.colors.surface1,
++    overflow: "hidden",
++    position: "relative",
++  },
++  canvasBoard: {
++    position: "absolute",
++    left: 0,
++    top: 0,
++  },
++  card: {
++    position: "absolute",
++    borderRadius: theme.borderRadius["2xl"],
++    borderWidth: 1,
++    borderLeftWidth: 4,
++    padding: 14,
++    gap: 7,
++    shadowOpacity: 0.06,
++    shadowRadius: 10,
++    shadowOffset: { width: 0, height: 4 },
++    elevation: 2,
++  },
++  cardWaiting: {
++    borderWidth: 1.5,
++    borderLeftWidth: 4,
++  },
++  cardSelected: {
++    borderWidth: 2,
++    borderLeftWidth: 4,
++  },
++  cardHead: {
++    flexDirection: "row",
++    alignItems: "center",
++    justifyContent: "space-between",
++    gap: 8,
++  },
++  cardHeadLeft: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 6,
++    flexShrink: 1,
++  },
++  cardHeadRight: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 8,
++    flexShrink: 0,
++  },
++  stateDot: {
++    width: 8,
++    height: 8,
++    borderRadius: 4,
++  },
++  stateLabel: {
++    fontSize: 11,
++    fontWeight: "700",
++    letterSpacing: 0.3,
++  },
++  unreadBadge: {
++    paddingHorizontal: 6,
++    paddingVertical: 1,
++    borderRadius: theme.borderRadius.full,
++  },
++  unreadDot: {
++    width: 7,
++    height: 7,
++    borderRadius: 4,
++  },
++  unreadText: {
++    fontSize: 10,
++    fontWeight: "600",
++  },
++  ageText: {
++    fontSize: 11,
++    color: theme.colors.foregroundMuted,
++  },
++  openLink: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 2,
++  },
++  openLinkText: {
++    fontSize: 12,
++    fontWeight: "600",
++    color: theme.colors.foregroundMuted,
++  },
++  cardTitle: {
++    fontSize: theme.fontSize.lg,
++    fontWeight: "600",
++    color: theme.colors.foreground,
++  },
++  cardTitleSmall: {
++    fontSize: theme.fontSize.base,
++  },
++  resultLine: {
++    flexDirection: "row",
++    alignItems: "flex-start",
++    gap: 6,
++  },
++  resultGlyph: {
++    fontSize: theme.fontSize.sm,
++    fontWeight: "700",
++    lineHeight: 19,
++  },
++  resultText: {
++    flex: 1,
++    fontSize: theme.fontSize.sm,
++    color: theme.colors.foreground,
++    lineHeight: 19,
++  },
++  resultTextActive: {
++    color: theme.colors.foregroundMuted,
++  },
++  questionBox: {
++    borderRadius: theme.borderRadius.lg,
++    borderWidth: 1,
++    paddingHorizontal: 10,
++    paddingVertical: 8,
++    gap: 4,
++  },
++  questionText: {
++    fontSize: theme.fontSize.sm,
++    fontWeight: "600",
++    color: theme.colors.foreground,
++    lineHeight: 18,
++  },
++  questionHint: {
++    fontSize: 11,
++    fontWeight: "600",
++  },
++  answerArea: {
++    gap: 6,
++  },
++  questionDescription: {
++    fontSize: 11,
++    color: theme.colors.foregroundMuted,
++    lineHeight: 15,
++  },
++  choiceRow: {
++    flexDirection: "row",
++    flexWrap: "wrap",
++    gap: 6,
++  },
++  choiceButton: {
++    paddingHorizontal: 10,
++    paddingVertical: 5,
++    borderRadius: theme.borderRadius.full,
++    borderWidth: 1,
++  },
++  choiceLabel: {
++    fontSize: 12,
++    fontWeight: "600",
++  },
++  answerInputRow: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 6,
++  },
++  answerInput: {
++    flex: 1,
++    height: 32,
++    borderRadius: theme.borderRadius.lg,
++    borderWidth: 1,
++    paddingHorizontal: 10,
++    fontSize: theme.fontSize.sm,
++  },
++  sendButton: {
++    height: 32,
++    paddingHorizontal: 12,
++    borderRadius: theme.borderRadius.lg,
++    alignItems: "center",
++    justifyContent: "center",
++  },
++  sendButtonText: {
++    fontSize: theme.fontSize.sm,
++    fontWeight: "600",
++    color: theme.colors.accentForeground ?? "#ffffff",
++  },
++  answerError: {
++    fontSize: 11,
++    color: theme.colors.statusDanger,
++  },
++  readOnlyNote: {
++    fontSize: 11,
++    color: theme.colors.foregroundMuted,
++  },
++  metaRow: {
++    flexDirection: "row",
++    alignItems: "center",
++    flexWrap: "wrap",
++    gap: 8,
++  },
++  metaText: {
++    fontSize: 11,
++    color: theme.colors.foregroundMuted,
++  },
++  metaPlace: {
++    fontWeight: "600",
++    color: theme.colors.foreground,
++  },
++  helperRow: {
++    flexDirection: "row",
++    alignItems: "center",
++    flexWrap: "wrap",
++    gap: 5,
++  },
++  helperLabel: {
++    fontSize: 11,
++    color: theme.colors.foregroundMuted,
++  },
++  helperChip: {
++    paddingHorizontal: 7,
++    paddingVertical: 2,
++    borderRadius: theme.borderRadius.full,
++    borderWidth: 1,
++    maxWidth: 150,
++  },
++  helperChipText: {
++    fontSize: 10,
++    fontWeight: "600",
++  },
++  panControls: {
++    position: "absolute",
++    right: 12,
++    bottom: 12,
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 6,
++  },
++  panVertical: {
++    flexDirection: "column",
++    gap: 6,
++  },
++  panButton: {
++    width: 30,
++    height: 30,
++    borderRadius: 15,
++    alignItems: "center",
++    justifyContent: "center",
++    backgroundColor: theme.colors.surface0,
++    borderWidth: 1,
++    borderColor: theme.colors.border,
++    shadowColor: theme.colors.foreground,
++    shadowOpacity: 0.08,
++    shadowRadius: 6,
++    shadowOffset: { width: 0, height: 2 },
++    elevation: 2,
++  },
++  panButtonDisabled: {
++    opacity: 0.35,
++  },
++  panArrowText: {
++    fontSize: 14,
++    fontWeight: "700",
++    color: theme.colors.foreground,
++  },
++  footer: {
++    flexDirection: "row",
++    alignItems: "center",
++    justifyContent: "space-between",
++    gap: 12,
++    paddingHorizontal: 24,
++    paddingVertical: 10,
++    borderTopWidth: 1,
++    borderTopColor: theme.colors.border,
++    backgroundColor: theme.colors.surface0,
++  },
++  footerRight: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 12,
++  },
++  footerText: {
++    fontSize: 11,
++    color: theme.colors.foregroundMuted,
++  },
++  footerIndicator: {
++    fontSize: 11,
++    fontWeight: "600",
++    color: theme.colors.foreground,
++  },
++}));
+diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
+index 51c711c6d..84ab2533c 100644
+--- a/packages/app/src/teams/star-teams.ts
++++ b/packages/app/src/teams/star-teams.ts
+@@ -160,6 +160,7 @@ export type StarTeamsRequest =
+   | { action: "acceptInvite"; link: string }
+   | { action: "thread"; threadId: string }
+   | { action: "threads" }
++  | { action: "watchtower" }
+   | { action: "sharedThreads" }
+   | { action: "prompt"; threadId: string; text: string }
+   | {
+@@ -231,7 +232,9 @@ export async function callStarTeams<T>(request: StarTeamsRequest): Promise<StarT
+ export function normalizePermissions(value: unknown): string[] {
+   if (!value) return [];
+   if (Array.isArray(value)) {
+-    return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
++    return value.filter(
++      (item): item is string => typeof item === "string" && item.trim().length > 0,
++    );
+   }
+   if (typeof value === "string") {
+     return value
+diff --git a/packages/app/src/utils/host-routes.ts b/packages/app/src/utils/host-routes.ts
+index 97709cece..482e076d7 100644
+--- a/packages/app/src/utils/host-routes.ts
++++ b/packages/app/src/utils/host-routes.ts
+@@ -436,6 +436,10 @@ export function buildTeamsRoute() {
+   return "/teams" as const;
+ }
+ 
++export function buildWatchtowerRoute() {
++  return "/watchtower" as const;
++}
++
+ export function buildTeamThreadRoute(teamId: string, threadId: string) {
+   return `/teams/thread/${encodeURIComponent(teamId)}/${encodeURIComponent(threadId)}` as const;
+ }
+diff --git a/packages/app/src/watchtower/watchtower.test.ts b/packages/app/src/watchtower/watchtower.test.ts
+new file mode 100644
+index 000000000..003a84b12
+--- /dev/null
++++ b/packages/app/src/watchtower/watchtower.test.ts
+@@ -0,0 +1,187 @@
++import { describe, expect, it } from "vitest";
++import {
++  ageText,
++  ageTextCompact,
++  answerPayloadFor,
++  buildWatchtowerLayout,
++  clampPan,
++  countStates,
++  mayAnswerRow,
++  normalizeWatchtowerSnapshot,
++  panIndicator,
++  placeLabel,
++  stateLabel,
++  type WatchtowerSession,
++} from "./watchtower";
++
++function row(overrides: Partial<WatchtowerSession>): WatchtowerSession {
++  return {
++    id: "s1",
++    title: "Session",
++    state: "running",
++    ...overrides,
++  };
++}
++
++function cardState(index: number): WatchtowerSession["state"] {
++  if (index % 4 === 0) return "waiting";
++  if (index % 4 === 1) return "running";
++  if (index % 4 === 2) return "done";
++  return "failed";
++}
++
++describe("watchtower snapshot helpers", () => {
++  it("normalizes the daemon snapshot and drops rows without ids", () => {
++    const snap = normalizeWatchtowerSnapshot({
++      signed_in: true,
++      machine: "2a9e7br45r",
++      at: "2026-12-21T10:00:00Z",
++      sessions: [
++        {
++          id: "a",
++          title: "Fix retry",
++          state: "waiting",
++          helpers: [{ id: "h1", name: "tests", state: "running" }],
++        },
++        { title: "No id", state: "running" },
++      ],
++    });
++    expect(snap.signed_in).toBe(true);
++    expect(snap.sessions).toHaveLength(1);
++    expect(snap.sessions[0]).toMatchObject({
++      id: "a",
++      state: "waiting",
++      helpers: [{ id: "h1", name: "tests", state: "running" }],
++    });
++  });
++
++  it("uses plain state words and per-state counts", () => {
++    const rows = [
++      row({ id: "1", state: "waiting" }),
++      row({ id: "2", state: "running" }),
++      row({ id: "3", state: "done" }),
++      row({ id: "4", state: "failed" }),
++    ];
++    expect(stateLabel("waiting")).toBe("WAITING ON YOU");
++    expect(stateLabel("active")).toBe("STARTING");
++    expect(countStates(rows)).toMatchObject({ waiting: 1, running: 1, done: 1, failed: 1 });
++  });
++
++  it("places cards by state on a canvas wider than the screen with many sessions", () => {
++    const rows: WatchtowerSession[] = [];
++    for (let i = 0; i < 16; i += 1) {
++      rows.push(
++        row({
++          id: `agent-${String(i).padStart(2, "0")}`,
++          title: `Agent ${i + 1}`,
++          state: cardState(i),
++        }),
++      );
++    }
++    const layout = buildWatchtowerLayout(rows, { viewportWidth: 1000, viewportHeight: 620 });
++    expect(layout.width).toBeGreaterThan(1000);
++    expect(layout.cards).toHaveLength(16);
++    for (let i = 0; i < layout.cards.length; i += 1) {
++      for (let j = i + 1; j < layout.cards.length; j += 1) {
++        const a = layout.cards[i];
++        const b = layout.cards[j];
++        const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
++        expect(overlap, `cards ${a.index} and ${b.index} must not overlap`).toBe(false);
++      }
++    }
++    const waiting = layout.cards.filter((card) => rows[card.index].state === "waiting");
++    expect(waiting.every((card) => card.kind === "big")).toBe(true);
++    const tiny = layout.cards.filter((card) => rows[card.index].state === "running");
++    expect(tiny.every((card) => card.kind === "tiny")).toBe(true);
++  });
++
++  it("reports the canvas page and clamps the pan to the board", () => {
++    const rows = Array.from({ length: 12 }, (_, i) =>
++      row({ id: `agent-${i}`, title: `Agent ${i}`, state: i % 2 ? "done" : "running" }),
++    );
++    const layout = buildWatchtowerLayout(rows, { viewportWidth: 900, viewportHeight: 560 });
++    expect(layout.width).toBeGreaterThan(900);
++    const clamped = clampPan({ x: 99999, y: 10 }, layout, 900, 560);
++    expect(clamped.x).toBe(layout.width - 900);
++    expect(panIndicator(clamped, layout, 900, 560)).toContain("canvas 2/2 ↔");
++    expect(panIndicator({ x: 0, y: 0 }, layout, 900, 560)).toContain("canvas 1/2 ↔");
++  });
++
++  it("shows the waiting question and maps choices or typed text to an answer", () => {
++    const waiting = row({
++      id: "cloud-wait",
++      thread_id: "thread-wait",
++      state: "waiting",
++      access: { role: "owner" },
++      question: {
++        id: "q-1",
++        session_id: "thread-wait",
++        questions: [
++          {
++            id: "q-1",
++            type: "single_choice",
++            question: "Which colour should Watchtower pick?",
++            choices: [
++              { id: "blue", label: "Blue" },
++              { id: "green", label: "Green" },
++            ],
++          },
++        ],
++      },
++      hub_question: {
++        id: "q-1",
++        method: "ask",
++        prompt: "Which colour should Watchtower pick?",
++        options: [
++          { id: "blue", label: "Blue" },
++          { id: "green", label: "Green" },
++        ],
++      },
++    });
++    expect(mayAnswerRow(waiting)).toBe(true);
++    expect(answerPayloadFor(waiting, { choiceId: "green" })).toEqual({
++      questionId: "q-1",
++      optionId: "green",
++      text: "green",
++      action: "select",
++    });
++    expect(answerPayloadFor(waiting, { text: "purple" })).toEqual({
++      questionId: "q-1",
++      optionId: "",
++      text: "purple",
++      action: "select",
++    });
++  });
++
++  it("blocks answers for a viewer and for a local-only question", () => {
++    expect(mayAnswerRow(row({ thread_id: "t1", access: { role: "viewer" } }))).toBe(false);
++    expect(
++      mayAnswerRow(
++        row({ thread_id: "t1", access: { permissions: { can_prompt: true, can_answer: false } } }),
++      ),
++    ).toBe(false);
++    expect(
++      mayAnswerRow(
++        row({ local_session_id: "sess-1", question: { questions: [{ question: "?" }] } }),
++      ),
++    ).toBe(false);
++  });
++
++  it("labels where a session runs and how long it has run", () => {
++    const now = Date.parse("2026-12-21T10:05:00Z");
++    expect(placeLabel(row({ source: "cloud", machine: "deca cloud" }), "host")).toBe("Cloud");
++    expect(placeLabel(row({ local_session_id: "sess-1" }), "host")).toBe("This machine");
++    expect(ageText(row({ state: "running", started_at: "2026-12-21T10:02:00Z" }), now)).toBe(
++      "3m 00s",
++    );
++    expect(ageText(row({ state: "done", ended_at: "2026-12-21T10:00:00Z" }), now)).toBe(
++      "ended 5m ago",
++    );
++    expect(ageTextCompact(row({ state: "done", ended_at: "2026-12-21T10:00:00Z" }), now)).toBe(
++      "5m",
++    );
++    expect(ageTextCompact(row({ state: "running", started_at: "2026-12-21T10:02:00Z" }), now)).toBe(
++      "3m",
++    );
++  });
++});
+diff --git a/packages/app/src/watchtower/watchtower.ts b/packages/app/src/watchtower/watchtower.ts
+new file mode 100644
+index 000000000..e8361ad0e
+--- /dev/null
++++ b/packages/app/src/watchtower/watchtower.ts
+@@ -0,0 +1,722 @@
++export type WatchtowerState = "starting" | "running" | "waiting" | "done" | "failed" | "stopped";
++
++export interface WatchtowerQuestionChoice {
++  id: string;
++  label: string;
++  description?: string;
++}
++
++export interface WatchtowerQuestionItem {
++  id?: string;
++  type?: string;
++  question?: string;
++  description?: string;
++  choices?: WatchtowerQuestionChoice[];
++}
++
++export interface WatchtowerQuestionRequest {
++  id?: string;
++  session_id?: string;
++  questions?: WatchtowerQuestionItem[];
++}
++
++export interface WatchtowerHubOption {
++  id?: string;
++  label?: string;
++  description?: string;
++  kind?: string;
++}
++
++export interface WatchtowerHubQuestion {
++  id?: string;
++  method?: string;
++  prompt?: string;
++  title?: string;
++  options?: WatchtowerHubOption[];
++}
++
++export interface WatchtowerAccess {
++  role?: string;
++  permissions?: unknown;
++  team?: string;
++  visibility?: string;
++}
++
++export interface WatchtowerHelper {
++  id: string;
++  name: string;
++  state: WatchtowerState | string;
++  last_at?: string;
++}
++
++export interface WatchtowerEvent {
++  at?: string;
++  kind?: string;
++  role?: string;
++  text?: string;
++}
++
++export interface WatchtowerSession {
++  id: string;
++  thread_id?: string;
++  local_session_id?: string;
++  agent_id?: string;
++  workspace_id?: string | null;
++  title: string;
++  prompt?: string;
++  project?: string;
++  source?: string;
++  machine?: string;
++  model?: string;
++  state: WatchtowerState | string;
++  run_id?: string;
++  ended_at?: string;
++  started_at?: string;
++  last_activity?: string;
++  seen?: boolean;
++  question?: WatchtowerQuestionRequest | null;
++  hub_question?: WatchtowerHubQuestion | null;
++  access?: WatchtowerAccess;
++  live?: boolean;
++  attached?: boolean;
++  queued?: string[];
++  steering_supported?: boolean;
++  helpers?: WatchtowerHelper[];
++  recent?: WatchtowerEvent[];
++}
++
++export interface WatchtowerSnapshot {
++  sessions: WatchtowerSession[];
++  signed_in: boolean;
++  machine: string;
++  at: string;
++  account_err?: string;
++}
++
++const KNOWN_STATES = new Set<WatchtowerState>([
++  "starting",
++  "running",
++  "waiting",
++  "done",
++  "failed",
++  "stopped",
++]);
++
++export function normalizeState(value: unknown): WatchtowerState {
++  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
++  switch (text) {
++    case "running":
++    case "waiting":
++    case "done":
++    case "failed":
++    case "stopped":
++    case "starting":
++      return text;
++    case "created":
++    case "active":
++    case "pending":
++      return "starting";
++    default:
++      return "done";
++  }
++}
++
++function optionalString(value: unknown): string | undefined {
++  return typeof value === "string" && value.trim() ? value : undefined;
++}
++
++/** Accepts the daemon's snapshot and returns safe, complete rows. */
++export function normalizeWatchtowerSnapshot(input: unknown): WatchtowerSnapshot {
++  const record = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
++  const rawSessions = Array.isArray(record.sessions) ? record.sessions : [];
++  const sessions: WatchtowerSession[] = [];
++  for (const item of rawSessions) {
++    if (!item || typeof item !== "object") continue;
++    const row = item as Record<string, unknown>;
++    const id = optionalString(row.id);
++    if (!id) continue;
++    const state = normalizeState(row.state);
++    sessions.push({
++      id,
++      thread_id: optionalString(row.thread_id),
++      local_session_id: optionalString(row.local_session_id),
++      agent_id: optionalString(row.agent_id),
++      workspace_id: optionalString(row.workspace_id) ?? null,
++      title: optionalString(row.title) ?? "Untitled Session",
++      prompt: optionalString(row.prompt) ?? "",
++      project: optionalString(row.project) ?? "",
++      source: optionalString(row.source) ?? "",
++      machine: optionalString(row.machine) ?? "",
++      model: optionalString(row.model) ?? "",
++      state: KNOWN_STATES.has(state) ? state : "done",
++      run_id: optionalString(row.run_id),
++      ended_at: optionalString(row.ended_at),
++      started_at: optionalString(row.started_at),
++      last_activity: optionalString(row.last_activity),
++      seen: row.seen === true,
++      question:
++        row.question && typeof row.question === "object"
++          ? (row.question as WatchtowerQuestionRequest)
++          : null,
++      hub_question:
++        row.hub_question && typeof row.hub_question === "object"
++          ? (row.hub_question as WatchtowerHubQuestion)
++          : null,
++      access:
++        row.access && typeof row.access === "object" ? (row.access as WatchtowerAccess) : undefined,
++      live: row.live === true,
++      attached: row.attached === true,
++      queued: Array.isArray(row.queued)
++        ? row.queued.filter((value): value is string => typeof value === "string")
++        : [],
++      steering_supported: row.steering_supported === true,
++      helpers: Array.isArray(row.helpers)
++        ? (row.helpers as WatchtowerHelper[]).filter(
++            (helper) => helper && typeof helper === "object" && typeof helper.id === "string",
++          )
++        : [],
++      recent: Array.isArray(row.recent)
++        ? (row.recent as WatchtowerEvent[]).filter((event) => event && typeof event === "object")
++        : [],
++    });
++  }
++  return {
++    sessions,
++    signed_in: record.signed_in === true,
++    machine: optionalString(record.machine) ?? "",
++    at: optionalString(record.at) ?? new Date().toISOString(),
++    account_err: optionalString(record.account_err) ?? "",
++  };
++}
++
++export function isActiveState(state: string): boolean {
++  return state === "running" || state === "waiting" || state === "starting";
++}
++
++export function stateLabel(state: string): string {
++  switch (normalizeState(state)) {
++    case "running":
++      return "RUNNING";
++    case "waiting":
++      return "WAITING ON YOU";
++    case "starting":
++      return "STARTING";
++    case "done":
++      return "DONE";
++    case "failed":
++      return "FAILED";
++    case "stopped":
++      return "STOPPED";
++  }
++}
++
++export function stateColorKey(state: string): "running" | "waiting" | "danger" | "done" | "muted" {
++  switch (normalizeState(state)) {
++    case "running":
++    case "starting":
++      return "running";
++    case "waiting":
++      return "waiting";
++    case "failed":
++      return "danger";
++    case "done":
++      return "done";
++    default:
++      return "muted";
++  }
++}
++
++export function stateWord(state: string): string {
++  switch (normalizeState(state)) {
++    case "waiting":
++      return "Waiting on you";
++    case "running":
++      return "Running";
++    case "starting":
++      return "Starting";
++    case "done":
++      return "Done to read";
++    case "failed":
++      return "Failed";
++    case "stopped":
++      return "Stopped";
++  }
++}
++
++export function helperStateWord(state: string): string {
++  return normalizeState(state);
++}
++
++export function firstQuestion(row: WatchtowerSession): WatchtowerQuestionItem | null {
++  const item = row.question?.questions?.[0];
++  if (!item || typeof item !== "object") return null;
++  const text = (item.question ?? "").trim();
++  if (!text) return null;
++  return {
++    id: item.id,
++    type: item.type,
++    question: text,
++    description: item.description,
++    choices: Array.isArray(item.choices)
++      ? item.choices.filter((choice) => choice && typeof choice.label === "string")
++      : [],
++  };
++}
++
++export function newestEventText(row: WatchtowerSession): string {
++  for (const event of row.recent ?? []) {
++    if (event.kind === "helper") continue;
++    const text = (event.text ?? "").trim();
++    if (text) return text;
++  }
++  return "";
++}
++
++export function activityLine(row: WatchtowerSession): string {
++  const newest = newestEventText(row);
++  if (newest) return newest;
++  if ((row.prompt ?? "").trim()) return row.prompt!.trim();
++  if (isActiveState(row.state)) return "Waiting for its first prompt";
++  return "No result on the account yet";
++}
++
++function normalizePermissions(value: unknown): string[] {
++  if (!value) return [];
++  if (Array.isArray(value)) {
++    return value.filter(
++      (item): item is string => typeof item === "string" && item.trim().length > 0,
++    );
++  }
++  if (typeof value === "string") {
++    return value
++      .split(",")
++      .map((part) => part.trim())
++      .filter((part) => part.length > 0);
++  }
++  if (typeof value === "object") {
++    const names: string[] = [];
++    for (const [name, allowed] of Object.entries(value as Record<string, unknown>)) {
++      if (allowed === true) names.push(name.replace(/^can_/i, ""));
++    }
++    return names;
++  }
++  return [];
++}
++
++/** Mirrors threads.Access.CanAnswer from the terminal so both clients agree. */
++export function mayAnswerRow(row: WatchtowerSession): boolean {
++  if (!row.thread_id) return false;
++  const permissions = normalizePermissions(row.access?.permissions);
++  if (permissions.length > 0) {
++    return permissions.some((item) => item.trim().toLowerCase().replace(/^can_/, "") === "answer");
++  }
++  switch ((row.access?.role ?? "").trim().toLowerCase()) {
++    case "viewer":
++    case "view":
++    case "comment":
++    case "read":
++    case "read-only":
++    case "readonly":
++    case "guest":
++      return false;
++    default:
++      return true;
++  }
++}
++
++function hubActionFor(hub: WatchtowerHubQuestion | null | undefined, optionId: string): string {
++  const method = (hub?.method ?? "").toLowerCase();
++  const option = hub?.options?.find((item) => (item.id ?? "") === optionId);
++  if (option) {
++    const kind = `${option.kind ?? ""} ${option.id ?? ""} ${option.label ?? ""}`.toLowerCase();
++    if (kind.includes("reject") || kind.includes("deny") || kind.includes("decline")) {
++      return "decline";
++    }
++    if (kind.includes("cancel")) return "cancel";
++    if (method.includes("ask") && !option.kind) return "select";
++    return "accept";
++  }
++  return "select";
++}
++
++export interface WatchtowerAnswerInput {
++  choiceId?: string;
++  text?: string;
++}
++
++export interface WatchtowerAnswerPayload {
++  questionId: string;
++  optionId: string;
++  text: string;
++  action: string;
++}
++
++/**
++ * Maps a choice or typed answer to the body the account answer route takes,
++ * matching watchtower.HubAnswerFor in the Go core.
++ */
++export function answerPayloadFor(
++  row: WatchtowerSession,
++  input: WatchtowerAnswerInput,
++): WatchtowerAnswerPayload | null {
++  const hub = row.hub_question ?? null;
++  const question = firstQuestion(row);
++  const questionId = (hub?.id || row.question?.id || question?.id || "").trim();
++  const choiceId = (input.choiceId ?? "").trim();
++  if (choiceId) {
++    const action = hubActionFor(hub, choiceId);
++    return { questionId, optionId: choiceId, text: choiceId, action };
++  }
++  const text = (input.text ?? "").trim();
++  if (!text) return null;
++  const method = (hub?.method ?? "").toLowerCase();
++  const action = method.includes("elicitation") ? "accept" : "select";
++  return { questionId, optionId: "", text, action };
++}
++
++// -- Canvas layout -------------------------------------------------------
++
++export type WatchtowerCardKind = "big" | "small" | "tiny";
++
++export interface WatchtowerCard {
++  index: number;
++  x: number;
++  y: number;
++  w: number;
++  h: number;
++  kind: WatchtowerCardKind;
++}
++
++export interface WatchtowerCanvasLayout {
++  cards: WatchtowerCard[];
++  width: number;
++  height: number;
++}
++
++export interface WatchtowerLayoutOptions {
++  viewportWidth: number;
++  viewportHeight: number;
++  expandedId?: string | null;
++}
++
++export const CANVAS_GAP_X = 28;
++export const CANVAS_GAP_Y = 24;
++export const CANVAS_PAD = 20;
++
++function clamp(value: number, low: number, high: number): number {
++  if (high < low) return low;
++  return Math.max(low, Math.min(high, value));
++}
++
++function cardKindFor(row: WatchtowerSession): WatchtowerCardKind {
++  if (row.state === "waiting") return "big";
++  if (row.state === "running") return "tiny";
++  return "small";
++}
++
++export function watchtowerCardSize(
++  kind: WatchtowerCardKind,
++  viewportWidth: number,
++  expanded = false,
++): { w: number; h: number } {
++  switch (kind) {
++    case "big":
++      return {
++        w: Math.min(
++          clamp(Math.round(viewportWidth * 0.36), 300, 420),
++          Math.max(240, viewportWidth - 32),
++        ),
++        h: expanded ? 400 : 224,
++      };
++    case "tiny":
++      return {
++        w: Math.min(
++          clamp(Math.round(viewportWidth * 0.2), 220, 270),
++          Math.max(200, viewportWidth - 32),
++        ),
++        h: 126,
++      };
++    default:
++      return {
++        w: Math.min(
++          clamp(Math.round(viewportWidth * 0.25), 280, 320),
++          Math.max(220, viewportWidth - 32),
++        ),
++        h: 214,
++      };
++  }
++}
++
++function hashString(value: string): number {
++  let hash = 2166136261;
++  for (let i = 0; i < value.length; i += 1) {
++    hash ^= value.charCodeAt(i);
++    hash = Math.imul(hash, 16777619) >>> 0;
++  }
++  return hash;
++}
++
++function overlaps(card: WatchtowerCard, placed: WatchtowerCard[]): boolean {
++  for (const other of placed) {
++    if (
++      card.x < other.x + other.w + CANVAS_GAP_X &&
++      other.x < card.x + card.w + CANVAS_GAP_X &&
++      card.y < other.y + other.h + CANVAS_GAP_Y &&
++      other.y < card.y + card.h + CANVAS_GAP_Y
++    ) {
++      return true;
++    }
++  }
++  return false;
++}
++
++/**
++ * Places every session as a card by state on one calm board. Small sets stay
++ * on one screen; many sessions grow the board wider than the viewport so the
++ * canvas can be panned in both directions, as the terminal Watchtower does.
++ */
++export function buildWatchtowerLayout(
++  rows: WatchtowerSession[],
++  options: WatchtowerLayoutOptions,
++): WatchtowerCanvasLayout {
++  const viewportW = Math.max(1, options.viewportWidth);
++  const viewportH = Math.max(1, options.viewportHeight);
++  const n = rows.length;
++  if (n === 0) return { cards: [], width: viewportW, height: viewportH };
++
++  const cards: WatchtowerCard[] = rows.map((row, index) => {
++    const kind = cardKindFor(row);
++    const size = watchtowerCardSize(kind, viewportW, row.id === options.expandedId);
++    return { index, x: 0, y: 0, w: Math.max(120, size.w), h: Math.max(96, size.h), kind };
++  });
++
++  let boardW = viewportW;
++  if (n > 4) {
++    const smallW = watchtowerCardSize("small", viewportW).w;
++    const cols = Math.ceil(Math.sqrt(n * 1.2));
++    const need = cols * (smallW + CANVAS_GAP_X) + CANVAS_PAD * 2;
++    if (need > boardW) boardW = need;
++  }
++
++  const order: number[] = [];
++  const added = new Set<number>();
++  const push = (index: number) => {
++    if (index < 0 || index >= n || added.has(index)) return;
++    added.add(index);
++    order.push(index);
++  };
++  rows.forEach((row, index) => {
++    if (row.state === "waiting") push(index);
++  });
++  rows.forEach((row, index) => {
++    if (["done", "failed", "stopped", "starting"].includes(row.state)) push(index);
++  });
++  rows.forEach((_, index) => push(index));
++
++  const waitOrd = new Map<number, number>();
++  let waitCount = 0;
++  rows.forEach((row, index) => {
++    if (row.state === "waiting") {
++      waitOrd.set(index, waitCount);
++      waitCount += 1;
++    }
++  });
++
++  const placed: WatchtowerCard[] = [];
++  let maxBottom = 0;
++  let maxRight = 0;
++  for (const index of order) {
++    const card = { ...cards[index] };
++    const row = rows[index];
++    const hash = hashString(row.id);
++    const jx = (hash % 17) - 8;
++    const jy = ((hash >>> 8) % 9) - 4;
++    const maxX = Math.max(0, boardW - card.w);
++    let ax = CANVAS_PAD;
++    let ay = CANVAS_PAD;
++    if (row.state === "waiting") {
++      // Center the waiting row on the first screen, not on the whole board,
++      // so every question is reachable before the owner pans.
++      const ord = waitOrd.get(index) ?? 0;
++      const visibleW = Math.min(boardW, viewportW);
++      const span = waitCount * card.w + Math.max(0, waitCount - 1) * CANVAS_GAP_X;
++      const start = Math.max(CANVAS_PAD, (visibleW - span) / 2);
++      ax = start + ord * (card.w + CANVAS_GAP_X) + jx * 2;
++      ay = CANVAS_PAD + Math.max(0, jy * 2);
++    } else if (row.state === "running" || row.state === "starting") {
++      ax = ((hash >>> 16) & 1) === 1 ? boardW - card.w - CANVAS_PAD + jx : CANVAS_PAD + jx;
++      ay = viewportH * 0.5 + jy * 6;
++    } else {
++      ax = boardW * 0.28 + jx * 8;
++      ay = Math.max(viewportH * 0.28, viewportH * 0.42 + jy * 8);
++    }
++    const startX = clamp(Math.round(ax), 0, maxX);
++    const startY = clamp(Math.round(ay), 0, viewportH + card.h + 120);
++
++    let placedOk = false;
++    const tryPlace = (x: number, y: number): boolean => {
++      if (x < 0 || x > maxX || y < 0) return false;
++      const candidate = { ...card, x, y };
++      if (overlaps(candidate, placed)) return false;
++      card.x = x;
++      card.y = y;
++      return true;
++    };
++    if (tryPlace(startX, startY)) {
++      placedOk = true;
++    } else {
++      const maxR = Math.max(maxX, viewportH) + 24;
++      for (let r = 1; r <= maxR && !placedOk; r += 24) {
++        for (let dx = -r; dx <= r && !placedOk; dx += 24) {
++          if (tryPlace(startX + dx, startY - r) || tryPlace(startX + dx, startY + r)) {
++            placedOk = true;
++          }
++        }
++        for (let dy = -r + 24; dy <= r - 24 && !placedOk; dy += 24) {
++          if (tryPlace(startX - r, startY + dy) || tryPlace(startX + r, startY + dy)) {
++            placedOk = true;
++          }
++        }
++      }
++    }
++    if (!placedOk) {
++      card.x = 0;
++      card.y = maxBottom + CANVAS_GAP_Y;
++    }
++    cards[index] = card;
++    placed.push(card);
++    maxBottom = Math.max(maxBottom, card.y + card.h);
++    maxRight = Math.max(maxRight, card.x + card.w);
++  }
++
++  return {
++    cards,
++    width: Math.max(viewportW, maxRight + CANVAS_PAD),
++    height: Math.max(viewportH, maxBottom + CANVAS_PAD),
++  };
++}
++
++export interface CanvasPan {
++  x: number;
++  y: number;
++}
++
++export function clampPan(
++  pan: CanvasPan,
++  layout: WatchtowerCanvasLayout,
++  viewportWidth: number,
++  viewportHeight: number,
++): CanvasPan {
++  return {
++    x: clamp(Math.round(pan.x), 0, Math.max(0, layout.width - viewportWidth)),
++    y: clamp(Math.round(pan.y), 0, Math.max(0, layout.height - viewportHeight)),
++  };
++}
++
++export function canvasPage(
++  offset: number,
++  content: number,
++  view: number,
++): {
++  page: number;
++  pages: number;
++} {
++  if (view <= 0 || content <= view) return { page: 1, pages: 1 };
++  const pages = Math.max(1, Math.ceil(content / view));
++  const maxOffset = Math.max(0, content - view);
++  if (maxOffset === 0) return { page: 1, pages: 1 };
++  const page = clamp(Math.round((offset / maxOffset) * (pages - 1)) + 1, 1, pages);
++  return { page, pages };
++}
++
++export function panIndicator(
++  pan: CanvasPan,
++  layout: WatchtowerCanvasLayout,
++  viewportWidth: number,
++  viewportHeight: number,
++): string {
++  if (viewportWidth <= 0 || viewportHeight <= 0 || layout.cards.length === 0) return "";
++  const x = canvasPage(pan.x, layout.width, viewportWidth);
++  const y = canvasPage(pan.y, layout.height, viewportHeight);
++  if (x.pages <= 1 && y.pages <= 1) return "";
++  if (x.pages > 1 && y.pages > 1) {
++    return `canvas ${x.page}/${x.pages} ↔ · ${y.page}/${y.pages} ↕`;
++  }
++  if (x.pages > 1) return `canvas ${x.page}/${x.pages} ↔`;
++  return `canvas ${y.page}/${y.pages} ↕`;
++}
++
++// -- Labels and time -----------------------------------------------------
++
++export function projectLabel(project: string | undefined): string {
++  const value = (project ?? "").trim().replace(/^https:\/\//, "");
++  if (!value) return "";
++  const index = value.indexOf("github.com/");
++  if (index >= 0) return value.slice(index + "github.com/".length);
++  return value;
++}
++
++export function placeLabel(row: WatchtowerSession, machine: string): string {
++  if (row.source === "cloud") return "Cloud";
++  if (row.local_session_id || (row.machine && row.machine === machine)) return "This machine";
++  if (row.machine) return row.machine;
++  if (row.source) return row.source;
++  return "Unknown";
++}
++
++export function formatDuration(ms: number): string {
++  const seconds = Math.max(0, Math.floor(ms / 1000));
++  if (seconds < 60) return `${seconds}s`;
++  const minutes = Math.floor(seconds / 60);
++  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
++  const hours = Math.floor(minutes / 60);
++  return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
++}
++
++export function agoShort(value: string | undefined, now = Date.now()): string {
++  if (!value) return "";
++  const time = Date.parse(value);
++  if (Number.isNaN(time)) return "";
++  const diff = Math.max(0, now - time);
++  if (diff < 60_000) return "just now";
++  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
++  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
++  return `${Math.floor(diff / 86_400_000)}d ago`;
++}
++
++export function ageText(row: WatchtowerSession, now = Date.now()): string {
++  if (isActiveState(row.state)) {
++    const started = Date.parse(row.started_at || row.last_activity || "");
++    if (Number.isNaN(started)) return "";
++    return formatDuration(now - started);
++  }
++  const ended = row.ended_at || row.last_activity;
++  const ago = agoShort(ended, now);
++  return ago ? `ended ${ago}` : "";
++}
++
++/** Shorter age for card headers: "3m", "11m", "2h" instead of "ended 11m ago". */
++export function ageTextCompact(row: WatchtowerSession, now = Date.now()): string {
++  const full = ageText(row, now);
++  if (!full) return "";
++  const trimmed = full.replace(/^ended /, "").replace(/ ago$/, "");
++  const duration = /^(\d+)m \d+s$/.exec(trimmed);
++  if (duration) return `${duration[1]}m`;
++  return trimmed;
++}
++
++export function countStates(sessions: WatchtowerSession[]): Record<WatchtowerState, number> {
++  const counts: Record<WatchtowerState, number> = {
++    starting: 0,
++    running: 0,
++    waiting: 0,
++    done: 0,
++    failed: 0,
++    stopped: 0,
++  };
++  for (const row of sessions) {
++    const state = normalizeState(row.state);
++    counts[state] += 1;
++  }
++  return counts;
++}
+diff --git a/packages/server/src/server/session.ts b/packages/server/src/server/session.ts
+index f115047c1..c6f02f1a7 100644
+--- a/packages/server/src/server/session.ts
++++ b/packages/server/src/server/session.ts
+@@ -3624,7 +3624,14 @@ export class Session {
+   ): Promise<void> | undefined {
+     switch (msg.type) {
+       case "star_threads.request":
+-        return runStarTeamsRequest(msg.request).then((result) => {
++        return runStarTeamsRequest(msg.request, {
++          listLocalAgents: () =>
++            this.agentManager.listAgents().map((agent) => ({
++              id: agent.id,
++              sessionId: agent.persistence?.sessionId ?? null,
++              workspaceId: agent.workspaceId ?? null,
++            })),
++        }).then((result) => {
+           this.emit({
+             type: "star_threads.response",
+             payload: { requestId: msg.requestId, result },
+diff --git a/packages/server/src/server/star-threads/star-teams.ts b/packages/server/src/server/star-threads/star-teams.ts
+index 6965be41b..ef1c11304 100644
+--- a/packages/server/src/server/star-threads/star-teams.ts
++++ b/packages/server/src/server/star-threads/star-teams.ts
+@@ -1,6 +1,7 @@
+ import { existsSync, readFileSync } from "node:fs";
+ import { homedir } from "node:os";
+ import path from "node:path";
++import { runStarWatchtower, type StarWatchtowerContext } from "./star-watchtower.js";
+ 
+ export type StarTeamsResult<T = unknown> =
+   | { ok: true; data: T }
+@@ -294,13 +295,19 @@ async function listTeamThreadIds(teamId: string): Promise<Set<string> | null> {
+   return ids;
+ }
+ 
+-export async function runStarTeamsRequest(raw: unknown): Promise<StarTeamsResult<unknown>> {
++export async function runStarTeamsRequest(
++  raw: unknown,
++  context?: StarWatchtowerContext
++): Promise<StarTeamsResult<unknown>> {
+   if (!raw || typeof raw !== "object") {
+     return { ok: false, error: "Invalid team request." };
+   }
+   const request = raw as Record<string, unknown>;
+   const action = typeof request.action === "string" ? request.action : "";
+   switch (action) {
++    case "watchtower": {
++      return runStarWatchtower(context);
++    }
+     case "teams": {
+       const result = await call<Record<string, unknown>>(
+         "GET",
+diff --git a/packages/server/src/server/star-threads/star-watchtower.test.ts b/packages/server/src/server/star-threads/star-watchtower.test.ts
+new file mode 100644
+index 000000000..01cdec73e
+--- /dev/null
++++ b/packages/server/src/server/star-threads/star-watchtower.test.ts
+@@ -0,0 +1,65 @@
++import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { afterEach, describe, expect, it } from "vitest";
++import { runStarTeamsRequest } from "./star-teams.js";
++
++const savedEnv = { ...process.env };
++
++afterEach(() => {
++  process.env = { ...savedEnv };
++});
++
++function fakeStar(script: string): string {
++  const dir = mkdtempSync(join(tmpdir(), "star-watchtower-test-"));
++  const file = join(dir, "star");
++  writeFileSync(file, `#!/usr/bin/env node\n${script}\n`, "utf8");
++  chmodSync(file, 0o755);
++  process.env.STAR_DESKTOP_STAR_BIN = file;
++  return file;
++}
++
++describe("watchtower daemon action", () => {
++  it("relays the Star snapshot and attaches the local Paseo agent id", async () => {
++    fakeStar(`
++      const args = process.argv.slice(2);
++      if (args.join(" ") !== "watchtower --json") process.exit(2);
++      console.log(JSON.stringify({
++        signed_in: true,
++        machine: "2a9e7br45r",
++        at: "2026-12-21T10:00:00Z",
++        sessions: [
++          { id: "sess-1", local_session_id: "sess-1", title: "Local fix", state: "running" },
++          { id: "thread-2", thread_id: "thread-2", title: "Cloud check", source: "cloud", state: "waiting" }
++        ]
++      }));
++    `);
++    const result = await runStarTeamsRequest(
++      { action: "watchtower" },
++      {
++        listLocalAgents: () => [
++          { id: "agent-9", sessionId: "sess-1", workspaceId: "ws-1" },
++        ],
++      }
++    );
++    expect(result.ok).toBe(true);
++    if (!result.ok) return;
++    const data = result.data as {
++      signed_in: boolean;
++      sessions: Array<{ id: string; agent_id?: string; workspace_id?: string | null }>;
++    };
++    expect(data.signed_in).toBe(true);
++    expect(data.sessions[0]).toMatchObject({
++      id: "sess-1",
++      agent_id: "agent-9",
++      workspace_id: "ws-1",
++    });
++    expect(data.sessions[1].agent_id).toBeUndefined();
++  });
++
++  it("returns Star's own message when the snapshot cannot be read", async () => {
++    fakeStar(`console.error("Watchtower needs a sign-in"); process.exit(1);`);
++    const result = await runStarTeamsRequest({ action: "watchtower" });
++    expect(result).toEqual({ ok: false, error: "Watchtower needs a sign-in" });
++  });
++});
+diff --git a/packages/server/src/server/star-threads/star-watchtower.ts b/packages/server/src/server/star-threads/star-watchtower.ts
+new file mode 100644
+index 000000000..d09b258ce
+--- /dev/null
++++ b/packages/server/src/server/star-threads/star-watchtower.ts
+@@ -0,0 +1,252 @@
++import { execFile, spawn, type ChildProcessByStdio } from "node:child_process";
++import { existsSync } from "node:fs";
++import { homedir } from "node:os";
++import { join } from "node:path";
++import type { Readable } from "node:stream";
++import type { StarTeamsResult } from "./star-teams.js";
++
++export interface WatchtowerLocalAgent {
++  id: string;
++  sessionId?: string | null;
++  workspaceId?: string | null;
++}
++
++export interface StarWatchtowerContext {
++  listLocalAgents?: () => WatchtowerLocalAgent[];
++}
++
++interface WatchtowerSession {
++  local_session_id?: string;
++  agent_id?: string;
++  workspace_id?: string | null;
++  [key: string]: unknown;
++}
++
++interface WatchtowerSnapshot {
++  sessions?: WatchtowerSession[];
++  [key: string]: unknown;
++}
++
++const STAR_BIN_ENV = "STAR_DESKTOP_STAR_BIN";
++const FIRST_SNAPSHOT_TIMEOUT_MS = 15_000;
++
++/**
++ * Finds the Star binary the same way the desktop shell does, with an explicit
++ * override for tests and a managed install. Star owns the Watchtower snapshot;
++ * the daemon only relays it so Desktop and the terminal read the same rows.
++ */
++export function starBinaryPath(): string {
++  const override = process.env[STAR_BIN_ENV]?.trim();
++  if (override) return override;
++  const name = process.platform === "win32" ? "star.exe" : "star";
++  const managed = join(homedir(), "bin", name);
++  return existsSync(managed) ? managed : "star";
++}
++
++interface WatchtowerStream {
++  child: ChildProcessByStdio<null, Readable, Readable>;
++  latest: WatchtowerSnapshot | null;
++  buffer: string;
++  stderr: string;
++  error: string | null;
++  closed: boolean;
++  waiters: Array<(result: { snapshot?: WatchtowerSnapshot; error?: string }) => void>;
++}
++
++let activeStream: WatchtowerStream | null = null;
++let exitHookInstalled = false;
++
++function snapshotFromLine(line: string): WatchtowerSnapshot | null {
++  const trimmed = line.trim();
++  if (!trimmed) return null;
++  try {
++    const parsed = JSON.parse(trimmed) as WatchtowerSnapshot;
++    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.sessions)) return null;
++    return parsed;
++  } catch {
++    return null;
++  }
++}
++
++function settle(
++  state: WatchtowerStream,
++  result: { snapshot?: WatchtowerSnapshot; error?: string },
++): void {
++  const waiters = state.waiters.splice(0);
++  for (const resolve of waiters) resolve(result);
++}
++
++function startStream(): WatchtowerStream {
++  const state: WatchtowerStream = {
++    child: spawn(starBinaryPath(), ["watchtower", "--json", "--watch"], {
++      windowsHide: true,
++      stdio: ["ignore", "pipe", "pipe"],
++    }),
++    latest: null,
++    buffer: "",
++    stderr: "",
++    error: null,
++    closed: false,
++    waiters: [],
++  };
++  activeStream = state;
++  if (!exitHookInstalled) {
++    exitHookInstalled = true;
++    process.once("exit", () => {
++      try {
++        activeStream?.child.kill();
++      } catch {
++        // The child already exited.
++      }
++    });
++  }
++  state.child.stdout.setEncoding("utf8");
++  state.child.stdout.on("data", (chunk: string) => {
++    state.buffer += chunk;
++    let newline = state.buffer.indexOf("\n");
++    while (newline >= 0) {
++      const line = state.buffer.slice(0, newline);
++      state.buffer = state.buffer.slice(newline + 1);
++      const snapshot = snapshotFromLine(line);
++      if (snapshot) {
++        state.latest = snapshot;
++        settle(state, { snapshot });
++      }
++      newline = state.buffer.indexOf("\n");
++    }
++  });
++  state.child.stderr.setEncoding("utf8");
++  state.child.stderr.on("data", (chunk: string) => {
++    if (state.stderr.length < 4_000) state.stderr += chunk;
++  });
++  state.child.on("error", (error) => {
++    state.error = error.message;
++    state.closed = true;
++    if (activeStream === state) activeStream = null;
++    settle(state, { error: state.error });
++  });
++  state.child.on("close", () => {
++    state.closed = true;
++    if (activeStream === state) activeStream = null;
++    if (!state.latest) {
++      state.error =
++        state.stderr.trim() || state.error || "Star could not read the Watchtower snapshot.";
++      settle(state, { error: state.error });
++    }
++  });
++  // Never hold the daemon's event loop open just for the snapshot reader.
++  state.child.unref();
++  return state;
++}
++
++function readOneShot(): Promise<StarTeamsResult<WatchtowerSnapshot>> {
++  return new Promise((resolve) => {
++    execFile(
++      starBinaryPath(),
++      ["watchtower", "--json"],
++      { timeout: 30_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
++      (error, stdout, stderr) => {
++        if (error) {
++          const message = (stderr || stdout || error.message).trim();
++          resolve({
++            ok: false,
++            error: message || "Star could not read the Watchtower snapshot.",
++          });
++          return;
++        }
++        const parsed = snapshotFromLine(stdout);
++        if (!parsed) {
++          resolve({ ok: false, error: "Star returned an unreadable Watchtower snapshot." });
++          return;
++        }
++        resolve({ ok: true, data: parsed });
++      },
++    );
++  });
++}
++
++function waitForFirstSnapshot(
++  state: WatchtowerStream,
++): Promise<StarTeamsResult<WatchtowerSnapshot>> {
++  if (state.latest) return Promise.resolve({ ok: true, data: state.latest });
++  return new Promise((resolve) => {
++    let done = false;
++    const finish = (result: { snapshot?: WatchtowerSnapshot; error?: string }) => {
++      if (done) return;
++      done = true;
++      clearTimeout(timer);
++      if (result.snapshot) {
++        resolve({ ok: true, data: result.snapshot });
++      } else {
++        resolve({
++          ok: false,
++          error: result.error || "Star could not read the Watchtower snapshot.",
++        });
++      }
++    };
++    const timer = setTimeout(() => {
++      try {
++        state.child.kill();
++      } catch {
++        // The child already exited.
++      }
++      if (activeStream === state) activeStream = null;
++      finish({ error: "Star did not answer in time." });
++    }, FIRST_SNAPSHOT_TIMEOUT_MS);
++    state.waiters.push(finish);
++    if (state.latest) finish({ snapshot: state.latest });
++  });
++}
++
++/**
++ * Reads the Watchtower snapshot from one long-lived `star watchtower --json --watch`
++ * process, so the transcript cache keeps filling like the terminal screen. A
++ * failed stream falls back to the one-shot command for a clear error.
++ */
++export async function runStarWatchtower(
++  context?: StarWatchtowerContext,
++): Promise<StarTeamsResult<WatchtowerSnapshot>> {
++  const state = activeStream ?? startStream();
++  if (!state.latest) {
++    const first = await waitForFirstSnapshot(state);
++    if (!first.ok) {
++      const fallback = await readOneShot();
++      if (!fallback.ok) return fallback;
++      attachLocalAgents(fallback.data, context?.listLocalAgents?.() ?? []);
++      return fallback;
++    }
++  }
++  const snapshot = state.latest;
++  if (!snapshot) {
++    const fallback = await readOneShot();
++    if (!fallback.ok) return fallback;
++    attachLocalAgents(fallback.data, context?.listLocalAgents?.() ?? []);
++    return fallback;
++  }
++  attachLocalAgents(snapshot, context?.listLocalAgents?.() ?? []);
++  return { ok: true, data: snapshot };
++}
++
++/**
++ * A local Star session is stored by the daemon as a Paseo agent whose provider
++ * session id is the Star session id. Adding the agent id lets the card open
++ * the normal chat view. Rows with no match keep the plain account session.
++ */
++function attachLocalAgents(snapshot: WatchtowerSnapshot, agents: WatchtowerLocalAgent[]): void {
++  if (agents.length === 0) return;
++  const bySession = new Map<string, WatchtowerLocalAgent>();
++  const byAgent = new Map<string, WatchtowerLocalAgent>();
++  for (const agent of agents) {
++    if (agent.id) byAgent.set(agent.id, agent);
++    if (agent.sessionId) bySession.set(agent.sessionId, agent);
++  }
++  for (const row of snapshot.sessions ?? []) {
++    if (!row || typeof row !== "object") continue;
++    const localId = row.local_session_id;
++    if (typeof localId !== "string" || !localId) continue;
++    const agent = bySession.get(localId) ?? byAgent.get(localId);
++    if (!agent) continue;
++    row.agent_id = agent.id;
++    row.workspace_id = agent.workspaceId ?? null;
++  }
++}

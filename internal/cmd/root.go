@@ -114,6 +114,7 @@ func init() {
 		paseoCmd,
 		cloudCmd,
 		teamsCmd,
+		watchtowerCmd,
 		sessionCmd,
 		wakeupCmd,
 	)
