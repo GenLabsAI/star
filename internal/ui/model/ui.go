@@ -1487,6 +1487,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break
 		}
 		m.dialog.OpenDialog(dialog.NewCloudWork(m.com, msg.items))
+	case shareResultMsg:
+		if msg.err != nil {
+			cmds = append(cmds, util.ReportError(msg.err))
+			break
+		}
+		cmds = append(cmds, util.ReportInfo(shareInfoText(msg)))
 	case cloudWorkOpenedMsg:
 		if msg.err != nil {
 			cmds = append(cmds, util.ReportError(msg.err))
@@ -4899,6 +4905,9 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				}
 
 				if handled, cmd := m.handleCloudSubmit(value, attachments); handled {
+					return tea.Batch(cmd, m.loadPromptHistory())
+				}
+				if handled, cmd := m.handleShareSubmit(value); handled {
 					return tea.Batch(cmd, m.loadPromptHistory())
 				}
 
