@@ -5,7 +5,6 @@ package changes
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -58,14 +57,14 @@ type Options struct {
 }
 
 // Collect summarizes the working tree of dir.
-func Collect(ctx context.Context, dir string) (Summary, error) {
-	return CollectWith(ctx, dir, Options{})
+func Collect(dir string) (Summary, error) {
+	return CollectWith(dir, Options{})
 }
 
 // CollectWith summarizes the working tree of dir, leaving out ignored
 // paths.
-func CollectWith(ctx context.Context, dir string, opts Options) (Summary, error) {
-	root, err := git(ctx, dir, "rev-parse", "--show-toplevel")
+func CollectWith(dir string, opts Options) (Summary, error) {
+	root, err := git(dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		// Not a repository is a normal answer, not a failure.
 		return Summary{}, nil
@@ -74,14 +73,14 @@ func CollectWith(ctx context.Context, dir string, opts Options) (Summary, error)
 
 	// Branch and upstream are best effort: a detached HEAD or an
 	// untracked branch simply reports less.
-	if branch, err := git(ctx, dir, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+	if branch, err := git(dir, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
 		if name := strings.TrimSpace(branch); name != "HEAD" {
 			summary.Branch = name
 		}
 	}
-	if upstream, err := git(ctx, dir, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); err == nil {
+	if upstream, err := git(dir, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); err == nil {
 		summary.Upstream = strings.TrimSpace(upstream)
-		if counts, err := git(ctx, dir, "rev-list", "--left-right", "--count", "HEAD...@{upstream}"); err == nil {
+		if counts, err := git(dir, "rev-list", "--left-right", "--count", "HEAD...@{upstream}"); err == nil {
 			fields := strings.Fields(counts)
 			if len(fields) == 2 {
 				summary.Ahead, _ = strconv.Atoi(fields[0])
@@ -90,16 +89,16 @@ func CollectWith(ctx context.Context, dir string, opts Options) (Summary, error)
 		}
 	}
 
-	status, err := git(ctx, dir, "status", "--porcelain=v1", "-z")
+	status, err := git(dir, "status", "--porcelain=v1", "-z")
 	if err != nil {
 		return Summary{}, fmt.Errorf("Failed to read git status: %w", err)
 	}
 	summary.Files = parsePorcelain(status, summary.Root, opts.Ignore)
 
-	if stat, err := git(ctx, dir, "diff", "HEAD", "--stat"); err == nil {
+	if stat, err := git(dir, "diff", "HEAD", "--stat"); err == nil {
 		summary.Stat = strings.TrimRight(stat, "\n")
 	}
-	if patch, err := Diff(ctx, dir); err == nil {
+	if patch, err := Diff(dir); err == nil {
 		summary.PatchBytes = len(patch)
 	}
 	return summary, nil
@@ -108,12 +107,12 @@ func CollectWith(ctx context.Context, dir string, opts Options) (Summary, error)
 // Diff returns the tracked working-tree diff against HEAD, including
 // staged changes. Untracked files are not part of a git diff; callers
 // should read them from the summary's file list.
-func Diff(ctx context.Context, dir string) ([]byte, error) {
-	out, err := gitBytes(ctx, dir, "diff", "HEAD", "--binary")
+func Diff(dir string) ([]byte, error) {
+	out, err := gitBytes(dir, "diff", "HEAD", "--binary")
 	if err != nil {
 		// An unborn HEAD has nothing to diff against, so fall back to the
 		// index.
-		out, err = gitBytes(ctx, dir, "diff", "--binary")
+		out, err = gitBytes(dir, "diff", "--binary")
 		if err != nil {
 			return nil, fmt.Errorf("Failed to read git diff: %w", err)
 		}
@@ -186,13 +185,13 @@ func ignored(root, path string, ignore []string) bool {
 	return false
 }
 
-func git(ctx context.Context, dir string, args ...string) (string, error) {
-	out, err := gitBytes(ctx, dir, args...)
+func git(dir string, args ...string) (string, error) {
+	out, err := gitBytes(dir, args...)
 	return string(out), err
 }
 
-func gitBytes(ctx context.Context, dir string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+func gitBytes(dir string, args ...string) ([]byte, error) {
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

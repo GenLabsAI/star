@@ -151,7 +151,6 @@ func (m *recordingPermissionService) GetMode() permission.Mode     { return m.mo
 func (m *recordingPermissionService) SetSessionMode(sessionID string, mode permission.Mode) {
 	m.mode = mode
 }
-
 func (m *recordingPermissionService) SessionMode(sessionID string) permission.Mode {
 	return m.mode
 }
