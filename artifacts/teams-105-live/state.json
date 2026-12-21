@@ -1,0 +1,225 @@
+{
+ "steps": {
+  "ui_invite": {
+   "status": 400,
+   "error": "email must be a valid email address"
+  },
+  "api_invite": {
+   "status": 201,
+   "email": "eauifhdr@guerrillamailblock.com",
+   "has_token": true
+  },
+  "link_project": {
+   "status": 201
+  },
+  "create_thread": {
+   "status": 201,
+   "thread_id": "32051834-2386-4567-89ee-8889644abef0"
+  },
+  "accept": {
+   "status": 200,
+   "note": "You joined Star Teams Live Demo 105 as a member."
+  },
+  "members": {
+   "status": 200,
+   "members": [
+    {
+     "email": "edriciud@guerrillamailblock.com",
+     "role": "owner"
+    },
+    {
+     "email": "eauifhdr@guerrillamailblock.com",
+     "role": "member"
+    }
+   ]
+  },
+  "member_thread_view": {
+   "banner": "MEMBER\ngenlabsai/star-073ff64e"
+  },
+  "member_prompt": {
+   "run_status": 201,
+   "prompt_status": 202
+  },
+  "owner_prompt": {
+   "prompt_status": 202
+  },
+  "queue": {
+   "state": "starting",
+   "run_state": "created",
+   "queued": [
+    {
+     "user_id": "eauifhdr@guerrillamailblock.com",
+     "text": "Live team test: reply with READY and stop."
+    },
+    {
+     "user_id": "edriciud@guerrillamailblock.com",
+     "text": "Second prompt from the owner while the run is active. Reply OK."
+    }
+   ],
+   "second_run": 409,
+   "second_run_body": {
+    "active_run_id": "1d281173-a7ec-4aad-b89a-7489a2eb275f",
+    "code": "run_active",
+    "error": "another run is active in this thread"
+   }
+  },
+  "answer": {
+   "final_state": "starting",
+   "event_kinds": [
+    "action",
+    "action"
+   ],
+   "answered": false
+  }
+ },
+ "errors": [],
+ "times": [
+  [
+   "video_start",
+   0.0
+  ],
+  [
+   "login_submit_edriciud@guerrillamailblock.com",
+   0.27
+  ],
+  [
+   "login_cookie_edriciud@guerrillamailblock.com",
+   4.346
+  ],
+  [
+   "star_ready_edriciud@guerrillamailblock.com",
+   7.071
+  ],
+  [
+   "teams_click",
+   8.68
+  ],
+  [
+   "teams_ready",
+   16.143
+  ],
+  [
+   "create_click",
+   17.25
+  ],
+  [
+   "create_post",
+   19.157
+  ],
+  [
+   "create_ready",
+   26.469
+  ],
+  [
+   "invite_click",
+   28.275
+  ],
+  [
+   "invite_resp",
+   29.746
+  ],
+  [
+   "project_start",
+   33.572
+  ],
+  [
+   "project_done",
+   35.498
+  ],
+  [
+   "thread_done",
+   37.442
+  ],
+  [
+   "signout_click",
+   38.648
+  ],
+  [
+   "member_login_start",
+   39.582
+  ],
+  [
+   "login_submit_eauifhdr@guerrillamailblock.com",
+   39.692
+  ],
+  [
+   "login_cookie_eauifhdr@guerrillamailblock.com",
+   43.523
+  ],
+  [
+   "star_ready_eauifhdr@guerrillamailblock.com",
+   46.27
+  ],
+  [
+   "teams_click",
+   46.671
+  ],
+  [
+   "teams_ready",
+   54.071
+  ],
+  [
+   "accept_click",
+   55.203
+  ],
+  [
+   "accept_resp",
+   57.494
+  ],
+  [
+   "accept_ready",
+   65.348
+  ],
+  [
+   "member_reload_start",
+   69.405
+  ],
+  [
+   "member_thread_ready",
+   74.702
+  ],
+  [
+   "member_thread_open",
+   80.167
+  ],
+  [
+   "member_prompt_click",
+   81.493
+  ],
+  [
+   "member_prompt_resp",
+   100.688
+  ],
+  [
+   "owner_swap_start",
+   101.896
+  ],
+  [
+   "owner_swap_ready",
+   104.754
+  ],
+  [
+   "owner_thread_open",
+   112.981
+  ],
+  [
+   "owner_prompt_click",
+   113.293
+  ],
+  [
+   "owner_prompt_resp",
+   121.986
+  ],
+  [
+   "queue_step_start",
+   122.888
+  ],
+  [
+   "wait_answer_start",
+   138.292
+  ]
+ ],
+ "team_id": "073ff64e-5993-45d3-8ff0-d48b78d3982f",
+ "team_name": "Star Teams Live Demo 105",
+ "thread_id": "32051834-2386-4567-89ee-8889644abef0"
+}
