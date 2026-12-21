@@ -15,6 +15,7 @@ import (
 	"charm.land/fantasy"
 
 	"github.com/charmbracelet/crush/internal/agent/prompt"
+	"github.com/charmbracelet/crush/internal/agent/tools/mcp"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/stretchr/testify/assert"
@@ -256,6 +257,7 @@ func TestAgentToolCallsNamedAgent(t *testing.T) {
 	cfg.SetupAgents()
 
 	coord := &coordinator{
+		mcp:         mcp.NewManager(cfg),
 		cfg:         cfg,
 		sessions:    env.sessions,
 		messages:    env.messages,

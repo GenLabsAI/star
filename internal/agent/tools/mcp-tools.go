@@ -29,6 +29,9 @@ var whitelistDockerTools = []string{
 // GetMCPTools gets the currently available tools of the MCP servers mgr
 // manages.
 func GetMCPTools(mgr *mcp.Manager, permissions permission.Service, wd string) []*Tool {
+	if mgr == nil {
+		return nil
+	}
 	var result []*Tool
 	for mcpName, tools := range mgr.Tools() {
 		for _, tool := range tools {
