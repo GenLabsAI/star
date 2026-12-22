@@ -1,0 +1,41 @@
+
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╭╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰│ Search ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰│                                                                                                            │╱╱╱╱╱
+          │ > CLOUD-STEP-TWO                                                                                           │
+  feat/clo│                                                                                                            │
+          │ cloud sessions searched                                                                                    │
+  ◇ Mock v│                                                                                                            │
+          │ > your message  Run CLOUD-STEP-TWO on the cloud machine and   Cloud steps run from this laptop      1h ago │
+  LSPs    │                 show the output.                                                                           │
+          │                                                                                                            │
+  ● gopls │   cloud text    … un on the cloud machine: **Step one:** ``` CLOUD-STEP-ONE ``` **Step two:** ``…   4d ago │
+          │                                                                                                            │
+          │   cloud text    … oud machine. Output of step one: ``` CLOUD-STEP-ONE ``` Output of step two: ``…   4d ago │
+          │                                                                                                            │
+          │   cloud text    … s. Step one: run `echo CLOUD-STEP-ONE` and show its output. Step two: run `ech…   4d ago │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+          │                                                                                                            │
+   > Ready│                                                                                                            │
+ :::      │                                                                                                            │
+ :::      │                                                                                                            │
+          │ enter open • ↑↓ choose • tab more • esc exit                                                               │
+ tab chang╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"charm.land/catwalk/v3/pkg/catwalk"
@@ -918,6 +919,28 @@ func (c *Client) ListSessions(ctx context.Context, id string) ([]proto.Session, 
 		return nil, fmt.Errorf("failed to decode sessions: %w", err)
 	}
 	return sessions, nil
+}
+
+// SearchMessages searches session titles and message text in a workspace.
+func (c *Client) SearchMessages(ctx context.Context, id, query string, limit int) ([]proto.SearchResult, error) {
+	params := url.Values{}
+	params.Set("q", query)
+	if limit > 0 {
+		params.Set("limit", strconv.Itoa(limit))
+	}
+	rsp, err := c.get(ctx, fmt.Sprintf("/workspaces/%s/search", id), params, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to search: %w", err)
+	}
+	defer rsp.Body.Close()
+	if err := checkStatus(rsp); err != nil {
+		return nil, fmt.Errorf("failed to search: %w", err)
+	}
+	var results []proto.SearchResult
+	if err := json.NewDecoder(rsp.Body).Decode(&results); err != nil {
+		return nil, fmt.Errorf("failed to decode search results: %w", err)
+	}
+	return results, nil
 }
 
 // GrantPermission grants a permission on a workspace. The returned
