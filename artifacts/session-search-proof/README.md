@@ -97,5 +97,5 @@ The desktop TypeScript lives in `desktop/`. After editing it, run
 python3 artifacts/session-search-proof/desktop/apply-to-patch.py
 ```
 
-which copies it into `patches/0021-session-search.patch` and checks every hunk
+which copies it into `patches/0023-session-search.patch` and checks every hunk
 header.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild the desktop halves of patches/0021-session-search.patch.
+"""Rebuild the desktop halves of patches/0023-session-search.patch.
 
 The desktop TypeScript in this folder is the source: this script copies it into
 the patch (as new files) and copies the shared interfaces into the app's host
