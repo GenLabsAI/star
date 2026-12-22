@@ -1,0 +1,75 @@
+{
+ "members_shown": {
+  "owner": true,
+  "member": true,
+  "text": "edriciud@guerrillamailblock.com | OWNER | eauifhdr@guerrillamailblock.com | MEMBER"
+ },
+ "invite_empty_error": "Enter the email address for the invite.",
+ "invite_invalid_error": "Enter a valid email address for the invite.",
+ "invite_post": {
+  "status": 201,
+  "email_sent": "page105check4@guerrillamailblock.com",
+  "role": "member"
+ },
+ "invite_label": "This invite is for page105check4@guerrillamailblock.com. Only a signed in account with this verified email can join as a member.",
+ "link_project_duplicate": {
+  "status": 409,
+  "error": "This project is already linked to a team."
+ },
+ "link_project": {
+  "status": 201,
+  "project_key": "github.com/genlabsai/star-page105c",
+  "chips": [
+   "genlabsai/star-073ff64e",
+   "genlabsai/star-page105",
+   "genlabsai/star-page105b",
+   "genlabsai/star-page105c"
+  ]
+ },
+ "visibility_choice_visible": true,
+ "create_private": {
+  "status": 201,
+  "request_visibility": "private",
+  "thread_visibility": "private",
+  "id_prefix": "b5e18c0c"
+ },
+ "private_banner": "Star Teams Live Demo 105 | OWNER | PRIVATE TO ME | Share with team",
+ "owner_single_queued": "WAITING TO SEND | 1 prompt | You (edriciud@guerrillamailblock.com) | 1 in line | Page test 105: private thread prompt from the owner.",
+ "share_private_to_public": {
+  "status": 200,
+  "sent": {
+   "visibility": "public"
+  }
+ },
+ "shared_banner": "Star Teams Live Demo 105 | OWNER | PUBLIC TO TEAM | Saving...",
+ "member_sees_members": true,
+ "member_no_link_control": true,
+ "member_no_invite_control": true,
+ "member_public_banner": "MEMBER | PUBLIC TO TEAM",
+ "member_queued": "WAITING TO SEND | 1 prompt | edriciud@guerrillamailblock.com | 1 in line | Page test 105: private thread prompt from the owner.",
+ "member_prompt_status": 202,
+ "owner_prompt_status": 202,
+ "owner_two_senders_queued": "WAITING TO SEND | 3 prompts | You (edriciud@guerrillamailblock.com) | 1 in line | Page test 105: private thread prompt from the owner. | eauifhdr@guerrillamailblock.com | 2 in line | Page test 105: prompt from the member while the run is active. | You (edriciud@guerrillamailblock.com) | 3 in line | Page test 105: second prompt from the owner while the run is active.",
+ "member_two_senders_queued": "WAITING TO SEND | 3 prompts | edriciud@guerrillamailblock.com | 1 in line | Page test 105: private thread prompt from the owner. | You (eauifhdr@guerrillamailblock.com) | 2 in line | Page test 105: prompt from the member while the run is active. | edriciud@guerrillamailblock.com | 3 in line | Page test 105: second prompt from the owner while the run is active.",
+ "make_private_status": 200,
+ "member_private_thread_in_list": 0,
+ "member_direct_read_private": 404,
+ "member_dialog_after_private": [
+  "Debug page send: public thread test prompt. | PUBLIC | Everyone on the team can see it",
+  "zz probe owner public | PUBLIC | Everyone on the team can see it",
+  "zz probe queued | PUBLIC | Everyone on the team can see it",
+  "zz probe vis public | PUBLIC | Everyone on the team can see it",
+  "zz probe vis private | PUBLIC | Everyone on the team can see it",
+  "Live team test thread 105 | PUBLIC | Everyone on the team can see it",
+  "zz probe member private | PRIVATE | Only you can see it | Share with team"
+ ],
+ "console_errors_owner": [
+  "error: Failed to load resource: the server responded with a status of 409 ()"
+ ],
+ "console_errors_member": [
+  "error: Failed to load resource: the server responded with a status of 404 ()",
+  "error: Failed to load resource: the server responded with a status of 403 ()",
+  "error: Failed to load resource: the server responded with a status of 404 ()",
+  "error: Failed to load resource: the server responded with a status of 403 ()"
+ ]
+}
