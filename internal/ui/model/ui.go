@@ -3519,34 +3519,6 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.dialog.CloseDialog(dialog.CommandsID)
 		cmds = append(cmds, m.openTeams())
 
-	case dialog.ActionOpenTeamProject:
-		m.dialog.CloseDialog(dialog.TeamsID)
-		cmds = append(cmds, m.openTeamProject(msg.TeamID, msg.TeamName, msg.ProjectKey))
-
-	case dialog.ActionCreateTeamInvite:
-		if len(msg.Arguments) > 0 && msg.Args == nil {
-			m.dialog.CloseFrontDialog()
-			title := "Invite by email"
-			if name := strings.TrimSpace(msg.TeamName); name != "" {
-				title = "Invite to " + name
-			}
-			m.dialog.OpenDialog(dialog.NewArguments(
-				m.com,
-				title,
-				m.com.Styles.Dialog.Arguments.InputLabelBlurred.Render("Only the signed-in account with this verified email can join. The link works once."),
-				msg.Arguments,
-				msg,
-			))
-			break
-		}
-		email := strings.TrimSpace(msg.Args["email"])
-		role := strings.TrimSpace(msg.Args["role"])
-		if role == "" {
-			role = threads.RoleMember
-		}
-		m.dialog.CloseFrontDialog()
-		cmds = append(cmds, m.createTeamInviteCmd(msg.TeamID, email, role))
-
 	case dialog.ActionOpenTeamThread:
 		if len(msg.Arguments) > 0 && msg.Args == nil {
 			m.dialog.CloseFrontDialog()
@@ -3562,22 +3534,6 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		threadID := strings.TrimSpace(msg.Args["thread"])
 		m.dialog.CloseFrontDialog()
 		cmds = append(cmds, m.openTeamThreadByID(threadID))
-
-	case dialog.ActionAcceptTeamInvite:
-		if len(msg.Arguments) > 0 && msg.Args == nil {
-			m.dialog.CloseFrontDialog()
-			m.dialog.OpenDialog(dialog.NewArguments(
-				m.com,
-				"Accept Team Invite",
-				m.com.Styles.Dialog.Arguments.InputLabelBlurred.Render("Join a team with an invite link or token. A link works once."),
-				msg.Arguments,
-				msg,
-			))
-			break
-		}
-		link := strings.TrimSpace(msg.Args["link"])
-		m.dialog.CloseFrontDialog()
-		cmds = append(cmds, m.acceptTeamInviteCmd(link))
 
 	case dialog.ActionSearchJumpToMessage:
 		m.dialog.CloseDialog(dialog.SearchID)
