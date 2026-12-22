@@ -50,10 +50,13 @@ func gitRun(t *testing.T, dir string, args ...string) {
 }
 
 // plainGit runs git in dir the way a user's terminal would, ignoring the
-// result. It proves the canary fires when nothing hardens git.
+// result. It proves the canary fires when nothing hardens git. go test sets
+// GIT_SSH_COMMAND, which would outrank the repository's core.sshCommand, so
+// drop it to match a terminal.
 func plainGit(dir string, args ...string) {
 	cmd := exec.CommandContext(context.Background(), "git", args...)
 	cmd.Dir = dir
+	cmd.Env = withoutEnv(os.Environ(), "GIT_SSH_COMMAND")
 	_ = cmd.Run()
 }
 

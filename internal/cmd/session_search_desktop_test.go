@@ -254,7 +254,7 @@ func TestDesktopPatchIsWellFormed(t *testing.T) {
 			t.Errorf("star-session-search.tsx does not use %s", name)
 		}
 	}
-	if !strings.HasPrefix(filepath.Base(desktopPatch), "0021-") {
+	if !strings.HasPrefix(filepath.Base(desktopPatch), "0023-") {
 		t.Fatalf("patch moved: %s", desktopPatch)
 	}
 	if len(strings.Split(string(raw), "@@ -")) < 5 {
