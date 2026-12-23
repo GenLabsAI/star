@@ -35,7 +35,7 @@ index 03d3e8e..98615ab 100644
 +        : teamId || "Team thread";
    const teamName = displayName(access.team, fallbackTeam);
    const role = teamRoleLabel(access.role);
-   const marker = visibilityMarker(threadVisibility(snapshot ?? {}));
+   const marker = visibilityMarker(threadVisibility(snapshot ?? {})) || (access.team ? "[team-public]" : "");
 @@ -213,7 +219,7 @@ export function TeamThreadScreen() {
        <View style={styles.container}>
          <MenuHeader title="Team thread" />
@@ -115,7 +115,7 @@ index f4d8789..104ddc5 100644
        </View>
      );
 @@ -350,8 +358,9 @@ export function TeamsScreen() {
-                       {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`}
+                       {`${visibilityMarker(thread.visibility) || "[team-public]"} ${displayName(thread.title, "Team thread")}`}
                      </Text>
                      <Text style={styles.hintText}>
 -                      {displayName(thread.project_key, "Team project")}
@@ -126,7 +126,7 @@ index f4d8789..104ddc5 100644
                      </Text>
                    </Pressable>
                  ))}
-@@ -360,6 +369,48 @@ export function TeamsScreen() {
+@@ -360,6 +369,53 @@ export function TeamsScreen() {
            </View>
          ) : (
            <>
@@ -143,10 +143,15 @@ index f4d8789..104ddc5 100644
 +                            section.id === "team"
 +                              ? thread.team_id ?? thread.team_name ?? "team"
 +                              : section.id;
-+                          const marker =
-+                            section.id === "team" || thread.visibility
-+                              ? `${visibilityMarker(thread.visibility)} `
-+                              : "";
++                          // Only a thread that belongs to a team carries a
++                          // team tag. A plain account thread carries none.
++                          const isTeamThread =
++                            section.id === "team" ||
++                            Boolean(thread.team_id || thread.team_name || thread.visibility);
++                          const markerText = isTeamThread
++                            ? visibilityMarker(thread.visibility) || "[team-public]"
++                            : "";
++                          const marker = markerText ? `${markerText} ` : "";
 +                          const teamName =
 +                            thread.team_name && section.id !== "team" ? `  ${thread.team_name}` : "";
 +                          return (
@@ -191,7 +196,7 @@ index f4d8789..104ddc5 100644
 -                  testID={`shared-thread-${thread.id}`}
 -                >
 -                  <Text style={styles.threadTitle}>
--                    {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`}
+-                    {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`.trimStart()}
 -                  </Text>
 -                  <Text style={styles.hintText}>
 -                    {displayName(thread.project_key, "Team project")}
@@ -264,7 +269,7 @@ index 43e4b6e..4e2bf90 100644
 +  });
 +
    it("marks a thread as team-public or private", () => {
-     expect(visibilityMarker(undefined)).toBe("[team-public]");
+     expect(visibilityMarker(undefined)).toBe("");
      expect(visibilityMarker("team-public")).toBe("[team-public]");
 diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
 index f2257c7..51c711c 100644
