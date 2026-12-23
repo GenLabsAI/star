@@ -1,15 +1,16 @@
 package acp
 
 import (
+	"encoding/json"
 	"log/slog"
 
 	"github.com/charmbracelet/crush/internal/pubsub"
-	"github.com/charmbracelet/crush/internal/session"
+	sessionpkg "github.com/charmbracelet/crush/internal/session"
 	"github.com/coder/acp-go-sdk"
 )
 
 // HandleSession translates session updates to ACP plan updates.
-func (s *Sink) HandleSession(event pubsub.Event[session.Session]) {
+func (s *Sink) HandleSession(event pubsub.Event[sessionpkg.Session]) {
 	sess := event.Payload
 
 	// Only handle updates for our session.
@@ -31,7 +32,9 @@ func (s *Sink) HandleSession(event pubsub.Event[session.Session]) {
 			Priority: acp.PlanEntryPriorityMedium,
 		}
 		if todo.ActiveForm != "" {
-			entries[i].Meta = map[string]string{"active_form": todo.ActiveForm}
+			if raw, err := json.Marshal(todo.ActiveForm); err == nil {
+				entries[i].Meta = acp.Meta{"active_form": raw}
+			}
 		}
 	}
 

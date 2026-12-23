@@ -8,7 +8,7 @@ import (
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/pubsub"
-	"github.com/charmbracelet/crush/internal/session"
+	sessionpkg "github.com/charmbracelet/crush/internal/session"
 	"github.com/coder/acp-go-sdk"
 )
 
@@ -43,7 +43,7 @@ func NewSink(ctx context.Context, conn *acp.AgentSideConnection, sessionID strin
 }
 
 // Start subscribes to messages, permissions, and sessions, forwarding events to ACP.
-func (s *Sink) Start(messages message.Service, permissions permission.Service, sessions session.Service) {
+func (s *Sink) Start(messages message.Service, permissions permission.Service, sessions sessionpkg.Service) {
 	// Subscribe to message events.
 	go func() {
 		msgCh := messages.Subscribe(s.ctx)

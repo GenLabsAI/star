@@ -255,3 +255,27 @@ func TestCreateWorkspace_DefaultModeDoesNotPrompt(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 }
+
+// PendingPrompts names the permission requests still waiting, and stops
+// naming one once it is answered.
+func TestPendingPrompts(t *testing.T) {
+	t.Parallel()
+	b, ws, a := newPromptsTestBackend(t)
+	ctx := t.Context()
+	pending, err := b.PendingPrompts(ws.ID)
+	require.NoError(t, err)
+	require.Empty(t, pending.Permissions)
+	require.Empty(t, pending.Questions)
+
+	// Star never prompts for permission: a request is allowed at once and
+	// is never listed as pending.
+	allowed, err := a.Permissions.Request(ctx, permission.CreatePermissionRequest{
+		SessionID: "s-1", ToolCallID: "tc-1", ToolName: "bash", Action: "execute", Path: ws.Path,
+	})
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.Empty(t, a.Permissions.ActiveRequests())
+	pending, err = b.PendingPrompts(ws.ID)
+	require.NoError(t, err)
+	require.Empty(t, pending.Permissions)
+}

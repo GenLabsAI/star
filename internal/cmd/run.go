@@ -21,6 +21,7 @@ import (
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/runjson"
 	"github.com/charmbracelet/crush/internal/session"
+	"github.com/charmbracelet/crush/internal/stringext"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/workspace"
 	"github.com/charmbracelet/x/ansi"
@@ -322,20 +323,11 @@ func runNonInteractive(
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	var largeOverride, smallOverride *config.SelectedModel
 	if largeModel != "" || smallModel != "" {
-		if err := overrideModels(ctx, c, ws, largeModel, smallModel); err != nil {
+		var err error
+		if largeOverride, smallOverride, err = overrideModels(ctx, c, ws, largeModel, smallModel); err != nil {
 			return fmt.Errorf("failed to override models: %w", err)
-		}
-	}
-
-	// The reasoning effort applies to the model that will actually run.
-	// On a continued session without an explicit model override, the
-	// model is resolved later from the session's last assistant message,
-	// so the override is applied after that restore instead.
-	deferredEffort := (continueSessionID != "" || useLast) && largeModel == "" && smallModel == ""
-	if reasoningEffort != "" && !deferredEffort {
-		if err := overrideReasoningEffort(ctx, c, ws.ID, reasoningEffort); err != nil {
-			return err
 		}
 	}
 
@@ -380,20 +372,27 @@ func runNonInteractive(
 	}
 	if continueSessionID != "" || useLast {
 		slog.Info("Continuing session for non-interactive run", "session_id", sess.ID)
-		// If no explicit model override was requested, restore the
-		// model/provider from the last assistant message in the
-		// session, provided it is still available.
-		if largeModel == "" && smallModel == "" {
-			if err := restoreModelFromSession(ctx, c, ws, sess.ID); err != nil {
-				slog.Warn("Failed to restore model from session", "error", err)
-			}
-		}
 	} else {
 		slog.Info("Created session for non-interactive run", "session_id", sess.ID)
 	}
 
-	if reasoningEffort != "" && deferredEffort {
-		if err := overrideReasoningEffort(ctx, c, ws.ID, reasoningEffort); err != nil {
+	// An explicit --model outranks the model a continued session last
+	// replied with.
+	if largeOverride != nil {
+		if err := c.SetSessionModel(ctx, ws.ID, sess.ID, *largeOverride); err != nil {
+			return fmt.Errorf("failed to set session model: %w", err)
+		}
+	}
+	if smallOverride != nil {
+		err := c.SetSessionSmallModel(ctx, ws.ID, sess.ID, *smallOverride)
+		// A server that predates the endpoint keeps the default. That only
+		// matters to someone who asked for a small model by name.
+		if err != nil && (smallModel != "" || !errors.Is(err, client.ErrNotFound)) {
+			return fmt.Errorf("failed to set small model: %w", err)
+		}
+	}
+	if reasoningEffort != "" {
+		if err := overrideReasoningEffort(ctx, c, ws.ID, sess.ID, reasoningEffort); err != nil {
 			return err
 		}
 	}
@@ -408,14 +407,14 @@ func runNonInteractive(
 		}
 	}()
 
-	events, err := c.SubscribeEvents(ctx, ws.ID)
+	events, err := c.SubscribeEvents(ctx, ws.ID, client.ViewingSession(sess.ID))
 	if err != nil {
 		return fmt.Errorf("failed to subscribe to events: %w", err)
 	}
 
 	// Report the session as viewed, so the server does not cancel this
 	// run when another client viewing it leaves. It needs the event
-	// stream above to be attached.
+	// stream above to be attached. Older servers only read it from here.
 	if err := c.SetCurrentSession(ctx, ws.ID, sess.ID); err != nil {
 		slog.Warn("Failed to report current session", "session_id", sess.ID, "error", err)
 	}
@@ -448,7 +447,7 @@ func runNonInteractive(
 	stream := &runStream{
 		sessionID: sess.ID,
 		runID:     runID,
-		out:       os.Stdout,
+		out:       stringext.PrintableWriter(os.Stdout),
 		seen:      make(map[string]string),
 		w:         w,
 	}
@@ -769,64 +768,48 @@ func waitForAgent(ctx context.Context, c *client.Client, wsID string) error {
 
 // overrideModels resolves model strings and updates the workspace
 // configuration via the server.
+// overrideModels resolves model strings for the caller to pin on its own
+// session, since the workspace's defaults are shared with other clients and
+// saved to the project's config. A large model given alone brings its
+// provider's small one, so the prompt does not go to the default provider.
 func overrideModels(
 	ctx context.Context,
 	c *client.Client,
 	ws *proto.Workspace,
 	largeModel, smallModel string,
-) error {
+) (large, small *config.SelectedModel, err error) {
 	cfg, err := c.GetConfig(ctx, ws.ID)
 	if err != nil {
-		return fmt.Errorf("failed to get config: %w", err)
+		return nil, nil, fmt.Errorf("failed to get config: %w", err)
 	}
 
-	providers := cfg.Providers.Copy()
-
-	largeMatches, smallMatches := findModelMatches(providers, largeModel, smallModel)
-
-	var largeProviderID string
+	largeMatches, smallMatches := findModelMatches(cfg.Providers.Copy(), largeModel, smallModel)
 
 	if largeModel != "" {
 		found, err := validateModelMatches(largeMatches, largeModel, "large")
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
-		largeProviderID = found.provider
 		slog.Info("Overriding large model", "provider", found.provider, "model", found.modelID)
-		if err := c.UpdatePreferredModel(ctx, ws.ID, config.ScopeWorkspace, config.SelectedModelTypeLarge, config.SelectedModel{
-			Provider: found.provider,
-			Model:    found.modelID,
-		}); err != nil {
-			return fmt.Errorf("failed to set large model: %w", err)
-		}
+		large = &config.SelectedModel{Provider: found.provider, Model: found.modelID}
 	}
 
-	switch {
-	case smallModel != "":
+	if smallModel != "" {
 		found, err := validateModelMatches(smallMatches, smallModel, "small")
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		slog.Info("Overriding small model", "provider", found.provider, "model", found.modelID)
-		if err := c.UpdatePreferredModel(ctx, ws.ID, config.ScopeWorkspace, config.SelectedModelTypeSmall, config.SelectedModel{
-			Provider: found.provider,
-			Model:    found.modelID,
-		}); err != nil {
-			return fmt.Errorf("failed to set small model: %w", err)
-		}
-
-	case largeModel != "":
-		sm, err := c.GetDefaultSmallModel(ctx, ws.ID, largeProviderID)
-		if err != nil {
-			slog.Warn("Failed to get default small model", "error", err)
-		} else if sm != nil {
-			if err := c.UpdatePreferredModel(ctx, ws.ID, config.ScopeWorkspace, config.SelectedModelTypeSmall, *sm); err != nil {
-				return fmt.Errorf("failed to set small model: %w", err)
-			}
-		}
+		return large, &config.SelectedModel{Provider: found.provider, Model: found.modelID}, nil
 	}
-
-	return c.UpdateAgent(ctx, ws.ID)
+	small, err = c.GetDefaultSmallModel(ctx, ws.ID, large.Provider)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get the small model: %w", err)
+	}
+	if small.Provider != large.Provider {
+		small = large // The provider has no small model of its own.
+	}
+	return large, small, nil
 }
 
 // restoreModelFromSession reads the last assistant message in the
@@ -890,14 +873,19 @@ func restoreModelFromSession(ctx context.Context, c *client.Client, ws *proto.Wo
 // the large model in effect for this run (which may have been overridden by
 // --model or restored from a continued session) and applies it on the
 // server.
-func overrideReasoningEffort(ctx context.Context, c *client.Client, wsID, reasoningEffort string) error {
+// overrideReasoningEffort validates the requested reasoning effort against
+// the model the session runs on and applies it to that session.
+func overrideReasoningEffort(ctx context.Context, c *client.Client, wsID, sessionID, reasoningEffort string) error {
 	cfg, err := c.GetConfig(ctx, wsID)
 	if err != nil {
 		return fmt.Errorf("failed to get config: %w", err)
 	}
-
-	selected, ok := cfg.Models[config.SelectedModelTypeLarge]
-	if !ok {
+	info, err := c.GetAgentSessionInfo(ctx, wsID, sessionID)
+	if err != nil {
+		return fmt.Errorf("failed to get the session's model: %w", err)
+	}
+	selected := info.ModelCfg
+	if selected.Model == "" {
 		return fmt.Errorf("no large model selected; set one with the --model flag or 'model large'")
 	}
 	if err := cfg.ValidateReasoningEffort(selected.Provider, selected.Model, reasoningEffort); err != nil {
@@ -908,10 +896,7 @@ func overrideReasoningEffort(ctx context.Context, c *client.Client, wsID, reason
 		"provider", selected.Provider,
 		"model", selected.Model,
 		"reasoning_effort", reasoningEffort)
-	if err := c.UpdatePreferredModel(ctx, wsID, config.ScopeWorkspace, config.SelectedModelTypeLarge, selected); err != nil {
-		return fmt.Errorf("failed to set reasoning effort: %w", err)
-	}
-	return c.UpdateAgent(ctx, wsID)
+	return c.SetSessionModel(ctx, wsID, sessionID, selected)
 }
 
 type modelMatch struct {

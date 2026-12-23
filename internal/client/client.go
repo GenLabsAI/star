@@ -71,9 +71,21 @@ func NewClient(path, network, address string) (*Client, error) {
 	return c, nil
 }
 
+// SetToken makes the client send token with every request. An empty token
+// sends none.
+func (c *Client) SetToken(token string) {
+	c.token = token
+}
+
 // Path returns the client's workspace filesystem path.
 func (c *Client) Path() string {
 	return c.path
+}
+
+// Remote reports whether the server may run on another machine, as one
+// reached over TCP can.
+func (c *Client) Remote() bool {
+	return c.network != "npipe" && c.network != "unix"
 }
 
 // ClientID returns the per-process client ID minted in [NewClient].

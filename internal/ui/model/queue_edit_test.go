@@ -1,6 +1,7 @@
 package model
 
 import (
+	"reflect"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -26,27 +27,32 @@ func queueListUI(t *testing.T, queued ...string) (*UI, *queueWorkspace) {
 	return m, ws
 }
 
-// statusText runs cmd and returns the status text it reports, if any.
+// statusText runs cmd and returns the status text it reports, if any. It
+// descends into batches and sequences (sequenceMsg is unexported).
 func statusText(t *testing.T, cmd tea.Cmd) string {
 	t.Helper()
 
-	if cmd == nil {
-		return ""
-	}
-	msg := cmd()
-	batch, ok := msg.(tea.BatchMsg)
-	if !ok {
-		batch = tea.BatchMsg{func() tea.Msg { return msg }}
-	}
 	var status string
-	for _, c := range batch {
+	var walk func(tea.Cmd)
+	walk = func(c tea.Cmd) {
 		if c == nil {
-			continue
+			return
 		}
-		if info, ok := c().(util.InfoMsg); ok {
+		msg := c()
+		if info, ok := msg.(util.InfoMsg); ok {
 			status = info.Msg
+			return
+		}
+		seq := reflect.ValueOf(msg)
+		if seq.IsValid() && seq.Kind() == reflect.Slice {
+			for i := range seq.Len() {
+				if next, ok := seq.Index(i).Interface().(tea.Cmd); ok {
+					walk(next)
+				}
+			}
 		}
 	}
+	walk(cmd)
 	return status
 }
 

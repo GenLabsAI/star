@@ -108,7 +108,7 @@ func (s *Sink) builtinCommands() []acp.AvailableCommand {
 			Name:        "set_reasoning_effort",
 			Description: "Set reasoning effort level (low, medium, high)",
 			Input: &acp.AvailableCommandInput{
-				UnstructuredCommandInput: &acp.AvailableCommandUnstructuredCommandInput{
+				Unstructured: &acp.UnstructuredCommandInput{
 					Hint: "low | medium | high",
 				},
 			},
@@ -137,7 +137,7 @@ func translateCommands[T any](cmds []T, prefix string, getID func(T) string, get
 		// If the command has a title different from ID, use it as a hint.
 		if title != "" && title != id {
 			acpCmd.Input = &acp.AvailableCommandInput{
-				UnstructuredCommandInput: &acp.AvailableCommandUnstructuredCommandInput{
+				Unstructured: &acp.UnstructuredCommandInput{
 					Hint: title,
 				},
 			}

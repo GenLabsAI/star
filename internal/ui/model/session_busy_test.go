@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -264,6 +265,30 @@ func runCmds(m *UI, cmd tea.Cmd) {
 	}
 }
 
+// runSequence runs the commands of a tea.Sequence or tea.Batch, in order.
+// Both yield a slice of commands (sequenceMsg is unexported), so reflection
+// unwraps them; a lone command is run directly.
+func runSequence(m *UI, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	msg := cmd()
+	seq := reflect.ValueOf(msg)
+	if seq.IsValid() && seq.Kind() == reflect.Slice {
+		for i := range seq.Len() {
+			if c, ok := seq.Index(i).Interface().(tea.Cmd); ok {
+				runCmds(m, c)
+			}
+		}
+		return
+	}
+	switch msg.(type) {
+	case busyStateMsg, promptQueueMsg, agentRunSubmittedMsg, lspStatesMsg, agentModelChangedMsg, mcpStateChangedMsg:
+		_, next := m.Update(msg)
+		runCmds(m, next)
+	}
+}
+
 // plainMsg is an arbitrary tea.Msg standing in for keystroke/mouse/tick
 // traffic through Update.
 type plainMsg struct{}
@@ -486,8 +511,10 @@ func TestSendMessageSetsOptimisticBusy(t *testing.T) {
 	m.cancelAgent()
 	require.True(t, m.isCanceling, "first esc press must arm cancellation")
 
-	// Second press must actually cancel.
-	m.cancelAgent()
+	// Second press must actually cancel, without blocking Update on it.
+	cmd = m.cancelAgent()
+	require.Zero(t, ws.cancelCalls)
+	runSequence(m, cmd)
 	require.Equal(t, 1, ws.cancelCalls, "second esc press must cancel the agent")
 }
 
@@ -731,7 +758,7 @@ func TestStalePromptQueuePreservesSessionScoping(t *testing.T) {
 
 // TestRenderHelpersDoNotProbeWorkspace pins the render-path side of the
 // invariant for the model and LSP info: selectedLargeModel, lspInfo, and
-// lspErrorCount render from memoized state only. They run on every frame
+// lspDiagnosticCounts render from memoized state only. They run on every frame
 // (landing view, sidebar, compact header), and the probes behind them
 // (AgentIsReady, AgentModel, LSPGetStates, LSPGetDiagnosticCounts) are
 // synchronous HTTP round-trips in client/server mode.
@@ -742,7 +769,7 @@ func TestRenderHelpersDoNotProbeWorkspace(t *testing.T) {
 	m := newBusyUI(ws)
 	m.agentReady = true
 	m.lspStates = map[string]workspace.LSPClientInfo{
-		"gopls": {Name: "gopls", State: lsp.StateReady, DiagnosticCount: 3},
+		"gopls": {Name: "gopls", State: lsp.StateReady},
 	}
 	m.lspDiagnostics = map[string]lsp.DiagnosticCounts{
 		"gopls": {Error: 2, Warning: 1},
@@ -751,7 +778,7 @@ func TestRenderHelpersDoNotProbeWorkspace(t *testing.T) {
 	for range 10 {
 		require.NotNil(t, m.selectedLargeModel())
 		m.lspInfo(40, 5, true)
-		require.Equal(t, 3, m.lspErrorCount())
+		require.Equal(t, lsp.DiagnosticCounts{Error: 2, Warning: 1}, m.lspDiagnosticCounts())
 	}
 
 	// modelInfo reaches provider config only through the memoized model;
@@ -944,7 +971,7 @@ func TestLSPEventRefreshIsOffThreadAndDeduped(t *testing.T) {
 
 	ws := &countingWorkspace{
 		ready:     true,
-		lspStates: map[string]workspace.LSPClientInfo{"gopls": {Name: "gopls", DiagnosticCount: 3}},
+		lspStates: map[string]workspace.LSPClientInfo{"gopls": {Name: "gopls", State: lsp.StateReady}},
 		lspDiags:  map[string]lsp.DiagnosticCounts{"gopls": {Error: 2, Warning: 1}},
 	}
 	m := newBusyUI(ws)
@@ -968,9 +995,9 @@ func TestLSPEventRefreshIsOffThreadAndDeduped(t *testing.T) {
 	runCmds(m, cmd)
 	require.False(t, m.lspFetchInFlight)
 	require.False(t, m.lspRefreshQueued, "the queued flag must clear once the re-dispatched fetch lands")
-	require.Equal(t, 3, m.lspStates["gopls"].DiagnosticCount, "fetched states must land in the cache")
+	require.Equal(t, lsp.StateReady, m.lspStates["gopls"].State, "fetched states must land in the cache")
 	require.Equal(t, 2, m.lspDiagnostics["gopls"].Error, "fetched severity counts must land in the cache")
-	require.Equal(t, 3, m.lspErrorCount())
+	require.Equal(t, lsp.DiagnosticCounts{Error: 2, Warning: 1}, m.lspDiagnosticCounts())
 	require.Equal(t, 2, ws.lspStateCalls, "one fetch plus the queued re-fetch")
 }
 

@@ -182,6 +182,11 @@ func (c *scriptedCoordinator) RunAccepted(ctx context.Context, accept *agent.Acc
 
 func (c *scriptedCoordinator) BeginAccepted(string) *agent.AcceptedRun { return nil }
 
+func (c *scriptedCoordinator) CancelClient(string, string) {}
+func (c *scriptedCoordinator) SetInteractive() {}
+func (c *scriptedCoordinator) StopSession(context.Context, string) error { return nil }
+func (c *scriptedCoordinator) SetSessionSmallModel(context.Context, string, config.SelectedModel) error { return nil }
+
 func (c *scriptedCoordinator) Cancel(sessionID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

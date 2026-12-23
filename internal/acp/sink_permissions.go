@@ -18,21 +18,25 @@ func (s *Sink) HandlePermission(req permission.PermissionRequest, permissions pe
 	slog.Debug("ACP permission request", "tool", req.ToolName, "action", req.Action)
 
 	// Build the tool call for the permission request.
-	toolCall := acp.RequestPermissionToolCall{
+	toolCall := acp.ToolCallUpdate{
 		ToolCallId: acp.ToolCallId(req.ToolCallID),
-		Title:      acp.Ptr(req.Description),
-		Kind:       acp.Ptr(acp.ToolKindEdit),
-		Status:     acp.Ptr(acp.ToolCallStatusPending),
-		Locations:  []acp.ToolCallLocation{{Path: req.Path}},
-		RawInput:   req.Params,
+		Title:      acp.PatchSet(req.Description),
+		Kind:       acp.PatchSet(acp.ToolKindEdit),
+		Status:     acp.PatchSet(acp.ToolCallStatusPending),
+		Locations:  acp.PatchSet([]acp.ToolCallLocation{{Path: req.Path}}),
+	}
+	if req.Params != nil {
+		if raw, err := json.Marshal(req.Params); err == nil {
+			toolCall.RawInput = acp.PatchSet(json.RawMessage(raw))
+		}
 	}
 
 	// For edit tools, include diff content so the client can show the proposed
 	// changes.
 	if meta := extractEditParams(req.Params); meta != nil && meta.FilePath != "" {
-		toolCall.Content = []acp.ToolCallContent{
+		toolCall.Content = acp.PatchSet([]acp.ToolCallContent{
 			acp.ToolDiffContent(meta.FilePath, meta.NewContent, meta.OldContent),
-		}
+		})
 	}
 
 	resp, err := s.conn.RequestPermission(s.ctx, acp.RequestPermissionRequest{
