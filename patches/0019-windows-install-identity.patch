@@ -7,6 +7,16 @@ upstream's config happened to produce, and nothing failed if that changed. Pin
 them, and put the Start Menu link directly in Programs so the launcher (which
 writes the same path) replaces it instead of adding a second entry.
 
+Use the fields electron-builder 26 actually accepts. publisherName belongs
+under win.signtoolOptions: a top-level win.publisherName key is rejected by
+the config schema. The company name is not a win option either: electron-builder
+reads it from author.name in packages/desktop/package.json (GenLabs from patch
+0013) for both the exe's CompanyName and the installer's Publisher value.
+
+The installer also removes a stale Start Menu entry left by an older Paseo
+install or updater, so a direct install ends with one Star Desktop.lnk even
+when the launcher's cleanup did not run.
+
 appId stays `sh.paseo.desktop`. It is the upgrade identity, not a name on
 screen: it is what makes our installer replace an old Paseo install in place
 rather than sit beside it.
@@ -15,21 +25,25 @@ diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-b
 index 27cbd51..492f45e 100644
 --- a/packages/desktop/electron-builder.yml
 +++ b/packages/desktop/electron-builder.yml
-@@ -96,6 +96,10 @@ appImage:
+@@ -96,6 +96,12 @@ appImage:
  win:
    artifactName: "Star-Desktop-Setup-${version}-${arch}.${ext}"
    icon: assets/icon.ico
-+  # The publisher a user sees: the exe's version information, the installer,
-+  # and the "Publisher" line in Apps & Features.
-+  publisherName: GenLabs
-+  companyName: GenLabs
++  # electron-builder 26 accepts publisherName only under signtoolOptions.
++  # The exe's CompanyName and the "Publisher" line in Apps & Features come
++  # from author.name in packages/desktop/package.json (GenLabs, patch 0013);
++  # a win.companyName key is not part of the schema either.
++  signtoolOptions:
++    publisherName: GenLabs
    extraResources:
      - from: bin/stard.cmd
        to: bin/stard.cmd
-@@ -112,3 +116,10 @@ nsis:
+@@ -112,3 +118,12 @@ nsis:
    oneClick: false
    perMachine: false
    allowToChangeInstallationDirectory: true
++  # Remove a stale Paseo Start Menu entry before finishing the install.
++  include: scripts/installer.nsh
 +  # One app, one name. The Start Menu link, the "Apps & Features" entry and
 +  # the uninstaller all say Star Desktop, and the link sits directly in
 +  # Programs instead of in a folder, so the launcher replaces it in place
@@ -37,3 +51,23 @@ index 27cbd51..492f45e 100644
 +  shortcutName: Star Desktop
 +  uninstallDisplayName: Star Desktop
 +  menuCategory: false
+diff --git a/packages/desktop/scripts/installer.nsh b/packages/desktop/scripts/installer.nsh
+new file mode 100644
+--- /dev/null
++++ b/packages/desktop/scripts/installer.nsh
+@@ -0,0 +1,15 @@
++; Remove Start Menu entries an older Paseo install or updater left behind.
++; The installer writes Star Desktop.lnk from nsis.shortcutName.
++!macro removeLegacyStartMenu
++  Delete "$SMPROGRAMS\Paseo.lnk"
++  RMDir /r "$SMPROGRAMS\Paseo"
++  RMDir /r "$SMPROGRAMS\Star Desktop"
++!macroend
++
++!macro customInstall
++  !insertmacro removeLegacyStartMenu
++!macroend
++
++!macro customUnInstall
++  !insertmacro removeLegacyStartMenu
++!macroend

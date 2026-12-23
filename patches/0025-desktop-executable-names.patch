@@ -1,0 +1,71 @@
+Star Desktop, the packaging executable names
+
+The Windows installer build failed in afterPack: the Linux launcher helper
+still renamed and wrapped `Paseo`, and the packaged-app smoke helper (called
+by afterPack and afterSign) still looked for `Paseo` / `Paseo.exe` /
+`Paseo.app`. The executable electron-builder builds is `Star Desktop`.
+Use that name in both helpers. The smoke helper also checks the packaged
+Linux desktopName, which patch 0001 set to `star-desktop.desktop`.
+
+diff --git a/packages/desktop/e2e/packaged-app-smoke.js b/packages/desktop/e2e/packaged-app-smoke.js
+index 42cc2af..8042b16 100644
+--- a/packages/desktop/e2e/packaged-app-smoke.js
++++ b/packages/desktop/e2e/packaged-app-smoke.js
+@@ -9,7 +9,7 @@ const { extractFile } = require("@electron/asar");
+ const { WebSocket } = require("ws");
+ const assert = require("node:assert/strict");
+ 
+-const EXECUTABLE_NAME = "Paseo";
++const EXECUTABLE_NAME = "Star Desktop";
+ const SMOKE_TIMEOUT_MS = 60_000;
+ const DAEMON_STATUS_CALL_TIMEOUT_MS = 10_000;
+ const ARTIFACT_PAGE_TIMEOUT_MS = 5_000;
+@@ -617,7 +617,7 @@ function extractPaseoElectronPids(processList) {
+ 
+   const pids = [];
+   for (const line of processList.split(/\r?\n/).slice(1)) {
+-    if (!line.includes("Paseo.app/Contents/")) {
++    if (!line.includes(`${EXECUTABLE_NAME}.app/Contents/`)) {
+       continue;
+     }
+     const match = line.trim().match(/^(\d+)\s+/);
+@@ -1307,14 +1307,14 @@ function assertLinuxDesktopIdentity(appPath) {
+     assert.deepEqual(
+       fs.readFileSync(path.join(appPath, "resources", "icon.png")),
+       fs.readFileSync(path.join(__dirname, "..", "assets", "icon.png")),
+-      "Packaged Linux windows must have the Paseo icon at their runtime lookup path",
++      "Packaged Linux windows must have the Star Desktop icon at their runtime lookup path",
+     );
+     const metadata = JSON.parse(
+       extractFile(path.join(appPath, "resources", "app.asar"), "package.json").toString(),
+     );
+-    if (metadata.desktopName !== `${EXECUTABLE_NAME}.desktop`) {
++    if (metadata.desktopName !== "star-desktop.desktop") {
+       throw new Error(
+-        `Packaged Linux desktop identity ${JSON.stringify(metadata.desktopName)} does not match ${EXECUTABLE_NAME}.desktop`,
++        `Packaged Linux desktop identity ${JSON.stringify(metadata.desktopName)} does not match star-desktop.desktop`,
+       );
+     }
+   }
+@@ -1451,7 +1451,7 @@ if (require.main === module) {
+   const appIndex = process.argv.indexOf("--app");
+   const appPath = appIndex >= 0 ? process.argv[appIndex + 1] : null;
+   if (!appPath) {
+-    process.stderr.write("Usage: node smoke-packaged-desktop-app.js --app <Paseo.app>\n");
++    process.stderr.write("Usage: node smoke-packaged-desktop-app.js --app <Star Desktop.app>\n");
+     process.exit(2);
+   }
+ 
+diff --git a/packages/desktop/scripts/linux-sandbox/index.js b/packages/desktop/scripts/linux-sandbox/index.js
+index f641e72..454f1f5 100644
+--- a/packages/desktop/scripts/linux-sandbox/index.js
++++ b/packages/desktop/scripts/linux-sandbox/index.js
+@@ -3,7 +3,7 @@ const path = require("node:path");
+ 
+ // Keep one pre-Chromium entrypoint for AppRun, desktop entries, updates, and tarballs.
+ exports.installLinuxLauncher = function installLinuxLauncher(appOutDir) {
+-  const launcher = path.join(appOutDir, "Paseo");
++  const launcher = path.join(appOutDir, "Star Desktop");
+   if (!fs.existsSync(`${launcher}.bin`)) {
+     fs.renameSync(launcher, `${launcher}.bin`);
+   }
