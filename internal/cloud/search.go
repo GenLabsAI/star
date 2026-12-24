@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -97,19 +98,21 @@ func (c *Client) SearchSessions(ctx context.Context, opts SessionSearchOptions) 
 }
 
 // SessionSearchLine says in one line why cloud sessions are missing from a
-// search. An empty string means the machine is signed in and cloud sessions
-// are searched.
+// search. An empty string means the machine has a credential and cloud
+// sessions are searched.
 func SessionSearchLine() string {
 	if !SearchSignedIn() {
-		return "Cloud sessions: not searched — this machine is not signed in (run `star login`)."
+		return "Cloud sessions: not searched — this machine is not signed in (run `star login` or set DECA_API_KEY)."
 	}
 	return ""
 }
 
-// SearchSignedIn reports whether this machine has the credential the cloud
-// session search route needs: the user's session cookie from `star login` (or
-// DECA_SESSION_ID). A DECA_API_KEY alone answers the route with an empty list,
-// not the account's sessions, so it does not count as signed in for search.
+// SearchSignedIn reports whether this machine has a credential the cloud
+// session search route accepts: the user's session cookie from `star login`
+// (or DECA_SESSION_ID), or the user's DECA_API_KEY bearer token.
 func SearchSignedIn() bool {
-	return strings.TrimSpace(sessionID()) != ""
+	if strings.TrimSpace(sessionID()) != "" {
+		return true
+	}
+	return strings.TrimSpace(os.Getenv("DECA_API_KEY")) != ""
 }
