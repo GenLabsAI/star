@@ -27,6 +27,29 @@ func (w *AppWorkspace) hubClient() *cloud.Client {
 	return cloud.NewClient(cloud.APIBaseURL(), token, "")
 }
 
+// localThreadDeviceID returns this machine's device id when threadID is a
+// local thread this machine owns.
+func (w *AppWorkspace) localThreadDeviceID(threadID string) string {
+	if w == nil || w.app == nil || w.app.Threads == nil || threadID == "" {
+		return ""
+	}
+	return w.app.Threads.LocalThreadDeviceID(threadID)
+}
+
+// hubControlClient returns the hub client for control calls. When the
+// thread is local and belongs to this laptop, it carries the device id so
+// the account lets this laptop control its own run.
+func (w *AppWorkspace) hubControlClient(threadID string) *cloud.Client {
+	client := w.hubClient()
+	if client == nil {
+		return nil
+	}
+	if id := w.localThreadDeviceID(threadID); id != "" {
+		return client.WithDeviceID(id)
+	}
+	return client
+}
+
 // OpenCloudThread opens an account thread by id in a local session bound
 // to it, imports the whole transcript from the thread records, and marks
 // the session as a cloud session. It does not start the old relay
@@ -92,7 +115,7 @@ func (w *AppWorkspace) CloudThreadState(ctx context.Context, threadID string) (c
 // is echoed into the local transcript right away, so the chat shows it
 // while it waits or runs; the hub's own message event dedupes later.
 func (w *AppWorkspace) CloudThreadPrompt(ctx context.Context, sessionID, threadID, prompt string) (cloud.HubActionResult, error) {
-	client := w.hubClient()
+	client := w.hubControlClient(threadID)
 	if client == nil {
 		return cloud.HubActionResult{}, errors.New("Cloud threads need a GenLabs sign-in: run `star login`, or set DECA_API_KEY")
 	}
@@ -113,7 +136,7 @@ func (w *AppWorkspace) CloudThreadPrompt(ctx context.Context, sessionID, threadI
 
 // CloudThreadAnswer answers the pending question through the hub.
 func (w *AppWorkspace) CloudThreadAnswer(ctx context.Context, threadID, runID string, payload map[string]any) (cloud.HubActionResult, error) {
-	client := w.hubClient()
+	client := w.hubControlClient(threadID)
 	if client == nil {
 		return cloud.HubActionResult{}, errors.New("Cloud threads need a GenLabs sign-in: run `star login`, or set DECA_API_KEY")
 	}
@@ -122,7 +145,7 @@ func (w *AppWorkspace) CloudThreadAnswer(ctx context.Context, threadID, runID st
 
 // CloudThreadCancel asks the hub to stop the thread's active run.
 func (w *AppWorkspace) CloudThreadCancel(ctx context.Context, threadID string) (cloud.HubActionResult, error) {
-	client := w.hubClient()
+	client := w.hubControlClient(threadID)
 	if client == nil {
 		return cloud.HubActionResult{}, errors.New("Cloud threads need a GenLabs sign-in: run `star login`, or set DECA_API_KEY")
 	}

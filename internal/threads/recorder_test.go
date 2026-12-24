@@ -232,12 +232,12 @@ func TestEveryRunStateTransition(t *testing.T) {
 	recorder.FinishRun(ctx, "stopped-session", "context canceled", true)
 	require.Equal(t, RunStopped, recorder.RunState("stopped-session"))
 
-	require.Equal(t, []string{RunCreated, RunRunning, RunWaiting, RunRunning, RunDone}, fake.history[runID])
-	require.Equal(t, []string{RunCreated, RunRunning, RunDone}, fake.history[recorder.RunID("done-session")])
+	require.Equal(t, []string{RunRunning, RunWaiting, RunRunning, RunDone}, fake.history[runID])
+	require.Equal(t, []string{RunRunning, RunDone}, fake.history[recorder.RunID("done-session")])
 	for _, id := range []string{"failed-session", "stopped-session"} {
 		states := fake.history[recorder.RunID(id)]
-		require.Equal(t, RunCreated, states[0])
-		require.Equal(t, RunRunning, states[1])
+		require.Equal(t, RunRunning, states[0])
+		require.Len(t, states, 2)
 	}
 }
 

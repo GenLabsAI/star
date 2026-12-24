@@ -26,8 +26,8 @@ type cloudQuestionWatch struct {
 	threadID  string
 	cancel    context.CancelFunc
 
-	mu        sync.Mutex
-	runID     string
+	mu    sync.Mutex
+	runID string
 	// followThread is true for a watcher opened with the thread (no run
 	// id yet): it keeps polling after a finished run so a later prompt on
 	// the same open thread can still ask a question.
@@ -98,6 +98,9 @@ func (w *AppWorkspace) startCloudQuestionWatch(sessionID, threadID, runID string
 	client := w.cloudQuestionClient()
 	if client == nil {
 		return nil
+	}
+	if id := w.localThreadDeviceID(threadID); id != "" {
+		client = client.WithDeviceID(id)
 	}
 	w.cloudQuestionMu.Lock()
 	if w.cloudQuestions == nil {

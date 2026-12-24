@@ -26,22 +26,31 @@ import (
 
 var fakeProjectKeyRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*){2,}$`)
 
+type fakeCall struct {
+	method   string
+	path     string
+	deviceID string
+}
+
 type fakeAPI struct {
-	mu       sync.Mutex
-	threads  map[string]Thread
-	events   map[string][]Event
-	runs     map[string]Run
-	shares   map[string]Share
-	history  map[string][]string
-	secret   []byte
-	auth     []string
-	requests int
-	appends  int
-	stales   int
-	nextID   int
-	session  string
-	apiKey   string
-	owner    string
+	mu            sync.Mutex
+	threads       map[string]Thread
+	events        map[string][]Event
+	runs          map[string]Run
+	shares        map[string]Share
+	history       map[string][]string
+	secret        []byte
+	auth          []string
+	calls         []fakeCall
+	registers     []bool
+	withHeartbeat bool
+	requests      int
+	appends       int
+	stales        int
+	nextID        int
+	session       string
+	apiKey        string
+	owner         string
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -72,6 +81,11 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.requests++
 	f.auth = append(f.auth, r.Header.Get("Authorization"))
+	f.calls = append(f.calls, fakeCall{
+		method:   r.Method,
+		path:     r.URL.Path,
+		deviceID: r.Header.Get(DeviceHeader),
+	})
 
 	identity, threadScope, ok := f.resolveIdentity(r)
 	if !ok {
@@ -89,8 +103,16 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.getThread(w, r, identity, threadScope)
 	case strings.HasPrefix(path, threadsRoute+"/") && strings.HasSuffix(path, "/events") && r.Method == http.MethodPost:
 		f.appendEvents(w, r, threadScope)
+	case strings.HasPrefix(path, threadsRoute+"/") && strings.HasSuffix(path, "/runs/register") && r.Method == http.MethodPost:
+		f.registerRun(w, r, threadScope)
 	case strings.HasPrefix(path, threadsRoute+"/") && strings.HasSuffix(path, "/runs") && r.Method == http.MethodPost:
 		f.createRun(w, r, threadScope)
+	case strings.HasPrefix(path, runsRoute+"/") && strings.HasSuffix(path, "/heartbeat") && r.Method == http.MethodPost:
+		if !f.withHeartbeat {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+			return
+		}
+		f.heartbeatRun(w, r, threadScope)
 	case strings.HasPrefix(path, runsRoute+"/") && r.Method == http.MethodPatch:
 		f.patchRun(w, r, threadScope)
 	case path == runsRoute && r.Method == http.MethodGet:
@@ -361,6 +383,136 @@ func toSequence(value any) (int64, bool) {
 	return 0, false
 }
 
+func (f *fakeAPI) registerRun(w http.ResponseWriter, r *http.Request, scope string) {
+	threadID, tail := f.threadFor(r.URL.Path)
+	if tail != "runs/register" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+		return
+	}
+	if scope != "" {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Forbidden"})
+		return
+	}
+	if _, ok := f.ownedThread(w, threadID, ""); !ok {
+		return
+	}
+	var body struct {
+		DeviceID     string `json:"device_id"`
+		Machine      string `json:"machine"`
+		Model        string `json:"model"`
+		LeaseSeconds int    `json:"lease_seconds"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "JSON body required"})
+		return
+	}
+	deviceID := strings.TrimSpace(body.DeviceID)
+	if deviceID == "" || len(deviceID) > 200 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "device_id must be 1 to 200 characters"})
+		return
+	}
+	lease := body.LeaseSeconds
+	if lease == 0 {
+		lease = 60
+	}
+	if lease < 1 || lease > 86400 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "lease_seconds must be between 1 and 86400"})
+		return
+	}
+	now := time.Now().UTC()
+	nowText := now.Format(time.RFC3339Nano)
+	var active *Run
+	for _, run := range f.runs {
+		if run.ThreadID != threadID {
+			continue
+		}
+		switch run.State {
+		case RunCreated, RunRunning, RunWaiting:
+			candidate := run
+			if active == nil {
+				active = &candidate
+			}
+		}
+	}
+	if active != nil {
+		if active.DeviceID != deviceID {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error":         "another run is active in this thread",
+				"code":          "run_active",
+				"active_run_id": active.ID,
+			})
+			return
+		}
+		run := *active
+		if body.Machine != "" {
+			run.Machine = body.Machine
+		}
+		if body.Model != "" {
+			run.Model = body.Model
+		}
+		run.Local = true
+		run.LeaseSeconds = lease
+		run.LastHeartbeatAt = nowText
+		run.LeaseExpiresAt = now.Add(time.Duration(lease) * time.Second).Format(time.RFC3339Nano)
+		f.runs[run.ID] = run
+		f.registers = append(f.registers, false)
+		writeJSON(w, http.StatusOK, map[string]any{"run": run, "created": false})
+		return
+	}
+	f.nextID++
+	run := Run{
+		ID:              fmt.Sprintf("run-%d", f.nextID),
+		ThreadID:        threadID,
+		Machine:         body.Machine,
+		Model:           body.Model,
+		State:           RunRunning,
+		StartedAt:       nowText,
+		DeviceID:        deviceID,
+		Local:           true,
+		LastHeartbeatAt: nowText,
+		LeaseExpiresAt:  now.Add(time.Duration(lease) * time.Second).Format(time.RFC3339Nano),
+		LeaseSeconds:    lease,
+	}
+	f.runs[run.ID] = run
+	f.history[run.ID] = []string{RunRunning}
+	f.registers = append(f.registers, true)
+	writeJSON(w, http.StatusCreated, map[string]any{"run": run, "created": true})
+}
+
+func (f *fakeAPI) heartbeatRun(w http.ResponseWriter, r *http.Request, _ string) {
+	runID := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, runsRoute+"/"), "/heartbeat")
+	run, ok := f.runs[runID]
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+		return
+	}
+	if run.Local && r.Header.Get(DeviceHeader) != run.DeviceID {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"error": "This run is local and only the device that started it can control it",
+			"code":  "local_run_read_only",
+		})
+		return
+	}
+	var body struct {
+		LeaseSeconds int `json:"lease_seconds"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	lease := body.LeaseSeconds
+	if lease == 0 {
+		lease = 60
+	}
+	if lease < 1 || lease > 86400 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "lease_seconds must be between 1 and 86400"})
+		return
+	}
+	now := time.Now().UTC()
+	run.LeaseSeconds = lease
+	run.LastHeartbeatAt = now.Format(time.RFC3339Nano)
+	run.LeaseExpiresAt = now.Add(time.Duration(lease) * time.Second).Format(time.RFC3339Nano)
+	f.runs[runID] = run
+	writeJSON(w, http.StatusOK, map[string]any{"run": run})
+}
+
 func (f *fakeAPI) createRun(w http.ResponseWriter, r *http.Request, scope string) {
 	threadID, tail := f.threadFor(r.URL.Path)
 	if tail != "runs" {
@@ -401,6 +553,13 @@ func (f *fakeAPI) patchRun(w http.ResponseWriter, r *http.Request, scope string)
 	run, ok := f.runs[runID]
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+		return
+	}
+	if run.Local && r.Header.Get(DeviceHeader) != run.DeviceID {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"error": "This run is local and only the device that started it can control it",
+			"code":  "local_run_read_only",
+		})
 		return
 	}
 	if scope != "" && scope != run.ThreadID {

@@ -113,6 +113,12 @@ type Recorder struct {
 	// shortenedSeen keeps one note per message, however many times its
 	// state is appended.
 	shortenedSeen map[string]bool
+
+	// deviceID is the stable id this machine registers its local runs
+	// with, and lease timing controls local run heartbeats.
+	deviceID          string
+	heartbeatInterval time.Duration
+	leaseTTL          time.Duration
 }
 
 // sessionThread is the cursor and in-flight work for one session.
@@ -131,9 +137,15 @@ type sessionThread struct {
 type activeRun struct {
 	id    string
 	state string
+	// local marks a run registered by this laptop. Cloud runs are not
+	// local and keep their existing permissions.
+	local    bool
+	deviceID string
 	// finished marks a run that reached done, failed or stopped. The next
 	// prompt starts a new run in the same thread.
-	finished bool
+	finished        bool
+	heartbeatCancel context.CancelFunc
+	heartbeatDone   chan struct{}
 }
 
 type queueItem struct {
@@ -155,10 +167,25 @@ type index struct {
 // credential and the project key.
 func NewRecorder(dataDir, projectDir, machine string) *Recorder {
 	return &Recorder{
-		dataDir:    dataDir,
-		projectDir: projectDir,
-		machine:    machine,
-		sessions:   map[string]*sessionThread{},
+		dataDir:           dataDir,
+		projectDir:        projectDir,
+		machine:           machine,
+		sessions:          map[string]*sessionThread{},
+		heartbeatInterval: DefaultHeartbeatInterval,
+		leaseTTL:          DefaultLeaseTTL,
+	}
+}
+
+// SetLease changes the local run heartbeat interval and lease lifetime.
+// Tests use a short lease; normal runs use the defaults.
+func (r *Recorder) SetLease(interval, ttl time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if interval > 0 {
+		r.heartbeatInterval = interval
+	}
+	if ttl > 0 {
+		r.leaseTTL = ttl
 	}
 }
 
@@ -860,9 +887,6 @@ func (r *Recorder) TurnStarted(ctx context.Context, sessionID, model string) {
 	st := r.state(sessionID)
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if st.run != nil && !st.run.finished {
-		return
-	}
 	callCtx, cancel := context.WithTimeout(ctx, appendTimeout)
 	defer cancel()
 	r.startRunLocked(callCtx, st, st.source, model)
@@ -909,7 +933,17 @@ func (r *Recorder) StartCloudRun(ctx context.Context, sessionID, model string) (
 }
 
 func (r *Recorder) startRunLocked(ctx context.Context, st *sessionThread, source, model string) (string, string, string) {
+	client, _ := r.accountClient()
 	if st.run != nil && !st.run.finished {
+		// A local run repeats the register call so a reconnect or a
+		// repeated start updates the same registration instead of
+		// creating another run.
+		if source != "cloud" && st.run.local && client != nil && st.threadID != "" {
+			deviceID := r.DeviceID()
+			if _, err := client.WithDeviceID(deviceID).RegisterRun(ctx, st.threadID, deviceID, r.machine, model, r.leaseSeconds()); err != nil {
+				slog.Warn("Failed to refresh the local run registration", "session", st.id, "error", err)
+			}
+		}
 		return st.threadID, st.run.id, ""
 	}
 	ok, err := r.ensureThread(ctx, st)
@@ -919,15 +953,35 @@ func (r *Recorder) startRunLocked(ctx context.Context, st *sessionThread, source
 		}
 		return "", "", ""
 	}
-	client, _ := r.accountClient()
-	minted, err := client.CreateRun(ctx, st.threadID, r.machine, model)
+	if source == "cloud" {
+		minted, err := client.CreateRun(ctx, st.threadID, r.machine, model)
+		if err != nil {
+			slog.Warn("No account run for this turn", "session", st.id, "error", err)
+			return "", "", ""
+		}
+		st.run = &activeRun{id: minted.Run.ID, state: minted.Run.State}
+		r.setRunStateLocked(ctx, st, RunRunning)
+		return st.threadID, minted.Run.ID, minted.RunToken
+	}
+	deviceID := r.DeviceID()
+	localClient := client.WithDeviceID(deviceID)
+	registered, err := localClient.RegisterRun(ctx, st.threadID, deviceID, r.machine, model, r.leaseSeconds())
 	if err != nil {
 		slog.Warn("No account run for this turn", "session", st.id, "error", err)
 		return "", "", ""
 	}
-	st.run = &activeRun{id: minted.Run.ID, state: minted.Run.State}
-	r.setRunStateLocked(ctx, st, RunRunning)
-	return st.threadID, minted.Run.ID, minted.RunToken
+	state := registered.Run.State
+	if state == "" {
+		state = RunRunning
+	}
+	st.run = &activeRun{
+		id:       registered.Run.ID,
+		state:    state,
+		local:    true,
+		deviceID: deviceID,
+	}
+	r.startLocalHeartbeat(st.run, localClient)
+	return st.threadID, registered.Run.ID, ""
 }
 
 // RunWaiting records that the agent waits on a human. A run with no
@@ -988,7 +1042,16 @@ func (r *Recorder) setRunStateLocked(ctx context.Context, st *sessionThread, sta
 	if st.run == nil || st.run.state == state {
 		return
 	}
+	if state == RunDone || state == RunFailed || state == RunStopped {
+		r.stopLocalHeartbeat(st.run)
+	}
 	client, _ := r.accountClient()
+	if client == nil {
+		return
+	}
+	if st.run.local {
+		client = client.WithDeviceID(st.run.deviceID)
+	}
 	run, err := client.PatchRun(ctx, st.run.id, state)
 	if err != nil {
 		slog.Warn("Failed to record the run state", "session", st.id, "state", state, "error", err)
