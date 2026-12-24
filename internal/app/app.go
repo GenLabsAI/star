@@ -43,6 +43,7 @@ import (
 	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/pinentry"
+	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/question"
 	"github.com/charmbracelet/crush/internal/runjson"
@@ -126,6 +127,9 @@ type App struct {
 	eventsCtx       context.Context
 	events          *pubsub.Broker[tea.Msg]
 	tuiWG           *sync.WaitGroup
+	// hostsTUI is set once a TUI in this process subscribes; its terminals
+	// are then all this process's.
+	hostsTUI atomic.Bool
 
 	// global context and cleanup functions
 	globalCtx          context.Context
@@ -143,6 +147,7 @@ type App struct {
 	// instead of guessing from message finish parts.
 	runCompletions *pubsub.Broker[notify.RunComplete]
 	toolProgress   *pubsub.Broker[tools.ToolProgress]
+	queueChanges   *pubsub.Broker[notify.QueueChanged]
 
 	// herdrClient reports agent state to herdr when running inside
 	// a herdr-managed pane. Nil when not in a herdr environment.
@@ -251,6 +256,7 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		wakeupsCanceled:    pubsub.NewBroker[pubsub.WakeupCanceledEvent](),
 		runCompletions:     pubsub.NewBroker[notify.RunComplete](),
 		toolProgress:       pubsub.NewCoalescingBroker(toolProgressCoalesceKey),
+		queueChanges:       pubsub.NewCoalescingBroker(queueCoalesceKey),
 		Threads:            threadRecorder,
 	}
 
@@ -1018,6 +1024,7 @@ func (app *App) setupEvents() {
 	app.subscribe(ctx, "mcp-channels", app.ChannelEvents)
 	app.subscribe(ctx, "lsp", app.LSPManager.SubscribeEvents)
 	app.subscribe(ctx, "tool-progress", app.toolProgress.Subscribe)
+	app.subscribe(ctx, "prompt-queues", app.queueChanges.Subscribe)
 	// Keep looking for a new release so the TUI can offer the update for as
 	// long as one is outstanding, not just for the first seconds of a run.
 	app.serviceEventsWG.Go(func() { app.pollForUpdates(ctx) })
@@ -1098,8 +1105,8 @@ func channelRoutable(cfg *config.ConfigStore, name string) bool {
 	return declared && mcp.ChannelOptIn(m, cfg.Overrides().EnabledChannels, name)
 }
 
-// eventCoalesceKey keeps at most one pending message or tool-progress
-// update per item for each slow app.events subscriber.
+// eventCoalesceKey keeps at most one pending message, tool or shell progress,
+// or prompt queue update per item for each slow app.events subscriber.
 func eventCoalesceKey(ev pubsub.Event[tea.Msg]) string {
 	switch e := ev.Payload.(type) {
 	case pubsub.Event[message.Message]:
@@ -1110,12 +1117,23 @@ func eventCoalesceKey(ev pubsub.Event[tea.Msg]) string {
 		if k := toolProgressCoalesceKey(e); k != "" {
 			return "tool-progress:" + k
 		}
+	case pubsub.Event[proto.ShellProgress]:
+		p := e.Payload
+		return "shell-progress:" + p.SessionID + "\x00" + p.RunID + "\x00" + p.Command
+	case pubsub.Event[notify.QueueChanged]:
+		if k := queueCoalesceKey(e); k != "" {
+			return "prompt-queue:" + k
+		}
 	}
 	return ""
 }
 
 func toolProgressCoalesceKey(ev pubsub.Event[tools.ToolProgress]) string {
 	return ev.Payload.ToolCallID
+}
+
+func queueCoalesceKey(ev pubsub.Event[notify.QueueChanged]) string {
+	return ev.Payload.SessionID
 }
 
 // subscribe fans a service's event stream into the shared app.events
@@ -1195,32 +1213,34 @@ func (app *App) InitCoderAgentNonInteractive(ctx context.Context) error {
 	return app.initCoderAgent(ctx, false)
 }
 
-// initCoderAgent builds the workspace's coder coordinator. It is
+// InitCoderAgentAsking initializes a non-interactive coder agent that can
+// still ask the user questions, for a front end that shows them but hosts
+// none of the other interactive tools.
+func (app *App) InitCoderAgentAsking(ctx context.Context) error {
+	return app.initCoderAgentWith(ctx, false, true)
+}
+
+func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
+	return app.initCoderAgentWith(ctx, interactive, false)
+}
+
+// initCoderAgentWith builds the workspace's coder coordinator, offering a
+// headless one the question tool when askQuestions is set. It is
 // create-only: once a coordinator exists the call is a no-op, so a
 // channel push initializing the agent headlessly cannot race a client
 // attach into building a second coordinator. The one refinement is an
-// upgrade: an interactive initializer replaces a coordinator that was
-// built headlessly, so an attached client regains the interactive-only
-// tools (notably question). A downgrade or a re-init while a run is in
-// flight keeps the existing coordinator, because swapping it then
-// would strand the run.
-func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
+// upgrade: an interactive initializer gives a coordinator that was built
+// headlessly the interactive-only tools it lacks. It stays the same
+// coordinator, which holds the runs, the queues, and what clients set on
+// the agent.
+func (app *App) initCoderAgentWith(ctx context.Context, interactive, askQuestions bool) error {
 	app.agentInitMu.Lock()
 	defer app.agentInitMu.Unlock()
 	if app.AgentCoordinator != nil {
-		if !interactive || app.agentInteractive {
-			return nil
+		if interactive {
+			app.AgentCoordinator.SetInteractive()
 		}
-		if app.AgentCoordinator.IsBusy() {
-			slog.Warn("Keeping headless coder agent: interactive init raced a running turn")
-			return nil
-		}
-		// Interactive upgrade: the headless coordinator is swapped out
-		// below. Cancel anything it still has in flight (the IsBusy
-		// check above covers the common case, but a channel push can
-		// start a run between the check and the swap, and nothing
-		// reaches the old coordinator afterwards).
-		app.AgentCoordinator.CancelAll()
+		return nil
 	}
 	coderAgentCfg := app.config.Config().Agents[config.AgentCoder]
 	if coderAgentCfg.ID == "" {
@@ -1240,6 +1260,7 @@ func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
 		Notify:           app.agentNotifications,
 		RunComplete:      app.runCompletions,
 		ToolProgress:     app.toolProgress,
+		QueueChanged:     app.queueChanges,
 		Wakeups:          app.wakeups,
 		Monitors:         app.monitors,
 		WakeupsScheduled: app.wakeupsScheduled,
@@ -1251,6 +1272,7 @@ func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
 		Ledger:           app.Ledger,
 		HookRunner:       app.hookRunner,
 		Interactive:      interactive,
+		AskQuestions:     askQuestions,
 		ShellOwner:       app,
 		SessionRoots:     app.SessionRoots,
 		ShellEnv:         app.shellEnv,
@@ -1270,19 +1292,14 @@ func (app *App) initCoderAgent(ctx context.Context, interactive bool) error {
 		}
 	}
 	app.AgentCoordinator = coord
-	app.agentInteractive = interactive
 	go app.refreshCatalogs(app.globalCtx, coord)
 	app.memoryOnce.Do(func() { app.startMemoryExtractor(app.globalCtx) })
 	return nil
 }
 
-// agentCoordinator returns the current coder coordinator under the init
-// lock. Every reader of the AgentCoordinator field goes through here,
-// so an interactive upgrade replacing a headless coordinator cannot
-// race a dispatch into calling methods on a half-replaced value. The
-// returned coordinator may be swapped for a newer one right after the
-// call; a superseded coordinator has been cancelled and is safe to
-// finish calls on.
+// Agent returns the coder coordinator under the init lock, or nil when it
+// has not been built yet. Every reader of the AgentCoordinator field goes
+// through here, so none races its creation.
 func (app *App) Agent() agent.Coordinator {
 	app.agentInitMu.Lock()
 	defer app.agentInitMu.Unlock()
@@ -1319,6 +1336,7 @@ func (app *App) Subscribe(program *tea.Program) {
 
 	// An interactive UI is attached: interactive terminal sessions can now
 	// be driven by a person instead of failing fast.
+	app.hostsTUI.Store(true)
 	if app.Terminal != nil {
 		app.Terminal.SetAvailable(true)
 	}
@@ -1402,6 +1420,9 @@ func (app *App) Shutdown() {
 	if coord := app.Agent(); coord != nil {
 		coord.CancelAll()
 	}
+	if app.Threads != nil {
+		app.Threads.Close()
+	}
 	app.fireSessionEnd()
 
 	// Shared shutdown context for all timeout-bounded cleanup.
@@ -1439,9 +1460,15 @@ func (app *App) Shutdown() {
 		shell.GetBackgroundShellManager().KillOwned(shutdownCtx, app)
 	})
 
-	// Kill all interactive terminal sessions.
+	// Kill the interactive terminal sessions. A TUI in this process owns
+	// every one of them; a server hosts one app per workspace, so other
+	// workspaces' terminals must keep running.
 	wg.Go(func() {
-		shell.GetInteractiveSessionManager().KillAll()
+		if app.hostsTUI.Load() {
+			shell.GetInteractiveSessionManager().KillAll()
+		} else if app.Terminal != nil {
+			app.Terminal.KillShown()
+		}
 	})
 
 	// Close herdr client to stop its background writer.

@@ -20,6 +20,7 @@ import (
 	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
 	"github.com/charmbracelet/crush/internal/fork"
+	"github.com/charmbracelet/crush/internal/fsext"
 	"github.com/charmbracelet/crush/internal/gitutil"
 	"github.com/charmbracelet/crush/internal/history"
 	"github.com/charmbracelet/crush/internal/lsp"
@@ -180,7 +181,7 @@ func (w *AppWorkspace) AgentRunChannel(ctx context.Context, channel, sessionID, 
 	return err
 }
 
-func (w *AppWorkspace) AgentRunShellCommand(ctx context.Context, sessionID, command string, termWidth int, onProgress func(string), isFirstMessage bool) (proto.ShellCommandResponse, error) {
+func (w *AppWorkspace) AgentRunShellCommand(ctx context.Context, sessionID, command string, termWidth int, onProgress func(output string, replace bool), isFirstMessage bool) (proto.ShellCommandResponse, error) {
 	var persist shell.PersistFunc
 	if sessionID != "" {
 		persist = func(cmd, output string, exitCode int) error {
@@ -203,7 +204,7 @@ func (w *AppWorkspace) AgentRunShellCommand(ctx context.Context, sessionID, comm
 	var err error
 
 	if onProgress != nil {
-		result, err = shell.RunAndCaptureStream(ctx, opts, onProgress)
+		result, err = shell.RunAndCaptureStream(ctx, opts, func(chunk string) { onProgress(chunk, false) })
 	} else {
 		result, err = shell.RunAndPersist(ctx, opts, persist)
 	}
@@ -592,22 +593,20 @@ func (w *AppWorkspace) LSPGetStates() map[string]LSPClientInfo {
 	result := make(map[string]LSPClientInfo, len(states))
 	for k, v := range states {
 		result[k] = LSPClientInfo{
-			Name:            v.Name,
-			State:           v.State,
-			Error:           v.Error,
-			DiagnosticCount: v.DiagnosticCount,
-			ConnectedAt:     v.ConnectedAt,
+			Name:        v.Name,
+			State:       v.State,
+			Error:       v.Error,
+			ConnectedAt: v.ConnectedAt,
 		}
 	}
 	return result
 }
 
 func (w *AppWorkspace) LSPGetDiagnosticCounts(name string) lsp.DiagnosticCounts {
-	state, ok := w.app.LSPManager.State(name)
-	if !ok || state.Client == nil {
-		return lsp.DiagnosticCounts{}
-	}
-	return state.Client.GetDiagnosticCounts()
+	// Only running servers count: a stopped client stays in the states with
+	// its last diagnostics. The server does the same for client mode.
+	client, _ := w.app.LSPManager.Clients().Get(name)
+	return client.GetDiagnosticCounts()
 }
 
 // -- Config (read-only) --
@@ -622,6 +621,19 @@ func (w *AppWorkspace) ShouldOnboard() bool {
 
 func (w *AppWorkspace) WorkingDir() string {
 	return w.store.WorkingDir()
+}
+
+func (w *AppWorkspace) HasLocalFiles() bool { return true }
+
+func (w *AppWorkspace) ListFiles(context.Context) ([]string, error) {
+	return listLocalFiles(w)
+}
+
+// listLocalFiles lists the files of a workspace that has them on this
+// machine.
+func listLocalFiles(w Workspace) ([]string, error) {
+	depth, limit := w.Config().Options.TUI.Completions.Limits()
+	return fsext.ListFiles(w.WorkingDir(), depth, limit)
 }
 
 func (w *AppWorkspace) GitBranch(context.Context) (string, error) {
@@ -701,6 +713,10 @@ func (w *AppWorkspace) MarkProjectInitialized() error {
 
 func (w *AppWorkspace) InitializePrompt() (string, error) {
 	return agent.InitializePrompt(w.store)
+}
+
+func (w *AppWorkspace) ListCustomCommands(context.Context) ([]commands.CustomCommand, error) {
+	return commands.LoadCustomCommands(w.store.Config())
 }
 
 func (w *AppWorkspace) ListSkills(_ context.Context) ([]skills.CatalogEntry, error) {

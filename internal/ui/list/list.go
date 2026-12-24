@@ -461,13 +461,7 @@ func (l *List) EndSelectionDrag() {
 
 // ScrollToIndex scrolls the list to the given item index.
 func (l *List) ScrollToIndex(index int) {
-	if index < 0 {
-		index = 0
-	}
-	if index >= len(l.items) {
-		index = len(l.items) - 1
-	}
-	l.offsetIdx = index
+	l.offsetIdx = max(0, min(index, len(l.items)-1))
 	l.offsetLine = 0
 }
 

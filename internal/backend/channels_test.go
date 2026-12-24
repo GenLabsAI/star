@@ -160,6 +160,9 @@ func (c *recordingCoordinator) RunAccepted(ctx context.Context, _ *agent.Accepte
 
 func (c *recordingCoordinator) BeginAccepted(string) *agent.AcceptedRun       { return nil }
 func (c *recordingCoordinator) Cancel(string)                                 {}
+func (c *recordingCoordinator) SetInteractive() {}
+func (c *recordingCoordinator) StopSession(context.Context, string) error { return nil }
+func (c *recordingCoordinator) CancelClient(string, string) {}
 func (c *recordingCoordinator) CancelWakeup(string)                           {}
 func (c *recordingCoordinator) CancelAll()                                    {}
 func (c *recordingCoordinator) IsBusy() bool                                  { return false }
@@ -187,6 +190,10 @@ func (c *recordingCoordinator) SetSessionModels(context.Context, string, map[con
 }
 
 func (c *recordingCoordinator) SetSessionModel(context.Context, string, config.SelectedModel) error {
+	return nil
+}
+
+func (c *recordingCoordinator) SetSessionSmallModel(context.Context, string, config.SelectedModel) error {
 	return nil
 }
 func (c *recordingCoordinator) UpdateModels(context.Context) error            { return nil }

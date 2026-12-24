@@ -104,6 +104,7 @@ type Recorder struct {
 	signedIn   bool
 	attachErr  error
 	sessions   map[string]*sessionThread
+	stop       chan struct{}
 
 	// suspended marks sessions whose transcript the cloud records itself,
 	// so this client does not append duplicate events.
@@ -159,6 +160,7 @@ func NewRecorder(dataDir, projectDir, machine string) *Recorder {
 		projectDir: projectDir,
 		machine:    machine,
 		sessions:   map[string]*sessionThread{},
+		stop:       make(chan struct{}),
 	}
 }
 
@@ -271,6 +273,22 @@ func (r *Recorder) state(sessionID string) *sessionThread {
 		r.sessions[sessionID] = st
 	}
 	return st
+}
+
+// Close stops the recorder's append workers when the workspace closes.
+// Events still queued are dropped: the next process reads the store again.
+func (r *Recorder) Close() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.signedIn = false
+	r.client = nil
+	if r.stop != nil {
+		select {
+		case <-r.stop:
+		default:
+			close(r.stop)
+		}
+	}
 }
 
 func (r *Recorder) accountClient() (*Client, bool) {
@@ -484,16 +502,21 @@ func (r *Recorder) Flush(ctx context.Context, sessionID string) error {
 }
 
 func (r *Recorder) worker(st *sessionThread) {
-	for item := range st.queue {
-		if item.done != nil {
-			item.done <- r.drain(st)
-			continue
-		}
-		st.mu.Lock()
-		err := r.appendLocked(context.Background(), st, item.kind, item.payload)
-		st.mu.Unlock()
-		if err != nil {
-			slog.Warn("Thread event stayed queued", "session", st.id, "kind", item.kind, "error", err)
+	for {
+		select {
+		case item := <-st.queue:
+			if item.done != nil {
+				item.done <- r.drain(st)
+				continue
+			}
+			st.mu.Lock()
+			err := r.appendLocked(context.Background(), st, item.kind, item.payload)
+			st.mu.Unlock()
+			if err != nil {
+				slog.Warn("Thread event stayed queued", "session", st.id, "kind", item.kind, "error", err)
+			}
+		case <-r.stop:
+			return
 		}
 	}
 }

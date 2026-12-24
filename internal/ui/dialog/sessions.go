@@ -49,6 +49,7 @@ type Session struct {
 	list     *list.FilterableList
 	input    textinput.Model
 	sessions []session.Session
+	loading  bool
 
 	// busySpinner animates the braille indicator drawn left of the title for
 	// sessions with a run in flight, including a yeehaw session still
@@ -81,33 +82,21 @@ type Session struct {
 
 var _ Dialog = (*Session)(nil)
 
-// NewSessions creates a new Session dialog.
-func NewSessions(com *common.Common, selectedSessionID string) (*Session, error) {
+// NewSessionsLoading creates a Session dialog that shows it is loading
+// until [Session.Load] fills it.
+func NewSessionsLoading(com *common.Common) *Session {
 	s := new(Session)
 	s.sessionsMode = sessionsModeNormal
 	s.com = com
-	sessions, err := com.Workspace.ListSessions(context.TODO())
-	if err != nil {
-		return nil, err
-	}
-
-	s.sessions = sessions
+	s.loading = true
 	s.busySpinner = spinner.New(spinner.WithSpinner(spinner.MiniDot))
-	var selectedInx int
-	for i, sess := range sessions {
-		if sess.ID == selectedSessionID {
-			selectedInx = i
-			break
-		}
-	}
 
 	help := help.New()
 	help.Styles = com.Styles.DialogHelpStyles()
 
 	s.help = help
-	s.list = list.NewFilterableList(sessionItems(com.Styles, sessionsModeNormal, s.isSessionBusy, sessions...)...)
+	s.list = list.NewFilterableList()
 	s.list.Focus()
-	s.list.SetSelected(selectedInx)
 
 	s.input = textinput.New()
 	s.input.SetVirtualCursor(false)
@@ -151,7 +140,31 @@ func NewSessions(com *common.Common, selectedSessionID string) (*Session, error)
 	)
 	s.keyMap.Close = CloseKey
 
-	return s, nil
+	return s
+}
+
+// Load shows sessions, with the cursor on the selected one, and keeps any
+// filter typed while they loaded.
+func (s *Session) Load(sessions []session.Session, selectedSessionID string) {
+	s.loading = false
+	s.sessions = sessions
+	s.setListItems(s.sessionsMode)
+	// Draw scrolls the selected session into view from the top.
+	s.list.ScrollToTop()
+	s.scrolledToSelection = false
+	if query := s.input.Value(); query != "" {
+		s.list.SetFilter(query)
+		s.list.SetSelected(0)
+		return
+	}
+	selected := 0
+	for i, sess := range sessions {
+		if sess.ID == selectedSessionID {
+			selected = i
+			break
+		}
+	}
+	s.list.SetSelected(selected)
 }
 
 // ID implements Dialog.
@@ -190,7 +203,7 @@ func (s *Session) HandleMsg(msg tea.Msg) Action {
 					return nil
 				}
 				if sessionItem, ok := item.(*SessionItem); ok {
-					return sessionItem.HandleInput(msg)
+					return ActionCmd{sessionItem.HandleInput(msg)}
 				}
 			}
 		default:
@@ -295,7 +308,7 @@ func (s *Session) HandleMsg(msg tea.Msg) Action {
 			return nil
 		}
 		if sessionItem, ok := item.(*SessionItem); ok {
-			return sessionItem.HandleInput(msg)
+			return ActionCmd{sessionItem.HandleInput(msg)}
 		}
 	}
 	return nil
@@ -374,7 +387,10 @@ func (s *Session) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		cur = s.Cursor()
 	}
 	msg := emptyNoMatches
-	if len(s.sessions) == 0 {
+	switch {
+	case s.loading:
+		msg = "Loading sessions…"
+	case len(s.sessions) == 0:
 		msg = "No sessions yet."
 	}
 	f.addList(s.list, len(s.list.FilteredItems()) == 0, msg, func(listWidth int) {

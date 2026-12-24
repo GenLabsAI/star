@@ -31,7 +31,8 @@ func TestCancelAgentExitsYeehawMode(t *testing.T) {
 	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 	require.True(t, m.isCanceling, "first esc must arm cancellation")
 	require.True(t, m.yeehawActive, "arming must not exit yeehaw yet")
-	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	runSequence(m, cmd)
 	require.Equal(t, 1, ws.cancelCalls, "second esc must cancel the agent")
 	require.False(t, m.yeehawActive, "canceling an unattended run must restore the editor")
 	require.Equal(t, uiFocusEditor, m.focus, "focus must return to the editor")
@@ -39,7 +40,8 @@ func TestCancelAgentExitsYeehawMode(t *testing.T) {
 
 	// Idle: work already finished, horse still lapping — esc just exits.
 	ws, m = newYeehawUI(false)
-	_, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	runSequence(m, cmd)
 	require.Zero(t, ws.cancelCalls, "idle esc must not cancel anything")
 	require.False(t, m.yeehawActive, "idle esc must restore the editor")
 	require.Equal(t, uiFocusEditor, m.focus, "focus must return to the editor")

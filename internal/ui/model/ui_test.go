@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -309,6 +310,34 @@ func TestCompletionPopupFollowsTheCursorWord(t *testing.T) {
 	require.Equal(t, 2, u.completionsStartIndex)
 }
 
+// TestPickedFileIsAttachedOnlyWhenLocal checks that picking a file of a
+// project on another machine leaves the file at that path here alone.
+func TestPickedFileIsAttachedOnlyWhenLocal(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.WriteFile("main.go", []byte("package main"), 0o600))
+
+	for _, local := range []bool{true, false} {
+		u := newFrameTestUI(t)
+		u.com.Workspace = &testWorkspace{cfg: &config.Config{}, localFiles: local}
+		u.textarea.SetValue("see @mai")
+		u.textarea.MoveToEnd()
+		u.completionsStartIndex = len("see ")
+
+		var attached []string
+		for _, msg := range runCmd(u.insertFileCompletion("main.go")) {
+			if att, ok := msg.(message.Attachment); ok {
+				attached = append(attached, att.FilePath)
+			}
+		}
+		require.Equal(t, "see main.go ", u.textarea.Value())
+		if local {
+			require.Equal(t, []string{"main.go"}, attached)
+		} else {
+			require.Empty(t, attached)
+		}
+	}
+}
+
 func TestMouseMode(t *testing.T) {
 	t.Parallel()
 
@@ -351,6 +380,7 @@ type testWorkspace struct {
 	updateCalls       int
 	agentReady        bool
 	agentBusy         bool
+	localFiles        bool
 	runPrompts        []string
 	permMode          permission.Mode
 	sessionModes      map[string]permission.Mode
@@ -361,9 +391,10 @@ type testWorkspace struct {
 
 	// Calls the checkpoint handoff drives, recorded so the tests can assert
 	// which workspace method each answer reaches.
-	previewCalls []string
-	confirmCalls []string
-	discardCalls []string
+	previewCalls   []string
+	confirmCalls   []string
+	discardCalls   []string
+	discardSessions []string
 	// runtimeStore backs the persisted "where it runs" capability. Nil
 	// means no record exists, which readers treat as local.
 	runtimeStore *sessionruntime.Store
@@ -396,6 +427,8 @@ func (w *testWorkspace) WorkingDir() string {
 	}
 	return "/tmp/crush-test"
 }
+
+func (w *testWorkspace) HasLocalFiles() bool { return w.localFiles }
 
 func (w *testWorkspace) AgentSetMain(agentID string) error {
 	w.setMainCalledWith = agentID
@@ -1462,7 +1495,8 @@ func TestModalPastePrecedesInlineEditor(t *testing.T) {
 }
 
 func TestModalWheelPrecedesInlineEditor(t *testing.T) {
-	t.Parallel()
+	// Not parallel: the Markdown renderers are shared, and a test that
+	// switches its theme replaces them.
 	u := newFrameTestUI(t)
 	offset := u.chat.Offset()
 	f := dialog.NewQuestionForm(u.com.Styles, question.Request{Questions: []question.Question{{

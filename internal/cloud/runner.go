@@ -1013,16 +1013,17 @@ func (t *cloudTurn) applyToolCallUpdate(tu *acp.SessionToolCallUpdate) error {
 		}
 	}
 	if !found {
-		call = message.ToolCall{ID: callID, Name: toolCallName(strOrEmpty(tu.Title), tu.Meta)}
+		call = message.ToolCall{ID: callID, Name: toolCallName(strOrEmpty(tu.Title.Ptr()), tu.Meta)}
 	}
 
-	if tu.RawInput != nil {
-		if raw, ok := marshalRaw(tu.RawInput); ok {
+	if rawInput, ok := tu.RawInput.Value(); ok && rawInput != nil {
+		if raw, ok := marshalRaw(rawInput); ok {
 			call.Input = raw
 		}
 	}
 
-	if tu.Status == nil || (*tu.Status != acp.ToolCallStatusCompleted && *tu.Status != acp.ToolCallStatusFailed) {
+	status := tu.Status.Ptr()
+	if status == nil || (*status != acp.ToolCallStatusCompleted && *status != acp.ToolCallStatusFailed) {
 		// Still running: make sure the call is visible and unfinished.
 		assistant, err := t.current()
 		if err != nil {
@@ -1033,19 +1034,20 @@ func (t *cloudTurn) applyToolCallUpdate(tu *acp.SessionToolCallUpdate) error {
 	}
 
 	call.Finished = true
-	text, _ := toolCallContentText(tu.Content)
+	content, _ := tu.Content.Value()
+	text, _ := toolCallContentText(content)
 	// A screenshot travels as an image block beside the text. It is kept on
 	// the tool result, which is what the transcript draws as a picture on
 	// the user's machine, and on disk under the session's image directory so
 	// the reference the agent wrote keeps working later.
-	image := t.toolCallImage(tu.Content)
+	image := t.toolCallImage(content)
 	if text == "" {
-		text = string(*tu.Status)
+		text = string(*status)
 	}
-	isErr := *tu.Status == acp.ToolCallStatusFailed
+	isErr := *status == acp.ToolCallStatusFailed
 
 	if call.Name == "" {
-		call.Name = toolCallName(strOrEmpty(tu.Title), tu.Meta)
+		call.Name = toolCallName(strOrEmpty(tu.Title.Ptr()), tu.Meta)
 	}
 	result := message.ToolResult{ToolCallID: callID, Name: call.Name, Content: text, IsError: isErr}
 	if image != nil {
@@ -1078,8 +1080,14 @@ func (t *cloudTurn) applyToolCallUpdate(tu *acp.SessionToolCallUpdate) error {
 // title fallback; unknown tools still render, just without a dedicated
 // renderer.
 func toolCallName(title string, meta any) string {
-	if m, ok := meta.(map[string]any); ok {
+	switch m := meta.(type) {
+	case map[string]any:
 		if name, ok := m["starToolName"].(string); ok && name != "" {
+			return name
+		}
+	case acp.Meta:
+		var name string
+		if err := m.Get("starToolName", &name); err == nil && name != "" {
 			return name
 		}
 	}

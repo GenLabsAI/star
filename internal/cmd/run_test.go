@@ -12,9 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/catwalk/v3/pkg/catwalk"
 	"github.com/charmbracelet/crush/internal/client"
 	"github.com/charmbracelet/crush/internal/client/clienttest"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/csync"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/runjson"
@@ -46,6 +48,14 @@ func newRunServer(t *testing.T, holdSend bool, stream func(http.ResponseWriter, 
 	mux.HandleFunc("GET /v1/workspaces/w/agent", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(proto.AgentInfo{IsReady: true})
 	})
+	mux.HandleFunc("GET /v1/workspaces/w/config", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(config.Config{Providers: csync.NewMapFrom(map[string]config.ProviderConfig{
+			"p": {ID: "p", Models: []catwalk.Model{{ID: "big"}}},
+		})})
+	})
+	mux.HandleFunc("GET /v1/workspaces/w/agent/default-small-model", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(config.SelectedModel{Provider: r.URL.Query().Get("provider_id"), Model: "tiny"})
+	})
 	mux.HandleFunc("POST /v1/workspaces/w/agent/update", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("POST /v1/workspaces/w/sessions", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(proto.Session{ID: "s"})
@@ -69,6 +79,10 @@ func newRunServer(t *testing.T, holdSend bool, stream func(http.ResponseWriter, 
 		close(rs.sent)
 	})
 	mux.HandleFunc("GET /v1/workspaces/w/events", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("session_id") != "s" {
+			http.Error(w, "the run would be sent other sessions' prompts", http.StatusBadRequest)
+			return
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.(http.Flusher).Flush()
 		select {
@@ -91,8 +105,12 @@ func newRunServer(t *testing.T, holdSend bool, stream func(http.ResponseWriter, 
 }
 
 func runAgainst(ctx context.Context, c *client.Client) error {
+	return runModelAgainst(ctx, c, "")
+}
+
+func runModelAgainst(ctx context.Context, c *client.Client, model string) error {
 	ws := &proto.Workspace{ID: "w", Config: &config.Config{Options: &config.Options{}}}
-	return runNonInteractive(ctx, c, ws, "hi", "", "", "", true, "", false, runjson.New(io.Discard, runjson.Options{}))
+	return runNonInteractive(ctx, c, ws, "hi", model, "", "", true, "", false, runjson.New(io.Discard, runjson.Options{}))
 }
 
 // runComplete writes rc as the run's RunComplete event.
@@ -137,6 +155,16 @@ func TestRunNonInteractive_RunOutcome(t *testing.T) {
 			require.Equal(t, []string{"current-session"}, srv.requests())
 		})
 	}
+}
+
+// The workspace's model is shared with other clients and saved to the
+// project's config, so --model may only pin the run's own session.
+func TestRunNonInteractive_ModelStaysInTheSession(t *testing.T) {
+	t.Parallel()
+
+	c, srv := newRunServer(t, false, runComplete(proto.RunComplete{Text: "answer"}))
+	require.NoError(t, runModelAgainst(t.Context(), c, "p/big"))
+	require.Equal(t, []string{"agent/sessions/s/model", "agent/sessions/s/small-model", "current-session"}, srv.requests())
 }
 
 // TestRunNonInteractive_InterruptCancelsServerRun guards Ctrl+C on `crush

@@ -74,6 +74,9 @@ func (s *runCoordinator) BeginAccepted(sessionID string) *agent.AcceptedRun {
 	return nil
 }
 func (s *runCoordinator) Cancel(string)       {}
+func (s *runCoordinator) SetInteractive() {}
+func (s *runCoordinator) CancelClient(string, string) {}
+func (s *runCoordinator) StopSession(context.Context, string) error { return nil }
 func (s *runCoordinator) CancelWakeup(string) {}
 func (s *runCoordinator) CancelAll()          {}
 func (s *runCoordinator) IsBusy() bool        { return s.busy }
@@ -113,6 +116,10 @@ func (s *runCoordinator) SetSessionModels(context.Context, string, map[config.Se
 }
 
 func (s *runCoordinator) SetSessionModel(context.Context, string, config.SelectedModel) error {
+	return nil
+}
+
+func (s *runCoordinator) SetSessionSmallModel(context.Context, string, config.SelectedModel) error {
 	return nil
 }
 func (s *runCoordinator) UpdateModels(context.Context) error            { return nil }
