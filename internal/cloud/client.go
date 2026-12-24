@@ -25,6 +25,9 @@ import (
 	"github.com/coder/websocket"
 )
 
+// DeviceHeader identifies the laptop that started a local run.
+const DeviceHeader = "X-Star-Device-Id"
+
 // Client talks to the Agent Jobs API rooted at baseURL, e.g.
 // https://<genlabsapi-host> with paths under /deca-agents/v1/jobs.
 type Client struct {
@@ -32,6 +35,7 @@ type Client struct {
 	httpClient *http.Client
 	userToken  string
 	workerTok  string
+	deviceID   string
 
 	// pricing caches per-model price lookups so a long cloud turn asks the
 	// gateway once, not once per step.
@@ -48,6 +52,14 @@ func NewClient(baseURL, userToken, workerToken string) *Client {
 		userToken:  userToken,
 		workerTok:  workerToken,
 	}
+}
+
+// WithDeviceID returns a copy of the client that sends the device header
+// on hub control calls. Cloud runs do not set a device id.
+func (c *Client) WithDeviceID(deviceID string) *Client {
+	clone := *c
+	clone.deviceID = strings.TrimSpace(deviceID)
+	return &clone
 }
 
 // do issues a request. apiKeyOverride, when non-empty, is used as the

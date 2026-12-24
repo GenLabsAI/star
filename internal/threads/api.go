@@ -31,6 +31,10 @@ const (
 	runsRoute    = "/deca/v1/runs"
 	helpersRoute = "/deca/v1/helpers"
 
+	// DeviceHeader identifies the laptop that started a local run. The
+	// account API refuses to control a local run without this header.
+	DeviceHeader = "X-Star-Device-Id"
+
 	// RunTokenPrefix marks a short-lived credential minted by
 	// POST /deca/v1/threads/{id}/runs. A run token reaches only its own
 	// thread's events and runs.
@@ -95,6 +99,8 @@ type Run struct {
 	State           string `json:"state"`
 	StartedAt       string `json:"started_at"`
 	EndedAt         string `json:"ended_at"`
+	DeviceID        string `json:"device_id,omitempty"`
+	Local           bool   `json:"local,omitempty"`
 	LastHeartbeatAt string `json:"last_heartbeat_at,omitempty"`
 	LeaseExpiresAt  string `json:"lease_expires_at,omitempty"`
 	LeaseSeconds    int    `json:"lease_seconds,omitempty"`
@@ -189,6 +195,14 @@ type RunMint struct {
 	RunExpiresAt string `json:"run_expires_at"`
 }
 
+// RegisterRunResult is what registering a local run returns. Created is
+// true on the first call and false when the same device repeats the call
+// for the same active run.
+type RegisterRunResult struct {
+	Run     Run  `json:"run"`
+	Created bool `json:"created"`
+}
+
 // HelperRun is one named helper inside a parent run, as the account
 // helper routes would carry it. The deployed API has the table and store
 // functions but not these HTTP routes yet.
@@ -253,6 +267,9 @@ type Client struct {
 	baseURL   string
 	sessionID string
 	apiKey    string
+	// deviceID, when set, is sent as X-Star-Device-Id so this laptop can
+	// control the local runs it started.
+	deviceID string
 
 	// runToken, when set, is a deca_run_ token bound to runThreadID.
 	runToken    string
@@ -278,6 +295,14 @@ func (c *Client) WithRunToken(token, threadID string) *Client {
 	clone := *c
 	clone.runToken = strings.TrimSpace(token)
 	clone.runThreadID = threadID
+	return &clone
+}
+
+// WithDeviceID returns a copy of the client that sends the device header
+// on its requests. Use it for this laptop's own local run controls.
+func (c *Client) WithDeviceID(deviceID string) *Client {
+	clone := *c
+	clone.deviceID = strings.TrimSpace(deviceID)
 	return &clone
 }
 
@@ -342,6 +367,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)
 	}
 	req.Header.Set("User-Agent", "star-threads")
+	if c.deviceID != "" {
+		req.Header.Set(DeviceHeader, c.deviceID)
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -463,6 +491,35 @@ func (c *Client) AppendEvents(ctx context.Context, threadID string, events []Out
 		return AppendResult{}, &StaleError{LastSequence: conflict.Current.LastSequence}
 	}
 	return AppendResult{}, &StatusError{Status: status, Body: string(body)}
+}
+
+// RegisterRun registers a local run in a thread. Repeating the call with
+// the same device id for the same active run updates that run instead of
+// creating another one.
+func (c *Client) RegisterRun(ctx context.Context, threadID, deviceID, machine, model string, leaseSeconds int) (RegisterRunResult, error) {
+	payload := map[string]any{"device_id": deviceID}
+	if machine != "" {
+		payload["machine"] = machine
+	}
+	if model != "" {
+		payload["model"] = model
+	}
+	if leaseSeconds > 0 {
+		payload["lease_seconds"] = leaseSeconds
+	}
+	path := threadsRoute + "/" + url.PathEscape(threadID) + "/runs/register"
+	body, status, err := c.do(ctx, http.MethodPost, path, nil, payload)
+	if err != nil {
+		return RegisterRunResult{}, err
+	}
+	if status != http.StatusOK && status != http.StatusCreated {
+		return RegisterRunResult{}, &StatusError{Status: status, Body: string(body)}
+	}
+	var result RegisterRunResult
+	if err := json.Unmarshal(body, &result); err != nil {
+		return RegisterRunResult{}, fmt.Errorf("Failed to decode the registered run: %w", err)
+	}
+	return result, nil
 }
 
 // CreateRun inserts a run in one thread and returns its minted token.
