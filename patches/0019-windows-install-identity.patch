@@ -15,14 +15,15 @@ diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-b
 index 27cbd51..492f45e 100644
 --- a/packages/desktop/electron-builder.yml
 +++ b/packages/desktop/electron-builder.yml
-@@ -96,6 +96,10 @@ appImage:
+@@ -96,6 +96,11 @@ appImage:
  win:
    artifactName: "Star-Desktop-Setup-${version}-${arch}.${ext}"
    icon: assets/icon.ico
 +  # The publisher a user sees: the exe's version information, the installer,
-+  # and the "Publisher" line in Apps & Features.
-+  publisherName: GenLabs
-+  companyName: GenLabs
++  # and the "Publisher" line in Apps & Features. electron-builder 26 reads it
++  # under signtoolOptions.
++  signtoolOptions:
++    publisherName: GenLabs
    extraResources:
      - from: bin/stard.cmd
        to: bin/stard.cmd

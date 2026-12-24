@@ -136,3 +136,15 @@ index aec1a85..64b1209 100644
    }
    if (kind === "external-protocol") {
      return "Open Link in External App";
+diff --git a/packages/desktop/scripts/linux-sandbox/index.js b/packages/desktop/scripts/linux-sandbox/index.js
+index f641e72..454f1f5 100644
+--- a/packages/desktop/scripts/linux-sandbox/index.js
++++ b/packages/desktop/scripts/linux-sandbox/index.js
+@@ -4,6 +4,6 @@ const path = require("node:path");
+ // Keep one pre-Chromium entrypoint for AppRun, desktop entries, updates, and tarballs.
+ exports.installLinuxLauncher = function installLinuxLauncher(appOutDir) {
+-  const launcher = path.join(appOutDir, "Paseo");
++  const launcher = path.join(appOutDir, "Star Desktop");
+   if (!fs.existsSync(`${launcher}.bin`)) {
+     fs.renameSync(launcher, `${launcher}.bin`);
+   }
