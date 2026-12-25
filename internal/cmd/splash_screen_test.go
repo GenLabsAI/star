@@ -89,15 +89,28 @@ func TestRendererOutputForwardsOtherEscapes(t *testing.T) {
 
 // A direct launch never had a launcher to inherit a screen from, so it keeps
 // stdout and takes the screen itself as it always did. Old launchers do not
-// set the variable, and the core must keep working with them.
+// set the variable, and the core must keep working with them. Both paths wrap
+// the output so bare line feeds become cursor-down moves.
 func TestRendererOutputUsesTheFilterOnlyForALauncherOwnedScreen(t *testing.T) {
 	t.Parallel()
 
-	require.IsType(t, os.Stdout, rendererOutput(nil))
-	require.IsType(t, os.Stdout, rendererOutput(&launcherHandshake{}))
-	require.IsType(t, os.Stdout, rendererOutput(&launcherHandshake{active: true}))
-	require.IsType(t, os.Stdout, rendererOutput(&launcherHandshake{altScreen: true}))
-	require.IsType(t, &launcherScreenWriter{}, rendererOutput(&launcherHandshake{active: true, altScreen: true}))
+	direct := rendererOutput(nil)
+	require.IsType(t, &newlineSafeWriter{}, direct)
+	require.IsType(t, os.Stdout, direct.(*newlineSafeWriter).out)
+
+	for _, h := range []*launcherHandshake{
+		{},
+		{active: true},
+		{altScreen: true},
+	} {
+		w := rendererOutput(h)
+		require.IsType(t, &newlineSafeWriter{}, w)
+		require.IsType(t, os.Stdout, w.(*newlineSafeWriter).out)
+	}
+
+	launcher := rendererOutput(&launcherHandshake{active: true, altScreen: true})
+	require.IsType(t, &newlineSafeWriter{}, launcher)
+	require.IsType(t, &launcherScreenWriter{}, launcher.(*newlineSafeWriter).out)
 }
 
 func TestLauncherHandshakeReadsTheScreenOwnership(t *testing.T) {

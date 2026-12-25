@@ -242,12 +242,20 @@ func (m *Chat) Draw(scr uv.Screen, area uv.Rectangle) {
 	}
 
 	rendered := m.list.Render()
-	// If we're in follow mode but the render revealed we're no longer at
-	// the bottom (e.g. streaming content grew an item), re-anchor and
-	// re-render so the view stays pinned to the end.
-	if m.follow && !m.list.AtBottom() {
+	// In follow mode the view stays pinned to the end. Re-anchor whenever
+	// the render moved the end: content growing past it (streaming), or
+	// shrinking away from it (an item removed, such as the prompt echo
+	// giving way to the stored prompt). Both leave the transcript lifted
+	// off the bottom until something else scrolls; the frame then shows a
+	// row twice, once where it was and once where it now is, until the next
+	// update repaints it. This is crush's rule, kept as-is: re-render only
+	// when ScrollToBottom actually moved the viewport.
+	if m.follow {
+		idx, line := m.list.ScrollPosition()
 		m.list.ScrollToBottom()
-		rendered = m.list.Render()
+		if newIdx, newLine := m.list.ScrollPosition(); newIdx != idx || newLine != line {
+			rendered = m.list.Render()
+		}
 	}
 	method, ok := scr.WidthMethod().(ansi.Method)
 	if !ok {
@@ -260,13 +268,13 @@ func (m *Chat) Draw(scr uv.Screen, area uv.Rectangle) {
 		case m.drawCache != nil &&
 			m.drawCache.rendered == rendered &&
 			m.drawCache.method == method:
-			drawCachedBuffer(scr, area, m.drawCache.buf)
+			drawCachedBuffer(scr, listArea, m.drawCache.buf)
 		case m.drawCandidate == rendered && m.drawCandidateMethod == method:
 			// Second sighting of the same output: decode it once and
 			// serve the following identical frames from the cache.
 			m.drawCache = newChatDrawCache(m.drawCache, rendered, method)
 			m.drawCandidate = ""
-			drawCachedBuffer(scr, area, m.drawCache.buf)
+			drawCachedBuffer(scr, listArea, m.drawCache.buf)
 		default:
 			// First sighting: the output may change on the next frame
 			// (streaming, spinners), so draw it directly and only
