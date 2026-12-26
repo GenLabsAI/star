@@ -79,20 +79,16 @@ entry. It will say one line telling you what it did, or why it could not:
 
 Read `%USERPROFILE%\bin\desktop.log` for the same details.
 
-## No Windows installer is published yet
+## Windows installer status
 
-There is no signed Windows installer for Star Desktop yet. The releases publish
-`star-windows-amd64.zip`, which holds `star.exe` and `star-core.exe` only. So
-`star` currently cannot fetch Star Desktop; it can only install an installer
-you already have.
+Releases up to `v0.1.253` publish `star-windows-amd64.zip`, which holds
+`star.exe` and `star-core.exe` only. The release workflow now builds the
+patched Electron app on Windows and uploads `Star-Desktop-Setup-<version>-x64.exe`.
+That asset first appears in the release after this workflow change. The build
+is unsigned by decision, so Windows SmartScreen can warn on first run.
 
-What is missing before a normal download exists:
-
-1. A release job that builds the patched Electron app on Windows and uploads
-   `Star-Desktop-Setup-<version>-x64.exe`. The app is the pinned upstream tree
-   plus `patches/`, so that job clones upstream, applies the patches and runs
-   `npm run build`.
-2. Code signing for that installer and the app. Today the build is unsigned.
+If the release has no Star Desktop installer, `star` reports that the latest
+release has no installer and keeps any app already installed.
 
 ## Use Star Desktop today (build it once)
 
@@ -108,10 +104,7 @@ git checkout 6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6
 Get-ChildItem "$starRepo\patches\00*.patch" | Sort-Object Name |
   ForEach-Object { git apply $_.FullName }
 npm ci
-npm run build:server
-npm run build:daemon-web-ui
-Set-Location packages\desktop
-npm run build
+npm run build:desktop -- --publish never --win --x64
 ```
 
 The installer lands in `packages\desktop\release`. Install it through `star`,

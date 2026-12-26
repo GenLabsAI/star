@@ -88,15 +88,17 @@ stays with the Star TUI.
 - A **Star install on disk**. The provider entry names the launcher by its
   absolute path, so it does not have to be on PATH; the app spawns that path
   directly. Install the launcher wherever you like and run it once.
-- The Star Desktop installer. Today the releases do not publish one, so a
-  clean install on Windows is described in
+- The Star Desktop installer. Releases up to `v0.1.253` do not publish one;
+  the release workflow now builds installers for Windows, macOS and Linux,
+  and they first appear in the next release. Until then, a clean install on
+  Windows is described in
   [docs/star-desktop-clean-install.md](../../docs/star-desktop-clean-install.md).
 
 ## Run the web UI by hand
 
 ```sh
-paseo daemon config set features.webUi.enabled true
-paseo daemon start
+stard daemon config set features.webUi.enabled true
+stard daemon start
 # http://localhost:6767/
 ```
 
@@ -116,10 +118,12 @@ without one, prompts come back with "agent is not configured".
 
 ## Releases
 
-Nothing here is built by this repo's pipeline yet: the releases publish `star`
-and `star-core` only. Star Desktop is built from the pinned upstream tree plus
-`patches/`. A Windows installer for it is what is still missing before `star`
-can fetch the app on its own; see
+Star Desktop is built from the pinned upstream tree plus `patches/`. The
+release workflow builds it on Windows, macOS and Linux and publishes
+`Star-Desktop-Setup-<version>-x64.exe`, `Star-Desktop-<version>-x64.dmg`,
+`Star-Desktop-<version>-arm64.dmg`, and `Star-Desktop-x86_64.AppImage` (plus
+`.deb`, `.rpm`, `.tar.gz` and the update metadata). Releases up to `v0.1.253`
+predate this job; those assets first appear in the next release. See
 [docs/star-desktop-clean-install.md](../../docs/star-desktop-clean-install.md).
 
 ## Troubleshooting
@@ -133,5 +137,5 @@ can fetch the app on its own; see
   shared state, so the command refuses to rewrite a file it cannot read.
   Fix or move the file, then run it again.
 - **The desktop app never appears.** Check `~/bin/desktop.log`. If it says the
-  latest release has no Star Desktop installer, that is true today: no
-  installer is published yet.
+  latest release has no Star Desktop installer, that release predates the
+  desktop build job; the next release includes the installers.
