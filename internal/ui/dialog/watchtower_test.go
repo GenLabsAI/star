@@ -2,6 +2,7 @@ package dialog
 
 import (
 	"image"
+	"strings"
 	"testing"
 	"time"
 
@@ -469,4 +470,27 @@ func TestWatchtowerEmptyStateAndLiveTick(t *testing.T) {
 	action := w.HandleMsg(watchtowerTickMsg{})
 	require.IsType(t, ActionCmd{}, action, "the animation tick keeps the screen live")
 	require.Greater(t, w.tickFrame, before)
+}
+
+func TestWatchtowerFailedCardShowsFullFailureReasonAtNarrowWidth(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	reason := "Cloud setup failed while preparing the project. The repository could not be cloned from GitHub."
+	w := newWatchtowerForTest()
+	w.SetSnapshot(watchtower.Snapshot{
+		SignedIn: true,
+		Machine:  "here",
+		At:       now,
+		Sessions: []watchtower.Session{{
+			ID: "cloud-long-fail", ThreadID: "thread-long-fail", Title: "Failed cloud agent",
+			Source: "cloud", Machine: "deca cloud", Model: "deca-2.6-mini",
+			State: watchtower.StateFailed, RunID: "run-long-fail", FailureReason: reason,
+			StartedAt: now.Add(-time.Hour), EndedAt: now.Add(-time.Minute), LastActivity: now.Add(-time.Minute),
+			Recent: []watchtower.Event{{At: now.Add(-time.Minute), Kind: "failure", Text: reason}},
+		}},
+	})
+	view := drawWatchtower(w, 54, 45)
+	for _, word := range strings.Fields(reason) {
+		require.Contains(t, view, strings.Trim(word, "."), "narrow card must show the full failure reason")
+	}
 }
