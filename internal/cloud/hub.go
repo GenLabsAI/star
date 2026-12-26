@@ -51,7 +51,9 @@ type HubThread struct {
 	Role        string `json:"role,omitempty"`
 }
 
-// HubRun is the run part of a state reply.
+// HubRun is the run part of a state reply. Local is true for a run on a
+// laptop; DeviceID names the laptop that started it and is the only one
+// the account lets control it (GenLabsAI/star#52).
 type HubRun struct {
 	ID        string `json:"id"`
 	ThreadID  string `json:"thread_id"`
@@ -60,6 +62,8 @@ type HubRun struct {
 	State     string `json:"state"`
 	StartedAt string `json:"started_at"`
 	EndedAt   string `json:"ended_at"`
+	DeviceID  string `json:"device_id,omitempty"`
+	Local     bool   `json:"local,omitempty"`
 }
 
 // HubQueuedPrompt is one prompt waiting behind the active run.

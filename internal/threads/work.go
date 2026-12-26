@@ -51,6 +51,8 @@ type Work struct {
 	LastHeartbeatAt string
 	LeaseExpiresAt  string
 	LeaseSeconds    int
+	DeviceID        string
+	Local           bool
 }
 
 // Active reports whether the run has not reached a terminal state, so a
@@ -165,6 +167,8 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 			LastHeartbeatAt: run.LastHeartbeatAt,
 			LeaseExpiresAt:  run.LeaseExpiresAt,
 			LeaseSeconds:    run.LeaseSeconds,
+			DeviceID:        run.DeviceID,
+			Local:           run.Local,
 		})
 	}
 	// Team sessions appear beside the account's own sessions, marked
@@ -259,6 +263,8 @@ func (r *Recorder) ActiveRun(ctx context.Context, threadID string) (Work, bool, 
 		LastHeartbeatAt: newest.LastHeartbeatAt,
 		LeaseExpiresAt:  newest.LeaseExpiresAt,
 		LeaseSeconds:    newest.LeaseSeconds,
+		DeviceID:        newest.DeviceID,
+		Local:           newest.Local,
 	}
 	return work, work.Active(), nil
 }

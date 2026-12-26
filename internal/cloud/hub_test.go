@@ -201,3 +201,22 @@ func TestParseHubQuestionShapes(t *testing.T) {
 	require.Equal(t, "Allow write?", wrapped.Prompt)
 	require.True(t, strings.EqualFold(wrapped.Options[0].Label, "Yes"))
 }
+
+// A local run carries its device id and local flag in the hub state, so the
+// chat view can show control as read-only on every other device.
+func TestHubStateLocalRunFields(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/deca/v1/threads/t-local/state", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"thread_id":"t-local","run_id":"r-local","state":"running","run_state":"running","live":true,"run":{"id":"r-local","thread_id":"t-local","state":"running","local":true,"device_id":"laptop-device-1"}}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := NewClient(srv.URL, "test-key", "")
+
+	state, err := c.HubThreadState(context.Background(), "t-local")
+	require.NoError(t, err)
+	require.NotNil(t, state.Run)
+	require.True(t, state.Run.Local)
+	require.Equal(t, "laptop-device-1", state.Run.DeviceID)
+}
