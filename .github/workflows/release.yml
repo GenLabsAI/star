@@ -165,6 +165,11 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
+      # Windows runners default to core.autocrlf=true, which would turn the
+      # .patch files into CRLF before git apply reads them.
+      - name: Keep LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -174,21 +179,22 @@ jobs:
       - name: Clone pinned upstream and apply patches
         shell: bash
         run: |
+          patches_dir="$PWD/patches"
           git clone https://github.com/getpaseo/paseo.git "$RUNNER_TEMP/paseo"
           cd "$RUNNER_TEMP/paseo"
           git checkout 6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6
-          for p in "$GITHUB_WORKSPACE"/patches/00*.patch; do git apply "$p"; done
-      - name: Set desktop package version
-        shell: bash
-        run: |
-          cd "$RUNNER_TEMP/paseo"
-          node -e 'const fs=require("fs");const p="packages/desktop/package.json";const j=JSON.parse(fs.readFileSync(p,"utf8"));j.version=process.argv[1].replace(/^v/,"");fs.writeFileSync(p,JSON.stringify(j,null,2)+"\n")' "$VERSION"
+          for p in "$patches_dir"/00*.patch; do git apply "$p"; done
       - name: Install Linux packaging tools
         if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y rpm
       - name: Install JS dependencies
         shell: bash
         run: cd "$RUNNER_TEMP/paseo" && npm ci
+      - name: Set desktop package version
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/paseo"
+          node -e 'const fs=require("fs");const p="packages/desktop/package.json";const j=JSON.parse(fs.readFileSync(p,"utf8"));j.version=process.argv[1].replace(/^v/,"");fs.writeFileSync(p,JSON.stringify(j,null,2)+"\n")' "$VERSION"
       - name: Build Star Desktop
         shell: bash
         env:
