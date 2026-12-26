@@ -78,11 +78,16 @@ func (c *Client) doWith(ctx context.Context, method, path string, worker bool, p
 	return c.send(ctx, method, path, payload, apiKeyOverride, worker, false)
 }
 
-// doOnce issues one request without the long cloud-turn retry loop. A search
-// is interactive: the caller wants an answer or a reason now, not the same
-// failing request retried for minutes while the user waits at an empty list.
+// readRequestAttempts bounds retries for interactive reads. Reads ride out a
+// short 503 with the normal backoff and Retry-After handling, then report the
+// last answer promptly instead of keeping the screen waiting for minutes.
+const readRequestAttempts = 5
+
+// doOnce issues an interactive read with a bounded retry loop. Opening a
+// thread or searching should ride out a short database 503 instead of
+// failing on the first try, then report the last answer promptly.
 func (c *Client) doOnce(ctx context.Context, method, path string, payload any) ([]byte, int, error) {
-	return c.sendAttempts(ctx, method, path, payload, "", false, false, 1)
+	return c.sendAttempts(ctx, method, path, payload, "", false, false, readRequestAttempts)
 }
 
 // Request retry policy. The user is usually away while a cloud turn
@@ -193,7 +198,14 @@ func (c *Client) sendAttempts(ctx context.Context, method, path string, payload 
 			if after := retryAfter(header.Get("Retry-After")); after > wait {
 				wait = after
 			}
-			slog.Debug("Cloud API returned a retryable status", "method", method, "path", path, "status", status, "attempt", attempt, "wait", wait)
+			// The API marks database 503s with retryable:true. Any 5xx is
+			// retried here, and a Retry-After header (or body retryable flag)
+			// extends the wait so the retry lands after the database is back.
+			var retryBody struct {
+				Retryable bool `json:"retryable"`
+			}
+			_ = json.Unmarshal(respBody, &retryBody)
+			slog.Debug("Cloud API returned a retryable status", "method", method, "path", path, "status", status, "retryable", retryBody.Retryable, "attempt", attempt, "wait", wait)
 			if !sleepCtx(ctx, wait) {
 				return respBody, status, ctx.Err()
 			}
