@@ -362,6 +362,21 @@ func (m *UI) hubNotice(text string, kind util.InfoType) tea.Cmd {
 	return nil
 }
 
+// hubDenyNotice explains a refused prompt, answer or stop. A local run on
+// another device already shows its one persistent Local line, so a refused
+// action only raises the warning toast instead of repeating the line as a
+// Cloud notice.
+func (m *UI) hubDenyNotice(threadID string) tea.Cmd {
+	if m.hubLocalReadOnly != nil && m.hubLocalReadOnly[threadID] != "" {
+		msg := util.InfoMsg{Type: util.InfoTypeWarn, Msg: m.hubLocalReadOnly[threadID], TTL: 20 * time.Second}
+		if m.status != nil {
+			return m.status.Show(msg)
+		}
+		return nil
+	}
+	return m.hubNotice(m.hubPermissionMessage(threadID), util.InfoTypeWarn)
+}
+
 // hubLocalNotice adds one plain persistent line that says a local run
 // belongs to another device, plus a status toast when a status bar is
 // attached. It is safe on a UI without a workspace or a styled chat.
@@ -699,7 +714,7 @@ func (m *UI) handleHubSubmit(sessionID, threadID, content string, attachments []
 		return util.ReportInfo(refusal)
 	}
 	if !m.hubCanPrompt(threadID) {
-		return m.hubNotice(m.hubPermissionMessage(threadID), util.InfoTypeWarn)
+		return m.hubDenyNotice(threadID)
 	}
 	if len(attachments) > 0 {
 		return util.ReportWarn("Cloud threads sent through the hub take text prompts only; remove the attachments and send again.")
@@ -727,7 +742,7 @@ func (m *UI) answerHubQuestion(sessionID, threadID, runID string, q *cloud.HubQu
 		return util.ReportInfo(refusal)
 	}
 	if !m.hubCanPrompt(threadID) {
-		return m.hubNotice(m.hubPermissionMessage(threadID), util.InfoTypeWarn)
+		return m.hubDenyNotice(threadID)
 	}
 	ws := m.hubCloud()
 	if ws == nil {
@@ -771,7 +786,7 @@ func (m *UI) hubCancelCmd(sessionID, threadID string) tea.Cmd {
 		return util.ReportInfo(refusal)
 	}
 	if !m.hubCanPrompt(threadID) {
-		return m.hubNotice(m.hubPermissionMessage(threadID), util.InfoTypeWarn)
+		return m.hubDenyNotice(threadID)
 	}
 	ws := m.hubCloud()
 	if ws == nil {
