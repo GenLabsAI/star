@@ -57,9 +57,13 @@ func NewClient(baseURL, userToken, workerToken string) *Client {
 // WithDeviceID returns a copy of the client that sends the device header
 // on hub control calls. Cloud runs do not set a device id.
 func (c *Client) WithDeviceID(deviceID string) *Client {
-	clone := *c
-	clone.deviceID = strings.TrimSpace(deviceID)
-	return &clone
+	return &Client{
+		baseURL:    c.baseURL,
+		httpClient: c.httpClient,
+		userToken:  c.userToken,
+		workerTok:  c.workerTok,
+		deviceID:   strings.TrimSpace(deviceID),
+	}
 }
 
 // do issues a request. apiKeyOverride, when non-empty, is used as the

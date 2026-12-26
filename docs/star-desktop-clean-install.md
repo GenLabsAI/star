@@ -59,16 +59,13 @@ Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Paseo" -Recurse 
 Remove-Item $old -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\sh.paseo.desktop" -Recurse -Force -ErrorAction SilentlyContinue
 
-# 4. Install the latest star (launcher + core) and let it install the desktop app.
-$star = Join-Path $env:USERPROFILE "bin"
-New-Item -ItemType Directory -Force -Path $star | Out-Null
-$tag = (Invoke-RestMethod "https://api.github.com/repos/GenLabsAI/star/releases/latest").tag_name
-Invoke-WebRequest "https://github.com/GenLabsAI/star/releases/download/$tag/star-windows-amd64.zip" -OutFile "$star\star.zip"
-Expand-Archive "$star\star.zip" -DestinationPath $star -Force
-Remove-Item "$star\star.zip"
-if (($env:Path -split ';') -notcontains $star) { $env:Path += ";$star" }
-star
+# 4. Install the latest star (launcher + core) into %USERPROFILE%\bin and
+#    add that folder to the user PATH.
+Invoke-WebRequest "https://raw.githubusercontent.com/GenLabsAI/star/main/star-install.ps1" -OutFile "$env:TEMP\star-install.ps1"
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\star-install.ps1"
 ```
+
+Open a **new** terminal so it picks up the PATH entry, then run `star`.
 
 `star` removes the old app on its own too, and writes a `Star Desktop.lnk`
 entry. It will say one line telling you what it did, or why it could not:

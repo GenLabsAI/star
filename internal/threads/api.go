@@ -334,53 +334,88 @@ func (c *Client) allowedWithRunToken(method, path string) bool {
 	return false
 }
 
+func threadRequestRetryable(method, path string) bool {
+	// A read can always be repeated. Creating a thread is repeated too: a
+	// 5xx from the account API means the row was not committed, and the
+	// next call creates it instead of losing the thread for the session.
+	return method == http.MethodGet || (method == http.MethodPost && path == threadsRoute)
+}
+
+func sleepBeforeRetry(ctx context.Context, attempt int) bool {
+	delay := time.Duration(attempt) * 150 * time.Millisecond
+	t := time.NewTimer(delay)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, payload any) ([]byte, int, error) {
 	if !c.allowedWithRunToken(method, path) {
 		return nil, 0, fmt.Errorf("A cloud run token is only valid for its own thread's events and runs, not %s %s", method, path)
 	}
-	var body io.Reader
+	var payloadData []byte
 	if payload != nil {
 		data, err := json.Marshal(payload)
 		if err != nil {
 			return nil, 0, fmt.Errorf("Failed to encode the thread request: %w", err)
 		}
-		body = bytes.NewReader(data)
+		payloadData = data
 	}
 	target := c.baseURL + path
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, method, target, body)
-	if err != nil {
-		return nil, 0, fmt.Errorf("Failed to build the thread request: %w", err)
-	}
-	if payload != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if c.sessionID != "" {
-		req.AddCookie(&http.Cookie{Name: "sessionid", Value: c.sessionID})
-	}
-	switch {
-	case c.runToken != "":
-		req.Header.Set("Authorization", "Bearer "+c.runToken)
-	case c.apiKey != "":
-		req.Header.Set("Authorization", "Bearer "+c.apiKey)
-	}
-	req.Header.Set("User-Agent", "star-threads")
-	if c.deviceID != "" {
-		req.Header.Set(DeviceHeader, c.deviceID)
-	}
+	retryable := threadRequestRetryable(method, path)
+	for attempt := 1; ; attempt++ {
+		var body io.Reader
+		if payloadData != nil {
+			body = bytes.NewReader(payloadData)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, target, body)
+		if err != nil {
+			return nil, 0, fmt.Errorf("Failed to build the thread request: %w", err)
+		}
+		if payloadData != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if c.sessionID != "" {
+			req.AddCookie(&http.Cookie{Name: "sessionid", Value: c.sessionID})
+		}
+		switch {
+		case c.runToken != "":
+			req.Header.Set("Authorization", "Bearer "+c.runToken)
+		case c.apiKey != "":
+			req.Header.Set("Authorization", "Bearer "+c.apiKey)
+		}
+		req.Header.Set("User-Agent", "star-threads")
+		if c.deviceID != "" {
+			req.Header.Set(DeviceHeader, c.deviceID)
+		}
 
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, 0, fmt.Errorf("Thread request failed: %w", err)
+		resp, err := c.http.Do(req)
+		if err != nil {
+			if retryable && attempt < 3 && ctx.Err() == nil && sleepBeforeRetry(ctx, attempt) {
+				continue
+			}
+			return nil, 0, fmt.Errorf("Thread request failed: %w", err)
+		}
+		data, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+		_ = resp.Body.Close()
+		if readErr != nil {
+			if retryable && attempt < 3 && ctx.Err() == nil && sleepBeforeRetry(ctx, attempt) {
+				continue
+			}
+			return nil, resp.StatusCode, fmt.Errorf("Failed to read the thread response: %w", readErr)
+		}
+		if retryable && attempt < 3 && (resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests) && sleepBeforeRetry(ctx, attempt) {
+			continue
+		}
+		return data, resp.StatusCode, nil
 	}
-	defer resp.Body.Close()
-	data, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-	if readErr != nil {
-		return nil, resp.StatusCode, fmt.Errorf("Failed to read the thread response: %w", readErr)
-	}
-	return data, resp.StatusCode, nil
 }
 
 // CreateThread makes a new thread for the signed-in user.

@@ -1,0 +1,27 @@
+
+> @getpaseo/app@0.20.2 test
+> vitest run src/teams/star-teams.test.ts
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.7 [39m[90m/workspace/chats/19dce75047f6e8634be9a5a7/.desktop-build/paseo/packages/app[39m
+
+[90mstderr[2m | src/teams/star-teams.test.ts
+[22m[39m[DraftStore] Attachment garbage collection failed Error: IndexedDB is unavailable in this runtime.
+    at ensureIndexedDb [90m(/workspace/chats/19dce75047f6e8634be9a5a7/.desktop-build/paseo/packages/app/[39msrc/attachments/web/indexeddb-attachment-store.ts:27:11[90m)[39m
+    at [90m/workspace/chats/19dce75047f6e8634be9a5a7/.desktop-build/paseo/packages/app/[39msrc/attachments/web/indexeddb-attachment-store.ts:34:21
+    at new Promise (<anonymous>)
+    at openAttachmentDb [90m(/workspace/chats/19dce75047f6e8634be9a5a7/.desktop-build/paseo/packages/app/[39msrc/attachments/web/indexeddb-attachment-store.ts:33:10[90m)[39m
+    at Object.garbageCollect [90m(/workspace/chats/19dce75047f6e8634be9a5a7/.desktop-build/paseo/packages/app/[39msrc/attachments/web/indexeddb-attachment-store.ts:202:24[90m)[39m
+    at [90m/workspace/chats/19dce75047f6e8634be9a5a7/.desktop-build/paseo/packages/app/[39msrc/attachments/service.ts:322:17
+[90m    at processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+
+(node:4078) [DEP0151] DeprecationWarning: Package /workspace/chats/19dce75047f6e8634be9a5a7/.desktop-build/paseo/node_modules/react-native-worklets/ has a "main" field set to "./lib/module/index", excluding the full filename and extension to the resolved file at "lib/module/index.js", imported from /workspace/chats/19dce75047f6e8634be9a5a7/.desktop-build/paseo/node_modules/react-native-reanimated/lib/module/initializers.js.
+ Automatic extension resolution of the "main" field is deprecated for ES modules.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ [32m✓[39m [30m[42m unit [49m[39m src/teams/star-teams.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m10 passed[39m[22m[90m (10)[39m
+[2m   Start at [22m 02:58:04
+[2m   Duration [22m 37.72s[2m (transform 30.14s, setup 74ms, import 37.42s, tests 7ms, environment 1ms)[22m
+

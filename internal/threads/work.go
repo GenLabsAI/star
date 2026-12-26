@@ -51,6 +51,8 @@ type Work struct {
 	LastHeartbeatAt string
 	LeaseExpiresAt  string
 	LeaseSeconds    int
+	DeviceID        string
+	Local           bool
 }
 
 // Active reports whether the run has not reached a terminal state, so a
@@ -165,6 +167,8 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 			LastHeartbeatAt: run.LastHeartbeatAt,
 			LeaseExpiresAt:  run.LeaseExpiresAt,
 			LeaseSeconds:    run.LeaseSeconds,
+			DeviceID:        run.DeviceID,
+			Local:           run.Local,
 		})
 	}
 	// Team sessions appear beside the account's own sessions, marked
@@ -259,6 +263,8 @@ func (r *Recorder) ActiveRun(ctx context.Context, threadID string) (Work, bool, 
 		LastHeartbeatAt: newest.LastHeartbeatAt,
 		LeaseExpiresAt:  newest.LeaseExpiresAt,
 		LeaseSeconds:    newest.LeaseSeconds,
+		DeviceID:        newest.DeviceID,
+		Local:           newest.Local,
 	}
 	return work, work.Active(), nil
 }
@@ -411,6 +417,15 @@ func (r *Recorder) ImportThread(ctx context.Context, msgs MessageStore, sessionI
 			for i, part := range parts {
 				if text, ok := part.(message.TextContent); ok {
 					parts[i] = message.TextContent{Text: cloud.UserPromptFromWire(text.Text)}
+				}
+			}
+		}
+		if role == string(message.Assistant) {
+			// Raw cloud-machine errors are stored as assistant text. Show
+			// the plain sentence instead of a stack of HTTP detail.
+			for i, part := range parts {
+				if text, ok := part.(message.TextContent); ok {
+					parts[i] = message.TextContent{Text: cloud.NormalizeAgentText(text.Text)}
 				}
 			}
 		}

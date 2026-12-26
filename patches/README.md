@@ -44,14 +44,17 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0016-cli-help-branding.patch` | `stard --help` says Star Desktop CLI; onboarding, pairing and hub commands hidden from help |
 | `0017-empty-state-wording.patch` | Empty workspace cards say Setup Star and Open a Star session |
 | `0018-scheme-classification.patch` | Link classification uses `STAR_LINK_SCHEME` everywhere |
-| `0019-windows-install-identity.patch` | The Windows installer's Start Menu name, uninstall name, publisher and link location are pinned to Star Desktop, so no default and no old entry can put Paseo in the menu |
+| `0019-windows-install-identity.patch` | The Windows installer's Start Menu name, uninstall name, publisher (through `win.signtoolOptions`), link location and stale Paseo entry cleanup are pinned to Star Desktop, so no default and no old entry can put Paseo in the menu |
 | `0020-exact-fork.patch` | Fork in a new tab is an exact copy for Star: the app asks the daemon, the daemon calls Star's ACP `session/fork` and opens the copy; other providers keep the summarised draft |
-| `0021-star-teams.patch` | Star Desktop teams: list teams, create a team, open a team's projects and threads, open a team thread in a chat view with team name and role, read-only viewer note, create and accept invite links with Copy, team sessions marked with the team name in History, plain 403 messages, using the same `/deca/v1` account routes as the terminal client |
+| `0021-star-teams.patch` | Star Desktop teams: list teams, open a team's projects and threads, open a team thread in a chat view with team name and role, read-only viewer note, team sessions marked with the team name in History, plain 403 messages, using the same `/deca/v1` account routes as the terminal client; all team management stays on the website |
 | `0022-unify-thread-list-daemon.patch` | One account thread list for Star Desktop and the web app: the daemon owns the GenlabsAPI call (`threads` action), both clients read fixed sections (`Your threads`, `Shared with you`, `Team threads`) in one order with shared state words, and the Desktop-only IPC bridge is removed |
 | `0023-session-search.patch` | History search also matches Star's message text: the desktop main process runs `star session search <words> --all --json`, and hits show the time, the session title and one line around the match; a hit the app already imported opens that thread, any other hit opens `star session show --json` read-only |
 | `0024-watchtower-screen.patch` | Watchtower screen in Star Desktop: a sidebar row and canvas of live session cards by state (light and dark), a waiting question on the card with inline answer on expand, pan beyond one screen, and opening a session in the normal chat view; the daemon relays `star watchtower --json --watch` and attaches local agent ids |
 | `0025-star-web-genlabs-host.patch` | Star web host transport: the Paseo app talks to GenLabs API instead of a local daemon (Deca sign-in, account threads as Paseo agents, wake on open and prompt, SSE thread stream, prompt, answer, cancel, idle/stop-time labels and banner), plus `npm run build:star-web` for a static browser build; the normal Paseo UI is reused unchanged, Watchtower is untouched |
-| `0027-unsigned-release-build.patch` | Turn off macOS signing and notarization in `electron-builder.yml` (`identity: null`, `notarize: false`) so release jobs need no Apple secrets; releases are unsigned by decision |
+| `0026-star-local-run-readonly.patch` | Star Desktop shows a local run started on another device as read-only: reads `local` and `device_id` on thread runs, hides prompt and answer controls, and shows the one-line local read-only notice instead of the team permission notice |
+| `0027-new-user-copy.patch` | Plain first-day text on Star Desktop and Star web: raw 402 credit errors, setup failures and network errors become one sentence; no-credit text names the credits page; empty thread/team wording matches the terminal; Failed and Stopped status words match the website |
+| `0028-desktop-executable-names.patch` | The packaged-app smoke helper looks for `Star Desktop`, not `Paseo`, and its Linux check expects `star-desktop.desktop` |
+| `0029-unsigned-release-build.patch` | Turn off macOS signing and notarization in `electron-builder.yml` (`identity: null`, `notarize: false`) so release jobs need no Apple secrets; releases are unsigned by decision |
 
 
 ## Kept on purpose
@@ -76,4 +79,4 @@ Still needed before a release:
   envelope, the `sessionid` cookie behavior on `genlabs.dev/star`, and the Deca
   auth redirect allowlist for the public `/star` page. Local stand-in tests
   cover the request/response flow.
-- Signing: none, by decision. Patch `0027` disables the macOS signing and notarization hooks, so the release build needs no Apple secrets.
+- Signing: none, by decision. Patch `0029` disables the macOS signing and notarization hooks, so the release build needs no Apple secrets.

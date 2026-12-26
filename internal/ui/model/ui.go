@@ -39,6 +39,7 @@ import (
 	"github.com/charmbracelet/crush/internal/app"
 	"github.com/charmbracelet/crush/internal/attention"
 	"github.com/charmbracelet/crush/internal/clipboard"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
@@ -454,6 +455,7 @@ type UI struct {
 	hubThreads        map[string]string
 	hubRoles          map[string]string
 	hubBlocked        map[string]string
+	hubLocalReadOnly  map[string]string
 	hubLastState      map[string]string
 	hubActionSeq      map[string]int64
 	hubStream         hubStreamState
@@ -882,6 +884,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		hubThreads:          make(map[string]string),
 		hubRoles:            make(map[string]string),
 		hubBlocked:          make(map[string]string),
+		hubLocalReadOnly:    make(map[string]string),
 		hubLastState:        make(map[string]string),
 		hubActionSeq:        make(map[string]int64),
 	}
@@ -1583,7 +1586,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, util.ReportError(msg.err))
 	case hubOpenedMsg:
 		if msg.err != nil {
-			cmds = append(cmds, util.ReportError(fmt.Errorf("Could not open the cloud thread: %w", msg.err)))
+			if plain := cloud.PlainError(msg.err); plain != msg.err.Error() {
+				cmds = append(cmds, util.ReportError(fmt.Errorf("%s", plain)))
+			} else {
+				cmds = append(cmds, util.ReportError(fmt.Errorf("Could not open the cloud thread: %w", msg.err)))
+			}
 			break
 		}
 		m.hubThreads[msg.sessionID] = msg.threadID
@@ -1601,7 +1608,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 			if msg.sessionID == m.currentSessionID() {
-				cmds = append(cmds, util.ReportError(fmt.Errorf("Could not read the cloud thread state: %w", msg.err)))
+				if plain := cloud.PlainError(msg.err); plain != msg.err.Error() {
+					cmds = append(cmds, util.ReportError(fmt.Errorf("%s", plain)))
+				} else {
+					cmds = append(cmds, util.ReportError(fmt.Errorf("Could not read the cloud thread state: %w", msg.err)))
+				}
 			}
 			break
 		}
@@ -1609,6 +1620,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.applyHubState(msg.sessionID, msg.threadID, msg.state)...)
 		} else {
 			m.noteHubRole(msg.threadID, msg.state.Role)
+			m.noteHubLocalRun(msg.threadID, msg.state)
 		}
 	case hubStreamMsg:
 		cmds = append(cmds, m.handleHubStreamMsg(msg)...)
@@ -3424,34 +3436,6 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.dialog.CloseDialog(dialog.CommandsID)
 		cmds = append(cmds, m.openTeams())
 
-	case dialog.ActionOpenTeamProject:
-		m.dialog.CloseDialog(dialog.TeamsID)
-		cmds = append(cmds, m.openTeamProject(msg.TeamID, msg.TeamName, msg.ProjectKey))
-
-	case dialog.ActionCreateTeamInvite:
-		if len(msg.Arguments) > 0 && msg.Args == nil {
-			m.dialog.CloseFrontDialog()
-			title := "Invite by email"
-			if name := strings.TrimSpace(msg.TeamName); name != "" {
-				title = "Invite to " + name
-			}
-			m.dialog.OpenDialog(dialog.NewArguments(
-				m.com,
-				title,
-				m.com.Styles.Dialog.Arguments.InputLabelBlurred.Render("Only the signed-in account with this verified email can join. The link works once."),
-				msg.Arguments,
-				msg,
-			))
-			break
-		}
-		email := strings.TrimSpace(msg.Args["email"])
-		role := strings.TrimSpace(msg.Args["role"])
-		if role == "" {
-			role = threads.RoleMember
-		}
-		m.dialog.CloseFrontDialog()
-		cmds = append(cmds, m.createTeamInviteCmd(msg.TeamID, email, role))
-
 	case dialog.ActionOpenTeamThread:
 		if len(msg.Arguments) > 0 && msg.Args == nil {
 			m.dialog.CloseFrontDialog()
@@ -3467,22 +3451,6 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		threadID := strings.TrimSpace(msg.Args["thread"])
 		m.dialog.CloseFrontDialog()
 		cmds = append(cmds, m.openTeamThreadByID(threadID))
-
-	case dialog.ActionAcceptTeamInvite:
-		if len(msg.Arguments) > 0 && msg.Args == nil {
-			m.dialog.CloseFrontDialog()
-			m.dialog.OpenDialog(dialog.NewArguments(
-				m.com,
-				"Accept Team Invite",
-				m.com.Styles.Dialog.Arguments.InputLabelBlurred.Render("Join a team with an invite link or token. A link works once."),
-				msg.Arguments,
-				msg,
-			))
-			break
-		}
-		link := strings.TrimSpace(msg.Args["link"])
-		m.dialog.CloseFrontDialog()
-		cmds = append(cmds, m.acceptTeamInviteCmd(link))
 
 	case dialog.ActionSearchJumpToMessage:
 		m.dialog.CloseDialog(dialog.SearchID)

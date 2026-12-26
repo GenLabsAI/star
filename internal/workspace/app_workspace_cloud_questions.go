@@ -99,7 +99,7 @@ func (w *AppWorkspace) startCloudQuestionWatch(sessionID, threadID, runID string
 	if client == nil {
 		return nil
 	}
-	if id := w.localThreadDeviceID(threadID); id != "" {
+	if id := w.LocalDeviceID(); id != "" {
 		client = client.WithDeviceID(id)
 	}
 	w.cloudQuestionMu.Lock()

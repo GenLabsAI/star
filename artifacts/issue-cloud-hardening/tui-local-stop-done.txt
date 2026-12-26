@@ -1,0 +1,44 @@
+                                                                                                                                            
+   [orb] setup FAILED: Cloning into '/home/decaagent/work/star'... fatal: unable to access                  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   'https://github.com/genlabsai/star/': Failed to connect to github.com port 443 after 7 ms: Could not     ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   connect to server                                                                                        de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱   
+   [cloud agent error: HTTPError: 402 Client Error: Payment Required for url:                               ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱   
+   https://api.genlabs.dev/deca/v1/chat/completions]                                                        ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   ◇ claude-sonnet-4-5 in 0s • 01:31 ────────────────────────────────────────────────────────────────────                                   
+                                                                                                            Probe cloud team 28111          
+ │ Cloud hardening probe stop                                                                               Star Live Test 105 · owner ·…   
+                                                                                                                                            
+   Cloud: Cloud action: prompt by help@genlabs.dev.                                                         master                          
+                                                                                                            ~/work                          
+   Cloud: Cloud action: prompt by help@genlabs.dev.                                                                                         
+                                                                                                            ◇ Local Mock via Local Mock     
+   Cloud: Cloud action: prompt by help@genlabs.dev.                                                           0% (0) $0.00                  
+                                                                                                                                            
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Processing...                                                                                                                          
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ OKAY!  Cloud action: prompt by help@genlabs.dev.                                                    CLOUD

@@ -1,29 +1,26 @@
 ---
 title: Getting Started
 summary: Go from zero to your first prompt in about two minutes.
-description: Install Crush, choose a model, send your first prompt, and connect your own provider in about two minutes.
+description: Install Star, choose a model, send your first prompt, and connect your own provider in about two minutes.
 tags: getting-started, setup, models, providers, terminal
 ---
 
-Install [Crush](/installation) first, any method you like, then come back here :D
+Install [Star](/installation) first, then run `star` from a new terminal.
 
 ## 1. Pick a model
 
-Run `crush` and the model picker shows up on first launch. The quickest way
-to get started is to choose a [Hyper][hyper] model from the little model
-picker. Follow the steps to authenticate and you're ready to go. You can also
-press <kbd>ctrl+l</kbd> any time to bring the picker back.
+Run `star` and the model picker shows up on the first launch when no provider
+is ready. Choose a provider and follow the steps to sign in or paste its API
+key. You can press <kbd>ctrl+l</kbd> any time to bring the picker back.
 
-![The first-run model picker](/img/crush/firsttime-model-select.png)
+![The first-run model picker](/img/firsttime-model-select.png)
 
-[Hyper](https://hyper.charm.land), from Charm, is the official model provider for Crush. It’s
-built on open-weight models and is optimized for Crush, with an emphasis on
-high-quality inference. There are subscription and prepaid options, including
-zero data retention (ZDR). It's also GDPR compliant!
+Star works with many providers, including Hyper, Anthropic, OpenAI, Gemini and
+OpenRouter. Keys already present in your environment are detected
+automatically, so you may not be asked to paste one.
 
-[More on Hyper](https://hyper.charm.land).
-
-[![Charm Hyper](https://github.com/user-attachments/assets/50875289-7992-454d-9f14-9f790413fb5e)](https://hyper.charm.land)
+If the current folder has not been initialized, Star also asks whether to
+initialize the project and write its context file.
 
 ## 2. Say hello
 
@@ -31,9 +28,9 @@ Type a prompt and hit <kbd>enter</kbd>. At the bottom of the screen is your
 prompt box — and if you'd rather write a longer message in your editor of
 choice, <kbd>ctrl+o</kbd> opens it in `$EDITOR`.
 
-![Crush doing its thing](/img/crush/main-page.png)
+![Star doing its thing](/img/main-page.png)
 
-Let's have Crush build something. A small CLI that uses
+Let's have Star build something. A small CLI that uses
 [Lip Gloss](http://github.com/charmbracelet/lipgloss) and gives you random
 facts about pigeons:
 
@@ -56,39 +53,34 @@ refused. Sysadmin and yeehaw mode skip the block list.
 
 ### Queue it up
 
-Crush busy? No problem — write out your message and hit <kbd>enter</kbd> and
-it goes into a queue, sent to Crush whenever it becomes free next:
+Star busy? No problem — write out your message and hit <kbd>enter</kbd> and
+it goes into a queue, sent to Star whenever it becomes free next:
 
 ```md
 Can you make sure you use some gorgeous #0BC161 in the CLI?
 It matches the plumage of some pigeons :)
 ```
 
-![Queued messages](/img/crush/queued.png)
+![Queued messages](/img/queued.png)
 
 ## Bring your own provider
-
-Not a Hyper person? No problem. You can also use Crush with many other
-providers such as Anthropic, OpenAI, Gemini, OpenRouter and so on:
 
 1. Press <kbd>ctrl+l</kbd> to open the model picker.
 2. Choose the provider of your choice.
 3. Paste your API key.
 
-Crush also automatically detects [provider API keys](/providers) from your
-environment, so you have something like for your fav provider you won't be
-asked to paste it:
+You can also set the key in your config, for example:
 
 <code-group>
 
 ```bash title="crushrc"
-export HYPER_API_KEY="sk-hyper-xxxxxxxxxxxxxxxxxxxxxxxx"
+export ANTHROPIC_API_KEY="sk-ant-..."
 ```
 
 ```json title="crush.json"
 {
   "env": {
-    "HYPER_API_KEY": "sk-hyper-xxxxxxxxxxxxxxxxxxxxxxxx"
+    "ANTHROPIC_API_KEY": "sk-ant-..."
   }
 }
 ```
@@ -96,4 +88,12 @@ export HYPER_API_KEY="sk-hyper-xxxxxxxxxxxxxxxxxxxxxxxx"
 </code-group>
 
 See [Providers](/providers) for the full story, including
-[local models](/providers/local).
+[local models](/providers/local) and [custom providers](/providers/custom).
+
+## Star Desktop
+
+On first run Star also wires itself into Star Desktop and tries to install
+Star Desktop in the background. Existing releases publish only `star` and
+`star-core`, so there is no Star Desktop installer to download yet. To remove
+an old app and install Star Desktop today, follow
+[Star Desktop: start clean on Windows](/star-desktop-clean-install).

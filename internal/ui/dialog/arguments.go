@@ -245,12 +245,6 @@ func (a *Arguments) HandleMsg(msg tea.Msg) Action {
 					action.Args = args
 					action.Instructions = args[CompactInstructionsArg]
 					return action
-				case ActionAcceptTeamInvite:
-					action.Args = args
-					return action
-				case ActionCreateTeamInvite:
-					action.Args = args
-					return action
 				case ActionOpenTeamThread:
 					action.Args = args
 					return action

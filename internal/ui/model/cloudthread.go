@@ -41,6 +41,7 @@ type cloudThreadWorkspace interface {
 	CloudThreadFinish(sessionID, state, errText string)
 	CloudThreadSnapshot(ctx context.Context, threadID string, events int) (threads.Snapshot, error)
 	CloudThreadStream(threadID, runID string) *cloud.HubStream
+	LocalDeviceID() string
 }
 
 func (m *UI) hubCloud() cloudThreadWorkspace {
@@ -258,6 +259,25 @@ func hubThreadActionText(ev threads.Event) string {
 	if text == "" {
 		text = "action"
 	}
+	switch strings.ToLower(text) {
+	case "run_failed":
+		return cloud.RunFailedMessage
+	case "run_stopped", "run_cancelled", "run_canceled", "stopped", "cancelled", "canceled":
+		return cloud.RunStoppedMessage
+	case "run_started", "run_created", "run_queued":
+		return "The cloud run started."
+	}
+	if strings.EqualFold(actor, "cloud-runner") || strings.EqualFold(actor, "system") {
+		actor = ""
+	}
+	text = strings.ReplaceAll(text, "_", " ")
+	switch strings.ToLower(text) {
+	case "prompt":
+		if actor != "" {
+			return fmt.Sprintf("Prompt sent by %s.", actor)
+		}
+		return "Prompt sent."
+	}
 	if actor != "" {
 		return fmt.Sprintf("Cloud action: %s by %s.", text, actor)
 	}
@@ -361,6 +381,42 @@ func (m *UI) hubNotice(text string, kind util.InfoType) tea.Cmd {
 	return nil
 }
 
+// hubDenyNotice explains a refused prompt, answer or stop. A local run on
+// another device already shows its one persistent Local line, so a refused
+// action only raises the warning toast instead of repeating the line as a
+// Cloud notice.
+func (m *UI) hubDenyNotice(threadID string) tea.Cmd {
+	if m.hubLocalReadOnly != nil && m.hubLocalReadOnly[threadID] != "" {
+		msg := util.InfoMsg{Type: util.InfoTypeWarn, Msg: m.hubLocalReadOnly[threadID], TTL: 20 * time.Second}
+		if m.status != nil {
+			return m.status.Show(msg)
+		}
+		return nil
+	}
+	return m.hubNotice(m.hubPermissionMessage(threadID), util.InfoTypeWarn)
+}
+
+// hubLocalNotice adds one plain persistent line that says a local run
+// belongs to another device, plus a status toast when a status bar is
+// attached. It is safe on a UI without a workspace or a styled chat.
+func (m *UI) hubLocalNotice(text string) tea.Cmd {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	if m.com != nil {
+		m.chat.AppendMessages(chat.NewShortenedItem(m.com.Styles, "Local: "+text))
+		if m.chat.Follow() {
+			m.chat.ScrollToBottom()
+		}
+	}
+	msg := util.InfoMsg{Type: util.InfoTypeInfo, Msg: text, TTL: 20 * time.Second}
+	if m.status != nil {
+		return m.status.Show(msg)
+	}
+	return nil
+}
+
 // hubRole returns the hub role for a thread when the hub reports one.
 func (m *UI) hubRole(threadID string) string {
 	if m.hubRoles == nil {
@@ -369,12 +425,74 @@ func (m *UI) hubRole(threadID string) string {
 	return strings.ToLower(strings.TrimSpace(m.hubRoles[threadID]))
 }
 
+// hubLocalReadOnlyMessage is what a reader sees when a local run started
+// on another device. The account refuses control from any other device, so
+// the chat view shows it as read-only before the reader tries to act.
+const hubLocalReadOnlyMessage = "This run is local and was started on another device. You can read it here, but only the device that started it can prompt, answer, or stop it."
+
+// hubLocalRunReadOnly reports whether a hub state describes a local run
+// this device may not control. A missing device id is treated as another
+// device, because without a match the account refuses control.
+func hubLocalRunReadOnly(state cloud.HubState, ownDeviceID string) (bool, string) {
+	if state.Run == nil {
+		// No run in this frame: keep any earlier local read-only result.
+		return false, ""
+	}
+	if !state.Run.Local {
+		return false, ""
+	}
+	own := strings.TrimSpace(ownDeviceID)
+	device := strings.TrimSpace(state.Run.DeviceID)
+	if own != "" && device != "" && own == device {
+		return false, ""
+	}
+	return true, hubLocalReadOnlyMessage
+}
+
+// hubCurrentDeviceID returns this machine's local-run device id, when a
+// workspace is attached.
+func (m *UI) hubCurrentDeviceID() string {
+	ws := m.hubCloud()
+	if ws == nil {
+		return ""
+	}
+	return ws.LocalDeviceID()
+}
+
+// noteHubLocalRun records whether the thread's current run is local and
+// belongs to another device. It reports true when the thread just became
+// read-only in this view, so the caller can show one plain notice.
+func (m *UI) noteHubLocalRun(threadID string, state cloud.HubState) bool {
+	if threadID == "" {
+		return false
+	}
+	readOnly, message := hubLocalRunReadOnly(state, m.hubCurrentDeviceID())
+	if !readOnly {
+		// A state frame without a run does not prove the thread stopped
+		// being local. Keep the known local status so a later state frame
+		// does not add the same notice a second time.
+		if state.Run != nil && m.hubLocalReadOnly != nil {
+			delete(m.hubLocalReadOnly, threadID)
+		}
+		return false
+	}
+	if m.hubLocalReadOnly == nil {
+		m.hubLocalReadOnly = make(map[string]string)
+	}
+	_, existed := m.hubLocalReadOnly[threadID]
+	m.hubLocalReadOnly[threadID] = message
+	return !existed
+}
+
 // hubCanPrompt reports whether this account may prompt/answer/cancel on the
-// thread. Unknown roles stay allowed until the hub answers 403, so an
-// older hub that omits role still works; a known view/comment role blocks
-// before a request is attempted.
+// thread. A local run on another device blocks first; unknown roles stay
+// allowed until the hub answers 403, so an older hub that omits role still
+// works; a known view/comment role blocks before a request is attempted.
 func (m *UI) hubCanPrompt(threadID string) bool {
 	if m.hubBlocked != nil && m.hubBlocked[threadID] != "" {
+		return false
+	}
+	if m.hubLocalReadOnly != nil && m.hubLocalReadOnly[threadID] != "" {
 		return false
 	}
 	switch role := m.hubRole(threadID); role {
@@ -395,6 +513,9 @@ func (m *UI) hubPermissionMessage(threadID string) string {
 	if m.hubBlocked != nil && m.hubBlocked[threadID] != "" {
 		return m.hubBlocked[threadID]
 	}
+	if m.hubLocalReadOnly != nil && m.hubLocalReadOnly[threadID] != "" {
+		return m.hubLocalReadOnly[threadID]
+	}
 	role := m.hubRole(threadID)
 	if role == "" {
 		role = "read-only"
@@ -413,11 +534,20 @@ func (m *UI) noteHubRole(threadID, role string) {
 	m.hubRoles[threadID] = strings.ToLower(strings.TrimSpace(role))
 }
 
-// noteHubForbidden turns a hub 403 into a plain persistent refusal.
+// noteHubForbidden turns a hub 403 into a plain persistent refusal. A
+// local-run 403 becomes the local read-only reason, so a reader knows the
+// run belongs to another device rather than to a missing team permission.
 func (m *UI) noteHubForbidden(threadID string, err error) bool {
 	var httpErr *cloud.HubHTTPError
 	if !errors.As(err, &httpErr) || httpErr.Status != 403 {
 		return false
+	}
+	if httpErr.Code == "local_run_read_only" || strings.Contains(strings.ToLower(httpErr.Message), "device") {
+		if m.hubLocalReadOnly == nil {
+			m.hubLocalReadOnly = make(map[string]string)
+		}
+		m.hubLocalReadOnly[threadID] = hubLocalReadOnlyMessage
+		return true
 	}
 	if m.hubBlocked == nil {
 		m.hubBlocked = make(map[string]string)
@@ -465,6 +595,9 @@ func (m *UI) applyHubState(sessionID, threadID string, state cloud.HubState) []t
 	if state.Thread != nil {
 		m.noteHubRole(threadID, state.Thread.Role)
 	}
+	if m.noteHubLocalRun(threadID, state) {
+		cmds = append(cmds, m.hubLocalNotice(hubLocalReadOnlyMessage))
+	}
 	if m.hubLastState == nil {
 		m.hubLastState = make(map[string]string)
 	}
@@ -490,11 +623,11 @@ func (m *UI) applyHubState(sessionID, threadID string, state cloud.HubState) []t
 			cmds = append(cmds, m.hubSyncCmd(sessionID, threadID))
 		case "failed", "error":
 			cmds = append(cmds, m.hubFinishCmd(sessionID, name, ""))
-			cmds = append(cmds, m.hubNotice("Cloud run failed: the hub reported state "+name+".", util.InfoTypeError))
+			cmds = append(cmds, m.hubNotice(cloud.RunFailedMessage, util.InfoTypeError))
 			cmds = append(cmds, m.hubSyncCmd(sessionID, threadID))
 		case "stopped", "cancelled", "canceled":
 			cmds = append(cmds, m.hubFinishCmd(sessionID, name, ""))
-			cmds = append(cmds, m.hubNotice("Cloud run stopped.", util.InfoTypeWarn))
+			cmds = append(cmds, m.hubNotice(cloud.RunStoppedMessage, util.InfoTypeWarn))
 			cmds = append(cmds, m.hubSyncCmd(sessionID, threadID))
 		}
 	}
@@ -607,7 +740,7 @@ func (m *UI) handleHubSubmit(sessionID, threadID, content string, attachments []
 		return util.ReportInfo(refusal)
 	}
 	if !m.hubCanPrompt(threadID) {
-		return m.hubNotice(m.hubPermissionMessage(threadID), util.InfoTypeWarn)
+		return m.hubDenyNotice(threadID)
 	}
 	if len(attachments) > 0 {
 		return util.ReportWarn("Cloud threads sent through the hub take text prompts only; remove the attachments and send again.")
@@ -635,7 +768,7 @@ func (m *UI) answerHubQuestion(sessionID, threadID, runID string, q *cloud.HubQu
 		return util.ReportInfo(refusal)
 	}
 	if !m.hubCanPrompt(threadID) {
-		return m.hubNotice(m.hubPermissionMessage(threadID), util.InfoTypeWarn)
+		return m.hubDenyNotice(threadID)
 	}
 	ws := m.hubCloud()
 	if ws == nil {
@@ -679,7 +812,7 @@ func (m *UI) hubCancelCmd(sessionID, threadID string) tea.Cmd {
 		return util.ReportInfo(refusal)
 	}
 	if !m.hubCanPrompt(threadID) {
-		return m.hubNotice(m.hubPermissionMessage(threadID), util.InfoTypeWarn)
+		return m.hubDenyNotice(threadID)
 	}
 	ws := m.hubCloud()
 	if ws == nil {
@@ -710,7 +843,12 @@ func (m *UI) handleHubAction(msg hubActionMsg) []tea.Cmd {
 			cmds = append(cmds, m.hubRefreshCmd(msg.sessionID, threadID))
 			return cmds
 		}
-		cmds = append(cmds, m.hubNotice(fmt.Sprintf("Cloud %s failed: %v", msg.kind, msg.err), util.InfoTypeError))
+		plain := cloud.PlainError(msg.err)
+		if plain != msg.err.Error() {
+			cmds = append(cmds, m.hubNotice(plain, util.InfoTypeError))
+		} else {
+			cmds = append(cmds, m.hubNotice(fmt.Sprintf("Cloud %s failed: %v", msg.kind, msg.err), util.InfoTypeError))
+		}
 		cmds = append(cmds, m.hubRefreshCmd(msg.sessionID, threadID))
 		return cmds
 	}
@@ -754,11 +892,21 @@ func (m *UI) handleHubStreamMsg(msg hubStreamMsg) []tea.Cmd {
 		if errors.Is(msg.err, context.Canceled) || errors.Is(msg.err, io.EOF) {
 			return nil
 		}
-		cmds = append(cmds, m.hubNotice("Cloud live stream stopped: "+msg.err.Error(), util.InfoTypeWarn))
+		plain := cloud.PlainError(msg.err)
+		if plain != msg.err.Error() {
+			cmds = append(cmds, m.hubNotice(plain, util.InfoTypeWarn))
+		} else {
+			cmds = append(cmds, m.hubNotice("Cloud live stream stopped: "+msg.err.Error(), util.InfoTypeWarn))
+		}
 		return cmds
 	}
 	if msg.frameErr != nil {
-		cmds = append(cmds, m.hubNotice("Cloud stream update failed: "+msg.frameErr.Error(), util.InfoTypeWarn))
+		plain := cloud.PlainError(msg.frameErr)
+		if plain != msg.frameErr.Error() {
+			cmds = append(cmds, m.hubNotice(plain, util.InfoTypeError))
+		} else {
+			cmds = append(cmds, m.hubNotice("Cloud stream update failed: "+msg.frameErr.Error(), util.InfoTypeWarn))
+		}
 	}
 	ev := msg.event
 	handled := false

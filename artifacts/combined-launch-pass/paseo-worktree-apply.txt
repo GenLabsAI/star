@@ -1,0 +1,4 @@
+paseo_apply_rc=0
+12:const EXECUTABLE_NAME = "Star Desktop";
+1315:    if (metadata.desktopName !== "star-desktop.desktop") {
+162

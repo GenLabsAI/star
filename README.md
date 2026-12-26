@@ -9,7 +9,10 @@ The launcher prints a gold breathing-star splash on the alt screen, hands the te
 
 ## Quick start
 
-Download the archive for your platform from [Releases](https://github.com/GenLabsAI/star/releases/latest), unpack it, and put `star` and `star-core` in `~/bin` (`%USERPROFILE%\bin` on Windows). The launcher runs the core from there and keeps downloaded versions in `~/bin/versions`.
+1. Download the archive for your platform from [Releases](https://github.com/GenLabsAI/star/releases/latest) (see the table below), or run [`star-install.ps1`](star-install.ps1) on Windows.
+2. Unpack `star` and `star-core` into `~/bin` (`%USERPROFILE%\bin` on Windows). The launcher runs the core from there and keeps downloaded versions in `~/bin/versions`.
+3. On Windows, [`star-install.ps1`](star-install.ps1) downloads the latest zip, verifies its checksum, installs both files into `%USERPROFILE%\bin`, and adds that folder to your user PATH. If you install by hand, add `%USERPROFILE%\bin` to your PATH yourself.
+4. Open a new terminal and run `star` / `star.exe`. It shows the splash, then starts the core and hands over the terminal. On first run the model picker opens if no provider is configured. In the background it also wires Star into Star Desktop and tries to install Star Desktop; details go to `~/bin/desktop.log` (`%USERPROFILE%\bin\desktop.log` on Windows).
 
 | Platform | Archive | Binaries inside |
 | -------- | ------- | --------------- |
@@ -23,8 +26,6 @@ On Windows, run the install script instead of downloading by hand:
 Invoke-WebRequest https://raw.githubusercontent.com/GenLabsAI/star/main/star-install.ps1 -OutFile star-install.ps1
 .\star-install.ps1
 ```
-
-The script downloads the latest `star-windows-amd64.zip`, verifies it against `checksums.txt`, installs the binaries into `%USERPROFILE%\bin`, and adds that folder to your user PATH.
 
 On Linux and macOS:
 
@@ -48,7 +49,7 @@ On macOS, use `shasum -a 256 star-darwin-arm64.tar.gz` instead of `sha256sum`.
 
 ## Updating
 
-Every `star` launch checks for a newer release and, when there is one, installs `star-core` before starting it. The install goes into a versioned directory under `bin/` and only then moves the `current` pointer, so a session that is already running keeps the binary it started from and the next launch uses the new one. The same startup pass also brings the Star Desktop app to its latest release, so the terminal agent and the desktop app do not drift apart. Each result is one line on the terminal: what was installed, or what failed and why.
+Every `star` launch checks for a newer release and, when there is one, installs `star-core` before starting it. The install goes into a versioned directory under `bin/` and only then moves the `current` pointer, so a session that is already running keeps the binary it started from and the next launch uses the new one. The same startup pass also brings Star Desktop to its latest release, so the terminal agent and the desktop app do not drift apart. Each result is one line on the terminal: what was installed, or what failed and why. Releases up to `v0.1.253` publish no Star Desktop installer, so that line says so until the next release; `STAR_DESKTOP_INSTALLER` can point at a hand-built installer.
 
 The launcher does not replace itself. When a release includes launcher changes (the splash handoff is one), download `star` / `star.exe` from the release archive and replace the current launcher with it.
 

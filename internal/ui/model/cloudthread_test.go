@@ -88,6 +88,60 @@ func TestHubWaitingNoticeShownOnceAndCleared(t *testing.T) {
 	require.Equal(t, before, u.chat.list.Len())
 }
 
+// A local run is read-only everywhere except on the device that started
+// it. The view blocks prompt, answer and cancel before any request and
+// says plainly why; the same device keeps control.
+func TestLocalRunReadOnly(t *testing.T) {
+	localRun := func(device string) cloud.HubState {
+		return cloud.HubState{
+			ThreadID: "t-local",
+			RunID:    "run-local",
+			State:    "running",
+			Run:      &cloud.HubRun{ID: "run-local", State: "running", Local: true, DeviceID: device},
+		}
+	}
+
+	readOnly, message := hubLocalRunReadOnly(localRun("other-device"), "this-device")
+	require.True(t, readOnly)
+	require.Equal(t, hubLocalReadOnlyMessage, message)
+	require.Contains(t, message, "another device")
+	require.Contains(t, message, "only the device that started it")
+
+	readOnly, _ = hubLocalRunReadOnly(localRun("this-device"), "this-device")
+	require.False(t, readOnly, "the device that started the run keeps control")
+
+	readOnly, _ = hubLocalRunReadOnly(localRun(""), "this-device")
+	require.True(t, readOnly, "a local run with no device id cannot be controlled from here")
+
+	cloudState := cloud.HubState{ThreadID: "t-cloud", State: "running", Run: &cloud.HubRun{ID: "r", State: "running"}}
+	readOnly, _ = hubLocalRunReadOnly(cloudState, "this-device")
+	require.False(t, readOnly, "a cloud run is controlled by account permission, not by device")
+
+	u := &UI{hubRoles: map[string]string{}}
+	require.True(t, u.noteHubLocalRun("t-local", localRun("other-device")))
+	require.False(t, u.hubCanPrompt("t-local"))
+	require.Equal(t, hubLocalReadOnlyMessage, u.hubPermissionMessage("t-local"))
+
+	// A repeated state for the same local run does not add a second notice.
+	require.False(t, u.noteHubLocalRun("t-local", localRun("other-device")))
+	require.False(t, u.hubCanPrompt("t-local"))
+
+	// The hub's own 403 code gives the same plain local reason.
+	v := &UI{hubRoles: map[string]string{}}
+	require.True(t, v.noteHubForbidden("t-denied", &cloud.HubHTTPError{Status: 403, Code: "local_run_read_only"}))
+	require.False(t, v.hubCanPrompt("t-denied"))
+	require.Equal(t, hubLocalReadOnlyMessage, v.hubPermissionMessage("t-denied"))
+
+	// A state frame with no run does not clear the local block or add a
+	// second notice.
+	require.False(t, u.noteHubLocalRun("t-local", cloud.HubState{ThreadID: "t-local", State: "done"}))
+	require.False(t, u.hubCanPrompt("t-local"))
+
+	// Once the thread shows a non-local run, the read-only block clears.
+	require.False(t, u.noteHubLocalRun("t-local", cloudState))
+	require.True(t, u.hubCanPrompt("t-local"))
+}
+
 func TestHubStateNameAndActive(t *testing.T) {
 	require.True(t, hubStateActive(cloud.HubState{State: "waiting"}))
 	require.True(t, hubStateActive(cloud.HubState{State: "", RunState: "running"}))
@@ -100,6 +154,20 @@ func TestHubStateNameAndActive(t *testing.T) {
 		Payload: json.RawMessage(`{"action":"prompt","actor":{"user_id":"owner@example.com"}}`),
 	}
 	text := hubThreadActionText(ev)
-	require.True(t, strings.Contains(text, "prompt"))
+	require.True(t, strings.Contains(text, "Prompt sent"))
 	require.True(t, strings.Contains(text, "owner@example.com"))
+
+	failed := hubThreadActionText(threads.Event{
+		Kind:    threads.EventKindAction,
+		Payload: json.RawMessage(`{"action":"run_failed","actor":"cloud-runner"}`),
+	})
+	require.Equal(t, cloud.RunFailedMessage, failed)
+	require.NotContains(t, failed, "cloud-runner")
+
+	stopped := hubThreadActionText(threads.Event{
+		Kind:    threads.EventKindAction,
+		Payload: json.RawMessage(`{"action":"run_stopped","actor":"cloud-runner"}`),
+	})
+	require.Equal(t, cloud.RunStoppedMessage, stopped)
+	require.NotContains(t, stopped, "cloud-runner")
 }
