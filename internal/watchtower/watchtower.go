@@ -75,6 +75,8 @@ type Session struct {
 	State   State  `json:"state"`
 	// RunID is the newest account run, empty for a local-only session.
 	RunID string `json:"run_id"`
+	// FailureReason is the plain reason the newest cloud run failed.
+	FailureReason string `json:"failure_reason"`
 	// EndedAt is when the newest run ended, zero while it still runs.
 	EndedAt time.Time `json:"ended_at"`
 	// StartedAt is when the newest run started, zero when unknown.
@@ -383,8 +385,6 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 			s.refreshHub(ctx, accountRows)
 			s.lastAccount = append([]Session(nil), accountRows...)
 		} else {
-			// Keep the last good list: a blip must not look like every
-			// session vanished.
 			accountRows = append([]Session(nil), s.lastAccount...)
 		}
 	}
@@ -440,8 +440,6 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 
 	for _, row := range byThread {
 		row.Seen = !row.Active() && s.seen[row.ID] == seenSig(row)
-		// Finished and already looked at stays off the screen until it
-		// runs again or finishes a new run.
 		if !row.Active() && row.Seen {
 			continue
 		}
@@ -469,15 +467,14 @@ func (s *Service) refreshHub(ctx context.Context, rows []Session) {
 			applyHubState(row, cached.state)
 			continue
 		}
-		if activeState(row.State) || len(cached.state.QueuedPrompts) > 0 {
+		if activeState(row.State) || len(cached.state.QueuedPrompts) > 0 ||
+			(row.State == StateFailed && row.FailureReason == "") {
 			wants = append(wants, i)
 		}
 	}
 	if len(wants) == 0 {
 		return
 	}
-	// Active threads that changed most recently win; the rest rotate so
-	// a stale background thread still gets read within a few refreshes.
 	sort.SliceStable(wants, func(a, b int) bool {
 		return rows[wants[a]].LastActivity.After(rows[wants[b]].LastActivity)
 	})
@@ -507,7 +504,6 @@ func (s *Service) refreshHub(ctx context.Context, rows []Session) {
 	for range wants {
 		res := <-results
 		if res.err != nil {
-			// Keep the last known state; the next refresh tries again.
 			continue
 		}
 		s.hubStates[rows[res.index].ThreadID] = cachedHubState{at: time.Now(), state: res.state}
@@ -541,6 +537,10 @@ func applyHubState(row *Session, state cloud.HubState) {
 	if st := strings.ToLower(strings.TrimSpace(state.State)); st != "" && st != "unknown" {
 		row.State = normalizeState(st)
 	}
+	row.FailureReason = strings.TrimSpace(state.FailureReason)
+	if row.State == StateFailed && row.FailureReason != "" {
+		row.Recent = failureReasonEvents(row.Recent, row.FailureReason)
+	}
 	if q := cloud.ParseHubQuestion(state.PendingQuestion); q != nil {
 		row.HubQuestion = q
 		row.Question = QuestionFromHub(q, row.ThreadID, row.RunID)
@@ -550,6 +550,17 @@ func applyHubState(row *Session, state cloud.HubState) {
 		row.HubQuestion = nil
 		row.Question = nil
 	}
+}
+
+// failureReasonEvents puts the plain failure reason first so every card
+// view shows it and repeated refreshes do not add copies.
+func failureReasonEvents(recent []Event, reason string) []Event {
+	if len(recent) > 0 && recent[0].Kind == "failure" && recent[0].Text == reason {
+		return recent
+	}
+	out := make([]Event, 0, len(recent)+1)
+	out = append(out, Event{At: time.Now(), Kind: "failure", Role: "assistant", Text: reason})
+	return append(out, recent...)
 }
 
 // QuestionFromHub turns a cloud question into the same question.Request a
@@ -597,7 +608,6 @@ func QuestionFromHub(q *cloud.HubQuestion, threadID, runID string) *question.Req
 			})
 		}
 		if len(qq.Choices) < 2 {
-			// A one-option question still needs the option text in the field.
 			if len(qq.Choices) == 1 {
 				qq.Type = question.TypeFreeText
 				qq.Description = desc + " Option: " + qq.Choices[0].Label + " (" + qq.Choices[0].ID + ")"
@@ -710,8 +720,6 @@ func (s *Service) refreshEvents(ctx context.Context, accountThreads []threads.Th
 	}
 	sort.SliceStable(wants, func(i, j int) bool { return wants[i].active && !wants[j].active })
 	if len(wants) > maxEventsFetches {
-		// Active threads stay in front; rotate the rest so every thread's
-		// prompt and helpers arrive within a few refreshes.
 		active := 0
 		for active < len(wants) && wants[active].active {
 			active++
@@ -727,8 +735,6 @@ func (s *Service) refreshEvents(ctx context.Context, accountThreads []threads.Th
 	}
 	for _, w := range wants {
 		w := w
-		// The wait for a worker happens inside the goroutine: a refresh
-		// must return at once, never queue behind transcript reads.
 		go s.fetchEvents(w.id)
 	}
 }
