@@ -427,6 +427,20 @@ func watchtowerCardSize(kind watchtowerCardKind, viewW int) (int, int) {
 	}
 }
 
+// watchtowerRowCardHeight grows a failed small card so the full plain
+// failure reason wraps inside the card instead of being clipped.
+func watchtowerRowCardHeight(row watchtower.Session, kind watchtowerCardKind, cardW, height int) int {
+	if kind != cardKindSmall || row.State != watchtower.StateFailed {
+		return height
+	}
+	cardContentW := max(4, cardW-2)
+	lines := failureReasonLines(row, max(4, cardContentW-2))
+	if len(lines) > 1 {
+		height += len(lines) - 1
+	}
+	return height
+}
+
 // watchtowerHash gives each card a stable gentle offset so the scatter is
 // calm and the same on every draw and every run.
 func watchtowerHash(s string) uint64 {
@@ -500,6 +514,7 @@ func layoutWatchtower(rows []watchtower.Session, viewW, viewH int) canvasLayout 
 		if cw > viewW {
 			cw = viewW
 		}
+		ch = watchtowerRowCardHeight(row, kind, cw, ch)
 		cards[i] = canvasCard{
 			index: i,
 			w:     max(8, cw),
@@ -1023,12 +1038,11 @@ func (w *Watchtower) smallCardContent(row watchtower.Session, cw int) []string {
 	if row.State == watchtower.StateDone || row.State == watchtower.StateFailed {
 		title = w.activeStyle(w.com.Styles).Bold(true).Render(ansi.Truncate(firstText(row.Title, "Untitled Session"), cw, "…"))
 	}
-	return []string{
-		w.cardHead(row, cw),
-		title,
-		w.cardResult(row, cw),
-		w.dimStyle().Render(ansi.Truncate(w.placeLine(row), cw, "…")),
-	}
+
+	lines := []string{w.cardHead(row, cw), title}
+	lines = append(lines, w.cardResultLines(row, cw)...)
+	lines = append(lines, w.dimStyle().Render(ansi.Truncate(w.placeLine(row), cw, "…")))
+	return lines
 }
 
 func (w *Watchtower) tinyCardContent(row watchtower.Session, cw int) []string {
@@ -1042,9 +1056,39 @@ func (w *Watchtower) tinyCardContent(row watchtower.Session, cw int) []string {
 // cardResult shows the newest data line for a finished card. When there is
 // no result on the account it stays blank rather than inventing one.
 func (w *Watchtower) cardResult(row watchtower.Session, cw int) string {
-	text := newestText(row)
-	if text == "" {
+	lines := w.cardResultLines(row, cw)
+	return lines[0]
+}
+
+func failureReasonText(row watchtower.Session) string {
+	if row.State != watchtower.StateFailed {
 		return ""
+	}
+	if text := strings.Join(strings.Fields(row.FailureReason), " "); text != "" {
+		return text
+	}
+	return newestText(row)
+}
+
+func failureReasonLines(row watchtower.Session, width int) []string {
+	text := failureReasonText(row)
+	if text == "" {
+		return []string{""}
+	}
+	lines := wrapPlain(text, width)
+	if len(lines) == 0 {
+		return []string{""}
+	}
+	return lines
+}
+
+func (w *Watchtower) cardResultLines(row watchtower.Session, cw int) []string {
+	text := newestText(row)
+	if row.State == watchtower.StateFailed {
+		text = failureReasonText(row)
+	}
+	if text == "" {
+		return []string{""}
 	}
 	prefix := "→ "
 	glyph := w.stateStyle(row.State).Render(prefix)
@@ -1052,7 +1096,19 @@ func (w *Watchtower) cardResult(row watchtower.Session, cw int) string {
 	if row.State == watchtower.StateStopped || row.State == watchtower.StateStarting {
 		textStyle = w.dimStyle()
 	}
-	return glyph + textStyle.Render(ansi.Truncate(text, max(4, cw-2), "…"))
+	if row.State != watchtower.StateFailed {
+		return []string{glyph + textStyle.Render(ansi.Truncate(text, max(4, cw-2), "…"))}
+	}
+	wrapped := failureReasonLines(row, max(4, cw-2))
+	lines := make([]string, 0, len(wrapped))
+	for i, line := range wrapped {
+		if i == 0 {
+			lines = append(lines, glyph+textStyle.Render(line))
+		} else {
+			lines = append(lines, "  "+textStyle.Render(line))
+		}
+	}
+	return lines
 }
 
 func newestText(row watchtower.Session) string {
