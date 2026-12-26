@@ -343,7 +343,7 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 	case ctx.Err() != nil:
 		turn.finish(message.FinishReasonCanceled, "User canceled request")
 	case turnErr != nil:
-		turn.finish(message.FinishReasonError, turnErr.Error())
+		turn.finish(message.FinishReasonError, PlainError(turnErr))
 	default:
 		turn.finish(message.FinishReasonEndTurn, "")
 	}
@@ -351,7 +351,7 @@ func (c *Client) RunCloudSession(ctx context.Context, msgs message.Service, runC
 	if runCompletions != nil {
 		rc := notify.RunComplete{SessionID: starSessionID, Cancelled: ctx.Err() != nil}
 		if turnErr != nil && ctx.Err() == nil {
-			rc.Error = turnErr.Error()
+			rc.Error = PlainError(turnErr)
 		}
 		runCompletions.PublishMustDeliver(finalizeCtx, pubsub.UpdatedEvent, rc)
 	}
@@ -401,14 +401,14 @@ func (c *Client) ResumeCloudSession(ctx context.Context, msgs message.Service, r
 	case ctx.Err() != nil:
 		turn.finish(message.FinishReasonCanceled, "User canceled request")
 	case turnErr != nil:
-		turn.finish(message.FinishReasonError, turnErr.Error())
+		turn.finish(message.FinishReasonError, PlainError(turnErr))
 	default:
 		turn.finish(message.FinishReasonEndTurn, "")
 	}
 	if runCompletions != nil {
 		rc := notify.RunComplete{SessionID: starSessionID, Cancelled: ctx.Err() != nil}
 		if turnErr != nil && ctx.Err() == nil {
-			rc.Error = turnErr.Error()
+			rc.Error = PlainError(turnErr)
 		}
 		runCompletions.PublishMustDeliver(finalizeCtx, pubsub.UpdatedEvent, rc)
 	}
@@ -731,7 +731,7 @@ func (c *Client) relayTurn(ctx context.Context, turn *cloudTurn, relayURL string
 			case msg.Method == "" && fmt.Sprint(msg.ID) == fmt.Sprint(promptResultID):
 				if msg.Error != nil {
 					stream.close()
-					return fmt.Errorf("Cloud prompt failed: %v", msg.Error)
+					return errors.New(NormalizeAgentText(fmt.Sprintf("Cloud prompt failed: %v", msg.Error)))
 				}
 				turn.reportUsage(c, ctx, msg.Result)
 				finished = true

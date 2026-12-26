@@ -146,6 +146,9 @@ type HubHTTPError struct {
 }
 
 func (e *HubHTTPError) Error() string {
+	if e.Status == http.StatusPaymentRequired || NoCreditsText(e.Code+" "+e.Message+" "+e.Body) {
+		return NoCreditsMessage
+	}
 	base := fmt.Sprintf("HTTP %d", e.Status)
 	switch e.Status {
 	case http.StatusUnauthorized:

@@ -39,6 +39,7 @@ import (
 	"github.com/charmbracelet/crush/internal/app"
 	"github.com/charmbracelet/crush/internal/attention"
 	"github.com/charmbracelet/crush/internal/clipboard"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
@@ -1585,7 +1586,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, util.ReportError(msg.err))
 	case hubOpenedMsg:
 		if msg.err != nil {
-			cmds = append(cmds, util.ReportError(fmt.Errorf("Could not open the cloud thread: %w", msg.err)))
+			if plain := cloud.PlainError(msg.err); plain != msg.err.Error() {
+				cmds = append(cmds, util.ReportError(fmt.Errorf("%s", plain)))
+			} else {
+				cmds = append(cmds, util.ReportError(fmt.Errorf("Could not open the cloud thread: %w", msg.err)))
+			}
 			break
 		}
 		m.hubThreads[msg.sessionID] = msg.threadID
@@ -1603,7 +1608,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 			if msg.sessionID == m.currentSessionID() {
-				cmds = append(cmds, util.ReportError(fmt.Errorf("Could not read the cloud thread state: %w", msg.err)))
+				if plain := cloud.PlainError(msg.err); plain != msg.err.Error() {
+					cmds = append(cmds, util.ReportError(fmt.Errorf("%s", plain)))
+				} else {
+					cmds = append(cmds, util.ReportError(fmt.Errorf("Could not read the cloud thread state: %w", msg.err)))
+				}
 			}
 			break
 		}

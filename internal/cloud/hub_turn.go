@@ -9,6 +9,7 @@ package cloud
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -52,7 +53,7 @@ func (h *HubACPTurn) ApplyFrame(data json.RawMessage) (bool, error) {
 		return false, nil
 	case msg.Method == "" && fmt.Sprint(msg.ID) == fmt.Sprint(promptResultID):
 		if msg.Error != nil {
-			return true, fmt.Errorf("Cloud prompt failed: %v", msg.Error)
+			return true, errors.New(NormalizeAgentText(fmt.Sprintf("Cloud prompt failed: %v", msg.Error)))
 		}
 		return true, nil
 	}

@@ -110,7 +110,7 @@ func (d *TeamThreads) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	var body strings.Builder
 	if len(d.items) == 0 {
-		body.WriteString(t.Dialog.NormalItem.Render("No team threads yet. Manage teams on genlabs.dev/star."))
+		body.WriteString(t.Dialog.NormalItem.Render("No team threads yet."))
 	} else {
 		for i := d.offset; i < len(d.items) && i < d.offset+d.height; i++ {
 			body.WriteString(d.row(i, innerWidth))

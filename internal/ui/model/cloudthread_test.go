@@ -154,6 +154,20 @@ func TestHubStateNameAndActive(t *testing.T) {
 		Payload: json.RawMessage(`{"action":"prompt","actor":{"user_id":"owner@example.com"}}`),
 	}
 	text := hubThreadActionText(ev)
-	require.True(t, strings.Contains(text, "prompt"))
+	require.True(t, strings.Contains(text, "Prompt sent"))
 	require.True(t, strings.Contains(text, "owner@example.com"))
+
+	failed := hubThreadActionText(threads.Event{
+		Kind:    threads.EventKindAction,
+		Payload: json.RawMessage(`{"action":"run_failed","actor":"cloud-runner"}`),
+	})
+	require.Equal(t, cloud.RunFailedMessage, failed)
+	require.NotContains(t, failed, "cloud-runner")
+
+	stopped := hubThreadActionText(threads.Event{
+		Kind:    threads.EventKindAction,
+		Payload: json.RawMessage(`{"action":"run_stopped","actor":"cloud-runner"}`),
+	})
+	require.Equal(t, cloud.RunStoppedMessage, stopped)
+	require.NotContains(t, stopped, "cloud-runner")
 }

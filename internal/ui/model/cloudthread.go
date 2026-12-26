@@ -259,6 +259,25 @@ func hubThreadActionText(ev threads.Event) string {
 	if text == "" {
 		text = "action"
 	}
+	switch strings.ToLower(text) {
+	case "run_failed":
+		return cloud.RunFailedMessage
+	case "run_stopped", "run_cancelled", "run_canceled", "stopped", "cancelled", "canceled":
+		return cloud.RunStoppedMessage
+	case "run_started", "run_created", "run_queued":
+		return "The cloud run started."
+	}
+	if strings.EqualFold(actor, "cloud-runner") || strings.EqualFold(actor, "system") {
+		actor = ""
+	}
+	text = strings.ReplaceAll(text, "_", " ")
+	switch strings.ToLower(text) {
+	case "prompt":
+		if actor != "" {
+			return fmt.Sprintf("Prompt sent by %s.", actor)
+		}
+		return "Prompt sent."
+	}
 	if actor != "" {
 		return fmt.Sprintf("Cloud action: %s by %s.", text, actor)
 	}
@@ -604,11 +623,11 @@ func (m *UI) applyHubState(sessionID, threadID string, state cloud.HubState) []t
 			cmds = append(cmds, m.hubSyncCmd(sessionID, threadID))
 		case "failed", "error":
 			cmds = append(cmds, m.hubFinishCmd(sessionID, name, ""))
-			cmds = append(cmds, m.hubNotice("Cloud run failed: the hub reported state "+name+".", util.InfoTypeError))
+			cmds = append(cmds, m.hubNotice(cloud.RunFailedMessage, util.InfoTypeError))
 			cmds = append(cmds, m.hubSyncCmd(sessionID, threadID))
 		case "stopped", "cancelled", "canceled":
 			cmds = append(cmds, m.hubFinishCmd(sessionID, name, ""))
-			cmds = append(cmds, m.hubNotice("Cloud run stopped.", util.InfoTypeWarn))
+			cmds = append(cmds, m.hubNotice(cloud.RunStoppedMessage, util.InfoTypeWarn))
 			cmds = append(cmds, m.hubSyncCmd(sessionID, threadID))
 		}
 	}
@@ -824,7 +843,12 @@ func (m *UI) handleHubAction(msg hubActionMsg) []tea.Cmd {
 			cmds = append(cmds, m.hubRefreshCmd(msg.sessionID, threadID))
 			return cmds
 		}
-		cmds = append(cmds, m.hubNotice(fmt.Sprintf("Cloud %s failed: %v", msg.kind, msg.err), util.InfoTypeError))
+		plain := cloud.PlainError(msg.err)
+		if plain != msg.err.Error() {
+			cmds = append(cmds, m.hubNotice(plain, util.InfoTypeError))
+		} else {
+			cmds = append(cmds, m.hubNotice(fmt.Sprintf("Cloud %s failed: %v", msg.kind, msg.err), util.InfoTypeError))
+		}
 		cmds = append(cmds, m.hubRefreshCmd(msg.sessionID, threadID))
 		return cmds
 	}
@@ -868,11 +892,21 @@ func (m *UI) handleHubStreamMsg(msg hubStreamMsg) []tea.Cmd {
 		if errors.Is(msg.err, context.Canceled) || errors.Is(msg.err, io.EOF) {
 			return nil
 		}
-		cmds = append(cmds, m.hubNotice("Cloud live stream stopped: "+msg.err.Error(), util.InfoTypeWarn))
+		plain := cloud.PlainError(msg.err)
+		if plain != msg.err.Error() {
+			cmds = append(cmds, m.hubNotice(plain, util.InfoTypeWarn))
+		} else {
+			cmds = append(cmds, m.hubNotice("Cloud live stream stopped: "+msg.err.Error(), util.InfoTypeWarn))
+		}
 		return cmds
 	}
 	if msg.frameErr != nil {
-		cmds = append(cmds, m.hubNotice("Cloud stream update failed: "+msg.frameErr.Error(), util.InfoTypeWarn))
+		plain := cloud.PlainError(msg.frameErr)
+		if plain != msg.frameErr.Error() {
+			cmds = append(cmds, m.hubNotice(plain, util.InfoTypeError))
+		} else {
+			cmds = append(cmds, m.hubNotice("Cloud stream update failed: "+msg.frameErr.Error(), util.InfoTypeWarn))
+		}
 	}
 	ev := msg.event
 	handled := false

@@ -420,6 +420,15 @@ func (r *Recorder) ImportThread(ctx context.Context, msgs MessageStore, sessionI
 				}
 			}
 		}
+		if role == string(message.Assistant) {
+			// Raw cloud-machine errors are stored as assistant text. Show
+			// the plain sentence instead of a stack of HTTP detail.
+			for i, part := range parts {
+				if text, ok := part.(message.TextContent); ok {
+					parts[i] = message.TextContent{Text: cloud.NormalizeAgentText(text.Text)}
+				}
+			}
+		}
 		sig := signature(role, parts)
 		if seen[sig] {
 			continue

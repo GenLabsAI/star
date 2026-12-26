@@ -52,6 +52,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0024-watchtower-screen.patch` | Watchtower screen in Star Desktop: a sidebar row and canvas of live session cards by state (light and dark), a waiting question on the card with inline answer on expand, pan beyond one screen, and opening a session in the normal chat view; the daemon relays `star watchtower --json --watch` and attaches local agent ids |
 | `0025-star-web-genlabs-host.patch` | Star web host transport: the Paseo app talks to GenLabs API instead of a local daemon (Deca sign-in, account threads as Paseo agents, wake on open and prompt, SSE thread stream, prompt, answer, cancel, idle/stop-time labels and banner), plus `npm run build:star-web` for a static browser build; the normal Paseo UI is reused unchanged, Watchtower is untouched |
 | `0026-star-local-run-readonly.patch` | Star Desktop shows a local run started on another device as read-only: reads `local` and `device_id` on thread runs, hides prompt and answer controls, and shows the one-line local read-only notice instead of the team permission notice |
+| `0027-new-user-copy.patch` | Plain first-day text on Star Desktop and Star web: raw 402 credit errors, setup failures and network errors become one sentence; no-credit text names the credits page; empty thread/team wording matches the terminal; Failed and Stopped status words match the website |
 
 
 ## Kept on purpose

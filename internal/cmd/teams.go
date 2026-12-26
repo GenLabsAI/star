@@ -55,7 +55,7 @@ var teamsListCmd = &cobra.Command{
 			return err
 		}
 		if len(teams) == 0 {
-			fmt.Fprintln(cmd.OutOrStdout(), "You are not in a team yet.")
+			fmt.Fprintln(cmd.OutOrStdout(), "No teams yet. Manage teams on genlabs.dev/star.")
 			return nil
 		}
 		for _, team := range teams {
@@ -83,7 +83,7 @@ var teamsProjectsCmd = &cobra.Command{
 			return err
 		}
 		if len(projects) == 0 {
-			fmt.Fprintln(cmd.OutOrStdout(), "This team has no projects yet.")
+			fmt.Fprintln(cmd.OutOrStdout(), "No projects linked to this team.")
 			return nil
 		}
 		for _, project := range projects {
@@ -107,7 +107,7 @@ var teamsThreadsCmd = &cobra.Command{
 			return err
 		}
 		if len(list) == 0 {
-			fmt.Fprintln(cmd.OutOrStdout(), "This team has no threads yet.")
+			fmt.Fprintln(cmd.OutOrStdout(), "No team threads yet.")
 			return nil
 		}
 		for _, thread := range list {
