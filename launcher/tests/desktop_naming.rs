@@ -157,3 +157,42 @@ fn publisher_and_company_use_supported_fields() {
         "desktop package.json author.name must be GenLabs for the CompanyName and Publisher values"
     );
 }
+
+/// Patch numbers must be unique: two patches with the same number apply in
+/// filename order, and a branch that adds a number main already uses breaks
+/// the patch set.
+#[test]
+fn patch_numbers_are_unique() {
+    let mut numbers: Vec<String> = patch_files()
+        .iter()
+        .map(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.split('-').next())
+                .unwrap_or_default()
+                .to_string()
+        })
+        .collect();
+    let before = numbers.len();
+    numbers.sort();
+    numbers.dedup();
+    assert_eq!(before, numbers.len(), "two patches share a number");
+}
+
+/// The installer itself must remove an old `Paseo.lnk` left in the Start Menu
+/// by a previous install or updater, on install and on uninstall.
+#[test]
+fn installer_removes_a_stale_paseo_start_menu_link() {
+    let patch = fs::read_to_string(patches_dir().join("0019-windows-install-identity.patch"))
+        .expect("read the install identity patch");
+    assert!(
+        patch.contains("include: scripts/installer.nsh"),
+        "the installer must include the cleanup script"
+    );
+    assert!(
+        patch.contains("Delete \"$SMPROGRAMS\\Paseo.lnk\""),
+        "the installer must delete a stale Paseo.lnk file"
+    );
+    assert!(patch.contains("!macro customInstall"));
+    assert!(patch.contains("!macro customUnInstall"));
+}

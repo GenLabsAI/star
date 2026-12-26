@@ -7,7 +7,7 @@ If a rule is missing, the run stops and changes nothing.
 
 ## State
 
-last-synced-upstream: 4a8f66b80cc15a9000c534bbfc27e5a5b4fe94c7
+last-synced-upstream: 815e0190c71da066da4161a827114d9486cd13cf
 
 The script rewrites the line above after a merge that builds and passes the
 tests. Do not edit it by hand.
@@ -255,8 +255,14 @@ A path with no rule stops the run.
 
 ### internal/proto/proto.go
 
-- rule: take-upstream
-- why: The JSON tags are upstream's wire format.
+- rule: merge
+- why: The JSON tags are upstream's wire format, but Star carries its own
+  permission modes (empty default, `plan`, `yeehaw`, `sysadmin`) and extra
+  workspace fields on the wire.
+- how: take upstream's new JSON fields and tags, and keep Star's
+  `WorkspacePermissionMode` values and conversion helpers in
+  `internal/proto/permission.go`. Keep Star's session-scoped
+  `SetPermissionsMode`/`GetPermissionsMode` client and server endpoints.
 
 ### internal/server/*
 
@@ -390,6 +396,131 @@ A path with no rule stops the run.
 
 - rule: merge
 - why: Star adds `ForkButton`; upstream adds channel styles. Keep both.
+
+### docs/02-getting-started.md
+
+- rule: keep-star
+- why: Star never asks for permission before a tool call. Upstream's section
+  describes Crush's permission popup and read-only bash prompt.
+
+### docs/configuration/03-permissions.md
+
+- rule: keep-star
+- why: Star documents its own permission model: no popup, permission hooks,
+  and the `plan`, `sysadmin`, and `yeehaw` modes. Upstream's page describes
+  Crush's prompt and `--yolo` flow.
+
+### docs/reference/01-cli.md
+
+- rule: merge
+- why: Star changes the `logout` row because it opens the workspace itself.
+  Upstream adds the `acp` row and updates the `run` and `session` behavior.
+- how: keep Star's `logout` row and take upstream's new rows and text.
+
+### docs/server/api/02-workspaces.md
+
+- rule: merge
+- why: Star documents its own permission modes (`plan`, `sysadmin`,
+  `yeehaw`). Upstream adds the projects link and updates the `env` and
+  workspace-gone text.
+- how: keep Star's `permission_mode` value and table row and take upstream's
+  new wording and field descriptions.
+
+### docs/server/api/06-endpoints.md
+
+- rule: merge
+- why: Star documents `GET {id}/permissions/mode` and its named modes.
+  Upstream adds projects, terminals, MCP resources, custom commands, and
+  other new endpoints.
+- how: keep Star's permissions-mode rows and take upstream's new endpoints
+  and descriptions.
+
+### go.mod
+
+- rule: command: git checkout --theirs -- go.mod && go mod tidy
+- why: Both sides change dependencies. Upstream updates module versions,
+  and Star adds its own direct modules. `go mod tidy` keeps the direct ones
+  that Star's code imports.
+- how: take upstream's `go.mod`, then tidy the merged tree.
+
+### internal/agent/agentic_fetch_tool.go
+
+- rule: merge
+- why: Star selects the small model with `slotModel` and passes the context to
+  `NewPermissionDeniedResponse` so a hook's reason reaches the model.
+  Upstream adds the `GrantKey`, delayed temp-directory cleanup, session-scoped
+  models, and new `subAgentParams` fields.
+- how: keep Star's `slotModel` and `NewPermissionDeniedResponse(ctx)`, and
+  take upstream's `GrantKey`, cleanup, session ID, `Access`, and `Tool`
+  wiring.
+
+### internal/agent/tools/bash_test.go
+
+- rule: merge
+- why: Star rewrote the permission mocks and tests for its own `Mode` API.
+  Upstream adds the `hostEnv` argument to `NewBashTool`.
+- how: keep Star's tests and pass `nil` for `hostEnv` in every
+  `NewBashTool` call.
+
+### internal/agent/tools/mcp-tools.go
+
+- rule: merge
+- why: Star passes the context to `NewPermissionDeniedResponse` so a hook's
+  reason reaches the model. Upstream removes the Docker tool whitelist and
+  moves media handling into `mcpToolResponse`.
+- how: keep Star's context argument and take upstream's restructure.
+
+### internal/client/client.go
+
+- rule: merge
+- why: Star adds the pairing token from `pairing.Resolve`. Upstream adds the
+  `token` field, `SetToken`, and `Remote`.
+- how: keep one `token` field, keep Star's `pairing.Resolve` setup and
+  bearer header, and add upstream's `SetToken` and `Remote`.
+
+### internal/client/proto_test.go
+
+- rule: merge
+- why: Star's tests use the six-argument `SendMessage` and check the channel
+  origin. Upstream adds heartbeat, prompt-queue, and terminal event tests.
+- how: keep Star's changed tests and add upstream's new tests and imports.
+
+### internal/cmd/acp.go
+
+- rule: merge
+- why: Star's ACP command hosts wakeup timers, starts the headless coder
+  agent, and serves Star Desktop. Upstream adds `runACP`, the `acp login`
+  subcommand, SIGPIPE handling, and client/server mode.
+- how: keep Star's Desktop ACP flow and login subcommand, and take upstream's
+  SIGPIPE protection, stdout redirection, and option wiring where they apply.
+
+### internal/cmd/projects.go
+
+- rule: drop
+- why: Star removed the `projects` command on purpose.
+
+### internal/cmd/projects_test.go
+
+- rule: drop
+- why: Same as `internal/cmd/projects.go`.
+
+### internal/cmd/run_test.go
+
+- rule: merge
+- why: Star passes a `runjson.Writer` to `runNonInteractive` and makes no
+  auto-approve call because Star never prompts. Upstream adds `runModelAgainst`
+  and the session model pin test.
+- how: keep Star's signature and request expectations, and add upstream's
+  model test with the `runjson` writer and no auto-approve request.
+
+### internal/workspace/terminal_integration_test.go
+
+- rule: merge
+- why: Star fixes the client ordering and removes the auto-approve call
+  because Star never prompts. Upstream adds the environment argument to
+  `NewTerminalTool`.
+- how: keep Star's ordering and test body and pass `nil` for the new
+  environment argument.
 
 ## Removed on purpose
 

@@ -7,11 +7,11 @@ upstream's config happened to produce, and nothing failed if that changed. Pin
 them, and put the Start Menu link directly in Programs so the launcher (which
 writes the same path) replaces it instead of adding a second entry.
 
-Use the fields electron-builder 26 actually accepts. publisherName belongs
-under win.signtoolOptions: a top-level win.publisherName key is rejected by
-the config schema. The company name is not a win option either: electron-builder
-reads it from author.name in packages/desktop/package.json (GenLabs from patch
-0013) for both the exe's CompanyName and the installer's Publisher value.
+The publisher is set as electron-builder 26 accepts it: publisherName belongs
+under win.signtoolOptions, and a top-level win.publisherName or win.companyName
+key is rejected by the config schema. The company name comes from author.name
+in packages/desktop/package.json (GenLabs from patch 0013), which electron-builder
+uses for both the exe's CompanyName and the installer's Publisher value.
 
 The installer also removes a stale Start Menu entry left by an older Paseo
 install or updater, so a direct install ends with one Star Desktop.lnk even
@@ -22,23 +22,22 @@ screen: it is what makes our installer replace an old Paseo install in place
 rather than sit beside it.
 
 diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
-index 27cbd51..492f45e 100644
+index 27cbd519d..e468f23c7 100644
 --- a/packages/desktop/electron-builder.yml
 +++ b/packages/desktop/electron-builder.yml
-@@ -96,6 +96,12 @@ appImage:
+@@ -96,6 +96,11 @@ appImage:
  win:
    artifactName: "Star-Desktop-Setup-${version}-${arch}.${ext}"
    icon: assets/icon.ico
-+  # electron-builder 26 accepts publisherName only under signtoolOptions.
-+  # The exe's CompanyName and the "Publisher" line in Apps & Features come
-+  # from author.name in packages/desktop/package.json (GenLabs, patch 0013);
-+  # a win.companyName key is not part of the schema either.
++  # The publisher a user sees: the exe's version information, the installer,
++  # and the "Publisher" line in Apps & Features. electron-builder 26 reads it
++  # under signtoolOptions.
 +  signtoolOptions:
 +    publisherName: GenLabs
    extraResources:
      - from: bin/stard.cmd
        to: bin/stard.cmd
-@@ -112,3 +118,12 @@ nsis:
+@@ -112,3 +117,12 @@ nsis:
    oneClick: false
    perMachine: false
    allowToChangeInstallationDirectory: true
@@ -53,6 +52,7 @@ index 27cbd51..492f45e 100644
 +  menuCategory: false
 diff --git a/packages/desktop/scripts/installer.nsh b/packages/desktop/scripts/installer.nsh
 new file mode 100644
+index 000000000..0e9cfcb1d
 --- /dev/null
 +++ b/packages/desktop/scripts/installer.nsh
 @@ -0,0 +1,15 @@

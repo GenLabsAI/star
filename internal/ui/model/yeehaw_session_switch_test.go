@@ -115,7 +115,7 @@ func TestDoubleEscOnOtherSessionLeavesYeehawAlone(t *testing.T) {
 	require.False(t, m.yeehawActive, "B is a normal session")
 
 	m.cancelAgent()
-	m.cancelAgent()
+	runSequence(m, m.cancelAgent())
 
 	require.Equal(t, 1, ws.cancelCalls, "double esc must cancel the session in view")
 	require.Equal(t, permission.ModeYeehaw, ws.sessionModes["A"],

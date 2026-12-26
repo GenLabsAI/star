@@ -203,6 +203,9 @@ func (c *Client) hubDo(ctx context.Context, method, path string, query url.Value
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "star")
+	if c.deviceID != "" {
+		req.Header.Set(DeviceHeader, c.deviceID)
+	}
 	if sid := sessionID(); sid != "" {
 		req.AddCookie(&http.Cookie{Name: "sessionid", Value: sid})
 	}

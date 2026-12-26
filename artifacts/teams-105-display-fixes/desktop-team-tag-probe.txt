@@ -1,0 +1,31 @@
+Star Desktop: team tag probe (GenLabsAI/star#105 display fix)
+Uses the patched packages/app/src/teams/star-teams.ts helpers.
+
+Case: Your thread (non-team, no visibility)
+  TeamThreadScreen header: Your thread  (no tag)
+  Marker: ""
+
+Case: Shared with you (non-team, no visibility)
+  TeamThreadScreen header: Shared with you  (no tag)
+  Marker: ""
+
+Case: Team thread, team-public
+  TeamThreadScreen header: Acme  [team-public]
+  Marker: "[team-public]"
+
+Case: Team thread, private
+  TeamThreadScreen header: Acme  [private]
+  Marker: "[private]"
+
+Case: Your threads row (non-team)
+  TeamsScreen row: Fix build
+  Marker: ""
+
+Case: Shared row (non-team)
+  TeamsScreen row: Review notes
+  Marker: ""
+
+Case: Team threads row
+  TeamsScreen row: [team-public] Ship login fix
+  Marker: "[team-public] "
+

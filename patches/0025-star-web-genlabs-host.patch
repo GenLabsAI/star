@@ -1,0 +1,4251 @@
+diff --git a/package.json b/package.json
+index dbdf29fb9..75ed5ce96 100644
+--- a/package.json
++++ b/package.json
+@@ -70,6 +70,7 @@
+     "build:server": "npm run build:server-deps && npm run build --workspace=@getpaseo/server && npm run build --workspace=@getpaseo/cli",
+     "build:server:clean": "npm run build:server-deps:clean && npm run build:clean --workspace=@getpaseo/server && npm run build:clean --workspace=@getpaseo/cli",
+     "build:daemon-web-ui": "node scripts/build-daemon-web-ui.mjs",
++    "build:star-web": "node scripts/build-star-web.mjs",
+     "build:app-deps": "npm run build:highlight && npm run build:client && npm run build:plugin && npm run build --workspace=@getpaseo/expo-two-way-audio",
+     "build:app-deps:clean": "npm run build:highlight:clean && npm run build:client:clean && npm run build:plugin:clean && npm run build --workspace=@getpaseo/expo-two-way-audio",
+     "watch:protocol": "npm run watch --workspace=@getpaseo/protocol",
+diff --git a/packages/app/app.config.js b/packages/app/app.config.js
+index e4de6e3a4..67f79c0bd 100644
+--- a/packages/app/app.config.js
++++ b/packages/app/app.config.js
+@@ -197,6 +197,8 @@ export default {
+       typedRoutes: true,
+       reactCompiler: true,
+       autolinkingModuleResolution: true,
++      // Star web can be served under a subpath (for example /star).
++      ...(process.env.STAR_WEB_BASE_PATH ? { baseUrl: process.env.STAR_WEB_BASE_PATH } : {}),
+     },
+     extra: {
+       fdroidBuild: isFdroidBuild,
+diff --git a/packages/app/package.json b/packages/app/package.json
+index 19c7edc62..7eacff463 100644
+--- a/packages/app/package.json
++++ b/packages/app/package.json
+@@ -30,6 +30,7 @@
+     "test:e2e:ui": "playwright test --ui",
+     "build": "npm run build:web",
+     "build:web": "npm --prefix ../.. run build:app-deps && expo export --platform web",
++    "build:star-web": "cross-env EXPO_PUBLIC_STAR_WEB=1 expo export --platform web --output-dir dist-star-web",
+     "check:web-size": "node ../../scripts/check-web-export-size.mjs dist",
+     "profile:composer-typing": "node ./scripts/profile-composer-typing.mjs",
+     "profile:explorer-toggle": "node ./scripts/profile-explorer-toggle.mjs",
+diff --git a/packages/app/src/app/_layout.tsx b/packages/app/src/app/_layout.tsx
+index a4cb30bb5..13d6dfcd0 100644
+--- a/packages/app/src/app/_layout.tsx
++++ b/packages/app/src/app/_layout.tsx
+@@ -105,6 +105,7 @@ import { ThemedStack } from "@/navigation/themed-stack";
+ import { shouldUseDesktopDaemon } from "@/desktop/daemon/desktop-daemon";
+ import { AgentNavigationListener } from "@/desktop/agent-navigation";
+ import { LegacyAgentSkillsMigration } from "@/agent-skills/legacy-migration";
++import { StarWebSignInGate } from "@/hosts/genlabs/star-web-sign-in";
+ import { legacyFavoriteProfileMigration } from "@/agent-profiles/migration";
+ import { listenToDesktopEvent } from "@/desktop/electron/events";
+ import { desktopWindowChromeHost } from "@/desktop/window-chrome-host";
+@@ -965,10 +966,12 @@ function AppShell() {
+       <HorizontalScrollProvider>
+         <OpenProjectListener />
+         <AgentNavigationListener />
+-        <AppWithSidebar>
+-          <WorkspaceRouteNavigationBridge />
+-          <RootStack />
+-        </AppWithSidebar>
++        <StarWebSignInGate>
++          <AppWithSidebar>
++            <WorkspaceRouteNavigationBridge />
++            <RootStack />
++          </AppWithSidebar>
++        </StarWebSignInGate>
+       </HorizontalScrollProvider>
+     </MobilePanelsProvider>
+   );
+diff --git a/packages/app/src/hosts/connection-display.ts b/packages/app/src/hosts/connection-display.ts
+index e51b5ac35..e7f2a8d65 100644
+--- a/packages/app/src/hosts/connection-display.ts
++++ b/packages/app/src/hosts/connection-display.ts
+@@ -82,6 +82,8 @@ export function describeActiveConnection(
+       return { kind: "ssh", endpoint: connection.endpoint };
+     case "routed":
+       return { kind: "routed", endpoint: connection.endpoint };
++    case "genlabs":
++      return { kind: "routed", endpoint: connection.endpoint };
+     case "directTcp": {
+       if (options?.isLocalHost && isLoopbackEndpoint(connection.endpoint)) {
+         return { kind: "local" };
+@@ -108,6 +110,8 @@ export function describeHostConnection(
+       return { kind: "ssh", endpoint: connection.host };
+     case "routed":
+       return { kind: "routed", endpoint: connection.originServerId };
++    case "genlabs":
++      return { kind: "routed", endpoint: connection.baseUrl ?? "api.genlabs.dev" };
+     case "directTcp": {
+       if (options?.isLocalHost && isLoopbackEndpoint(connection.endpoint)) {
+         return { kind: "local" };
+diff --git a/packages/app/src/hosts/genlabs/api.test.ts b/packages/app/src/hosts/genlabs/api.test.ts
+new file mode 100644
+index 000000000..086b2c667
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/api.test.ts
+@@ -0,0 +1,110 @@
++import { describe, expect, it } from "vitest";
++import {
++  buildGenLabsSignInUrl,
++  parseIdleFields,
++  parseSseBlock,
++} from "./api";
++import {
++  formatGenLabsIdleStatus,
++  genLabsIdleLabel,
++  idleFieldsFromLabels,
++  idleLabels,
++} from "./idle";
++
++describe("GenLabs API helpers", () => {
++  it("parses idle fields from the flat thread shape and from a hub envelope", () => {
++    const flat = parseIdleFields({
++      id: "thread-1",
++      idle: true,
++      last_active_at: "2026-12-24T09:00:00.000Z",
++      idle_window_seconds: 1200,
++      stops_at: "2026-12-24T09:20:00.000Z",
++    });
++    expect(flat).toEqual({
++      idle: true,
++      lastActiveAt: "2026-12-24T09:00:00.000Z",
++      idleWindowSeconds: 1200,
++      stopsAt: "2026-12-24T09:20:00.000Z",
++    });
++
++    const wrapped = parseIdleFields({
++      thread: { id: "thread-1" },
++      idle: false,
++      stops_at: null,
++    });
++    expect(wrapped.idle).toBe(false);
++    expect(wrapped.stopsAt).toBeNull();
++  });
++
++  it("formats idle status with the stop countdown and clock time", () => {
++    const now = Date.parse("2026-12-24T09:00:00.000Z");
++    expect(
++      formatGenLabsIdleStatus(
++        {
++          idle: true,
++          lastActiveAt: null,
++          idleWindowSeconds: 1200,
++          stopsAt: "2026-12-24T09:19:00.000Z",
++        },
++        now,
++      ),
++    ).toBe("Idle · stops in 19m (at 09:19 UTC)");
++    expect(
++      formatGenLabsIdleStatus(
++        {
++          idle: false,
++          lastActiveAt: null,
++          idleWindowSeconds: 1200,
++          stopsAt: null,
++        },
++        now,
++      ),
++    ).toBe("Running");
++    expect(
++      formatGenLabsIdleStatus(
++        {
++          idle: true,
++          lastActiveAt: null,
++          idleWindowSeconds: 1200,
++          stopsAt: null,
++        },
++        now,
++      ),
++    ).toBe("Idle · stops after 20m idle");
++    expect(genLabsIdleLabel(true)).toBe("Idle");
++    expect(genLabsIdleLabel(false)).toBe("Running");
++    expect(genLabsIdleLabel(null)).toBe("Unknown");
++  });
++
++  it("round-trips idle labels on an agent", () => {
++    const fields = {
++      idle: true,
++      lastActiveAt: "2026-12-24T09:00:00.000Z",
++      idleWindowSeconds: 1200,
++      stopsAt: "2026-12-24T09:20:00.000Z",
++    };
++    expect(idleFieldsFromLabels(idleLabels(fields))).toEqual(fields);
++    expect(idleFieldsFromLabels({})).toBeNull();
++  });
++
++  it("parses SSE blocks with id, event and JSON data", () => {
++    expect(parseSseBlock("id: 4\nevent: state\ndata: {\"live\":true}")).toEqual({
++      id: "4",
++      event: "state",
++      data: { live: true },
++    });
++    expect(parseSseBlock(": keep-alive\n\nevent: end\ndata: done")).toEqual({
++      id: null,
++      event: "end",
++      data: "done",
++    });
++    expect(parseSseBlock(": only a comment")).toBeNull();
++  });
++
++  it("builds the Deca sign-in URL with the page redirect and state", () => {
++    const url = new URL(buildGenLabsSignInUrl("https://genlabs.dev/star", "state-1"));
++    expect(url.origin + url.pathname).toBe("https://deca.genlabs.dev/deca/v1/auth/cli");
++    expect(url.searchParams.get("redirect_uri")).toBe("https://genlabs.dev/star");
++    expect(url.searchParams.get("state")).toBe("state-1");
++  });
++});
+diff --git a/packages/app/src/hosts/genlabs/api.ts b/packages/app/src/hosts/genlabs/api.ts
+new file mode 100644
+index 000000000..aa0668744
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/api.ts
+@@ -0,0 +1,683 @@
++/**
++ * GenLabs API client for the Star web host.
++ *
++ * HTTP/SSE layer only: account threads, wake, state, prompt, answer, cancel
++ * and the thread stream. The Paseo app reaches it through the daemon-protocol
++ * transport in ./daemon-transport.ts, so the normal Paseo UI stays in place.
++ */
++
++export type FetchLike = typeof fetch;
++
++export interface GenLabsClientConfig {
++  baseUrl?: string;
++  sessionId?: string;
++  apiKey?: string;
++  fetchImpl?: FetchLike;
++  /** Send the session id as the sessionid cookie (false in a browser, where the header is forbidden). */
++  cookieHeader?: boolean;
++}
++
++export interface GenLabsThread {
++  id: string;
++  title?: string;
++  project_key?: string;
++  source?: string;
++  state?: string;
++  role?: string;
++  created_at?: string;
++  updated_at?: string;
++  last_event_at?: string;
++  team_id?: string;
++  team_name?: string;
++  visibility?: string;
++  permissions?: unknown;
++}
++
++export interface GenLabsRun {
++  id: string;
++  thread_id?: string;
++  machine?: string;
++  model?: string;
++  state?: string;
++  started_at?: string;
++  ended_at?: string;
++}
++
++export interface GenLabsQuestionOption {
++  id?: string;
++  label?: string;
++  description?: string;
++}
++
++export interface GenLabsQuestion {
++  id?: string;
++  question_id?: string;
++  text?: string;
++  prompt?: string;
++  title?: string;
++  header?: string;
++  options?: GenLabsQuestionOption[];
++  allow_free_text?: boolean;
++  raw?: unknown;
++}
++
++export interface GenLabsThreadEvent {
++  id?: string | number;
++  thread_id?: string;
++  sequence?: number;
++  kind?: string;
++  payload?: Record<string, unknown>;
++  created_at?: string;
++}
++
++export interface GenLabsThreadSnapshot {
++  thread: GenLabsThread;
++  runs: GenLabsRun[];
++  events: GenLabsThreadEvent[];
++  last_sequence: number;
++  pending_question?: GenLabsQuestion | null;
++  question?: GenLabsQuestion | null;
++  last_question?: GenLabsQuestion | null;
++  role?: string;
++  run_id?: string;
++}
++
++/** Idle fields the wake route adds to the cloud hub thread shape. */
++export interface GenLabsIdleFields {
++  idle: boolean;
++  lastActiveAt: string | null;
++  idleWindowSeconds: number | null;
++  stopsAt: string | null;
++}
++
++export interface GenLabsWakeResult {
++  thread: GenLabsThread;
++  run: GenLabsRun | null;
++  role?: string;
++  pendingQuestion: GenLabsQuestion | null;
++  idle: GenLabsIdleFields;
++  raw: Record<string, unknown>;
++}
++
++export interface GenLabsState {
++  thread_id?: string;
++  run_id?: string;
++  state?: string;
++  run_state?: string;
++  live?: boolean;
++  attached?: boolean;
++  pending_question?: GenLabsQuestion | null;
++  question?: GenLabsQuestion | null;
++  last_question?: GenLabsQuestion | null;
++  thread?: GenLabsThread | null;
++  role?: string;
++  run?: GenLabsRun | null;
++  idle?: boolean;
++  last_active_at?: string | null;
++  idle_window_seconds?: number | null;
++  stops_at?: string | null;
++}
++
++export interface GenLabsStreamFrame {
++  id: string | null;
++  event: string;
++  data: unknown;
++}
++
++export class GenLabsApiError extends Error {
++  status: number;
++  code: string | undefined;
++  constructor(message: string, status: number, code?: string) {
++    super(message);
++    this.name = "GenLabsApiError";
++    this.status = status;
++    this.code = code;
++  }
++}
++
++const DEFAULT_BASE_URL = "https://api.genlabs.dev";
++
++function isBrowser(): boolean {
++  return typeof window !== "undefined" && typeof document !== "undefined";
++}
++
++function trimBase(url: string | undefined): string {
++  const value = (url ?? "").trim();
++  return (value || DEFAULT_BASE_URL).replace(/\/+$/, "");
++}
++
++function messageFromBody(parsed: unknown, text: string, status: number): string {
++  if (parsed && typeof parsed === "object") {
++    const record = parsed as Record<string, unknown>;
++    for (const key of ["error", "message", "detail", "reason"]) {
++      const value = record[key];
++      if (typeof value === "string" && value.trim()) return value.trim();
++    }
++  }
++  const trimmed = text.trim();
++  if (trimmed && trimmed.length <= 300 && !trimmed.startsWith("<")) return trimmed;
++  if (status === 401) return "Sign in to GenLabs to see your threads.";
++  if (status === 403) return "This account cannot act on that thread.";
++  if (status === 404) return "That thread was not found.";
++  return `GenLabs request failed (HTTP ${status}).`;
++}
++
++function headersFor(
++  config: GenLabsClientConfig,
++  hasJsonBody: boolean,
++  accept: string,
++): Record<string, string> {
++  const headers: Record<string, string> = { Accept: accept };
++  if (hasJsonBody) headers["Content-Type"] = "application/json";
++  if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey.trim()}`;
++  const cookieHeader = config.cookieHeader ?? !isBrowser();
++  if (config.sessionId && cookieHeader) {
++    headers.Cookie = `sessionid=${config.sessionId.trim()}`;
++  }
++  return headers;
++}
++
++async function requestJson<T>(
++  config: GenLabsClientConfig,
++  method: string,
++  route: string,
++  payload?: unknown,
++): Promise<T> {
++  const fetchImpl = config.fetchImpl ?? fetch;
++  const response = await fetchImpl(trimBase(config.baseUrl) + route, {
++    method,
++    headers: headersFor(config, payload !== undefined, "application/json"),
++    body: payload !== undefined ? JSON.stringify(payload) : undefined,
++    credentials: isBrowser() ? "include" : "same-origin",
++  });
++  const text = await response.text();
++  let parsed: unknown = null;
++  if (text.trim()) {
++    try {
++      parsed = JSON.parse(text);
++    } catch {
++      parsed = null;
++    }
++  }
++  if (!response.ok) {
++    const code =
++      parsed && typeof parsed === "object" && typeof (parsed as Record<string, unknown>).code === "string"
++        ? String((parsed as Record<string, unknown>).code)
++        : undefined;
++    throw new GenLabsApiError(messageFromBody(parsed, text, response.status), response.status, code);
++  }
++  return (parsed ?? {}) as T;
++}
++
++function recordOf(value: unknown): Record<string, unknown> | null {
++  return value && typeof value === "object" && !Array.isArray(value)
++    ? (value as Record<string, unknown>)
++    : null;
++}
++
++function stringOrNull(value: unknown): string | null {
++  if (typeof value !== "string") return null;
++  const trimmed = value.trim();
++  return trimmed ? trimmed : null;
++}
++
++function numberOrNull(value: unknown): number | null {
++  return typeof value === "number" && Number.isFinite(value) ? value : null;
++}
++
++export function parseIdleFields(raw: unknown): GenLabsIdleFields {
++  const body = recordOf(raw) ?? {};
++  const nestedThread = recordOf(body.thread) ?? {};
++  const nestedState = recordOf(body.state) ?? {};
++  const pick = (key: string) =>
++    body[key] !== undefined
++      ? body[key]
++      : nestedThread[key] !== undefined
++        ? nestedThread[key]
++        : nestedState[key];
++  return {
++    idle: pick("idle") === true,
++    lastActiveAt: stringOrNull(pick("last_active_at")),
++    idleWindowSeconds: numberOrNull(pick("idle_window_seconds")),
++    stopsAt: stringOrNull(pick("stops_at")),
++  };
++}
++
++export function normalizeThread(raw: unknown): GenLabsThread {
++  const record = recordOf(raw) ?? {};
++  const id = String(record.id ?? record.thread_id ?? "").trim();
++  if (!id) throw new GenLabsApiError("The GenLabs reply had no thread id.", 502);
++  return {
++    id,
++    ...(stringOrNull(record.title) ? { title: String(record.title) } : {}),
++    ...(stringOrNull(record.project_key) ? { project_key: String(record.project_key) } : {}),
++    ...(stringOrNull(record.source) ? { source: String(record.source) } : {}),
++    ...(stringOrNull(record.state) ? { state: String(record.state) } : {}),
++    ...(stringOrNull(record.role) ? { role: String(record.role) } : {}),
++    ...(stringOrNull(record.created_at) ? { created_at: String(record.created_at) } : {}),
++    ...(stringOrNull(record.updated_at) ? { updated_at: String(record.updated_at) } : {}),
++    ...(stringOrNull(record.last_event_at) ? { last_event_at: String(record.last_event_at) } : {}),
++    ...(stringOrNull(record.team_id) ? { team_id: String(record.team_id) } : {}),
++    ...(stringOrNull(record.team_name) ? { team_name: String(record.team_name) } : {}),
++    ...(stringOrNull(record.visibility) ? { visibility: String(record.visibility) } : {}),
++    ...(record.permissions !== undefined ? { permissions: record.permissions } : {}),
++  };
++}
++
++export function normalizeRun(raw: unknown): GenLabsRun | null {
++  const record = recordOf(raw);
++  if (!record) return null;
++  const id = String(record.id ?? "").trim();
++  if (!id) return null;
++  return {
++    id,
++    ...(stringOrNull(record.thread_id) ? { thread_id: String(record.thread_id) } : {}),
++    ...(stringOrNull(record.machine) ? { machine: String(record.machine) } : {}),
++    ...(stringOrNull(record.model) ? { model: String(record.model) } : {}),
++    ...(stringOrNull(record.state) ? { state: String(record.state) } : {}),
++    ...(stringOrNull(record.started_at) ? { started_at: String(record.started_at) } : {}),
++    ...(stringOrNull(record.ended_at) ? { ended_at: String(record.ended_at) } : {}),
++  };
++}
++
++export function normalizeQuestion(raw: unknown): GenLabsQuestion | null {
++  const record = recordOf(raw);
++  if (!record) return null;
++  const text =
++    stringOrNull(record.prompt) ??
++    stringOrNull(record.question) ??
++    stringOrNull(record.text) ??
++    stringOrNull(record.title) ??
++    null;
++  const rawOptions = Array.isArray(record.options) ? record.options : [];
++  const options: GenLabsQuestionOption[] = [];
++  for (const item of rawOptions) {
++    const option = recordOf(item);
++    if (!option) continue;
++    const label = stringOrNull(option.label) ?? stringOrNull(option.name) ?? stringOrNull(option.value);
++    if (!label) continue;
++    options.push({
++      ...(stringOrNull(option.id) ? { id: String(option.id) } : {}),
++      label,
++      ...(stringOrNull(option.description) ? { description: String(option.description) } : {}),
++    });
++  }
++  const id =
++    stringOrNull(record.id) ?? stringOrNull(record.question_id) ?? stringOrNull(record.questionId);
++  if (!id && !text && options.length === 0) return null;
++  return {
++    ...(id ? { id } : {}),
++    ...(text ? { text } : {}),
++    ...(stringOrNull(record.header) ? { header: String(record.header) } : {}),
++    ...(options.length > 0 ? { options } : {}),
++    allow_free_text:
++      record.allow_free_text === true ||
++      record.allowFreeText === true ||
++      record.free_text === true ||
++      options.length === 0,
++    raw: record,
++  };
++}
++
++/**
++ * Wake one cloud runner for a thread, or reuse the running one. The reply is
++ * the cloud hub thread shape plus the idle fields; both a flat thread object
++ * and a `{ thread, run, state, ... }` hub envelope are accepted.
++ */
++export async function wakeGenLabsThread(
++  config: GenLabsClientConfig,
++  threadId: string,
++): Promise<GenLabsWakeResult> {
++  const raw = await requestJson<Record<string, unknown>>(
++    config,
++    "POST",
++    `/deca/v1/threads/${encodeURIComponent(threadId)}/wake`,
++    {},
++  );
++  const body = recordOf(raw) ?? {};
++  const threadRecord = recordOf(body.thread) ?? body;
++  const thread = normalizeThread(threadRecord);
++  const state = recordOf(body.state) ? (body.state as GenLabsState) : undefined;
++  const pendingQuestion =
++    normalizeQuestion(body.pending_question) ??
++    normalizeQuestion(body.question) ??
++    normalizeQuestion(recordOf(threadRecord)?.pending_question) ??
++    normalizeQuestion(state?.pending_question) ??
++    normalizeQuestion(state?.question);
++  const role = stringOrNull(body.role) ?? stringOrNull(thread.role);
++  return {
++    thread,
++    run: normalizeRun(body.run) ?? normalizeRun(state?.run),
++    ...(role ? { role } : {}),
++    pendingQuestion,
++    idle: parseIdleFields(body),
++    raw: body,
++  };
++}
++
++export async function listGenLabsThreads(config: GenLabsClientConfig): Promise<GenLabsThread[]> {
++  const raw = await requestJson<Record<string, unknown>>(config, "GET", "/deca/v1/threads?limit=100");
++  const rows = Array.isArray(raw.threads) ? raw.threads : [];
++  const threads: GenLabsThread[] = [];
++  for (const row of rows) {
++    try {
++      threads.push(normalizeThread(row));
++    } catch {
++      // One unreadable row must not hide the rest of the account's threads.
++    }
++  }
++  return threads;
++}
++
++export async function getGenLabsThread(
++  config: GenLabsClientConfig,
++  threadId: string,
++): Promise<GenLabsThreadSnapshot> {
++  const id = encodeURIComponent(threadId);
++  const [snapshotRaw, questionRaw] = await Promise.all([
++    requestJson<Record<string, unknown>>(config, "GET", `/deca/v1/threads/${id}?events=200`),
++    requestJson<Record<string, unknown>>(config, "GET", `/deca/v1/threads/${id}/question`).catch(
++      () => ({} as Record<string, unknown>),
++    ),
++  ]);
++  const snapshot = snapshotRaw ?? {};
++  const runs = Array.isArray(snapshot.runs)
++    ? snapshot.runs.map(normalizeRun).filter((run): run is GenLabsRun => run !== null)
++    : [];
++  const events = Array.isArray(snapshot.events)
++    ? (snapshot.events.filter((event) => recordOf(event) !== null) as GenLabsThreadEvent[])
++    : [];
++  const pending =
++    normalizeQuestion(questionRaw.pending_question) ??
++    normalizeQuestion(questionRaw.question) ??
++    normalizeQuestion(snapshot.pending_question) ??
++    normalizeQuestion(snapshot.question);
++  const thread = snapshot.thread ? normalizeThread(snapshot.thread) : normalizeThread({ id: threadId });
++  return {
++    thread,
++    runs,
++    events,
++    last_sequence:
++      typeof snapshot.last_sequence === "number"
++        ? snapshot.last_sequence
++        : events.reduce((max, event) => Math.max(max, Number(event.sequence) || 0), 0),
++    pending_question: pending,
++    question: pending,
++    last_question: normalizeQuestion(questionRaw.last_question),
++    ...(stringOrNull(snapshot.role) ? { role: String(snapshot.role) } : {}),
++    ...(stringOrNull(questionRaw.run_id) ?? stringOrNull(snapshot.run_id)
++      ? { run_id: String(stringOrNull(questionRaw.run_id) ?? stringOrNull(snapshot.run_id)) }
++      : {}),
++  };
++}
++
++export async function promptGenLabsThread(
++  config: GenLabsClientConfig,
++  threadId: string,
++  text: string,
++): Promise<Record<string, unknown>> {
++  return requestJson<Record<string, unknown>>(
++    config,
++    "POST",
++    `/deca/v1/threads/${encodeURIComponent(threadId)}/prompt`,
++    { prompt: text },
++  );
++}
++
++export async function answerGenLabsThread(
++  config: GenLabsClientConfig,
++  threadId: string,
++  answer: { answer?: string; questionId?: string; optionId?: string },
++): Promise<Record<string, unknown>> {
++  const payload: Record<string, unknown> = {};
++  if (answer.questionId) payload.question_id = answer.questionId;
++  if (answer.answer) payload.answer = answer.answer;
++  if (answer.optionId) payload.option_id = answer.optionId;
++  return requestJson<Record<string, unknown>>(
++    config,
++    "POST",
++    `/deca/v1/threads/${encodeURIComponent(threadId)}/answer`,
++    payload,
++  );
++}
++
++export async function cancelGenLabsThread(
++  config: GenLabsClientConfig,
++  threadId: string,
++): Promise<Record<string, unknown>> {
++  return requestJson<Record<string, unknown>>(
++    config,
++    "POST",
++    `/deca/v1/threads/${encodeURIComponent(threadId)}/cancel`,
++    {},
++  );
++}
++
++export async function getGenLabsThreadState(
++  config: GenLabsClientConfig,
++  threadId: string,
++): Promise<GenLabsState> {
++  const raw = await requestJson<Record<string, unknown>>(
++    config,
++    "GET",
++    `/deca/v1/threads/${encodeURIComponent(threadId)}/state`,
++  );
++  return raw as GenLabsState;
++}
++
++/** Parse one Server-Sent Event block into a frame. */
++export function parseSseBlock(block: string): GenLabsStreamFrame | null {
++  let id: string | null = null;
++  let event = "message";
++  const dataLines: string[] = [];
++  for (const line of block.split(/\r?\n/)) {
++    if (!line || line.startsWith(":")) continue;
++    const cut = line.indexOf(":");
++    const field = cut === -1 ? line : line.slice(0, cut);
++    let value = cut === -1 ? "" : line.slice(cut + 1);
++    if (value.startsWith(" ")) value = value.slice(1);
++    if (field === "id") id = value;
++    else if (field === "event") event = value || "message";
++    else if (field === "data") dataLines.push(value);
++  }
++  if (dataLines.length === 0) return null;
++  const text = dataLines.join("\n");
++  let data: unknown = text;
++  if (text.trim()) {
++    try {
++      data = JSON.parse(text);
++    } catch {
++      data = text;
++    }
++  }
++  return { id, event, data };
++}
++
++export interface StreamThreadOptions {
++  signal?: AbortSignal;
++  cursor?: string;
++  onFrame: (frame: GenLabsStreamFrame) => void;
++  fetchImpl?: FetchLike;
++}
++
++/** Open the thread SSE stream once. The caller reconnects with the last event id. */
++export async function streamGenLabsThread(
++  config: GenLabsClientConfig,
++  threadId: string,
++  options: StreamThreadOptions,
++): Promise<void> {
++  const fetchImpl = options.fetchImpl ?? config.fetchImpl ?? fetch;
++  const query = options.cursor ? `?cursor=${encodeURIComponent(options.cursor)}` : "";
++  const route = `/deca/v1/threads/${encodeURIComponent(threadId)}/stream${query}`;
++  const response = await fetchImpl(trimBase(config.baseUrl) + route, {
++    method: "GET",
++    headers: headersFor(config, false, "text/event-stream"),
++    credentials: isBrowser() ? "include" : "same-origin",
++    signal: options.signal,
++  });
++  if (!response.ok) {
++    const text = await response.text();
++    let parsed: unknown = null;
++    try {
++      parsed = JSON.parse(text);
++    } catch {
++      parsed = null;
++    }
++    throw new GenLabsApiError(messageFromBody(parsed, text, response.status), response.status);
++  }
++  const body = response.body;
++  if (!body) return;
++  const reader = body.getReader();
++  const decoder = new TextDecoder();
++  let buffer = "";
++  try {
++    for (;;) {
++      const { value, done } = await reader.read();
++      if (done) break;
++      buffer += decoder.decode(value, { stream: true });
++      let boundary = buffer.indexOf("\n\n");
++      while (boundary !== -1) {
++        const block = buffer.slice(0, boundary);
++        buffer = buffer.slice(boundary + 2);
++        const frame = parseSseBlock(block);
++        if (frame) options.onFrame(frame);
++        boundary = buffer.indexOf("\n\n");
++      }
++    }
++    buffer += decoder.decode();
++    const tail = parseSseBlock(buffer);
++    if (tail) options.onFrame(tail);
++  } finally {
++    try {
++      reader.releaseLock();
++    } catch {
++      // The stream is already closed.
++    }
++  }
++}
++
++// --- Sign-in ---------------------------------------------------------------
++
++export const GENLABS_SESSION_KEY = "star.genlabs.session_id";
++export const GENLABS_SIGNIN_STATE_KEY = "star.genlabs.signin_state";
++
++export function defaultGenLabsAuthUrl(): string {
++  try {
++    const fromEnv =
++      typeof process !== "undefined" && process.env
++        ? process.env.EXPO_PUBLIC_STAR_GENLABS_AUTH_URL
++        : undefined;
++    if (typeof fromEnv === "string" && fromEnv.trim()) return fromEnv.trim();
++  } catch {
++    // process is not available in every browser runtime.
++  }
++  const injected =
++    typeof globalThis !== "undefined"
++      ? (globalThis as { __STAR_GENLABS_AUTH_URL__?: unknown }).__STAR_GENLABS_AUTH_URL__
++      : undefined;
++  if (typeof injected === "string" && injected.trim()) return injected.trim();
++  return "https://deca.genlabs.dev/deca/v1/auth/cli";
++}
++
++export function readCookie(name: string): string {
++  if (typeof document === "undefined") return "";
++  for (const part of document.cookie.split(";")) {
++    const [key, ...rest] = part.trim().split("=");
++    if (key === name) return decodeURIComponent(rest.join("="));
++  }
++  return "";
++}
++
++export function storedGenLabsSessionId(): string {
++  try {
++    const stored = typeof localStorage !== "undefined" ? localStorage.getItem(GENLABS_SESSION_KEY) : null;
++    if (stored && stored.trim()) return stored.trim();
++  } catch {
++    // Storage can be disabled in private contexts; fall through to cookies.
++  }
++  const cookie = readCookie("sessionid");
++  if (cookie.trim()) return cookie.trim();
++  const injected =
++    typeof globalThis !== "undefined"
++      ? (globalThis as { __STAR_GENLABS_SESSION_ID__?: unknown }).__STAR_GENLABS_SESSION_ID__
++      : undefined;
++  return typeof injected === "string" ? injected.trim() : "";
++}
++
++export function storedGenLabsApiKey(): string {
++  try {
++    const stored = typeof localStorage !== "undefined" ? localStorage.getItem("star.genlabs.api_key") : null;
++    if (stored && stored.trim()) return stored.trim();
++  } catch {
++    // Ignore unavailable storage.
++  }
++  const injected =
++    typeof globalThis !== "undefined"
++      ? (globalThis as { __STAR_GENLABS_API_KEY__?: unknown }).__STAR_GENLABS_API_KEY__
++      : undefined;
++  return typeof injected === "string" ? injected.trim() : "";
++}
++
++export function saveGenLabsSessionId(sessionId: string): void {
++  const trimmed = sessionId.trim();
++  if (!trimmed) return;
++  try {
++    if (typeof localStorage !== "undefined") localStorage.setItem(GENLABS_SESSION_KEY, trimmed);
++  } catch {
++    // Ignore unavailable storage.
++  }
++}
++
++export function clearGenLabsSession(): void {
++  try {
++    if (typeof localStorage !== "undefined") {
++      localStorage.removeItem(GENLABS_SESSION_KEY);
++      localStorage.removeItem("star.genlabs.api_key");
++    }
++  } catch {
++    // Ignore unavailable storage.
++  }
++}
++
++export function buildGenLabsSignInUrl(redirectUri: string, state: string): string {
++  const url = new URL(defaultGenLabsAuthUrl());
++  url.searchParams.set("redirect_uri", redirectUri);
++  url.searchParams.set("state", state);
++  return url.toString();
++}
++
++/** Read the `session_id` handed back to the page and store it. */
++export function consumeGenLabsSignInRedirect(): boolean {
++  if (typeof window === "undefined" || typeof location === "undefined") return false;
++  const url = new URL(location.href);
++  const sessionId = url.searchParams.get("session_id")?.trim();
++  if (!sessionId) return false;
++  const expected =
++    typeof localStorage !== "undefined" ? localStorage.getItem(GENLABS_SIGNIN_STATE_KEY) : null;
++  const actual = url.searchParams.get("state");
++  if (expected && actual && expected !== actual) {
++    return false;
++  }
++  saveGenLabsSessionId(sessionId);
++  url.searchParams.delete("session_id");
++  url.searchParams.delete("state");
++  url.searchParams.delete("error");
++  url.searchParams.delete("error_description");
++  window.history.replaceState(null, "", url.toString());
++  return true;
++}
++
++export function beginGenLabsSignIn(redirectUri?: string): void {
++  if (typeof window === "undefined" || typeof location === "undefined") return;
++  const state =
++    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
++      ? crypto.randomUUID()
++      : Math.random().toString(36).slice(2);
++  try {
++    if (typeof localStorage !== "undefined") localStorage.setItem(GENLABS_SIGNIN_STATE_KEY, state);
++  } catch {
++    // Ignore unavailable storage.
++  }
++  const target = redirectUri ?? `${location.origin}${location.pathname}`;
++  window.location.assign(buildGenLabsSignInUrl(target, state));
++}
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.test.ts b/packages/app/src/hosts/genlabs/daemon-transport.test.ts
+new file mode 100644
+index 000000000..a48a6c7a1
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/daemon-transport.test.ts
+@@ -0,0 +1,640 @@
++import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
++import type { AddressInfo } from "node:net";
++import { afterEach, describe, expect, it } from "vitest";
++import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
++import {
++  GenLabsDaemonTransport,
++  createGenLabsDaemonTransport,
++  type GenLabsTransportOptions,
++} from "./daemon-transport";
++import type { GenLabsClientConfig, GenLabsThread } from "./api";
++import { formatGenLabsIdleStatus, idleFieldsFromLabels } from "./idle";
++
++interface RecordedCall {
++  method: string;
++  path: string;
++  cookie: string | undefined;
++  auth: string | undefined;
++  body: Record<string, unknown> | null;
++}
++
++interface StandInState {
++  threads: GenLabsThread[];
++  running: boolean;
++  pendingQuestion: Record<string, unknown> | null;
++  events: Record<string, unknown>[];
++  calls: RecordedCall[];
++  streams: Map<string, ServerResponse>;
++  stopAt: string;
++  runnerId: string;
++}
++
++interface StandIn {
++  url: string;
++  state: StandInState;
++  pushSse: (threadId: string, event: string, data: unknown) => void;
++  close: () => Promise<void>;
++}
++
++function sleep(ms: number): Promise<void> {
++  return new Promise((resolve) => setTimeout(resolve, ms));
++}
++
++async function waitFor(check: () => boolean, timeoutMs = 3000): Promise<void> {
++  const started = Date.now();
++  while (Date.now() - started < timeoutMs) {
++    if (check()) return;
++    await sleep(10);
++  }
++  throw new Error("timed out waiting for condition");
++}
++
++async function readBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
++  const chunks: Buffer[] = [];
++  for await (const chunk of req) chunks.push(Buffer.from(chunk));
++  const text = Buffer.concat(chunks).toString("utf8").trim();
++  if (!text) return null;
++  try {
++    return JSON.parse(text) as Record<string, unknown>;
++  } catch {
++    return null;
++  }
++}
++
++function writeSse(res: ServerResponse, event: string, data: unknown, id?: string): void {
++  if (res.writableEnded) return;
++  if (id) res.write(`id: ${id}\n`);
++  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
++}
++
++async function createStandIn(options: {
++  running?: boolean;
++  pendingQuestion?: Record<string, unknown> | null;
++  threads?: GenLabsThread[];
++} = {}): Promise<StandIn> {
++  const stopAt = new Date(Date.now() + 19 * 60 * 1000 + 10_000).toISOString();
++  const state: StandInState = {
++    threads: options.threads ?? [
++      {
++        id: "thread-1",
++        title: "Fix the login test",
++        project_key: "star",
++        state: "idle",
++        role: "owner",
++        created_at: "2026-12-23T10:00:00.000Z",
++        updated_at: "2026-12-24T09:00:00.000Z",
++      },
++      {
++        id: "thread-2",
++        title: "Write the deploy notes",
++        project_key: "star-docs",
++        state: "idle",
++        created_at: "2026-12-22T10:00:00.000Z",
++        updated_at: "2026-12-23T09:00:00.000Z",
++      },
++    ],
++    running: options.running ?? false,
++    pendingQuestion: options.pendingQuestion ?? null,
++    events: [
++      {
++        id: 1,
++        sequence: 1,
++        kind: "message",
++        payload: { role: "user", message_id: "m-user-1", text: "Why does the login test fail?" },
++        created_at: "2026-12-24T09:00:00.000Z",
++      },
++      {
++        id: 2,
++        sequence: 2,
++        kind: "message",
++        payload: { role: "assistant", message_id: "m-assistant-1", parts: [{ type: "text", text: "Let me check the test." }] },
++        created_at: "2026-12-24T09:00:05.000Z",
++      },
++    ],
++    calls: [],
++    streams: new Map(),
++    stopAt,
++    runnerId: "run-1",
++  };
++
++  const record = (req: IncomingMessage, path: string, body: Record<string, unknown> | null) => {
++    state.calls.push({
++      method: req.method ?? "GET",
++      path,
++      cookie: req.headers.cookie,
++      auth: typeof req.headers.authorization === "string" ? req.headers.authorization : undefined,
++      body,
++    });
++  };
++
++  const pushSse = (threadId: string, event: string, data: unknown) => {
++    const stream = state.streams.get(threadId);
++    if (stream) writeSse(stream, event, data, String(Date.now()));
++  };
++
++  const server = createServer(async (req, res) => {
++    const url = new URL(req.url ?? "/", "http://127.0.0.1");
++    const path = url.pathname;
++    const method = req.method ?? "GET";
++    const body = method === "POST" || method === "PUT" ? await readBody(req) : null;
++
++    if (method === "GET" && path === "/deca/v1/threads") {
++      record(req, `${path}${url.search}`, body);
++      res.writeHead(200, { "content-type": "application/json" });
++      res.end(JSON.stringify({ threads: state.threads }));
++      return;
++    }
++
++    const wakeMatch = /^\/deca\/v1\/threads\/([^/]+)\/wake$/.exec(path);
++    if (method === "POST" && wakeMatch) {
++      const threadId = decodeURIComponent(wakeMatch[1]!);
++      record(req, path, body);
++      const thread = state.threads.find((item) => item.id === threadId);
++      if (!thread) {
++        res.writeHead(404, { "content-type": "application/json" });
++        res.end(JSON.stringify({ error: "thread not found" }));
++        return;
++      }
++      const idle = !state.running;
++      res.writeHead(200, { "content-type": "application/json" });
++      res.end(
++        JSON.stringify({
++          ...thread,
++          idle,
++          last_active_at: "2026-12-24T09:00:05.000Z",
++          idle_window_seconds: 1200,
++          stops_at: idle ? state.stopAt : null,
++          ...(state.running
++            ? {
++                run: {
++                  id: state.runnerId,
++                  thread_id: threadId,
++                  state: "running",
++                  started_at: "2026-12-24T09:00:00.000Z",
++                },
++              }
++            : {}),
++          role: "owner",
++        }),
++      );
++      return;
++    }
++
++    const questionMatch = /^\/deca\/v1\/threads\/([^/]+)\/question$/.exec(path);
++    if (method === "GET" && questionMatch) {
++      record(req, path, body);
++      res.writeHead(200, { "content-type": "application/json" });
++      res.end(JSON.stringify({ pending_question: state.pendingQuestion, run_id: state.runnerId }));
++      return;
++    }
++
++    const stateMatch = /^\/deca\/v1\/threads\/([^/]+)\/state$/.exec(path);
++    if (method === "GET" && stateMatch) {
++      const threadId = decodeURIComponent(stateMatch[1]!);
++      record(req, path, body);
++      res.writeHead(200, { "content-type": "application/json" });
++      res.end(
++        JSON.stringify({
++          thread_id: threadId,
++          state: state.running ? "running" : "idle",
++          live: state.running,
++          pending_question: state.pendingQuestion,
++          idle: !state.running,
++          last_active_at: "2026-12-24T09:00:05.000Z",
++          idle_window_seconds: 1200,
++          stops_at: state.running ? null : state.stopAt,
++        }),
++      );
++      return;
++    }
++
++    const streamMatch = /^\/deca\/v1\/threads\/([^/]+)\/stream$/.exec(path);
++    if (method === "GET" && streamMatch) {
++      const threadId = decodeURIComponent(streamMatch[1]!);
++      record(req, `${path}${url.search}`, body);
++      res.writeHead(200, {
++        "content-type": "text/event-stream",
++        "cache-control": "no-cache",
++        connection: "keep-alive",
++      });
++      res.flushHeaders?.();
++      state.streams.set(threadId, res);
++      req.on("close", () => {
++        if (state.streams.get(threadId) === res) state.streams.delete(threadId);
++      });
++      return;
++    }
++
++    const snapshotMatch = /^\/deca\/v1\/threads\/([^/]+)$/.exec(path);
++    if (method === "GET" && snapshotMatch) {
++      const threadId = decodeURIComponent(snapshotMatch[1]!);
++      record(req, `${path}${url.search}`, body);
++      const thread = state.threads.find((item) => item.id === threadId);
++      if (!thread) {
++        res.writeHead(404, { "content-type": "application/json" });
++        res.end(JSON.stringify({ error: "thread not found" }));
++        return;
++      }
++      res.writeHead(200, { "content-type": "application/json" });
++      res.end(
++        JSON.stringify({
++          thread,
++          runs: state.running
++            ? [{ id: state.runnerId, thread_id: threadId, state: "running" }]
++            : [],
++          events: state.events,
++          last_sequence: state.events.length,
++          pending_question: state.pendingQuestion,
++          role: "owner",
++        }),
++      );
++      return;
++    }
++
++    const promptMatch = /^\/deca\/v1\/threads\/([^/]+)\/prompt$/.exec(path);
++    if (method === "POST" && promptMatch) {
++      const threadId = decodeURIComponent(promptMatch[1]!);
++      record(req, path, body);
++      state.running = true;
++      res.writeHead(200, { "content-type": "application/json" });
++      res.end(JSON.stringify({ accepted: true }));
++      setTimeout(() => {
++        pushSse(threadId, "state", {
++          thread_id: threadId,
++          state: "running",
++          live: true,
++          run: { id: state.runnerId, thread_id: threadId, state: "running" },
++        });
++        pushSse(threadId, "acp", {
++          jsonrpc: "2.0",
++          method: "session/update",
++          params: {
++            update: {
++              sessionUpdate: "agent_message_chunk",
++              content: { type: "text", text: "Working " },
++            },
++          },
++        });
++        pushSse(threadId, "acp", {
++          jsonrpc: "2.0",
++          method: "session/update",
++          params: {
++            update: {
++              sessionUpdate: "agent_message_chunk",
++              content: { type: "text", text: "on it." },
++            },
++          },
++        });
++      }, 10);
++      return;
++    }
++
++    const answerMatch = /^\/deca\/v1\/threads\/([^/]+)\/answer$/.exec(path);
++    if (method === "POST" && answerMatch) {
++      const threadId = decodeURIComponent(answerMatch[1]!);
++      record(req, path, body);
++      state.pendingQuestion = null;
++      state.running = true;
++      res.writeHead(200, { "content-type": "application/json" });
++      res.end(JSON.stringify({ accepted: true }));
++      setTimeout(() => {
++        pushSse(threadId, "state", {
++          thread_id: threadId,
++          state: "running",
++          live: true,
++          pending_question: null,
++        });
++      }, 10);
++      return;
++    }
++
++    const cancelMatch = /^\/deca\/v1\/threads\/([^/]+)\/cancel$/.exec(path);
++    if (method === "POST" && cancelMatch) {
++      const threadId = decodeURIComponent(cancelMatch[1]!);
++      record(req, path, body);
++      state.running = false;
++      res.writeHead(200, { "content-type": "application/json" });
++      res.end(JSON.stringify({ canceled: true }));
++      setTimeout(() => {
++        pushSse(threadId, "end", { thread_id: threadId, reason: "canceled" });
++        const stream = state.streams.get(threadId);
++        if (stream && !stream.writableEnded) stream.end();
++      }, 10);
++      return;
++    }
++
++    res.writeHead(404, { "content-type": "application/json" });
++    res.end(JSON.stringify({ error: `unhandled ${method} ${path}` }));
++  });
++
++  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
++  const address = server.address() as AddressInfo;
++  return {
++    url: `http://127.0.0.1:${address.port}`,
++    state,
++    pushSse,
++    close: () =>
++      new Promise<void>((resolve) => {
++        for (const stream of state.streams.values()) {
++          if (!stream.writableEnded) stream.end();
++        }
++        server.close(() => resolve());
++      }),
++  };
++}
++
++interface Harness {
++  client: DaemonClient;
++  transport: GenLabsDaemonTransport;
++  streamEvents: Array<Record<string, unknown>>;
++  agentUpdates: Array<Record<string, unknown>>;
++  stop: () => Promise<void>;
++}
++
++const activeStands: Array<() => Promise<void>> = [];
++const activeClients: DaemonClient[] = [];
++
++afterEach(async () => {
++  for (const client of activeClients.splice(0)) {
++    await client.close().catch(() => undefined);
++  }
++  for (const close of activeStands.splice(0)) {
++    await close().catch(() => undefined);
++  }
++});
++
++async function createHarness(stand: StandIn, overrides: Partial<GenLabsClientConfig> = {}): Promise<Harness> {
++  const config: GenLabsClientConfig = {
++    baseUrl: stand.url,
++    sessionId: "sess-abc",
++    cookieHeader: true,
++    ...overrides,
++  };
++  let transport: GenLabsDaemonTransport | null = null;
++  const options: GenLabsTransportOptions = { config, reconnectDelayMs: 20 };
++  const client = new DaemonClient({
++    url: "ws://genlabs-host/ws",
++    clientId: "test-client",
++    reconnect: { enabled: false },
++    transportFactory: () => {
++      transport = new GenLabsDaemonTransport(options);
++      return transport;
++    },
++  });
++  const streamEvents: Array<Record<string, unknown>> = [];
++  const agentUpdates: Array<Record<string, unknown>> = [];
++  client.on("agent_stream", (message) => streamEvents.push(message.payload as Record<string, unknown>));
++  client.on("agent_update", (message) => agentUpdates.push(message.payload as Record<string, unknown>));
++  await client.connect();
++  activeStands.push(stand.close);
++  activeClients.push(client);
++  return {
++    client,
++    transport: transport!,
++    streamEvents,
++    agentUpdates,
++    stop: async () => {
++      await client.close();
++    },
++  };
++}
++
++describe("GenLabs daemon transport", () => {
++  it("lists account threads as Paseo agents and workspaces, with the Deca cookie", async () => {
++    const stand = await createStandIn();
++    const harness = await createHarness(stand);
++    const agents = await harness.client.fetchAgents();
++    expect(agents.entries.map((entry) => entry.agent.id)).toEqual(["thread-1", "thread-2"]);
++    expect(agents.entries[0]!.agent.title).toBe("Fix the login test");
++    expect(agents.entries[0]!.agent.provider).toBe("star");
++    expect(agents.entries[0]!.agent.workspaceId).toBe("workspace:star");
++    expect(agents.entries[0]!.project.projectKey).toBe("star");
++    expect(agents.entries[0]!.project.checkout.cwd).toBe("/star");
++
++    const workspaces = await harness.client.fetchWorkspaces();
++    expect(workspaces.entries.map((entry) => entry.id)).toEqual([
++      "workspace:star",
++      "workspace:star-docs",
++    ]);
++
++    const listCall = stand.state.calls.find((call) => call.path.startsWith("/deca/v1/threads?"));
++    expect(listCall?.cookie).toBe("sessionid=sess-abc");
++  });
++
++  it("wakes on thread open, loads history, and builds a Paseo timeline", async () => {
++    const stand = await createStandIn();
++    const harness = await createHarness(stand);
++    const timeline = await harness.client.fetchAgentTimeline("thread-1", {
++      direction: "tail",
++      limit: 50,
++      projection: "projected",
++      wholeTurns: true,
++    });
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(1);
++    expect(stand.state.calls.some((call) => call.path.startsWith("/deca/v1/threads/thread-1?"))).toBe(
++      true,
++    );
++    expect(timeline.entries.map((entry) => entry.item)).toEqual([
++      {
++        type: "user_message",
++        text: "Why does the login test fail?",
++        messageId: "m-user-1",
++      },
++      {
++        type: "assistant_message",
++        text: "Let me check the test.",
++        messageId: "m-assistant-1",
++      },
++    ]);
++    // Opening the same thread again in the same page does not wake it twice.
++    await harness.client.fetchAgentTimeline("thread-1", { direction: "tail" });
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(1);
++  });
++
++  it("shows idle state and stop time from the wake idle fields", async () => {
++    const stand = await createStandIn();
++    const harness = await createHarness(stand);
++    const opened = await harness.client.fetchAgent("thread-1");
++    const labels = opened?.agent.labels ?? {};
++    expect(labels["star.genlabs.idle"]).toBe("true");
++    expect(labels["star.genlabs.stops_at"]).toBe(stand.state.stopAt);
++    expect(labels["star.genlabs.idle_window_seconds"]).toBe("1200");
++    const idle = idleFieldsFromLabels(labels);
++    expect(idle).not.toBeNull();
++    const text = formatGenLabsIdleStatus(idle!, Date.now());
++    expect(text).toMatch(/^Idle · stops in \d+m/);
++    expect(text).toContain("UTC");
++  });
++
++  it("streams thread updates through the SSE route", async () => {
++    const stand = await createStandIn();
++    const harness = await createHarness(stand);
++    const observation = harness.client.observeTimeline(["thread-1"]);
++    await observation.ready;
++    await harness.client.fetchAgentTimeline("thread-1", { direction: "tail" });
++    await waitFor(() => stand.state.streams.has("thread-1"));
++
++    stand.pushSse("thread-1", "acp", {
++      jsonrpc: "2.0",
++      method: "session/update",
++      params: {
++        update: {
++          sessionUpdate: "agent_message_chunk",
++          content: { type: "text", text: "Hello " },
++        },
++      },
++    });
++    stand.pushSse("thread-1", "acp", {
++      jsonrpc: "2.0",
++      method: "session/update",
++      params: {
++        update: {
++          sessionUpdate: "agent_message_chunk",
++          content: { type: "text", text: "from cloud." },
++        },
++      },
++    });
++
++    await waitFor(() =>
++      harness.streamEvents.some((event) => {
++        const payload = event.event as Record<string, unknown> | undefined;
++        const item = payload?.item as Record<string, unknown> | undefined;
++        return item?.type === "assistant_message" && item?.text === "Hello from cloud.";
++      }),
++    );
++    const streamCall = stand.state.calls.find((call) => call.path.includes("/stream"));
++    expect(streamCall?.cookie).toBe("sessionid=sess-abc");
++    const last = harness.streamEvents[harness.streamEvents.length - 1]!;
++    const payload = last.event as Record<string, unknown>;
++    expect((payload.item as Record<string, unknown>).text).toBe("Hello from cloud.");
++    expect(typeof last.seq).toBe("number");
++    expect(typeof last.epoch).toBe("string");
++    await observation.release();
++  });
++
++  it("wakes before a prompt and streams the reply", async () => {
++    const stand = await createStandIn();
++    const harness = await createHarness(stand);
++    await harness.client.fetchAgentTimeline("thread-1", { direction: "tail" });
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(1);
++
++    const receipt = await harness.client.sendAgentMessage("thread-1", "Fix the login test");
++    expect(receipt.messageId).toBeTruthy();
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(2);
++    const promptCall = stand.state.calls.find((call) => call.path.endsWith("/prompt"));
++    expect(promptCall?.body).toEqual({ prompt: "Fix the login test" });
++
++    await waitFor(() =>
++      harness.streamEvents.some((event) => {
++        const payload = event.event as Record<string, unknown> | undefined;
++        const item = payload?.item as Record<string, unknown> | undefined;
++        return item?.type === "assistant_message" && item?.text === "Working on it.";
++      }),
++    );
++  });
++
++  it("reuses the running cloud runner for a second prompt", async () => {
++    const stand = await createStandIn({ running: true });
++    const harness = await createHarness(stand);
++    const opened = await harness.client.fetchAgent("thread-1");
++    expect(opened?.agent.status).toBe("running");
++    expect(opened?.agent.labels["star.genlabs.idle"]).toBe("false");
++
++    await harness.client.sendAgentMessage("thread-1", "First prompt");
++    await harness.client.sendAgentMessage("thread-1", "Second prompt");
++    const wakes = stand.state.calls.filter((call) => call.path.endsWith("/wake"));
++    expect(wakes).toHaveLength(3);
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/prompt"))).toHaveLength(2);
++    const agent = await harness.client.fetchAgent("thread-1");
++    expect(agent?.agent.status).toBe("running");
++    expect(agent?.agent.labels["star.genlabs.idle"]).toBe("false");
++    // The wake route is what reuses the runner; the stand-in keeps one run id.
++    expect(stand.state.runnerId).toBe("run-1");
++  });
++
++  it("shows a pending question and answers it through the answer route", async () => {
++    const stand = await createStandIn({
++      pendingQuestion: {
++        id: "q-1",
++        prompt: "Which branch?",
++        options: [
++          { id: "opt-main", label: "main" },
++          { id: "opt-dev", label: "dev" },
++        ],
++      },
++    });
++    const harness = await createHarness(stand);
++    const observation = harness.client.observeTimeline(["thread-1"]);
++    await observation.ready;
++    await harness.client.fetchAgentTimeline("thread-1", { direction: "tail" });
++    await waitFor(() =>
++      harness.agentUpdates.some((update) => {
++        const agent = update.agent as Record<string, unknown> | undefined;
++        return Array.isArray(agent?.pendingPermissions) && agent.pendingPermissions.length === 1;
++      }),
++    );
++    const opened = await harness.client.fetchAgent("thread-1");
++    const permission = opened?.agent.pendingPermissions[0];
++    expect(permission?.kind).toBe("question");
++    expect(permission?.id).toBe("q-1");
++    const input = permission?.input as Record<string, unknown>;
++    const questions = input.questions as Array<Record<string, unknown>>;
++    expect(questions[0]?.question).toBe("Which branch?");
++    expect(questions[0]?.options).toEqual([
++      { label: "main" },
++      { label: "dev" },
++    ]);
++
++    await harness.client.respondToPermission("thread-1", "q-1", {
++      behavior: "allow",
++      updatedInput: { answers: { Branch: "main" } },
++    });
++    await waitFor(() => stand.state.calls.some((call) => call.path.endsWith("/answer")));
++    const answerCall = stand.state.calls.find((call) => call.path.endsWith("/answer"));
++    expect(answerCall?.body).toEqual({
++      question_id: "q-1",
++      answer: "main",
++      option_id: "opt-main",
++    });
++    await waitFor(() => {
++      const agents = harness.agentUpdates
++        .map((update) => update.agent as Record<string, unknown> | undefined)
++        .filter(Boolean);
++      const last = agents[agents.length - 1] as Record<string, unknown> | undefined;
++      return Array.isArray(last?.pendingPermissions) && last.pendingPermissions.length === 0;
++    });
++    await observation.release();
++  });
++
++  it("cancels the run through the cancel route", async () => {
++    const stand = await createStandIn({ running: true });
++    const harness = await createHarness(stand);
++    await harness.client.fetchAgent("thread-1");
++    await harness.client.cancelAgent("thread-1");
++    await waitFor(() => stand.state.calls.some((call) => call.path.endsWith("/cancel")));
++    const cancelCall = stand.state.calls.find((call) => call.path.endsWith("/cancel"));
++    expect(cancelCall?.method).toBe("POST");
++    await waitFor(() => harness.streamEvents.some((event) => (event.event as Record<string, unknown>)?.type === "turn_canceled"));
++    const agent = await harness.client.fetchAgent("thread-1");
++    expect(agent?.agent.status).toBe("idle");
++  });
++
++  it("sends a Bearer API key when one is configured instead of a cookie", async () => {
++    const stand = await createStandIn();
++    const harness = await createHarness(stand, { sessionId: undefined, apiKey: "deca-key-123" });
++    await harness.client.fetchAgents();
++    const listCall = stand.state.calls.find((call) => call.path.startsWith("/deca/v1/threads?"));
++    expect(listCall?.auth).toBe("Bearer deca-key-123");
++    expect(listCall?.cookie).toBeUndefined();
++  });
++});
++
++describe("GenLabs API helpers", () => {
++  it("creates the transport without a local daemon flag", () => {
++    const transport = createGenLabsDaemonTransport({
++      config: { baseUrl: "http://127.0.0.1:1" },
++    });
++    expect(transport.local).toBe(false);
++    transport.close();
++  });
++});
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.ts b/packages/app/src/hosts/genlabs/daemon-transport.ts
+new file mode 100644
+index 000000000..eb6263577
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
+@@ -0,0 +1,1502 @@
++/**
++ * GenLabs API host transport.
++ *
++ * The Paseo app and client speak the Paseo daemon protocol. This transport
++ * implements the subset of that protocol the app needs (handshake, workspaces,
++ * agents, timeline, prompt, permission answer, cancel) on top of the GenLabs
++ * HTTP/SSE routes. No local daemon runs: each account thread appears as one
++ * Paseo agent in one directory workspace.
++ */
++
++import type { DaemonTransport } from "@getpaseo/client/internal/daemon-client";
++import {
++  GenLabsApiError,
++  answerGenLabsThread,
++  cancelGenLabsThread,
++  getGenLabsThread,
++  getGenLabsThreadState,
++  listGenLabsThreads,
++  parseIdleFields,
++  promptGenLabsThread,
++  streamGenLabsThread,
++  wakeGenLabsThread,
++  type FetchLike,
++  type GenLabsClientConfig,
++  type GenLabsIdleFields,
++  type GenLabsQuestion,
++  type GenLabsRun,
++  type GenLabsThread,
++  type GenLabsWakeResult,
++} from "./api";
++import {
++  GENLABS_ROLE_LABEL,
++  GENLABS_THREAD_LABEL,
++  idleFieldsFromLabels,
++  idleLabels,
++} from "./idle";
++import {
++  GENLABS_AGENT_PROVIDER,
++  acpChunk,
++  appendAcpPiece,
++  appendUserMessage,
++  createTimelineState,
++  populateTimelineFromSnapshot,
++  toProtocolTimelineEntry,
++  type GenLabsTimelineItem,
++  type GenLabsTimelineRow,
++  type GenLabsTimelineState,
++} from "./timeline";
++
++type JsonRecord = Record<string, unknown>;
++type AgentStatus = "idle" | "running" | "error";
++
++export interface GenLabsTransportOptions {
++  config: GenLabsClientConfig;
++  fetchImpl?: FetchLike;
++  /** Delay before reconnecting a dropped SSE stream. */
++  reconnectDelayMs?: number;
++  /** Server id this transport reports in `server_info`. */
++  serverId?: string;
++}
++
++interface StreamHandle {
++  controller: AbortController;
++  cursor: string | undefined;
++  ended: boolean;
++  stopped: boolean;
++}
++
++const PROVIDER = GENLABS_AGENT_PROVIDER;
++const DEFAULT_SERVER_ID = "genlabs-star";
++const DEFAULT_RECONNECT_MS = 1500;
++const ACTIVE_THREAD_STATES = new Set([
++  "active",
++  "running",
++  "busy",
++  "working",
++  "in_progress",
++  "in-progress",
++  "started",
++  "starting",
++  "queued",
++  "waiting",
++  "needs_input",
++  "needs-input",
++  "awaiting_input",
++]);
++
++function asRecord(value: unknown): JsonRecord {
++  return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : {};
++}
++
++function asString(value: unknown): string | null {
++  return typeof value === "string" && value.trim() ? value.trim() : null;
++}
++
++function isActiveThreadState(state: string | undefined | null): boolean {
++  return Boolean(state && ACTIVE_THREAD_STATES.has(state.toLowerCase()));
++}
++
++function sleep(ms: number): Promise<void> {
++  return new Promise((resolve) => {
++    if (ms <= 0) resolve();
++    else setTimeout(resolve, ms);
++  });
++}
++
++function defaultIdle(): GenLabsIdleFields {
++  return { idle: true, lastActiveAt: null, idleWindowSeconds: null, stopsAt: null };
++}
++
++function hasIdleKeys(record: JsonRecord): boolean {
++  return (
++    "idle" in record ||
++    "stops_at" in record ||
++    "idle_window_seconds" in record ||
++    "last_active_at" in record
++  );
++}
++
++function flattenQuestion(question: GenLabsQuestion | null | undefined): JsonRecord | null {
++  if (!question) return null;
++  return asRecord(question.raw);
++}
++
++export class GenLabsDaemonTransport implements DaemonTransport {
++  supportsDrain = false;
++  local = false;
++  maxFrameBytes = 32 * 1024 * 1024;
++
++  private readonly config: GenLabsClientConfig;
++  private readonly fetchImpl: FetchLike;
++  private readonly reconnectDelayMs: number;
++  private readonly serverId: string;
++
++  private readonly messageHandlers = new Set<(data: unknown, isBinary: boolean) => void | Promise<void>>();
++  private readonly openHandlers = new Set<() => void>();
++  private readonly closeHandlers = new Set<(event?: unknown) => void>();
++  private readonly errorHandlers = new Set<(event?: unknown) => void>();
++  private openedTransport = false;
++  private closed = false;
++  private openTimer: ReturnType<typeof setTimeout> | null = null;
++
++  private readonly threads = new Map<string, GenLabsThread>();
++  private readonly runs = new Map<string, GenLabsRun>();
++  private readonly idles = new Map<string, GenLabsIdleFields>();
++  private readonly questions = new Map<string, GenLabsQuestion | null>();
++  private readonly statusOverrides = new Map<string, AgentStatus>();
++  private readonly errors = new Map<string, string>();
++  private readonly timelines = new Map<string, GenLabsTimelineState>();
++  private readonly loadedSnapshots = new Set<string>();
++
++  private readonly directorySubscriptions = new Set<string>();
++  private readonly workspaceSubscriptions = new Set<string>();
++  /** subscriptionId -> agentIds requested by that timeline subscription. */
++  private readonly timelineSubscriptions = new Map<string, Set<string>>();
++  private readonly subCounter = new Map<string, number>();
++
++  private readonly openedThreads = new Set<string>();
++  private readonly openingThreads = new Map<string, Promise<void>>();
++  private readonly streams = new Map<string, StreamHandle>();
++
++  constructor(options: GenLabsTransportOptions) {
++    this.config = options.config;
++    this.fetchImpl = options.fetchImpl ?? options.config.fetchImpl ?? fetch;
++    this.reconnectDelayMs = options.reconnectDelayMs ?? DEFAULT_RECONNECT_MS;
++    this.serverId = options.serverId ?? DEFAULT_SERVER_ID;
++  }
++
++  // --- DaemonTransport surface ---------------------------------------------
++
++  send = (data: string | Uint8Array | ArrayBuffer): void | Promise<void> => {
++    if (this.closed) return;
++    let text: string;
++    if (typeof data === "string") text = data;
++    else if (data instanceof Uint8Array) text = new TextDecoder().decode(data);
++    else text = new TextDecoder().decode(new Uint8Array(data));
++    let message: unknown;
++    try {
++      message = JSON.parse(text);
++    } catch {
++      return;
++    }
++    void this.handleFrame(message).catch((error: unknown) => {
++      this.emitError(error);
++    });
++  };
++
++  close = (): void => {
++    if (this.closed) return;
++    this.closed = true;
++    if (this.openTimer) {
++      clearTimeout(this.openTimer);
++      this.openTimer = null;
++    }
++    for (const handle of this.streams.values()) {
++      handle.stopped = true;
++      handle.controller.abort();
++    }
++    this.streams.clear();
++    for (const handler of this.closeHandlers) {
++      try {
++        handler({ code: 1000, reason: "Client closed" });
++      } catch {
++        // Listener errors stay isolated.
++      }
++    }
++  };
++
++  onMessage = (handler: (data: unknown, isBinary: boolean) => void | Promise<void>): (() => void) => {
++    this.messageHandlers.add(handler);
++    return () => this.messageHandlers.delete(handler);
++  };
++
++  onOpen = (handler: () => void): (() => void) => {
++    this.openHandlers.add(handler);
++    if (!this.openedTransport && !this.closed) {
++      this.openedTransport = true;
++      this.openTimer = setTimeout(() => {
++        this.openTimer = null;
++        if (this.closed) return;
++        for (const listener of this.openHandlers) {
++          try {
++            listener();
++          } catch {
++            // Listener errors stay isolated.
++          }
++        }
++      }, 0);
++    }
++    return () => this.openHandlers.delete(handler);
++  };
++
++  onClose = (handler: (event?: unknown) => void): (() => void) => {
++    this.closeHandlers.add(handler);
++    return () => this.closeHandlers.delete(handler);
++  };
++
++  onError = (handler: (event?: unknown) => void): (() => void) => {
++    this.errorHandlers.add(handler);
++    return () => this.errorHandlers.delete(handler);
++  };
++
++  // --- Outbound framing -----------------------------------------------------
++
++  private emitMessage(message: JsonRecord): void {
++    if (this.closed) return;
++    const frame = JSON.stringify({ type: "session", message });
++    for (const handler of this.messageHandlers) {
++      try {
++        void handler(frame, false);
++      } catch {
++        // Listener errors stay isolated.
++      }
++    }
++  }
++
++  private emitError(error: unknown): void {
++    for (const handler of this.errorHandlers) {
++      try {
++        handler(error);
++      } catch {
++        // Listener errors stay isolated.
++      }
++    }
++  }
++
++  private nextSubscriptionId(kind: string): string {
++    const next = (this.subCounter.get(kind) ?? 0) + 1;
++    this.subCounter.set(kind, next);
++    return `genlabs:${kind}:${next}`;
++  }
++
++  // --- Thread and agent projections ----------------------------------------
++
++  private ensureThread(thread: GenLabsThread): void {
++    this.threads.set(thread.id, thread);
++    if (!this.timelines.has(thread.id)) {
++      this.timelines.set(thread.id, createTimelineState(thread.id));
++    }
++    if (!this.idles.has(thread.id)) {
++      this.idles.set(thread.id, defaultIdle());
++    }
++  }
++
++  private timelineFor(threadId: string): GenLabsTimelineState {
++    let timeline = this.timelines.get(threadId);
++    if (!timeline) {
++      timeline = createTimelineState(threadId);
++      this.timelines.set(threadId, timeline);
++    }
++    return timeline;
++  }
++
++  private threadFor(threadId: string): GenLabsThread {
++    const existing = this.threads.get(threadId);
++    if (existing) return existing;
++    const placeholder: GenLabsThread = { id: threadId };
++    this.ensureThread(placeholder);
++    return placeholder;
++  }
++
++  private projectKeyFor(thread: GenLabsThread): string {
++    return asString(thread.project_key) ?? "genlabs";
++  }
++
++  private projectPlacement(thread: GenLabsThread): JsonRecord {
++    const key = this.projectKeyFor(thread);
++    const cwd = `/${key}`;
++    return {
++      projectKey: key,
++      projectName: key,
++      workspaceName: key,
++      checkout: {
++        cwd,
++        isGit: false,
++        currentBranch: null,
++        remoteUrl: null,
++        worktreeRoot: null,
++        isPaseoOwnedWorktree: false,
++        mainRepoRoot: null,
++      },
++    };
++  }
++
++  private workspaceIdFor(thread: GenLabsThread): string {
++    return `workspace:${this.projectKeyFor(thread)}`;
++  }
++
++  private workspaceStatusFor(threadId: string): string {
++    const pending = this.questions.get(threadId);
++    const status = this.agentStatus(threadId);
++    if (pending) return "needs_input";
++    if (status === "running") return "running";
++    if (status === "error") return "failed";
++    return "done";
++  }
++
++  private workspaceDescriptor(thread: GenLabsThread): JsonRecord {
++    const key = this.projectKeyFor(thread);
++    const root = `/${key}`;
++    const updatedAt = thread.updated_at ?? thread.last_event_at ?? thread.created_at ?? new Date().toISOString();
++    return {
++      id: this.workspaceIdFor(thread),
++      projectId: key,
++      projectDisplayName: key,
++      projectRootPath: root,
++      workspaceDirectory: root,
++      projectKind: "non_git",
++      workspaceKind: "directory",
++      name: key,
++      status: this.workspaceStatusFor(thread.id),
++      statusEnteredAt: updatedAt,
++      activityAt: updatedAt,
++      createdAt: thread.created_at ?? updatedAt,
++      scripts: [],
++      gitRuntime: null,
++      githubRuntime: null,
++      project: this.projectPlacement(thread),
++    };
++  }
++
++  private projectDescriptor(thread: GenLabsThread): JsonRecord {
++    const key = this.projectKeyFor(thread);
++    return {
++      projectId: key,
++      projectKey: key,
++      projectDisplayName: key,
++      projectRootPath: `/${key}`,
++      projectKind: "non_git",
++    };
++  }
++
++  private agentStatus(threadId: string): AgentStatus {
++    const pending = this.questions.get(threadId);
++    if (pending) return "running";
++    const override = this.statusOverrides.get(threadId);
++    if (override) return override;
++    const thread = this.threads.get(threadId);
++    if (isActiveThreadState(thread?.state)) return "running";
++    return "idle";
++  }
++
++  private permissionFor(threadId: string): JsonRecord | null {
++    const question = this.questions.get(threadId);
++    if (!question) return null;
++    const questionText = question.text ?? "The cloud run asked a question.";
++    const header = question.header ?? "Question";
++    const options = (question.options ?? []).map((option, index) => ({
++      id: option.id ?? `option-${index}`,
++      label: option.label ?? `Option ${index + 1}`,
++      ...(option.description ? { description: option.description } : {}),
++    }));
++    return {
++      id: question.id ?? question.question_id ?? `question:${threadId}`,
++      provider: PROVIDER,
++      name: "question",
++      kind: "question",
++      title: header,
++      description: questionText,
++      input: {
++        questions: [
++          {
++            id: question.id ?? question.question_id ?? "answer",
++            question: questionText,
++            header,
++            options: options.map((option) => ({
++              label: option.label,
++              ...(option.description ? { description: option.description } : {}),
++            })),
++            multiSelect: false,
++            allowOther: question.allow_free_text === true,
++            allowEmpty: options.length === 0,
++          },
++        ],
++      },
++      actions: [{ id: "answer", label: "Answer", behavior: "allow", variant: "primary" }],
++      metadata: { threadId },
++    };
++  }
++
++  private agentDescriptor(threadId: string): JsonRecord {
++    const thread = this.threadFor(threadId);
++    const idle = this.idles.get(threadId) ?? defaultIdle();
++    const status = this.agentStatus(threadId);
++    const pending = this.permissionFor(threadId);
++    const run = this.runs.get(threadId);
++    const createdAt = thread.created_at ?? thread.updated_at ?? new Date().toISOString();
++    const updatedAt = thread.updated_at ?? thread.last_event_at ?? createdAt;
++    const key = this.projectKeyFor(thread);
++    const error = this.errors.get(threadId);
++    const labels: Record<string, string> = {
++      ...idleLabels(idle),
++      [GENLABS_THREAD_LABEL]: threadId,
++      ...(thread.role ? { [GENLABS_ROLE_LABEL]: thread.role } : {}),
++    };
++    return {
++      id: threadId,
++      provider: PROVIDER,
++      cwd: `/${key}`,
++      workspaceId: this.workspaceIdFor(thread),
++      model: run?.model ?? null,
++      createdAt,
++      updatedAt,
++      lastUserMessageAt: null,
++      status,
++      ...(status === "running"
++        ? {
++            activeTurn: {
++              turnId: run?.id ?? `turn:${threadId}`,
++              startedAt: run?.started_at ?? null,
++            },
++          }
++        : {}),
++      capabilities: {
++        supportsStreaming: true,
++        supportsSessionPersistence: true,
++        supportsSessionListing: false,
++        supportsDynamicModes: false,
++        supportsMcpServers: false,
++        supportsReasoningStream: true,
++        supportsToolInvocations: false,
++      },
++      currentModeId: null,
++      availableModes: [],
++      pendingPermissions: pending ? [pending] : [],
++      persistence: null,
++      ...(error ? { lastError: error } : {}),
++      title: asString(thread.title) ?? `Thread ${threadId.slice(0, 8)}`,
++      labels,
++      ...(idle.stopsAt ? { attentionTimestamp: idle.stopsAt } : {}),
++      archivedAt: null,
++    };
++  }
++
++  private agentEntry(thread: GenLabsThread): JsonRecord {
++    return {
++      agent: this.agentDescriptor(thread.id),
++      project: this.projectPlacement(thread),
++    };
++  }
++
++  private timelineSubscribers(threadId: string): string[] {
++    const ids: string[] = [];
++    for (const [subscriptionId, agents] of this.timelineSubscriptions) {
++      if (agents.has(threadId)) ids.push(subscriptionId);
++    }
++    return ids;
++  }
++
++  private agentUpdateSubscribers(threadId: string): string[] {
++    return Array.from(new Set([...this.directorySubscriptions, ...this.timelineSubscribers(threadId)]));
++  }
++
++  private broadcastAgent(threadId: string): void {
++    const thread = this.threads.get(threadId);
++    if (!thread) return;
++    const agent = this.agentDescriptor(threadId);
++    const project = this.projectPlacement(thread);
++    const subscribers = this.agentUpdateSubscribers(threadId);
++    if (subscribers.length === 0) {
++      this.emitMessage({
++        type: "agent_update",
++        payload: { kind: "upsert", agent, project },
++      });
++      return;
++    }
++    for (const subscriptionId of subscribers) {
++      this.emitMessage({
++        type: "agent_update",
++        payload: { subscriptionId, kind: "upsert", agent, project },
++      });
++    }
++  }
++
++  private broadcastWorkspace(threadId: string): void {
++    const thread = this.threads.get(threadId);
++    if (!thread) return;
++    const workspace = this.workspaceDescriptor(thread);
++    const subscribers = Array.from(this.workspaceSubscriptions);
++    if (subscribers.length === 0) {
++      this.emitMessage({ type: "workspace_update", payload: { kind: "upsert", workspace } });
++      return;
++    }
++    for (const subscriptionId of subscribers) {
++      this.emitMessage({
++        type: "workspace_update",
++        payload: { subscriptionId, kind: "upsert", workspace },
++      });
++    }
++  }
++
++  private broadcastStream(threadId: string, payload: JsonRecord): void {
++    const subscribers = this.timelineSubscribers(threadId);
++    if (subscribers.length === 0) {
++      this.emitMessage({ type: "agent_stream", payload: { agentId: threadId, ...payload } });
++      return;
++    }
++    for (const subscriptionId of subscribers) {
++      this.emitMessage({
++        type: "agent_stream",
++        payload: { subscriptionId, agentId: threadId, ...payload },
++      });
++    }
++  }
++
++  private broadcastPermissionRequest(threadId: string, request: JsonRecord): void {
++    const subscribers = this.agentUpdateSubscribers(threadId);
++    if (subscribers.length === 0) {
++      this.emitMessage({
++        type: "agent_permission_request",
++        payload: { agentId: threadId, request },
++      });
++      return;
++    }
++    for (const subscriptionId of subscribers) {
++      this.emitMessage({
++        type: "agent_permission_request",
++        payload: { subscriptionId, agentId: threadId, request },
++      });
++    }
++  }
++
++  private broadcastPermissionResolved(threadId: string, requestId: string, resolution: JsonRecord): void {
++    const subscribers = this.agentUpdateSubscribers(threadId);
++    if (subscribers.length === 0) {
++      this.emitMessage({
++        type: "agent_permission_resolved",
++        payload: { agentId: threadId, requestId, resolution },
++      });
++      return;
++    }
++    for (const subscriptionId of subscribers) {
++      this.emitMessage({
++        type: "agent_permission_resolved",
++        payload: { subscriptionId, agentId: threadId, requestId, resolution },
++      });
++    }
++  }
++
++  private emitTimelineRow(threadId: string, row: GenLabsTimelineRow): void {
++    const timeline = this.timelineFor(threadId);
++    this.broadcastStream(threadId, {
++      event: {
++        type: "timeline",
++        provider: PROVIDER,
++        item: row.item,
++        ...(row.turnId ? { turnId: row.turnId } : {}),
++      },
++      timestamp: row.timestamp,
++      seq: row.seq,
++      epoch: timeline.epoch,
++    });
++  }
++
++  // --- Wake, open and stream ------------------------------------------------
++
++  private applyWake(threadId: string, wake: GenLabsWakeResult): void {
++    this.ensureThread(wake.thread);
++    this.idles.set(threadId, wake.idle);
++    if (wake.run) this.runs.set(threadId, wake.run);
++    const question = wake.pendingQuestion;
++    if (question) {
++      this.questions.set(threadId, question);
++    } else {
++      // Keep a question already found by the thread snapshot; wake may omit it.
++      if (!this.questions.has(threadId)) this.questions.set(threadId, null);
++    }
++    const state = asString(wake.thread.state);
++    if (wake.idle.idle) {
++      this.statusOverrides.set(threadId, "idle");
++    } else if (isActiveThreadState(state) || wake.thread.state === undefined) {
++      this.statusOverrides.set(threadId, "running");
++    } else {
++      this.statusOverrides.set(threadId, "running");
++    }
++    this.errors.delete(threadId);
++  }
++
++  /** Wake when a thread is opened. One wake per open; prompt always wakes. */
++  private wakeOnOpen(threadId: string): Promise<void> {
++    if (this.closed) return Promise.resolve();
++    if (this.openedThreads.has(threadId)) return Promise.resolve();
++    const existing = this.openingThreads.get(threadId);
++    if (existing) return existing;
++    const promise = (async () => {
++      try {
++        const wake = await wakeGenLabsThread(this.config, threadId);
++        this.applyWake(threadId, wake);
++        this.openedThreads.add(threadId);
++        this.broadcastAgent(threadId);
++        this.broadcastWorkspace(threadId);
++      } catch (error) {
++        if (error instanceof GenLabsApiError && (error.status === 401 || error.status === 403)) {
++          this.openedThreads.add(threadId);
++          this.statusOverrides.set(threadId, "error");
++          this.errors.set(threadId, error.message);
++          this.broadcastAgent(threadId);
++        } else {
++          // A failed open can be retried on the next request.
++          throw error;
++        }
++      } finally {
++        this.openingThreads.delete(threadId);
++      }
++    })();
++    this.openingThreads.set(threadId, promise);
++    return promise;
++  }
++
++  private async wakeForPrompt(threadId: string): Promise<GenLabsWakeResult> {
++    const wake = await wakeGenLabsThread(this.config, threadId);
++    this.openedThreads.add(threadId);
++    this.applyWake(threadId, wake);
++    this.broadcastAgent(threadId);
++    return wake;
++  }
++
++  private async loadThreadSnapshot(threadId: string): Promise<void> {
++    const snapshot = await getGenLabsThread(this.config, threadId);
++    this.ensureThread(snapshot.thread);
++    const timeline = this.timelineFor(threadId);
++    populateTimelineFromSnapshot(timeline, snapshot);
++    this.loadedSnapshots.add(threadId);
++    const latestRun = snapshot.runs[snapshot.runs.length - 1];
++    if (latestRun) this.runs.set(threadId, latestRun);
++    if (snapshot.pending_question) {
++      this.questions.set(threadId, snapshot.pending_question);
++    } else if (snapshot.last_question && !this.questions.get(threadId)) {
++      // A last question is history, not a pending request.
++    }
++    if (!this.questions.has(threadId)) this.questions.set(threadId, null);
++    this.broadcastAgent(threadId);
++    this.broadcastWorkspace(threadId);
++  }
++
++  private ensureStream(threadId: string): void {
++    if (this.closed) return;
++    const existing = this.streams.get(threadId);
++    if (existing && !existing.stopped && !existing.ended) return;
++    const handle: StreamHandle = {
++      controller: new AbortController(),
++      cursor: undefined,
++      ended: false,
++      stopped: false,
++    };
++    this.streams.set(threadId, handle);
++    void this.runStreamLoop(threadId, handle);
++  }
++
++  private stopStream(threadId: string): void {
++    const handle = this.streams.get(threadId);
++    if (!handle) return;
++    handle.stopped = true;
++    handle.controller.abort();
++    this.streams.delete(threadId);
++  }
++
++  private async runStreamLoop(threadId: string, handle: StreamHandle): Promise<void> {
++    while (!this.closed && !handle.stopped && !handle.ended) {
++      try {
++        await streamGenLabsThread(this.config, threadId, {
++          signal: handle.controller.signal,
++          ...(handle.cursor ? { cursor: handle.cursor } : {}),
++          fetchImpl: this.fetchImpl,
++          onFrame: (frame) => {
++            if (frame.id) handle.cursor = frame.id;
++            this.handleStreamFrame(threadId, frame.event, frame.data, handle);
++          },
++        });
++      } catch (error) {
++        if (this.closed || handle.stopped || handle.controller.signal.aborted) return;
++        if (error instanceof GenLabsApiError && [401, 403, 404].includes(error.status)) {
++          if (error.status !== 404) {
++            this.errors.set(threadId, error.message);
++            this.statusOverrides.set(threadId, "error");
++            this.broadcastAgent(threadId);
++          }
++          return;
++        }
++      }
++      if (this.closed || handle.stopped || handle.ended) return;
++      const idle = this.idles.get(threadId);
++      if (!idle || idle.idle) {
++        // Nothing is running; the next open or prompt starts a fresh stream.
++        return;
++      }
++      await sleep(this.reconnectDelayMs);
++    }
++  }
++
++  private handleStreamFrame(
++    threadId: string,
++    event: string,
++    data: unknown,
++    handle: StreamHandle,
++  ): void {
++    if (this.closed || handle.stopped) return;
++    const record = asRecord(data);
++    switch (event) {
++      case "state":
++        this.handleStateFrame(threadId, record);
++        break;
++      case "question":
++        this.handleQuestionFrame(threadId, data);
++        break;
++      case "acp":
++        this.handleAcpFrame(threadId, data);
++        break;
++      case "end":
++        this.handleEndFrame(threadId, handle);
++        break;
++      default:
++        break;
++    }
++  }
++
++  private handleStateFrame(threadId: string, state: JsonRecord): void {
++    const previousStatus = this.agentStatus(threadId);
++    const nestedThread = asRecord(state.thread);
++    if (Object.keys(nestedThread).length > 0) {
++      try {
++        this.ensureThread({ ...this.threadFor(threadId), ...nestedThread, id: threadId });
++      } catch {
++        // A partial thread object still leaves the existing thread in place.
++      }
++    }
++    const run = asRecord(state.run);
++    if (Object.keys(run).length > 0) {
++      const runId = asString(run.id);
++      if (runId) {
++        this.runs.set(threadId, {
++          id: runId,
++          ...(asString(run.thread_id) ? { thread_id: asString(run.thread_id) ?? undefined } : {}),
++          ...(asString(run.machine) ? { machine: asString(run.machine) ?? undefined } : {}),
++          ...(asString(run.model) ? { model: asString(run.model) ?? undefined } : {}),
++          ...(asString(run.state) ? { state: asString(run.state) ?? undefined } : {}),
++          ...(asString(run.started_at) ? { started_at: asString(run.started_at) ?? undefined } : {}),
++          ...(asString(run.ended_at) ? { ended_at: asString(run.ended_at) ?? undefined } : {}),
++        });
++      }
++    }
++    if ("pending_question" in state || "question" in state) {
++      const rawQuestion = state.pending_question ?? state.question;
++      this.setQuestion(threadId, rawQuestion);
++    }
++    if (hasIdleKeys(state) || hasIdleKeys(nestedThread)) {
++      const parsed = parseIdleFields(state);
++      this.idles.set(threadId, {
++        idle: parsed.idle,
++        lastActiveAt: parsed.lastActiveAt ?? this.idles.get(threadId)?.lastActiveAt ?? null,
++        idleWindowSeconds:
++          parsed.idleWindowSeconds ?? this.idles.get(threadId)?.idleWindowSeconds ?? null,
++        stopsAt: parsed.stopsAt ?? this.idles.get(threadId)?.stopsAt ?? null,
++      });
++    }
++    const stateName =
++      asString(state.state) ?? asString(state.run_state) ?? asString(run.state) ?? null;
++    if (state.live === true || isActiveThreadState(stateName)) {
++      this.statusOverrides.set(threadId, "running");
++    } else if (state.live === false || (stateName && !isActiveThreadState(stateName))) {
++      this.statusOverrides.set(threadId, "idle");
++      if (!hasIdleKeys(state) && !hasIdleKeys(nestedThread)) {
++        const current = this.idles.get(threadId) ?? defaultIdle();
++        this.idles.set(threadId, { ...current, idle: true });
++      }
++    }
++    const nextStatus = this.agentStatus(threadId);
++    if (previousStatus !== "running" && nextStatus === "running") {
++      this.broadcastStream(threadId, {
++        event: { type: "turn_started", provider: PROVIDER },
++        timestamp: new Date().toISOString(),
++      });
++    } else if (previousStatus === "running" && nextStatus !== "running") {
++      this.broadcastStream(threadId, {
++        event: { type: "turn_completed", provider: PROVIDER },
++        timestamp: new Date().toISOString(),
++      });
++      void this.refreshIdle(threadId);
++    }
++    this.broadcastAgent(threadId);
++    this.broadcastWorkspace(threadId);
++  }
++
++  private handleQuestionFrame(threadId: string, data: unknown): void {
++    const record = asRecord(data);
++    const raw = "question" in record ? record.question : data;
++    this.setQuestion(threadId, raw);
++  }
++
++  private setQuestion(threadId: string, raw: unknown): void {
++    const record = asRecord(raw);
++    if (!record || Object.keys(record).length === 0) {
++      this.questions.set(threadId, null);
++      this.broadcastAgent(threadId);
++      return;
++    }
++    const normalized = normalizeQuestionLoose(record);
++    const previous = this.questions.get(threadId);
++    this.questions.set(threadId, normalized);
++    this.statusOverrides.set(threadId, "running");
++    const request = this.permissionFor(threadId);
++    const previousId = previous?.id ?? previous?.question_id ?? null;
++    const nextId = normalized?.id ?? normalized?.question_id ?? null;
++    if (request && previousId !== nextId) {
++      this.broadcastPermissionRequest(threadId, request);
++    }
++    this.broadcastAgent(threadId);
++  }
++
++  private handleAcpFrame(threadId: string, data: unknown): void {
++    const piece = acpChunk(data);
++    if (!piece) return;
++    const timeline = this.timelineFor(threadId);
++    const row = appendAcpPiece(timeline, piece, new Date().toISOString());
++    this.emitTimelineRow(threadId, row);
++    this.statusOverrides.set(threadId, "running");
++    const currentIdle = this.idles.get(threadId);
++    if (currentIdle?.idle) {
++      this.idles.set(threadId, { ...currentIdle, idle: false });
++    }
++    this.broadcastAgent(threadId);
++  }
++
++  private handleEndFrame(threadId: string, handle: StreamHandle): void {
++    const previous = this.agentStatus(threadId);
++    handle.ended = true;
++    this.statusOverrides.set(threadId, "idle");
++    const current = this.idles.get(threadId) ?? defaultIdle();
++    this.idles.set(threadId, { ...current, idle: true });
++    if (previous === "running") {
++      this.broadcastStream(threadId, {
++        event: { type: "turn_completed", provider: PROVIDER },
++        timestamp: new Date().toISOString(),
++      });
++    }
++    this.broadcastAgent(threadId);
++    this.broadcastWorkspace(threadId);
++    void this.refreshIdle(threadId);
++    if (this.streams.get(threadId) === handle) {
++      this.streams.delete(threadId);
++    }
++    handle.stopped = true;
++    try {
++      handle.controller.abort();
++    } catch {
++      // The stream is already closed.
++    }
++  }
++
++  private async refreshIdle(threadId: string): Promise<void> {
++    try {
++      const state = await getGenLabsThreadState(this.config, threadId);
++      if (this.closed) return;
++      const record = asRecord(state);
++      const nestedThread = asRecord(record.thread);
++      if (hasIdleKeys(record) || hasIdleKeys(nestedThread)) {
++        const parsed = parseIdleFields(record);
++        const current = this.idles.get(threadId) ?? defaultIdle();
++        this.idles.set(threadId, {
++          idle: parsed.idle,
++          lastActiveAt: parsed.lastActiveAt ?? current.lastActiveAt,
++          idleWindowSeconds: parsed.idleWindowSeconds ?? current.idleWindowSeconds,
++          stopsAt: parsed.stopsAt ?? current.stopsAt,
++        });
++        if (!parsed.idle) this.statusOverrides.set(threadId, "running");
++        this.broadcastAgent(threadId);
++      }
++    } catch {
++      // The wake reply's idle fields remain the last known values.
++    }
++  }
++
++  // --- Inbound protocol messages -------------------------------------------
++
++  private async handleFrame(message: unknown): Promise<void> {
++    const record = asRecord(message);
++    const type = asString(record.type);
++    if (type === "hello") {
++      this.sendServerInfo();
++      return;
++    }
++    if (type === "ping") {
++      this.sendRaw({ type: "pong" });
++      return;
++    }
++    if (type === "tunnel_hello" || type === "host.register") {
++      this.sendServerInfo();
++      return;
++    }
++    if (type !== "session") return;
++    const inner = asRecord(record.message);
++    const innerType = asString(inner.type);
++    if (!innerType) return;
++    await this.handleSessionMessage(innerType, inner);
++  }
++
++  private sendRaw(message: JsonRecord): void {
++    if (this.closed) return;
++    const frame = JSON.stringify(message);
++    for (const handler of this.messageHandlers) {
++      try {
++        void handler(frame, false);
++      } catch {
++        // Listener errors stay isolated.
++      }
++    }
++  }
++
++  private sendServerInfo(): void {
++    this.emitMessage({
++      type: "status",
++      payload: {
++        status: "server_info",
++        protocolVersion: 1,
++        serverId: this.serverId,
++        hostname: "GenLabs",
++        version: "0.1.0-genlabs",
++        machineKind: "cloud",
++        capabilities: {},
++        features: {
++          providersSnapshot: false,
++          directorySync: false,
++          terminalCollection: false,
++          agentMessageQueue: false,
++          timelineFreshnessCheck: false,
++        },
++      },
++    });
++  }
++
++  private async handleSessionMessage(type: string, message: JsonRecord): Promise<void> {
++    const requestId = asString(message.requestId) ?? "";
++    switch (type) {
++      case "fetch_agents_request":
++        await this.handleFetchAgents(requestId, message);
++        return;
++      case "fetch_workspaces_request":
++        await this.handleFetchWorkspaces(requestId, message);
++        return;
++      case "fetch_agent_request":
++        await this.handleFetchAgent(requestId, message);
++        return;
++      case "fetch_agent_timeline_request":
++        await this.handleFetchAgentTimeline(requestId, message);
++        return;
++      case "agent.timeline.set_subscription.request":
++        this.handleTimelineSubscription(requestId, message);
++        return;
++      case "agent.timeline.list_prompts.request": {
++        const agentId = asString(message.agentId) ?? "";
++        this.emitMessage({
++          type: "agent.timeline.list_prompts.response",
++          payload: {
++            requestId,
++            agentId,
++            epoch: this.timelineFor(agentId).epoch,
++            prompts: [],
++            error: null,
++          },
++        });
++        return;
++      }
++      case "send_agent_message_request":
++        await this.handleSendMessage(requestId, message);
++        return;
++      case "cancel_agent_request":
++        await this.handleCancel(requestId, message);
++        return;
++      case "agent_permission_response":
++        await this.handlePermissionResponse(message);
++        return;
++      case "agent.timeline.search.request": {
++        const agentId = asString(message.agentId) ?? "";
++        this.emitMessage({
++          type: "agent.timeline.search.response",
++          payload: {
++            requestId,
++            agentId,
++            epoch: this.timelineFor(agentId).epoch,
++            locations: [],
++            nextCursor: null,
++            error: null,
++          },
++        });
++        return;
++      }
++      case "fetch_agent_history_request":
++        this.emitMessage({
++          type: "fetch_agent_history_response",
++          payload: {
++            requestId,
++            entries: [],
++            pageInfo: { nextCursor: null, prevCursor: null, hasMore: false },
++          },
++        });
++        return;
++      case "get_daemon_config_request":
++        this.emitMessage({
++          type: "get_daemon_config_response",
++          payload: {
++            requestId,
++            config: {
++              mcp: { enabled: false, injectIntoAgents: false },
++              browserTools: { enabled: false },
++              providers: {},
++              metadataGeneration: { providers: [] },
++              autoArchiveAfterMerge: false,
++              enableTerminalAgentHooks: false,
++              appendSystemPrompt: "",
++            },
++          },
++        });
++        return;
++      case "list_available_providers_request":
++        this.emitMessage({
++          type: "list_available_providers_response",
++          payload: {
++            providers: [{ provider: PROVIDER, available: true }],
++            error: null,
++            fetchedAt: new Date().toISOString(),
++            requestId,
++          },
++        });
++        return;
++      case "get_providers_snapshot_request":
++      case "refresh_providers_snapshot_request":
++        this.emitMessage({
++          type: "get_providers_snapshot_response",
++          payload: {
++            entries: [],
++            generatedAt: new Date().toISOString(),
++            requestId,
++          },
++        });
++        return;
++      case "workspace.label.list.request":
++        this.emitMessage({
++          type: "workspace.label.list.response",
++          payload: { requestId, labels: [] },
++        });
++        return;
++      default:
++        // Unsupported requests are ignored; the core thread flow stays usable.
++        return;
++    }
++  }
++
++  private async refreshThreadList(): Promise<GenLabsThread[]> {
++    const threads = await listGenLabsThreads(this.config);
++    for (const thread of threads) {
++      this.ensureThread(thread);
++      this.broadcastWorkspace(thread.id);
++    }
++    return threads;
++  }
++
++  private async handleFetchAgents(requestId: string, message: JsonRecord): Promise<void> {
++    const subscribe = asRecord(message.subscribe);
++    const wantsSubscription = "subscribe" in message && message.subscribe !== undefined;
++    const subscriptionId = wantsSubscription
++      ? asString(subscribe.subscriptionId) ?? this.nextSubscriptionId("agents")
++      : null;
++    if (subscriptionId) this.directorySubscriptions.add(subscriptionId);
++    let threads: GenLabsThread[];
++    try {
++      threads = await this.refreshThreadList();
++    } catch (error) {
++      threads = Array.from(this.threads.values());
++      if (threads.length === 0) {
++        const messageText =
++          error instanceof Error ? error.message : "Could not load GenLabs threads.";
++        for (const existing of this.threads.values()) {
++          this.errors.set(existing.id, messageText);
++        }
++      }
++    }
++    const entries = threads
++      .slice()
++      .sort((a, b) => {
++        const aTime = Date.parse(a.updated_at ?? a.last_event_at ?? a.created_at ?? "") || 0;
++        const bTime = Date.parse(b.updated_at ?? b.last_event_at ?? b.created_at ?? "") || 0;
++        return bTime - aTime;
++      })
++      .map((thread) => this.agentEntry(thread));
++    this.emitMessage({
++      type: "fetch_agents_response",
++      payload: {
++        requestId,
++        ...(subscriptionId ? { subscriptionId } : {}),
++        entries,
++        pageInfo: { nextCursor: null, prevCursor: null, hasMore: false },
++      },
++    });
++  }
++
++  private async handleFetchWorkspaces(requestId: string, message: JsonRecord): Promise<void> {
++    const subscribe = asRecord(message.subscribe);
++    const wantsSubscription = "subscribe" in message && message.subscribe !== undefined;
++    const subscriptionId = wantsSubscription
++      ? asString(subscribe.subscriptionId) ?? this.nextSubscriptionId("workspaces")
++      : undefined;
++    if (subscriptionId) this.workspaceSubscriptions.add(subscriptionId);
++    let threads: GenLabsThread[];
++    try {
++      threads = await this.refreshThreadList();
++    } catch {
++      threads = Array.from(this.threads.values());
++    }
++    const seen = new Set<string>();
++    const entries: JsonRecord[] = [];
++    const projects = new Map<string, JsonRecord>();
++    for (const thread of threads) {
++      const workspace = this.workspaceDescriptor(thread);
++      const id = String(workspace.id);
++      if (seen.has(id)) continue;
++      seen.add(id);
++      entries.push(workspace);
++      const project = this.projectDescriptor(thread);
++      projects.set(String(project.projectId), project);
++    }
++    this.emitMessage({
++      type: "fetch_workspaces_response",
++      payload: {
++        requestId,
++        ...(subscriptionId ? { subscriptionId } : {}),
++        entries,
++        emptyProjects: [],
++        pageInfo: { nextCursor: null, prevCursor: null, hasMore: false },
++      },
++    });
++  }
++
++  private async handleFetchAgent(requestId: string, message: JsonRecord): Promise<void> {
++    const agentId = asString(message.agentId) ?? "";
++    try {
++      await this.wakeOnOpen(agentId);
++      if (!this.loadedSnapshots.has(agentId)) {
++        await this.loadThreadSnapshot(agentId);
++        this.ensureStream(agentId);
++      }
++    } catch (error) {
++      const text = error instanceof Error ? error.message : "Could not open the thread.";
++      this.emitMessage({
++        type: "fetch_agent_response",
++        payload: { requestId, agent: null, error: text },
++      });
++      return;
++    }
++    const thread = this.threadFor(agentId);
++    this.emitMessage({
++      type: "fetch_agent_response",
++      payload: {
++        requestId,
++        agent: this.agentDescriptor(agentId),
++        project: this.projectPlacement(thread),
++        error: null,
++      },
++    });
++  }
++
++  private timelineResponsePayload(
++    requestId: string,
++    agentId: string,
++    message: JsonRecord,
++  ): JsonRecord {
++    const timeline = this.timelineFor(agentId);
++    const direction =
++      message.direction === "before" || message.direction === "after" ? message.direction : "tail";
++    const cursor = asRecord(message.cursor);
++    const cursorSeq = typeof cursor.seq === "number" ? cursor.seq : null;
++    const cursorEpoch = asString(cursor.epoch);
++    const epochMatches = cursorEpoch === null || cursorEpoch === timeline.epoch;
++    let rows: GenLabsTimelineRow[];
++    let reset: boolean;
++    if (direction === "tail") {
++      rows = timeline.rows;
++      reset = true;
++    } else if (direction === "after") {
++      rows =
++        cursorSeq === null
++          ? timeline.rows
++          : timeline.rows.filter((row) => row.seq > cursorSeq);
++      reset = !epochMatches;
++    } else {
++      rows =
++        cursorSeq === null
++          ? timeline.rows
++          : timeline.rows.filter((row) => row.seq < cursorSeq);
++      reset = !epochMatches;
++    }
++    const firstSeq = rows.length > 0 ? rows[0].seq : null;
++    const lastSeq = rows.length > 0 ? rows[rows.length - 1].seq : null;
++    const maxSeq = lastSeq ?? (direction !== "tail" && cursorSeq !== null ? cursorSeq : 0);
++    const minSeq = firstSeq ?? (direction !== "tail" && cursorSeq !== null ? cursorSeq : 0);
++    return {
++      requestId,
++      agentId,
++      agent: this.agentDescriptor(agentId),
++      direction,
++      projection: "projected",
++      epoch: timeline.epoch,
++      reset,
++      staleCursor: !epochMatches,
++      gap: false,
++      window: {
++        minSeq,
++        maxSeq,
++        nextSeq: Math.max(timeline.nextSeq, maxSeq + 1),
++      },
++      startCursor: firstSeq !== null ? { epoch: timeline.epoch, seq: firstSeq } : null,
++      endCursor: lastSeq !== null ? { epoch: timeline.epoch, seq: lastSeq } : null,
++      hasOlder: false,
++      hasNewer: false,
++      entries: rows.map(toProtocolTimelineEntry),
++      error: null,
++    };
++  }
++
++  private async handleFetchAgentTimeline(requestId: string, message: JsonRecord): Promise<void> {
++    const agentId = asString(message.agentId) ?? "";
++    try {
++      await this.wakeOnOpen(agentId);
++      if (!this.loadedSnapshots.has(agentId)) {
++        await this.loadThreadSnapshot(agentId);
++      }
++      this.ensureStream(agentId);
++    } catch (error) {
++      const text = error instanceof Error ? error.message : "Could not open the thread.";
++      this.errors.set(agentId, text);
++      this.broadcastAgent(agentId);
++      const timeline = this.timelineFor(agentId);
++      this.emitMessage({
++        type: "fetch_agent_timeline_response",
++        payload: {
++          ...this.timelineResponsePayload(requestId, agentId, message),
++          epoch: timeline.epoch,
++          window: { minSeq: 0, maxSeq: 0, nextSeq: 1 },
++          startCursor: null,
++          endCursor: null,
++          entries: [],
++          error: text,
++        },
++      });
++      return;
++    }
++    this.emitMessage({
++      type: "fetch_agent_timeline_response",
++      payload: this.timelineResponsePayload(requestId, agentId, message),
++    });
++  }
++
++  private handleTimelineSubscription(requestId: string, message: JsonRecord): void {
++    const rawIds = Array.isArray(message.agentIds) ? message.agentIds : [];
++    const agentIds = rawIds.filter((id): id is string => typeof id === "string" && id.length > 0);
++    const subscriptionId = this.nextSubscriptionId("timeline");
++    this.timelineSubscriptions.set(subscriptionId, new Set(agentIds));
++    // Drop open state for agents no longer subscribed by any observation so a
++    // later re-open calls wake again.
++    const stillSubscribed = new Set<string>();
++    for (const agents of this.timelineSubscriptions.values()) {
++      for (const agentId of agents) stillSubscribed.add(agentId);
++    }
++    for (const agentId of Array.from(this.openedThreads)) {
++      if (!stillSubscribed.has(agentId)) {
++        this.openedThreads.delete(agentId);
++        this.stopStream(agentId);
++      }
++    }
++    const agents: Record<string, JsonRecord> = {};
++    for (const agentId of agentIds) {
++      agents[agentId] = this.agentDescriptor(agentId);
++    }
++    this.emitMessage({
++      type: "agent.timeline.set_subscription.response",
++      payload: {
++        subscriptionId,
++        agentIds,
++        requestId,
++        agents,
++      },
++    });
++    for (const agentId of agentIds) {
++      void this.wakeOnOpen(agentId)
++        .then(() => {
++          if (!this.loadedSnapshots.has(agentId)) {
++            return this.loadThreadSnapshot(agentId);
++          }
++          return undefined;
++        })
++        .then(() => {
++          if (!this.closed) this.ensureStream(agentId);
++        })
++        .catch((error: unknown) => {
++          this.emitError(error);
++        });
++    }
++  }
++
++  private async handleSendMessage(requestId: string, message: JsonRecord): Promise<void> {
++    const agentId = asString(message.agentId) ?? "";
++    const text = asString(message.text) ?? "";
++    const messageId = asString(message.messageId) ?? undefined;
++    try {
++      await this.wakeForPrompt(agentId);
++      await promptGenLabsThread(this.config, agentId, text);
++    } catch (error) {
++      const textError = error instanceof Error ? error.message : "Could not send the prompt.";
++      this.emitMessage({
++        type: "send_agent_message_response",
++        payload: {
++          requestId,
++          agentId,
++          accepted: false,
++          error: textError,
++        },
++      });
++      return;
++    }
++    const timeline = this.timelineFor(agentId);
++    const row = appendUserMessage(timeline, text, messageId, new Date().toISOString());
++    this.emitTimelineRow(agentId, row);
++    this.statusOverrides.set(agentId, "running");
++    const currentIdle = this.idles.get(agentId);
++    if (currentIdle?.idle) this.idles.set(agentId, { ...currentIdle, idle: false });
++    this.broadcastStream(agentId, {
++      event: { type: "turn_started", provider: PROVIDER },
++      timestamp: row.timestamp,
++    });
++    this.broadcastAgent(agentId);
++    this.ensureStream(agentId);
++    this.emitMessage({
++      type: "send_agent_message_response",
++      payload: {
++        requestId,
++        agentId,
++        accepted: true,
++        messageId: messageId ?? `genlabs:${agentId}:${row.seq}`,
++        error: null,
++      },
++    });
++  }
++
++  private async handleCancel(requestId: string, message: JsonRecord): Promise<void> {
++    const agentId = asString(message.agentId) ?? "";
++    let errorText: string | null = null;
++    try {
++      await cancelGenLabsThread(this.config, agentId);
++      this.statusOverrides.set(agentId, "idle");
++      const currentIdle = this.idles.get(agentId) ?? defaultIdle();
++      this.idles.set(agentId, { ...currentIdle, idle: true });
++      this.broadcastStream(agentId, {
++        event: { type: "turn_canceled", provider: PROVIDER, reason: "user_canceled" },
++        timestamp: new Date().toISOString(),
++      });
++      this.broadcastAgent(agentId);
++      this.broadcastWorkspace(agentId);
++      void this.refreshIdle(agentId);
++    } catch (error) {
++      errorText = error instanceof Error ? error.message : "Could not cancel the run.";
++    }
++    this.emitMessage({
++      type: "cancel_agent_response",
++      payload: {
++        requestId: asString(message.requestId) ?? requestId,
++        agentId,
++        agent: this.agentDescriptor(agentId),
++        error: errorText,
++      },
++    });
++  }
++
++  private async handlePermissionResponse(message: JsonRecord): Promise<void> {
++    const agentId = asString(message.agentId) ?? "";
++    const requestId = asString(message.requestId) ?? "";
++    const response = asRecord(message.response);
++    const behavior = response.behavior === "deny" ? "deny" : "allow";
++    const question = this.questions.get(agentId) ?? null;
++    const updatedInput = asRecord(response.updatedInput);
++    const answers = asRecord(updatedInput.answers);
++    const answerValues = Object.values(answers)
++      .map((value) => (typeof value === "string" ? value.trim() : ""))
++      .filter((value) => value.length > 0);
++    let answer = answerValues.join("\n");
++    if (!answer && behavior === "deny") {
++      answer = asString(response.message) ?? "Dismissed by user";
++    }
++    let optionId: string | undefined;
++    if (question?.options) {
++      for (const option of question.options) {
++        if (option.label && answerValues.includes(option.label)) {
++          optionId = option.id ?? option.label;
++          break;
++        }
++      }
++    }
++    const resolution: JsonRecord =
++      behavior === "deny"
++        ? { behavior: "deny", ...(asString(response.message) ? { message: asString(response.message) } : {}) }
++        : {
++            behavior: "allow",
++            ...(Object.keys(updatedInput).length > 0 ? { updatedInput } : {}),
++          };
++    const questionId = question?.id ?? question?.question_id ?? requestId;
++    try {
++      await answerGenLabsThread(this.config, agentId, {
++        ...(questionId ? { questionId } : {}),
++        ...(answer ? { answer } : {}),
++        ...(optionId ? { optionId } : {}),
++      });
++      this.questions.set(agentId, null);
++      this.statusOverrides.set(agentId, "running");
++      const currentIdle = this.idles.get(agentId);
++      if (currentIdle?.idle) this.idles.set(agentId, { ...currentIdle, idle: false });
++      this.broadcastPermissionResolved(agentId, requestId || String(questionId), resolution);
++      this.broadcastAgent(agentId);
++      this.ensureStream(agentId);
++    } catch {
++      // Leave the question pending so the user can retry.
++      this.broadcastAgent(agentId);
++    }
++  }
++}
++
++/** Small normalizer that also accepts loose question shapes from the SSE route. */
++function normalizeQuestionLoose(record: JsonRecord): GenLabsQuestion {
++  const optionsRaw = Array.isArray(record.options) ? record.options : [];
++  const options = optionsRaw
++    .map((item) => {
++      const option = asRecord(item);
++      const label = asString(option.label) ?? asString(option.name) ?? asString(option.value);
++      if (!label) return null;
++      return {
++        ...(asString(option.id) ? { id: asString(option.id) ?? undefined } : {}),
++        label,
++        ...(asString(option.description) ? { description: asString(option.description) ?? undefined } : {}),
++      };
++    })
++    .filter((option): option is { id?: string; label: string; description?: string } => option !== null);
++  const text =
++    asString(record.prompt) ??
++    asString(record.question) ??
++    asString(record.text) ??
++    asString(record.title) ??
++    undefined;
++  const id = asString(record.id) ?? asString(record.question_id) ?? asString(record.questionId) ?? undefined;
++  return {
++    ...(id ? { id } : {}),
++    ...(text ? { text } : {}),
++    ...(asString(record.header) ? { header: asString(record.header) ?? undefined } : {}),
++    ...(options.length > 0 ? { options } : {}),
++    allow_free_text:
++      record.allow_free_text === true ||
++      record.allowFreeText === true ||
++      record.free_text === true ||
++      options.length === 0,
++    raw: record,
++  };
++}
++
++export function createGenLabsDaemonTransport(options: GenLabsTransportOptions): DaemonTransport {
++  return new GenLabsDaemonTransport(options);
++}
+diff --git a/packages/app/src/hosts/genlabs/environment.ts b/packages/app/src/hosts/genlabs/environment.ts
+new file mode 100644
+index 000000000..38e12b5f6
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/environment.ts
+@@ -0,0 +1,68 @@
++import {
++  consumeGenLabsSignInRedirect,
++  storedGenLabsApiKey,
++  storedGenLabsSessionId,
++  type GenLabsClientConfig,
++} from "./api";
++
++export const GENLABS_HOST_SERVER_ID = "genlabs-star";
++export const GENLABS_HOST_LABEL = "GenLabs";
++export const GENLABS_CONNECTION_ID = "genlabs";
++
++function envValue(name: string): string {
++  try {
++    if (typeof process !== "undefined" && process.env) {
++      const value = process.env[name];
++      return typeof value === "string" ? value.trim() : "";
++    }
++  } catch {
++    // process is not available in every browser runtime.
++  }
++  return "";
++}
++
++function injected(name: string): string {
++  if (typeof globalThis === "undefined") return "";
++  const value = (globalThis as Record<string, unknown>)[name];
++  return typeof value === "string" ? value.trim() : "";
++}
++
++/** True for the static Star web build and for a page that injects its config at runtime. */
++export function isStarWebMode(): boolean {
++  const flag = envValue("EXPO_PUBLIC_STAR_WEB");
++  if (flag === "1" || flag.toLowerCase() === "true") return true;
++  if (injected("__STAR_WEB_MODE__") === "true" || injected("__STAR_WEB_MODE__") === "1") return true;
++  return false;
++}
++
++export function genLabsApiBaseUrl(): string {
++  return (
++    envValue("EXPO_PUBLIC_STAR_GENLABS_API_URL") ||
++    injected("__STAR_GENLABS_API_URL__") ||
++    "https://api.genlabs.dev"
++  );
++}
++
++export function genLabsClientConfig(overrides: Partial<GenLabsClientConfig> = {}): GenLabsClientConfig {
++  const apiKey = storedGenLabsApiKey();
++  const sessionId = storedGenLabsSessionId();
++  return {
++    baseUrl: genLabsApiBaseUrl(),
++    ...(apiKey ? { apiKey } : {}),
++    ...(sessionId ? { sessionId } : {}),
++    ...overrides,
++  };
++}
++
++export function hasGenLabsCredential(): boolean {
++  return Boolean(storedGenLabsApiKey() || storedGenLabsSessionId());
++}
++
++let consumedRedirect = false;
++
++/** Consume the Deca sign-in redirect once per page load before the host boots. */
++export function prepareGenLabsSignIn(): boolean {
++  if (consumedRedirect) return false;
++  consumedRedirect = true;
++  return consumeGenLabsSignInRedirect();
++}
+diff --git a/packages/app/src/hosts/genlabs/genlabs-idle-banner.tsx b/packages/app/src/hosts/genlabs/genlabs-idle-banner.tsx
+new file mode 100644
+index 000000000..d829480f3
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/genlabs-idle-banner.tsx
+@@ -0,0 +1,84 @@
++import { useEffect, useState } from "react";
++import { StyleSheet, Text, View } from "react-native";
++import { useSessionStore } from "@/stores/session-store";
++import {
++  GENLABS_THREAD_LABEL,
++  formatGenLabsIdleStatus,
++  idleFieldsFromLabels,
++} from "./idle";
++
++/**
++ * Idle status strip for a GenLabs thread. The wake reply's idle fields are
++ * carried on the agent labels, so this reads the same agent row the rest of
++ * the chat view uses.
++ */
++export function GenLabsIdleBanner({
++  serverId,
++  agentId,
++}: {
++  serverId: string;
++  agentId: string | null;
++}) {
++  const agent = useSessionStore((state) =>
++    agentId ? state.sessions[serverId]?.agents?.get(agentId) : undefined,
++  );
++  const [now, setNow] = useState(() => Date.now());
++  useEffect(() => {
++    if (!agentId) return;
++    const timer = setInterval(() => setNow(Date.now()), 30_000);
++    return () => clearInterval(timer);
++  }, [agentId]);
++
++  const labels = agent?.labels;
++  if (!labels || labels[GENLABS_THREAD_LABEL] !== agentId) return null;
++  const fields = idleFieldsFromLabels(labels);
++  if (!fields) return null;
++  const text = formatGenLabsIdleStatus(fields, now);
++  return (
++    <View
++      testID="genlabs-idle-banner"
++      style={[styles.strip, fields.idle ? styles.idleStrip : styles.runningStrip]}
++    >
++      <View style={[styles.dot, fields.idle ? styles.idleDot : styles.runningDot]} />
++      <Text style={styles.text} numberOfLines={1}>
++        {text}
++      </Text>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create({
++  strip: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 8,
++    paddingHorizontal: 12,
++    paddingVertical: 6,
++    borderBottomWidth: 1,
++  },
++  idleStrip: {
++    backgroundColor: "#1b211d",
++    borderBottomColor: "#2c3731",
++  },
++  runningStrip: {
++    backgroundColor: "#12231a",
++    borderBottomColor: "#244234",
++  },
++  dot: {
++    width: 7,
++    height: 7,
++    borderRadius: 4,
++  },
++  idleDot: {
++    backgroundColor: "#c9a45c",
++  },
++  runningDot: {
++    backgroundColor: "#52c98a",
++  },
++  text: {
++    flex: 1,
++    color: "#dbe7e0",
++    fontSize: 12,
++    fontWeight: "600",
++  },
++});
+diff --git a/packages/app/src/hosts/genlabs/idle.ts b/packages/app/src/hosts/genlabs/idle.ts
+new file mode 100644
+index 000000000..67e65850f
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/idle.ts
+@@ -0,0 +1,88 @@
++import type { GenLabsIdleFields } from "./api";
++
++export const GENLABS_LABEL_PREFIX = "star.genlabs.";
++export const GENLABS_IDLE_LABEL = "star.genlabs.idle";
++export const GENLABS_STOPS_AT_LABEL = "star.genlabs.stops_at";
++export const GENLABS_IDLE_WINDOW_LABEL = "star.genlabs.idle_window_seconds";
++export const GENLABS_LAST_ACTIVE_LABEL = "star.genlabs.last_active_at";
++export const GENLABS_THREAD_LABEL = "star.genlabs.thread";
++export const GENLABS_ROLE_LABEL = "star.genlabs.role";
++
++function parseTime(value: string | null | undefined): number | null {
++  if (!value) return null;
++  const parsed = Date.parse(value);
++  return Number.isFinite(parsed) ? parsed : null;
++}
++
++function formatClock(ms: number): string {
++  const date = new Date(ms);
++  const hh = String(date.getUTCHours()).padStart(2, "0");
++  const mm = String(date.getUTCMinutes()).padStart(2, "0");
++  return `${hh}:${mm} UTC`;
++}
++
++function formatDuration(ms: number): string {
++  const totalMinutes = Math.max(1, Math.ceil(ms / 60000));
++  const hours = Math.floor(totalMinutes / 60);
++  const minutes = totalMinutes % 60;
++  if (hours > 0 && minutes > 0) return `${hours}h ${minutes}m`;
++  if (hours > 0) return `${hours}h`;
++  return `${minutes}m`;
++}
++
++/** Short status word used by badges and tests. */
++export function genLabsIdleLabel(idle: boolean | null | undefined): string {
++  if (idle === true) return "Idle";
++  if (idle === false) return "Running";
++  return "Unknown";
++}
++
++/**
++ * Text for the idle strip. `idle` says whether the runner has no active turn;
++ * `stopsAt` is the time the idle sweep stops it; `idleWindowSeconds` is the
++ * fallback when the wake reply has no absolute stop time.
++ */
++export function formatGenLabsIdleStatus(
++  fields: GenLabsIdleFields,
++  nowMs: number = Date.now(),
++): string {
++  const state = genLabsIdleLabel(fields.idle);
++  const stopsAtMs = parseTime(fields.stopsAt);
++  if (stopsAtMs !== null) {
++    const remaining = stopsAtMs - nowMs;
++    if (remaining <= 0) {
++      return `${state} · stops now (${formatClock(stopsAtMs)})`;
++    }
++    return `${state} · stops in ${formatDuration(remaining)} (at ${formatClock(stopsAtMs)})`;
++  }
++  if (fields.idle && fields.idleWindowSeconds && fields.idleWindowSeconds > 0) {
++    return `${state} · stops after ${formatDuration(fields.idleWindowSeconds * 1000)} idle`;
++  }
++  return state;
++}
++
++export function idleFieldsFromLabels(
++  labels: Record<string, string> | null | undefined,
++): GenLabsIdleFields | null {
++  if (!labels || labels[GENLABS_IDLE_LABEL] === undefined) return null;
++  const idle = labels[GENLABS_IDLE_LABEL] === "true";
++  const windowRaw = labels[GENLABS_IDLE_WINDOW_LABEL];
++  const windowSeconds = windowRaw ? Number(windowRaw) : NaN;
++  return {
++    idle,
++    lastActiveAt: labels[GENLABS_LAST_ACTIVE_LABEL] || null,
++    idleWindowSeconds: Number.isFinite(windowSeconds) ? windowSeconds : null,
++    stopsAt: labels[GENLABS_STOPS_AT_LABEL] || null,
++  };
++}
++
++export function idleLabels(fields: GenLabsIdleFields): Record<string, string> {
++  return {
++    [GENLABS_IDLE_LABEL]: fields.idle ? "true" : "false",
++    ...(fields.stopsAt ? { [GENLABS_STOPS_AT_LABEL]: fields.stopsAt } : {}),
++    ...(fields.idleWindowSeconds !== null
++      ? { [GENLABS_IDLE_WINDOW_LABEL]: String(fields.idleWindowSeconds) }
++      : {}),
++    ...(fields.lastActiveAt ? { [GENLABS_LAST_ACTIVE_LABEL]: fields.lastActiveAt } : {}),
++  };
++}
+diff --git a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
+new file mode 100644
+index 000000000..cc5b82270
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
+@@ -0,0 +1,91 @@
++import { Pressable, StyleSheet, Text, View } from "react-native";
++import { beginGenLabsSignIn } from "./api";
++import { hasGenLabsCredential, isStarWebMode, prepareGenLabsSignIn } from "./environment";
++
++/**
++ * Gate for the static Star web build: the Paseo app is only shown once the
++ * page has a Deca session. Sign-in goes through the Deca account page and
++ * comes back with `session_id` in the URL (see consumeGenLabsSignInRedirect).
++ */
++export function StarWebSignInGate({ children }: { children: React.ReactNode }) {
++  if (!isStarWebMode()) return <>{children}</>;
++  prepareGenLabsSignIn();
++  if (hasGenLabsCredential()) return <>{children}</>;
++  return <StarWebSignInScreen />;
++}
++
++export function StarWebSignInScreen() {
++  return (
++    <View style={styles.root} testID="star-web-sign-in">
++      <View style={styles.card}>
++        <Text style={styles.brand}>Star</Text>
++        <Text style={styles.title}>Sign in to open your cloud threads</Text>
++        <Text style={styles.body}>
++          Star Web uses your GenLabs account. Any thread you open runs on a GenLabs cloud runner;
++          idle runners stop after their idle window.
++        </Text>
++        <Pressable
++          accessibilityRole="button"
++          testID="star-web-sign-in-button"
++          style={({ pressed }) => [styles.button, pressed ? styles.buttonPressed : null]}
++          onPress={() => beginGenLabsSignIn()}
++        >
++          <Text style={styles.buttonLabel}>Sign in with Deca</Text>
++        </Pressable>
++      </View>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create({
++  root: {
++    flex: 1,
++    alignItems: "center",
++    justifyContent: "center",
++    backgroundColor: "#0b0d0c",
++    padding: 24,
++  },
++  card: {
++    width: "100%",
++    maxWidth: 420,
++    gap: 12,
++    padding: 24,
++    borderRadius: 16,
++    backgroundColor: "#151917",
++    borderWidth: 1,
++    borderColor: "#26302b",
++  },
++  brand: {
++    color: "#8fd3a8",
++    fontSize: 13,
++    fontWeight: "700",
++    letterSpacing: 1.5,
++    textTransform: "uppercase",
++  },
++  title: {
++    color: "#f2f7f4",
++    fontSize: 22,
++    fontWeight: "700",
++  },
++  body: {
++    color: "#a9b8b0",
++    fontSize: 14,
++    lineHeight: 20,
++  },
++  button: {
++    marginTop: 8,
++    alignItems: "center",
++    borderRadius: 10,
++    backgroundColor: "#2f9e62",
++    paddingVertical: 12,
++    paddingHorizontal: 16,
++  },
++  buttonPressed: {
++    opacity: 0.85,
++  },
++  buttonLabel: {
++    color: "#f7fffa",
++    fontSize: 15,
++    fontWeight: "700",
++  },
++});
+diff --git a/packages/app/src/hosts/genlabs/star-web-ui.test.tsx b/packages/app/src/hosts/genlabs/star-web-ui.test.tsx
+new file mode 100644
+index 000000000..9362a5591
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/star-web-ui.test.tsx
+@@ -0,0 +1,301 @@
++/**
++ * @vitest-environment jsdom
++ */
++import React from "react";
++import { cleanup, render, screen, waitFor } from "@testing-library/react";
++import { afterEach, describe, expect, it } from "vitest";
++import { createServer, type ServerResponse } from "node:http";
++import type { AddressInfo } from "node:net";
++import { StarWebSignInGate, StarWebSignInScreen } from "./star-web-sign-in";
++import { GenLabsIdleBanner } from "./genlabs-idle-banner";
++import { GENLABS_THREAD_LABEL, idleLabels } from "./idle";
++import { GENLABS_HOST_SERVER_ID, GENLABS_HOST_LABEL } from "./environment";
++import { HostRuntimeStore } from "@/runtime/host-runtime";
++import { useSessionStore } from "@/stores/session-store";
++
++function sleep(ms: number): Promise<void> {
++  return new Promise((resolve) => setTimeout(resolve, ms));
++}
++
++async function waitForCondition(check: () => boolean, timeoutMs = 4000): Promise<void> {
++  const started = Date.now();
++  while (Date.now() - started < timeoutMs) {
++    if (check()) return;
++    await sleep(10);
++  }
++  throw new Error("timed out waiting for condition");
++}
++
++async function createReadOnlyStandIn(): Promise<{
++  url: string;
++  close: () => Promise<void>;
++}> {
++  const stopAt = new Date(Date.now() + 19 * 60 * 1000 + 10_000).toISOString();
++  const thread = {
++    id: "thread-1",
++    title: "Fix the login test",
++    project_key: "star",
++    state: "idle",
++    role: "owner",
++    created_at: "2026-12-23T10:00:00.000Z",
++    updated_at: "2026-12-24T09:00:00.000Z",
++  };
++  const server = createServer((req, res: ServerResponse) => {
++    const url = new URL(req.url ?? "/", "http://127.0.0.1");
++    const path = url.pathname;
++    const json = (value: unknown) => {
++      res.writeHead(200, { "content-type": "application/json" });
++      res.end(JSON.stringify(value));
++    };
++    if (req.method === "GET" && path === "/deca/v1/threads") {
++      json({ threads: [thread] });
++      return;
++    }
++    if (req.method === "POST" && path === "/deca/v1/threads/thread-1/wake") {
++      json({
++        ...thread,
++        idle: true,
++        last_active_at: "2026-12-24T09:00:05.000Z",
++        idle_window_seconds: 1200,
++        stops_at: stopAt,
++        role: "owner",
++      });
++      return;
++    }
++    if (req.method === "GET" && path === "/deca/v1/threads/thread-1") {
++      json({
++        thread,
++        runs: [],
++        events: [
++          {
++            id: 1,
++            sequence: 1,
++            kind: "message",
++            payload: { role: "user", message_id: "m1", text: "Why does the login test fail?" },
++            created_at: "2026-12-24T09:00:00.000Z",
++          },
++          {
++            id: 2,
++            sequence: 2,
++            kind: "message",
++            payload: {
++              role: "assistant",
++              message_id: "m2",
++              parts: [{ type: "text", text: "The mock session expires early." }],
++            },
++            created_at: "2026-12-24T09:00:05.000Z",
++          },
++        ],
++        last_sequence: 2,
++        role: "owner",
++      });
++      return;
++    }
++    if (req.method === "GET" && path === "/deca/v1/threads/thread-1/question") {
++      json({ pending_question: null });
++      return;
++    }
++    if (req.method === "GET" && path === "/deca/v1/threads/thread-1/state") {
++      json({
++        thread_id: "thread-1",
++        state: "idle",
++        live: false,
++        idle: true,
++        idle_window_seconds: 1200,
++        stops_at: stopAt,
++      });
++      return;
++    }
++    if (req.method === "GET" && path === "/deca/v1/threads/thread-1/stream") {
++      res.writeHead(200, { "content-type": "text/event-stream" });
++      res.end();
++      return;
++    }
++    res.writeHead(404, { "content-type": "application/json" });
++    res.end(JSON.stringify({ error: `unhandled ${req.method} ${path}` }));
++  });
++  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
++  const address = server.address() as AddressInfo;
++  return {
++    url: `http://127.0.0.1:${address.port}`,
++    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
++  };
++}
++
++const globals = globalThis as Record<string, unknown>;
++
++afterEach(() => {
++  cleanup();
++  delete globals.__STAR_WEB_MODE__;
++  delete globals.__STAR_GENLABS_API_URL__;
++  delete globals.__STAR_GENLABS_SESSION_ID__;
++  localStorage.clear();
++  useSessionStore.getState().clearSession(GENLABS_HOST_SERVER_ID);
++});
++
++describe("Star web sign-in screen", () => {
++  it("shows the Deca sign-in button when Star web has no session", () => {
++    globals.__STAR_WEB_MODE__ = "true";
++    render(
++      <StarWebSignInGate>
++        <div data-testid="app-content">app</div>
++      </StarWebSignInGate>,
++    );
++    expect(screen.getByTestId("star-web-sign-in")).toBeTruthy();
++    expect(screen.getByText("Sign in with Deca")).toBeTruthy();
++    expect(screen.queryByTestId("app-content")).toBeNull();
++  });
++
++  it("lets the Paseo app through once a Deca session is stored", () => {
++    globals.__STAR_WEB_MODE__ = "true";
++    localStorage.setItem("star.genlabs.session_id", "sess-123");
++    render(
++      <StarWebSignInGate>
++        <div data-testid="app-content">app</div>
++      </StarWebSignInGate>,
++    );
++    expect(screen.getByTestId("app-content").textContent).toBe("app");
++    expect(screen.queryByTestId("star-web-sign-in")).toBeNull();
++  });
++
++  it("leaves the normal app alone outside Star web mode", () => {
++    render(
++      <StarWebSignInGate>
++        <div data-testid="app-content">app</div>
++      </StarWebSignInGate>,
++    );
++    expect(screen.getByTestId("app-content").textContent).toBe("app");
++  });
++
++  it("renders the sign-in copy as a standalone screen", () => {
++    render(<StarWebSignInScreen />);
++    expect(screen.getByText("Sign in to open your cloud threads")).toBeTruthy();
++  });
++});
++
++describe("GenLabs idle banner", () => {
++  it("shows idle state and stop time from agent labels", () => {
++    const serverId = "server-test";
++    const agentId = "thread-1";
++    useSessionStore.getState().initializeSession(serverId, null);
++    const stopAt = new Date(Date.now() + 19 * 60 * 1000 + 10_000).toISOString();
++    useSessionStore.getState().setAgents(
++      serverId,
++      new Map([
++        [
++          agentId,
++          {
++            id: agentId,
++            labels: {
++              ...idleLabels({
++                idle: true,
++                lastActiveAt: "2026-12-24T09:00:05.000Z",
++                idleWindowSeconds: 1200,
++                stopsAt: stopAt,
++              }),
++              [GENLABS_THREAD_LABEL]: agentId,
++            },
++          } as never,
++        ],
++      ]),
++    );
++    render(<GenLabsIdleBanner serverId={serverId} agentId={agentId} />);
++    const banner = screen.getByTestId("genlabs-idle-banner");
++    expect(banner.textContent).toMatch(/^Idle · stops in \d+m/);
++    expect(banner.textContent).toContain("UTC");
++  });
++});
++
++describe("Star web host runtime without a local daemon", () => {
++  it("boots only the GenLabs host, lists threads, and loads a thread timeline", async () => {
++    const stand = await createReadOnlyStandIn();
++    try {
++      globals.__STAR_WEB_MODE__ = "true";
++      globals.__STAR_GENLABS_API_URL__ = stand.url;
++      globals.__STAR_GENLABS_SESSION_ID__ = "sess-abc";
++
++      const storage = {
++        getItem: async () => null,
++        setItem: async () => undefined,
++        removeItem: async () => undefined,
++      };
++      const store = new HostRuntimeStore({ storage });
++      await store.boot();
++      expect(store.getHosts().map((host) => host.serverId)).toEqual([GENLABS_HOST_SERVER_ID]);
++      expect(store.getHosts()[0]?.label).toBe(GENLABS_HOST_LABEL);
++      expect(store.getHosts()[0]?.connections[0]?.type).toBe("genlabs");
++
++      await waitForCondition(() => store.getSnapshot(GENLABS_HOST_SERVER_ID)?.connectionStatus === "online");
++      const release = store.acquireDirectoryDemand(GENLABS_HOST_SERVER_ID);
++      await store.refreshDirectories(GENLABS_HOST_SERVER_ID);
++      await waitForCondition(
++        () => (useSessionStore.getState().sessions[GENLABS_HOST_SERVER_ID]?.agents.size ?? 0) === 1,
++      );
++
++      const agent = useSessionStore
++        .getState()
++        .sessions[GENLABS_HOST_SERVER_ID]?.agents.get("thread-1");
++      expect(agent?.title).toBe("Fix the login test");
++      expect(agent?.labels["star.genlabs.idle"]).toBe("true");
++
++      const page = await store.fetchAgentTimeline(GENLABS_HOST_SERVER_ID, "thread-1", {
++        direction: "tail",
++        limit: 50,
++        projection: "projected",
++        wholeTurns: true,
++      });
++      expect(page.entries.map((entry) => entry.item)).toEqual([
++        {
++          type: "user_message",
++          text: "Why does the login test fail?",
++          messageId: "m1",
++        },
++        {
++          type: "assistant_message",
++          text: "The mock session expires early.",
++          messageId: "m2",
++        },
++      ]);
++
++      // A view over the same session store shows the thread list and the
++      // thread's messages, and the idle banner reads the wake idle fields.
++      function ThreadListProbe() {
++        const session = useSessionStore((state) => state.sessions[GENLABS_HOST_SERVER_ID]);
++        const titles = Array.from(session?.agents.values() ?? []).map((item) => item.title);
++        return (
++          <ul data-testid="thread-list">
++            {titles.map((title) => (
++              <li key={title}>{title}</li>
++            ))}
++          </ul>
++        );
++      }
++      function ThreadViewProbe() {
++        const messages = page.entries.map((entry) => (entry.item as { text?: string }).text ?? "");
++        return (
++          <div data-testid="thread-view">
++            {messages.map((text) => (
++              <p key={text}>{text}</p>
++            ))}
++          </div>
++        );
++      }
++
++      render(
++        <>
++          <ThreadListProbe />
++          <ThreadViewProbe />
++          <GenLabsIdleBanner serverId={GENLABS_HOST_SERVER_ID} agentId="thread-1" />
++        </>,
++      );
++      await waitFor(() => expect(screen.getByTestId("thread-list").textContent).toContain("Fix the login test"));
++      expect(screen.getByTestId("thread-view").textContent).toContain("Why does the login test fail?");
++      expect(screen.getByTestId("thread-view").textContent).toContain("The mock session expires early.");
++      await waitFor(() => expect(screen.getByTestId("genlabs-idle-banner").textContent).toMatch(/^Idle · stops in \d+m/));
++
++      release();
++    } finally {
++      await stand.close();
++    }
++  }, 15_000);
++});
+diff --git a/packages/app/src/hosts/genlabs/timeline.ts b/packages/app/src/hosts/genlabs/timeline.ts
+new file mode 100644
+index 000000000..91ccc0139
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/timeline.ts
+@@ -0,0 +1,230 @@
++import type { GenLabsThreadEvent, GenLabsThreadSnapshot } from "./api";
++
++export const GENLABS_AGENT_PROVIDER = "star";
++
++export interface GenLabsTimelineItem {
++  type: "user_message" | "assistant_message" | "reasoning";
++  text: string;
++  messageId?: string;
++  clientMessageId?: string;
++}
++
++export interface GenLabsTimelineRow {
++  seq: number;
++  item: GenLabsTimelineItem;
++  timestamp: string;
++  turnId?: string;
++}
++
++export interface GenLabsTimelineState {
++  rows: GenLabsTimelineRow[];
++  nextSeq: number;
++  epoch: string;
++  /** The assistant row that live chunks extend, or null when the next chunk starts a row. */
++  openAssistantSeq: number | null;
++  openAssistantMessageId: string | null;
++}
++
++function recordOf(value: unknown): Record<string, unknown> | null {
++  return value && typeof value === "object" && !Array.isArray(value)
++    ? (value as Record<string, unknown>)
++    : null;
++}
++
++function stringValue(value: unknown): string | null {
++  return typeof value === "string" && value.length > 0 ? value : null;
++}
++
++export function epochForThread(threadId: string): string {
++  return `genlabs:${threadId}`;
++}
++
++export function createTimelineState(threadId: string): GenLabsTimelineState {
++  return {
++    rows: [],
++    nextSeq: 1,
++    epoch: epochForThread(threadId),
++    openAssistantSeq: null,
++    openAssistantMessageId: null,
++  };
++}
++
++function eventText(payload: Record<string, unknown> | undefined): string {
++  if (!payload) return "";
++  const direct = stringValue(payload.text) ?? stringValue(payload.message) ?? stringValue(payload.content);
++  if (direct) return direct;
++  const parts = Array.isArray(payload.parts) ? payload.parts : [];
++  const chunks: string[] = [];
++  for (const part of parts) {
++    const record = recordOf(part);
++    if (!record) continue;
++    if (typeof record.text === "string") {
++      chunks.push(record.text);
++    } else if (typeof record.content === "string") {
++      chunks.push(record.content);
++    }
++  }
++  return chunks.join("");
++}
++
++/** Convert the persisted thread event list into Paseo timeline rows. */
++export function rowsFromThreadEvents(events: GenLabsThreadEvent[]): GenLabsTimelineRow[] {
++  const rows: GenLabsTimelineRow[] = [];
++  const seenIds = new Set<string>();
++  let sequence = 0;
++  for (const event of events) {
++    const kind = event.kind ?? "";
++    const payload = event.payload;
++    if (kind !== "message") continue;
++    const role = String(payload?.role ?? payload?.author ?? "").toLowerCase();
++    const text = eventText(payload);
++    if (!text) continue;
++    const messageId =
++      stringValue(payload?.message_id) ??
++      stringValue(payload?.messageId) ??
++      stringValue(payload?.id) ??
++      (event.id !== undefined ? String(event.id) : null);
++    if (messageId) {
++      if (seenIds.has(messageId)) continue;
++      seenIds.add(messageId);
++    }
++    sequence = Math.max(sequence + 1, Number(event.sequence) || 0);
++    rows.push({
++      seq: sequence,
++      item: {
++        type: role === "user" ? "user_message" : "assistant_message",
++        text,
++        ...(messageId ? { messageId } : {}),
++      },
++      timestamp: event.created_at ?? new Date().toISOString(),
++    });
++  }
++  return rows;
++}
++
++export function populateTimelineFromSnapshot(
++  state: GenLabsTimelineState,
++  snapshot: GenLabsThreadSnapshot,
++): void {
++  const rows = rowsFromThreadEvents(snapshot.events);
++  state.rows = rows;
++  const maxSeq = rows.reduce((max, row) => Math.max(max, row.seq), 0);
++  state.nextSeq = Math.max(maxSeq + 1, snapshot.last_sequence + 1, 1);
++  state.openAssistantSeq = null;
++  state.openAssistantMessageId = null;
++}
++
++export interface GenLabsAcpPiece {
++  role: "assistant" | "reasoning";
++  text: string;
++  messageId: string | null;
++}
++
++/** Extract readable text from one ACP `session/update` payload. */
++export function acpChunk(data: unknown): GenLabsAcpPiece | null {
++  const root = recordOf(data);
++  if (!root) return null;
++  const params = recordOf(root.params) ?? root;
++  const update = recordOf(params.update) ?? params;
++  const updateType =
++    stringValue(update.sessionUpdate) ?? stringValue(update.session_update) ?? stringValue(update.type);
++  if (!updateType) return null;
++  let role: "assistant" | "reasoning" | null = null;
++  if (updateType === "agent_message_chunk" || updateType === "agent_message") {
++    role = "assistant";
++  } else if (updateType === "agent_thought_chunk" || updateType === "agent_thought") {
++    role = "reasoning";
++  }
++  if (!role) return null;
++
++  let text = "";
++  const content = update.content ?? update.message ?? update.text;
++  if (typeof content === "string") {
++    text = content;
++  } else {
++    const contentRecord = recordOf(content);
++    if (contentRecord) {
++      if (typeof contentRecord.text === "string") {
++        text = contentRecord.text;
++      } else if (Array.isArray(contentRecord.parts)) {
++        text = eventText({ parts: contentRecord.parts });
++      } else if (Array.isArray(contentRecord.content)) {
++        text = eventText({ parts: contentRecord.content });
++      }
++    }
++  }
++  if (!text) return null;
++  const messageId =
++    stringValue(update.messageId) ??
++    stringValue(update.message_id) ??
++    stringValue(recordOf(update.message)?.id) ??
++    stringValue(recordOf(root.params)?.messageId) ??
++    null;
++  return { role, text, messageId };
++}
++
++export function appendUserMessage(
++  state: GenLabsTimelineState,
++  text: string,
++  messageId?: string,
++  timestamp: string = new Date().toISOString(),
++): GenLabsTimelineRow {
++  const row: GenLabsTimelineRow = {
++    seq: state.nextSeq++,
++    item: {
++      type: "user_message",
++      text,
++      ...(messageId ? { messageId, clientMessageId: messageId } : {}),
++    },
++    timestamp,
++  };
++  state.rows.push(row);
++  state.openAssistantSeq = null;
++  state.openAssistantMessageId = null;
++  return row;
++}
++
++export function appendAcpPiece(
++  state: GenLabsTimelineState,
++  piece: GenLabsAcpPiece,
++  timestamp: string = new Date().toISOString(),
++): GenLabsTimelineRow {
++  const rowType = piece.role === "reasoning" ? "reasoning" : "assistant_message";
++  const openSeq = state.openAssistantSeq;
++  const openRow =
++    openSeq !== null ? state.rows.find((row) => row.seq === openSeq && row.item.type === rowType) : undefined;
++  if (openRow) {
++    openRow.item = { ...openRow.item, text: openRow.item.text + piece.text };
++    if (piece.messageId) openRow.item.messageId = piece.messageId;
++    return openRow;
++  }
++  const messageId = piece.messageId ?? `genlabs:${state.epoch}:${state.nextSeq}`;
++  const row: GenLabsTimelineRow = {
++    seq: state.nextSeq++,
++    item: {
++      type: rowType,
++      text: piece.text,
++      messageId,
++    },
++    timestamp,
++  };
++  state.rows.push(row);
++  if (rowType === "assistant_message") {
++    state.openAssistantSeq = row.seq;
++    state.openAssistantMessageId = messageId;
++  }
++  return row;
++}
++
++export function toProtocolTimelineEntry(row: GenLabsTimelineRow): Record<string, unknown> {
++  return {
++    provider: GENLABS_AGENT_PROVIDER,
++    item: row.item,
++    ...(row.turnId ? { turnId: row.turnId } : {}),
++    timestamp: row.timestamp,
++    seqStart: row.seq,
++    seqEnd: row.seq,
++    sourceSeqRanges: [{ startSeq: row.seq, endSeq: row.seq }],
++    collapsed: [],
++  };
++}
+diff --git a/packages/app/src/runtime/host-runtime.ts b/packages/app/src/runtime/host-runtime.ts
+index 1c58f4292..6917ca4b6 100644
+--- a/packages/app/src/runtime/host-runtime.ts
++++ b/packages/app/src/runtime/host-runtime.ts
+@@ -1,4 +1,14 @@
+ import { createHostPluginClientBundleStore } from "@/plugins/client-bundles";
++import { createGenLabsDaemonTransport } from "@/hosts/genlabs/daemon-transport";
++import {
++  GENLABS_CONNECTION_ID,
++  GENLABS_HOST_LABEL,
++  GENLABS_HOST_SERVER_ID,
++  genLabsApiBaseUrl,
++  genLabsClientConfig,
++  isStarWebMode,
++  prepareGenLabsSignIn,
++} from "@/hosts/genlabs/environment";
+ import { pluginExecutionApprovals } from "@/plugins/execution-approval";
+ import { watchdog } from "@/watchdog";
+ import { createHostLogger } from "./host-logger";
+@@ -135,6 +145,7 @@ export type ConnectionLinkImport =
+ 
+ export type ActiveConnection =
+   | { type: "routed"; endpoint: string; display: string }
++  | { type: "genlabs"; endpoint: string; display: string }
+   | { type: "directTcp"; endpoint: string; display: string }
+   | { type: "directSocket"; endpoint: string; display: "socket" }
+   | { type: "directPipe"; endpoint: string; display: "pipe" }
+@@ -267,6 +278,12 @@ const ADAPTIVE_SWITCH_CONSECUTIVE_PROBES = 3;
+ const CONFIGURED_OVERRIDE_BOOTSTRAP_RETRY_MS = 1_000;
+ 
+ function toActiveConnection(connection: HostConnection): ActiveConnection {
++  if (connection.type === "genlabs")
++    return {
++      type: "genlabs",
++      endpoint: connection.baseUrl ?? "api.genlabs.dev",
++      display: "GenLabs API",
++    };
+   if (connection.type === "routed")
+     return {
+       type: "routed",
+@@ -649,6 +666,19 @@ function createDefaultDeps(
+         localCredential: () =>
+           readDesktopManagedLocalCredential({ serverId: host.serverId, connection }),
+       } satisfies Omit<DaemonClientConfig, "url">;
++      if (connection.type === "genlabs") {
++        return new DaemonClient({
++          ...base,
++          url: "ws://genlabs-host/ws",
++          transportFactory: () =>
++            createGenLabsDaemonTransport({
++              config: genLabsClientConfig({
++                baseUrl: connection.baseUrl ?? genLabsApiBaseUrl(),
++              }),
++              serverId: host.serverId,
++            }),
++        });
++      }
+       if (connection.type === "routed") {
+         const origin = resolveOrigin(connection.originServerId);
+         if (!origin) throw new Error(`Origin host ${connection.originServerId} is unavailable`);
+@@ -710,6 +740,38 @@ function createDefaultDeps(
+       });
+     },
+     connectToDaemon: async ({ host, connection, timeoutMs }) => {
++      if (connection.type === "genlabs") {
++        const appIdentity = resolveAppClientIdentity();
++        const client = new DaemonClient({
++          suppressSendErrors: true,
++          clientId: await getOrCreateClientId(),
++          clientType: appIdentity.clientType,
++          clientInfo: appIdentity.clientInfo,
++          appVersion: resolveAppVersion() ?? undefined,
++          capabilities: appCapabilities,
++          frameCodecs: createAppFrameCodecs(),
++          trace: createPerformanceTrace({ host: host.serverId, connection: connection.id }),
++          logger: createHostLogger(() => host.serverId),
++          providerSnapshots: "wire",
++          createPluginClientBundleStore: createHostPluginClientBundleStore,
++          url: "ws://genlabs-host/ws",
++          reconnect: { enabled: false },
++          transportFactory: () =>
++            createGenLabsDaemonTransport({
++              config: genLabsClientConfig({
++                baseUrl: connection.baseUrl ?? genLabsApiBaseUrl(),
++              }),
++              serverId: host.serverId,
++            }),
++        });
++        try {
++          await client.connect();
++          return { client, serverId: host.serverId, hostname: "GenLabs" };
++        } catch (error) {
++          await client.close();
++          throw error;
++        }
++      }
+       if (connection.type === "routed") {
+         const origin = resolveOrigin(connection.originServerId);
+         if (!origin?.isConnected)
+@@ -2102,6 +2164,7 @@ export class HostRuntimeStore {
+   }
+ 
+   private async runBoot(): Promise<void> {
++    prepareGenLabsSignIn();
+     const override = readConfiguredLocalDaemonOverride();
+     await this.loadRegistry();
+ 
+@@ -2119,6 +2182,11 @@ export class HostRuntimeStore {
+       return;
+     }
+ 
++    if (isStarWebMode()) {
++      this.bootstrapStarWebHost();
++      return;
++    }
++
+     const initialHint = this.deps.readInitialConnectionHint
+       ? this.deps.readInitialConnectionHint()
+       : readInitialDaemonConnectionHint();
+@@ -2185,6 +2253,27 @@ export class HostRuntimeStore {
+     this.emitHostList();
+   }
+ 
++  private bootstrapStarWebHost(): void {
++    const now = new Date().toISOString();
++    const existing = this.hosts.find((host) => host.serverId === GENLABS_HOST_SERVER_ID);
++    const connection: HostConnection = {
++      id: GENLABS_CONNECTION_ID,
++      type: "genlabs",
++      baseUrl: genLabsApiBaseUrl(),
++    };
++    const host: HostProfile = {
++      serverId: GENLABS_HOST_SERVER_ID,
++      label: existing?.label?.trim() || GENLABS_HOST_LABEL,
++      appearance: existing?.appearance ?? defaultHostAppearance(),
++      lifecycle: {},
++      connections: [connection],
++      preferredConnectionId: connection.id,
++      createdAt: existing?.createdAt ?? now,
++      updatedAt: now,
++    };
++    this.setHostsAndSync([host]);
++  }
++
+   private async bootstrapDefaultLocalhost(): Promise<void> {
+     const connection = connectionFromListen(LOCALHOST_FALLBACK_ENDPOINT);
+     if (!connection || registryHasConnection(this.hosts, connection)) {
+@@ -2924,7 +3013,9 @@ export class HostRuntimeStore {
+     if (
+       !client?.isConnected ||
+       !client.getLastServerInfoMessage()?.features?.connectedHosts ||
+-      host?.connections.some((connection) => connection.type === "routed")
++      host?.connections.some(
++        (connection) => connection.type === "routed" || connection.type === "genlabs",
++      )
+     )
+       return;
+     const observation = client.observeHosts();
+diff --git a/packages/app/src/screens/workspace/workspace-screen.tsx b/packages/app/src/screens/workspace/workspace-screen.tsx
+index c76bb8a4d..dcfdeacd1 100644
+--- a/packages/app/src/screens/workspace/workspace-screen.tsx
++++ b/packages/app/src/screens/workspace/workspace-screen.tsx
+@@ -3,6 +3,7 @@ import {
+   type WorkspaceCompactHeaderTabs,
+ } from "./adaptive-workspace-chrome";
+ import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
++import { GenLabsIdleBanner } from "@/hosts/genlabs/genlabs-idle-banner";
+ import { useHostFeature } from "@/runtime/host-features";
+ import {
+   AssistantFileLinkResolverProvider,
+@@ -3428,6 +3429,7 @@ function WorkspaceScreenContent({
+   const renderedWorkspaceScreen = (
+     <RenderProfile id="WorkspaceScreenContent">
+       <View style={containerStyle}>
++        <GenLabsIdleBanner serverId={normalizedServerId} agentId={focusedPaneAgentId} />
+         <WorkspaceDocumentTitleEffectSlot
+           tab={activeTabDescriptor}
+           serverId={normalizedServerId}
+diff --git a/packages/app/src/types/host-connection.ts b/packages/app/src/types/host-connection.ts
+index 1be9c48c5..22c1f370d 100644
+--- a/packages/app/src/types/host-connection.ts
++++ b/packages/app/src/types/host-connection.ts
+@@ -67,8 +67,16 @@ export interface RoutedHostConnection {
+   originServerId: string;
+ }
+ 
++/** Star web host: GenLabs API is the host, with no local daemon. */
++export interface GenLabsHostConnection {
++  id: string;
++  type: "genlabs";
++  baseUrl?: string;
++}
++
+ export type HostConnection =
+   | RoutedHostConnection
++  | GenLabsHostConnection
+   | DirectTcpHostConnection
+   | DirectSocketHostConnection
+   | DirectPipeHostConnection
+@@ -496,6 +504,8 @@ export function hostConnectionUri(connection: HostConnection, serverId: string):
+       });
+     case "routed":
+       return null;
++    case "genlabs":
++      return null;
+   }
+ }
+ 
+@@ -544,6 +554,7 @@ export function createRemoteSshHostConnection(input: {
+ 
+ const StoredHostConnectionSchema = z.discriminatedUnion("type", [
+   z.strictObject({ id: z.string(), type: z.literal("routed"), originServerId: z.string().min(1) }),
++  z.strictObject({ id: z.string(), type: z.literal("genlabs"), baseUrl: z.string().optional() }),
+   z.strictObject({
+     id: z.string().optional(),
+     type: z.literal("directTcp"),
+@@ -593,6 +604,14 @@ type StoredHostConnection = z.infer<typeof StoredHostConnectionSchema>;
+ 
+ function normalizeStoredConnection(connection: StoredHostConnection): HostConnection | null {
+   if (connection.type === "routed") return connection;
++  if (connection.type === "genlabs") {
++    const baseUrl = connection.baseUrl?.trim();
++    return {
++      id: connection.id.trim() || "genlabs",
++      type: "genlabs",
++      ...(baseUrl ? { baseUrl } : {}),
++    };
++  }
+   if (connection.type === "directTcp") {
+     try {
+       const endpoint = normalizeLoopbackToLocalhost(normalizeHostPort(connection.endpoint));
+diff --git a/packages/app/src/utils/test-daemon-connection.ts b/packages/app/src/utils/test-daemon-connection.ts
+index 7841d638a..1c4e31bf5 100644
+--- a/packages/app/src/utils/test-daemon-connection.ts
++++ b/packages/app/src/utils/test-daemon-connection.ts
+@@ -233,6 +233,10 @@ export async function buildClientConfig(
+     };
+   }
+ 
++  if (connection.type === "genlabs") {
++    throw new Error("The GenLabs host transport is created by the host runtime.");
++  }
++
+   if (!serverId) {
+     throw new Error("serverId is required to probe a relay connection");
+   }
+diff --git a/scripts/build-star-web.mjs b/scripts/build-star-web.mjs
+new file mode 100644
+index 000000000..36f405049
+--- /dev/null
++++ b/scripts/build-star-web.mjs
+@@ -0,0 +1,54 @@
++import { spawn } from "node:child_process";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++
++const __dirname = path.dirname(fileURLToPath(import.meta.url));
++const REPO_ROOT = path.resolve(__dirname, "..");
++
++function run(command, args, options) {
++  return new Promise((resolve, reject) => {
++    const child = spawn(command, args, {
++      stdio: "inherit",
++      shell: false,
++      ...options,
++    });
++    child.on("error", reject);
++    child.on("close", (code) => {
++      if (code !== 0) {
++        reject(new Error(`Command failed with exit code ${code}: ${command} ${args.join(" ")}`));
++        return;
++      }
++      resolve();
++    });
++  });
++}
++
++/**
++ * Static browser build of the Paseo app wired to the GenLabs API host.
++ * Output: packages/app/dist-star-web (index.html + _expo assets), ready to
++ * serve from a static host, optionally under STAR_WEB_BASE_PATH (for /star).
++ */
++async function main() {
++  const env = {
++    ...process.env,
++    EXPO_PUBLIC_STAR_WEB: "1",
++  };
++  const apiUrl = process.env.STAR_GENLABS_API_URL ?? process.env.EXPO_PUBLIC_STAR_GENLABS_API_URL;
++  if (apiUrl) env.EXPO_PUBLIC_STAR_GENLABS_API_URL = apiUrl;
++  const authUrl = process.env.STAR_GENLABS_AUTH_URL ?? process.env.EXPO_PUBLIC_STAR_GENLABS_AUTH_URL;
++  if (authUrl) env.EXPO_PUBLIC_STAR_GENLABS_AUTH_URL = authUrl;
++  if (process.env.STAR_WEB_BASE_PATH) env.STAR_WEB_BASE_PATH = process.env.STAR_WEB_BASE_PATH;
++
++  console.log("Building Star web (GenLabs API host)...");
++  await run("npm", ["run", "build:app-deps"], { cwd: REPO_ROOT, env });
++  await run("npm", ["run", "build:star-web", "--workspace=@getpaseo/app"], { cwd: REPO_ROOT, env });
++  console.log(`Star web export: ${path.join("packages", "app", "dist-star-web")}`);
++  if (env.STAR_WEB_BASE_PATH) {
++    console.log(`Base path: ${env.STAR_WEB_BASE_PATH}`);
++  }
++}
++
++main().catch((error) => {
++  console.error(error instanceof Error ? error.message : String(error));
++  process.exit(1);
++});

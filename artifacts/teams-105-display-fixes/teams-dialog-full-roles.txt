@@ -1,0 +1,54 @@
+Star terminal: /teams dialog (GenLabsAI/star#105 display fix)
+Captured from Teams.Draw with the real styles.
+
+--- terminal width 80 ---
+
+
+
+
+
+
+
+     ╭────────────────────────────────────────────────────────────────────╮
+     │ Teams ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
+     │ Acme (owner)                                                       │
+     │   Members:                                                         │
+     │     owner@local.test · owner                                       │
+     │     member@local.test · member                                     │
+     │     a.very.long.address@company.example.com · viewer               │
+     │   github.com/acme/app                                              │
+     │                                                                    │
+     │ ↑ previous • ↓ next • enter open • i invite • esc exit             │
+     ╰────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+--- terminal width 44 ---
+
+
+
+
+
+
+
+ ╭────────────────────────────────────────╮
+ │ Teams ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
+ │ Acme (owner)                           │
+ │   Members:                             │
+ │     owner@local.test · owner           │
+ │     member@local.test · member         │
+ │     a.very.long.address@comp… · viewer │
+ │   github.com/acme/app                  │
+ │                                        │
+ │ esc exit • ↑ previous • ↓ next …       │
+ ╰────────────────────────────────────────╯
+
+
+
+
+
+

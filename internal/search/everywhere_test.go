@@ -178,6 +178,31 @@ func TestRunSearchesEveryProjectWhenAllProjectsIsSet(t *testing.T) {
 	require.Equal(t, "acme", resp.Results[0].Project)
 }
 
+func TestRunFindsCloudHitsWithAPIKeyAlone(t *testing.T) {
+	dir := t.TempDir()
+	newFixtureWithDir(t, dir)
+	t.Setenv("CRUSH_GLOBAL_CONFIG", t.TempDir())
+	t.Setenv("DECA_SESSION_ID", "")
+	t.Setenv("DECA_API_KEY", "test-key")
+	server := cloudServer(t, []map[string]any{
+		cloudHit("5543dcc0-392e-491c-8cb0-e24dcdceec17", "… Step two: deploy to the cloud machine"),
+	})
+	t.Setenv("DECA_AGENT_API_BASE_URL", server.URL)
+
+	resp, err := Run(t.Context(), Request{
+		Query:          "deploy",
+		Opts:           SearchOpts{Limit: 20},
+		CurrentDir:     dir,
+		CurrentDataDir: dir,
+		Now:            time.Now(),
+	})
+	require.NoError(t, err)
+	require.Equal(t, CloudOK, resp.Cloud.Status)
+	require.Len(t, resp.Results, 1)
+	require.Equal(t, SourceCloud, resp.Results[0].Source)
+	require.Equal(t, "cloud text", resp.Results[0].PartLabel)
+}
+
 func TestRunSaysWhenCloudIsNotSignedIn(t *testing.T) {
 	dir := t.TempDir()
 	newFixtureWithDir(t, dir)

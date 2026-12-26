@@ -148,7 +148,7 @@ func (r *reviewRun) Run() (string, error) {
 	if result == nil {
 		return "", nil
 	}
-	return subAgentResponse(result).Content, nil
+	return subAgentResponse(subAgentTurn{result: result}).Content, nil
 }
 
 // claimReview reserves the session's review slot.

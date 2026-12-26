@@ -22,6 +22,8 @@ type sessionRunCoordinator struct {
 	runs map[string]context.CancelFunc
 }
 
+func (c *sessionRunCoordinator) CancelClient(string, string) {}
+
 func (c *sessionRunCoordinator) Cancel(sessionID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -211,6 +213,8 @@ func (c *viewerRaceCoordinator) IsSessionBusy(string) bool {
 	c.onBusyCheck()
 	return true
 }
+
+func (c *viewerRaceCoordinator) CancelClient(string, string) {}
 
 func (c *viewerRaceCoordinator) Cancel(string) { c.onCancel() }
 

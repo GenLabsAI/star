@@ -119,10 +119,47 @@ func TestSessionSearchLineNamesTheReason(t *testing.T) {
 	require.True(t, SearchSignedIn())
 }
 
-func TestSearchWithAPIKeyAloneIsNotSignedIn(t *testing.T) {
+func TestSearchWithAPIKeyAloneIsSignedIn(t *testing.T) {
 	t.Setenv("DECA_SESSION_ID", "")
 	t.Setenv("CRUSH_GLOBAL_CONFIG", t.TempDir())
 	t.Setenv("DECA_API_KEY", "test-key")
 
-	require.False(t, SearchSignedIn(), "the search route needs the session cookie, not just an API key")
+	require.True(t, SearchSignedIn(), "the search route accepts the user's Deca API key")
+	require.Empty(t, SessionSearchLine())
+}
+
+func TestSearchSessionsSendsAPIKeyAsBearer(t *testing.T) {
+	t.Setenv("DECA_SESSION_ID", "")
+	t.Setenv("CRUSH_GLOBAL_CONFIG", t.TempDir())
+	t.Setenv("DECA_API_KEY", "test-key")
+
+	var gotAuth string
+	var gotCookie string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		if cookie, err := r.Cookie("sessionid"); err == nil {
+			gotCookie = cookie.Value
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"hits": []map[string]any{{
+				"thread_id":   "5543dcc0-392e-491c-8cb0-e24dcdceec17",
+				"title":       "",
+				"project_key": "github.com/genlabsai/star",
+				"excerpt":     "echo CLOUD-STEP-TWO",
+				"timestamp":   "2026-12-18T00:48:03.513285+00:00",
+				"sequence":    5,
+				"kind":        "message",
+				"score":       130.0,
+			}},
+		})
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "test-key", "")
+	result, err := client.SearchSessions(t.Context(), SessionSearchOptions{Query: "CLOUD-STEP-TWO", Limit: 5})
+	require.NoError(t, err)
+	require.Equal(t, "Bearer test-key", gotAuth)
+	require.Empty(t, gotCookie)
+	require.Len(t, result.Hits, 1)
+	require.Equal(t, "5543dcc0-392e-491c-8cb0-e24dcdceec17", result.Hits[0].ThreadID)
 }

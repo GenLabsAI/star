@@ -96,7 +96,8 @@ func TestMouseClickAnswersPermissionDialog(t *testing.T) {
 			require.Equal(t, tt.hover, u.dialog.HandlesHover())
 
 			x, y := locateText(t, u.View().Content, "Deny")
-			u.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: y})
+			_, cmd := u.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: y})
+			runCmdSync(cmd)
 
 			require.False(t, u.dialog.ContainsDialog(dialog.PermissionsID),
 				"clicking Deny must close the permission dialog")

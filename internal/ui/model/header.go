@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"charm.land/x/nerdfont"
 	"github.com/charmbracelet/crush/internal/fsext"
+	"github.com/charmbracelet/crush/internal/lsp"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/keyhint"
@@ -62,7 +62,7 @@ func (h *header) refresh() {
 	h.logo = ""
 }
 
-// drawHeader draws the header for the given session. lspErrorCount comes
+// drawHeader draws the header for the given session. diagnostics comes
 // from the UI's memoized LSP state: drawing runs on every frame and must not
 // probe the workspace (a synchronous HTTP round-trip in client/server mode).
 // detailsToggle shows the keystroke that opens the details panel; views
@@ -75,7 +75,7 @@ func (h *header) drawHeader(
 	detailsOpen bool,
 	detailsToggle bool,
 	width int,
-	lspErrorCount int,
+	diagnostics lsp.DiagnosticCounts,
 	hyperCredits *int,
 	usageMeters []usage.Meter,
 	gitBranch string,
@@ -111,7 +111,7 @@ func (h *header) drawHeader(
 	details := renderHeaderDetails(
 		h.com,
 		session,
-		lspErrorCount,
+		diagnostics,
 		detailsOpen,
 		detailsToggle,
 		availDetailWidth,
@@ -151,7 +151,7 @@ func (h *header) drawHeader(
 func renderHeaderDetails(
 	com *common.Common,
 	session *session.Session,
-	lspErrorCount int,
+	diagnostics lsp.DiagnosticCounts,
 	detailsOpen bool,
 	detailsToggle bool,
 	availWidth int,
@@ -178,8 +178,10 @@ func renderHeaderDetails(
 		parts = append(parts, t.Header.Percentage.Render(backgroundJobsLabel(backgroundJobs)))
 	}
 
-	if lspErrorCount > 0 {
-		parts = append(parts, t.LSP.ErrorDiagnostic.Render(fmt.Sprintf("%s%d", nerdfont.Glyph(styles.LSPErrorIcon, "E"), lspErrorCount)))
+	// Every severity is shown with its own glyph, as the sidebar shows each
+	// server, so a warning count never reads as errors up here.
+	if part := lspDiagnostics(t, diagnostics); part != "" {
+		parts = append(parts, part)
 	}
 
 	// The window of the current session's model, which may not be the default.

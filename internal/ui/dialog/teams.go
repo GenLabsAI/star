@@ -32,12 +32,14 @@ const (
 const TeamsDialogMaxHeight = 16
 
 // teamRow is one row: a team header, a project inside a team, or a
-// non-selectable line for one team member.
+// non-selectable line for one team member. The role is kept apart so the
+// row can shorten the email and still show the role in full.
 type teamRow struct {
 	teamID     string
 	teamName   string
 	projectKey string
 	label      string
+	role       string
 	header     bool
 	selectable bool
 }
@@ -102,11 +104,10 @@ func NewTeams(com *common.Common, teams []threads.Team, projects map[string][]th
 				if email == "" {
 					email = "(no email)"
 				}
-				line := "    " + email
-				if member.Role != "" {
-					line += " · " + member.Role
-				}
-				d.rows = append(d.rows, teamRow{label: line})
+				d.rows = append(d.rows, teamRow{
+					label: "    " + email,
+					role:  strings.TrimSpace(member.Role),
+				})
 			}
 		}
 		for _, project := range teamProjects {
@@ -228,7 +229,18 @@ func (d *Teams) row(index, width int) string {
 	} else if index == d.selected {
 		style = t.Dialog.SelectedItem
 	}
-	return style.Render(ansi.Truncate(row.label, max(0, width), "…"))
+	// The item style adds padding on each side, so keep the text inside
+	// the dialog content area to avoid a wrap onto the next line.
+	contentWidth := max(0, width-style.GetHorizontalFrameSize())
+	if row.role != "" {
+		suffix := " · " + row.role
+		if ansi.StringWidth(suffix) >= contentWidth {
+			return style.Render(ansi.Truncate(row.role, contentWidth, "…"))
+		}
+		prefix := ansi.Truncate(row.label, contentWidth-ansi.StringWidth(suffix), "…")
+		return style.Render(prefix + suffix)
+	}
+	return style.Render(ansi.Truncate(row.label, contentWidth, "…"))
 }
 
 func (d *Teams) scrollToSelection() {

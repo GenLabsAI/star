@@ -1,11 +1,11 @@
-Star Desktop, the packaging executable names
+Star Desktop, the packaged-app smoke helper names
 
-The Windows installer build failed in afterPack: the Linux launcher helper
-still renamed and wrapped `Paseo`, and the packaged-app smoke helper (called
-by afterPack and afterSign) still looked for `Paseo` / `Paseo.exe` /
-`Paseo.app`. The executable electron-builder builds is `Star Desktop`.
-Use that name in both helpers. The smoke helper also checks the packaged
-Linux desktopName, which patch 0001 set to `star-desktop.desktop`.
+The Windows installer build failed in afterPack: the packaged-app smoke helper
+(called by afterPack and afterSign) still looked for `Paseo` / `Paseo.exe` /
+`Paseo.app`. The executable electron-builder builds is `Star Desktop`. Use
+that name in the helper, and check the packaged Linux desktopName patch 0001
+set, `star-desktop.desktop`. The Linux after-pack launcher rename lives in
+patch 0001.
 
 diff --git a/packages/desktop/e2e/packaged-app-smoke.js b/packages/desktop/e2e/packaged-app-smoke.js
 index 42cc2af..8042b16 100644
@@ -56,16 +56,3 @@ index 42cc2af..8042b16 100644
      process.exit(2);
    }
  
-diff --git a/packages/desktop/scripts/linux-sandbox/index.js b/packages/desktop/scripts/linux-sandbox/index.js
-index f641e72..454f1f5 100644
---- a/packages/desktop/scripts/linux-sandbox/index.js
-+++ b/packages/desktop/scripts/linux-sandbox/index.js
-@@ -3,7 +3,7 @@ const path = require("node:path");
- 
- // Keep one pre-Chromium entrypoint for AppRun, desktop entries, updates, and tarballs.
- exports.installLinuxLauncher = function installLinuxLauncher(appOutDir) {
--  const launcher = path.join(appOutDir, "Paseo");
-+  const launcher = path.join(appOutDir, "Star Desktop");
-   if (!fs.existsSync(`${launcher}.bin`)) {
-     fs.renameSync(launcher, `${launcher}.bin`);
-   }

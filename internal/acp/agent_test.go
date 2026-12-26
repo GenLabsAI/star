@@ -129,10 +129,7 @@ func TestPrompt_RequiresValidSession(t *testing.T) {
 func TestSetSessionModel_NeedsNoAuthentication(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	_, err := agent.SetSessionModel(t.Context(), acp.SetSessionModelRequest{
-		SessionId: "fake",
-		ModelId:   "provider:model",
-	})
+	err := agent.SetSessionModel(t.Context(), "fake", "provider:model")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "unknown session")
 }
@@ -140,10 +137,7 @@ func TestSetSessionModel_NeedsNoAuthentication(t *testing.T) {
 func TestSetSessionModel_RequiresValidSession(t *testing.T) {
 	agent, _ := setupAgentTestEnv(t)
 
-	_, err := agent.SetSessionModel(t.Context(), acp.SetSessionModelRequest{
-		SessionId: "nonexistent",
-		ModelId:   "provider:model",
-	})
+	err := agent.SetSessionModel(t.Context(), "nonexistent", "provider:model")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "unknown session")
 }
@@ -261,7 +255,7 @@ func TestExtractPromptContent_ResourceLink(t *testing.T) {
 		acp.TextBlock("read this file"),
 		{ResourceLink: &acp.ContentBlockResourceLink{
 			Name:     "data.txt",
-			Uri:      fileURI(filePath),
+			Uri:      starFileURI(filePath),
 			MimeType: &mimeType,
 		}},
 	}
@@ -333,7 +327,7 @@ func TestExtractPromptContent_MixedBlocks(t *testing.T) {
 		}),
 		{ResourceLink: &acp.ContentBlockResourceLink{
 			Name:     "config.yaml",
-			Uri:      fileURI(filePath),
+			Uri:      starFileURI(filePath),
 			MimeType: &textMime,
 		}},
 		{Image: &acp.ContentBlockImage{
@@ -399,7 +393,7 @@ func TestURIToPath(t *testing.T) {
 // fileURI spells a local path as a file URI. A plain "file://" prefix is not
 // enough on Windows: the drive letter must come after a slash, as in
 // "file:///C:/dir/file".
-func fileURI(path string) string {
+func starFileURI(path string) string {
 	p := filepath.ToSlash(path)
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
@@ -410,7 +404,7 @@ func fileURI(path string) string {
 func TestURIToPath_FileURIResolvesToNativePath(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "file.txt")
-	require.Equal(t, path, uriToPath(fileURI(path)))
+	require.Equal(t, path, uriToPath(starFileURI(path)))
 }
 
 func TestFilenameFromURI(t *testing.T) {

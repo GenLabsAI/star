@@ -246,7 +246,7 @@ new file mode 100644
 index 0000000..03d3e8e
 --- /dev/null
 +++ b/packages/app/src/screens/team-thread-screen.tsx
-@@ -0,0 +1,568 @@
+@@ -0,0 +1,570 @@
 +import { useCallback, useEffect, useMemo, useState } from "react";
 +import { router, useLocalSearchParams } from "expo-router";
 +import { ScrollView, Text, TextInput, View } from "react-native";
@@ -399,7 +399,7 @@ index 0000000..03d3e8e
 +  const fallbackTeam = teamId === "shared" ? "Shared with you" : teamId || "Team thread";
 +  const teamName = displayName(access.team, fallbackTeam);
 +  const role = teamRoleLabel(access.role);
-+  const marker = visibilityMarker(threadVisibility(snapshot ?? {}));
++  const marker = visibilityMarker(threadVisibility(snapshot ?? {})) || (access.team ? "[team-public]" : "");
 +  const title = displayName(snapshot?.thread?.title, "Team thread");
 +
 +  const sendPrompt = useCallback(async () => {
@@ -492,9 +492,11 @@ index 0000000..03d3e8e
 +          <Text style={styles.teamName} testID="team-thread-team-name">
 +            {teamName}
 +          </Text>
-+          <Text style={styles.roleText} testID="team-thread-visibility">
-+            {marker}
-+          </Text>
++          {marker ? (
++            <Text style={styles.roleText} testID="team-thread-visibility">
++              {marker}
++            </Text>
++          ) : null}
 +          <Text style={styles.roleText} testID="team-thread-role">
 +            Your role: {role}
 +          </Text>
@@ -1170,7 +1172,7 @@ index 0000000..f4d8789
 +                    testID={`team-thread-${thread.id}`}
 +                  >
 +                    <Text style={styles.threadTitle}>
-+                      {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`}
++                      {`${visibilityMarker(thread.visibility) || "[team-public]"} ${displayName(thread.title, "Team thread")}`}
 +                    </Text>
 +                    <Text style={styles.hintText}>
 +                      {displayName(thread.project_key, "Team project")}
@@ -1222,7 +1224,7 @@ index 0000000..f4d8789
 +                  testID={`shared-thread-${thread.id}`}
 +                >
 +                  <Text style={styles.threadTitle}>
-+                    {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`}
++                    {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`.trimStart()}
 +                  </Text>
 +                  <Text style={styles.hintText}>
 +                    {displayName(thread.project_key, "Team project")}
@@ -1596,7 +1598,7 @@ index 0000000..43e4b6e
 +  });
 +
 +  it("marks a thread as team-public or private", () => {
-+    expect(visibilityMarker(undefined)).toBe("[team-public]");
++    expect(visibilityMarker(undefined)).toBe("");
 +    expect(visibilityMarker("team-public")).toBe("[team-public]");
 +    expect(visibilityMarker("private")).toBe("[private]");
 +    expect(threadVisibility({ thread: { id: "t1", visibility: "private" } })).toBe("private");
@@ -1621,7 +1623,7 @@ new file mode 100644
 index 0000000..f2257c7
 --- /dev/null
 +++ b/packages/app/src/teams/star-teams.ts
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,308 @@
 +import { getDesktopHost } from "@/desktop/host";
 +
 +export const READ_ONLY_TEAM_THREAD_MESSAGE = "You can only read this team thread.";
@@ -1861,7 +1863,9 @@ index 0000000..f2257c7
 +
 +export function visibilityMarker(visibility: string | undefined): string {
 +  const trimmed = (visibility ?? "").trim().toLowerCase();
-+  return trimmed === "private" ? "[private]" : "[team-public]";
++  if (trimmed === "private") return "[private]";
++  if (trimmed === "public" || trimmed === "team-public") return "[team-public]";
++  return "";
 +}
 +
 +export function threadVisibility(snapshot: ThreadSnapshot): string {

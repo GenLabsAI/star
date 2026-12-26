@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -46,9 +47,8 @@ type Agent struct {
 
 // Compile-time interface checks.
 var (
-	_ acp.Agent             = (*Agent)(nil)
-	_ acp.AgentLoader       = (*Agent)(nil)
-	_ acp.AgentExperimental = (*Agent)(nil)
+	_ acp.Agent       = (*Agent)(nil)
+	_ acp.AgentLoader = (*Agent)(nil)
 )
 
 const (
@@ -167,7 +167,6 @@ func (a *Agent) NewSession(ctx context.Context, params acp.NewSessionRequest) (a
 
 	return acp.NewSessionResponse{
 		SessionId: acp.SessionId(sess.ID),
-		Models:    a.buildSessionModelState(),
 		Modes:     a.buildSessionModeState(sess.ID),
 	}, nil
 }
@@ -215,7 +214,6 @@ func (a *Agent) LoadSession(ctx context.Context, params acp.LoadSessionRequest) 
 	}
 
 	return acp.LoadSessionResponse{
-		Models: a.buildSessionModelState(),
 		Modes:  a.buildSessionModeState(sessionID),
 	}, nil
 }
@@ -270,53 +268,100 @@ func (a *Agent) SetSessionMode(ctx context.Context, params acp.SetSessionModeReq
 	return acp.SetSessionModeResponse{}, nil
 }
 
-// SetSessionModel handles model switching by parsing the model ID and updating
-// the agent's active model.
-func (a *Agent) SetSessionModel(ctx context.Context, params acp.SetSessionModelRequest) (acp.SetSessionModelResponse, error) {
-	slog.Info("ACP SetSessionModel", "session_id", params.SessionId, "model_id", params.ModelId)
+// SetSessionModel switches the preferred model for an ACP session.
+func (a *Agent) SetSessionModel(ctx context.Context, sessionID, modelID string) error {
+	_, err := a.applyModel(ctx, sessionID, modelID)
+	return err
+}
 
-	sessionID := string(params.SessionId)
+func (a *Agent) applyModel(ctx context.Context, sessionID, modelID string) (string, error) {
+	slog.Info("ACP SetSessionModel", "session_id", sessionID, "model_id", modelID)
+
 	if !a.sessionExists(ctx, sessionID) {
-		return acp.SetSessionModelResponse{}, acp.NewInvalidParams(fmt.Sprintf("unknown session %q", sessionID))
+		return "", acp.NewInvalidParams(fmt.Sprintf("unknown session %q", sessionID))
 	}
 
 	// Parse model ID (format: "provider:model").
-	parts := strings.SplitN(string(params.ModelId), ":", 2)
+	parts := strings.SplitN(modelID, ":", 2)
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return acp.SetSessionModelResponse{}, acp.NewInvalidParams(fmt.Sprintf("invalid model ID format %q: expected provider:model", params.ModelId))
+		return "", acp.NewInvalidParams(fmt.Sprintf("invalid model ID format %q: expected provider:model", modelID))
 	}
-	providerID, modelID := parts[0], parts[1]
+	providerID, model := parts[0], parts[1]
 
 	// Validate that the model exists.
 	cfg := a.app.Config()
-	if cfg.GetModel(providerID, modelID) == nil {
-		return acp.SetSessionModelResponse{}, acp.NewInvalidParams(fmt.Sprintf("model %q not found for provider %q", modelID, providerID))
+	if cfg.GetModel(providerID, model) == nil {
+		return "", acp.NewInvalidParams(fmt.Sprintf("model %q not found for provider %q", model, providerID))
 	}
 
 	// Check if the agent is busy.
 	if err := a.requireCoordinator(); err != nil {
-		return acp.SetSessionModelResponse{}, err
+		return "", err
 	}
 	if a.app.AgentCoordinator.IsBusy() {
-		return acp.SetSessionModelResponse{}, fmt.Errorf("agent is busy, cannot switch models")
+		return "", fmt.Errorf("agent is busy, cannot switch models")
 	}
 
 	// Update the preferred model in config.
 	selectedModel := config.SelectedModel{
 		Provider: providerID,
-		Model:    modelID,
+		Model:    model,
 	}
 	if err := a.app.Store().UpdatePreferredModel(config.ScopeGlobal, config.SelectedModelTypeLarge, selectedModel); err != nil {
-		return acp.SetSessionModelResponse{}, fmt.Errorf("failed to update preferred model: %w", err)
+		return "", fmt.Errorf("failed to update preferred model: %w", err)
 	}
 
 	// Apply the model change to the agent.
 	if err := a.app.UpdateAgentModel(ctx); err != nil {
-		return acp.SetSessionModelResponse{}, fmt.Errorf("failed to apply model change: %w", err)
+		return "", fmt.Errorf("failed to apply model change: %w", err)
 	}
 
-	slog.Info("ACP SetSessionModel completed", "provider", providerID, "model", modelID)
-	return acp.SetSessionModelResponse{}, nil
+	slog.Info("ACP SetSessionModel completed", "provider", providerID, "model", model)
+	return providerID + ":" + model, nil
+}
+
+// SetSessionConfigOption supports model selection through the v1 config-option
+// protocol, which replaced the session model state fields.
+func (a *Agent) SetSessionConfigOption(ctx context.Context, params acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
+	if params.ValueId == nil {
+		return acp.SetSessionConfigOptionResponse{}, acp.NewInvalidParams("only select options are supported")
+	}
+	value := string(params.ValueId.Value)
+	value = strings.Replace(value, "/", ":", 1)
+	if _, err := a.applyModel(ctx, string(params.ValueId.SessionId), value); err != nil {
+		return acp.SetSessionConfigOptionResponse{}, err
+	}
+	return acp.SetSessionConfigOptionResponse{}, nil
+}
+
+// Logout is a no-op: Star's local ACP process has no account to sign out of.
+func (a *Agent) Logout(ctx context.Context, params acp.LogoutRequest) (acp.LogoutResponse, error) {
+	return acp.LogoutResponse{}, nil
+}
+
+// CloseSession stops the session sink and withdraws Desktop presence.
+func (a *Agent) CloseSession(ctx context.Context, params acp.CloseSessionRequest) (acp.CloseSessionResponse, error) {
+	id := string(params.SessionId)
+	if sink, ok := a.sinks.Take(id); ok {
+		sink.Stop()
+	}
+	a.withdrawPresence(id)
+	return acp.CloseSessionResponse{}, nil
+}
+
+// DeleteSession is not offered by Star's Desktop ACP server.
+func (a *Agent) DeleteSession(ctx context.Context, params acp.DeleteSessionRequest) (acp.DeleteSessionResponse, error) {
+	return acp.DeleteSessionResponse{}, acp.NewInvalidParams("session delete is not supported")
+}
+
+// ListSessions is not offered by Star's Desktop ACP server.
+func (a *Agent) ListSessions(ctx context.Context, params acp.ListSessionsRequest) (acp.ListSessionsResponse, error) {
+	return acp.ListSessionsResponse{}, acp.NewInvalidParams("session list is not supported")
+}
+
+// ResumeSession is not offered by Star's Desktop ACP server; use LoadSession.
+func (a *Agent) ResumeSession(ctx context.Context, params acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
+	return acp.ResumeSessionResponse{}, acp.NewInvalidParams("session resume is not supported")
 }
 
 // Prompt handles a prompt request by running the agent.
@@ -602,8 +647,11 @@ func describeProviderError(err error) string {
 func humanizeCommandError(err error) string {
 	var reqErr *acp.RequestError
 	if errors.As(err, &reqErr) && reqErr != nil {
-		if s, ok := reqErr.Data.(string); ok && s != "" {
-			return fmt.Sprintf("%s: %s", reqErr.Message, s)
+		if len(reqErr.Data) > 0 {
+			var s string
+			if json.Unmarshal(reqErr.Data, &s) == nil && s != "" {
+				return fmt.Sprintf("%s: %s", reqErr.Message, s)
+			}
 		}
 		return reqErr.Message
 	}
@@ -797,46 +845,6 @@ func (a *Agent) translateHistoryPart(role message.MessageRole, part message.Cont
 
 	default:
 		return nil
-	}
-}
-
-// buildSessionModelState constructs the model state for session responses,
-// listing all available models and the currently selected one.
-func (a *Agent) buildSessionModelState() *acp.SessionModelState {
-	cfg := a.app.Config()
-	if cfg == nil {
-		return nil
-	}
-
-	var availableModels []acp.ModelInfo
-	for providerID, providerConfig := range cfg.Providers.Seq2() {
-		if providerConfig.Disable {
-			continue
-		}
-		providerName := providerConfig.Name
-		if providerName == "" {
-			providerName = providerID
-		}
-		for _, model := range providerConfig.Models {
-			modelID := acp.ModelId(providerID + ":" + model.ID)
-			modelName := model.Name
-			if modelName == "" {
-				modelName = model.ID
-			}
-			availableModels = append(availableModels, acp.ModelInfo{
-				ModelId: modelID,
-				Name:    providerName + " / " + modelName,
-			})
-		}
-	}
-
-	// Get current model.
-	currentModel := cfg.Models[config.SelectedModelTypeLarge]
-	currentModelID := acp.ModelId(currentModel.Provider + ":" + currentModel.Model)
-
-	return &acp.SessionModelState{
-		AvailableModels: availableModels,
-		CurrentModelId:  currentModelID,
 	}
 }
 
