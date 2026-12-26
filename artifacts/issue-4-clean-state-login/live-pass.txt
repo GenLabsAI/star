@@ -1,0 +1,11 @@
+Clean-state / sign-in proof, 2026-12-26
+
+Offline signed-out TUI: fresh HOME/CRUSH config, no deca-session.json, DECA_API_KEY/SESSION_ID unset, DECA_AGENT_API_BASE_URL=http://127.0.0.1:9 (unreachable).
+Local mock reply READY. arrived with no ERROR, no Cloud line, no sign-in error (tui-local-offline-start/done).
+
+star login (saved session, CLI):
+You are already signed in to GenLabs.
+Local runs stay on this laptop. Cloud runs, team threads, and their transcripts go to your GenLabs account, so other signed-in devices can read them.
+Run `star login --force` to sign in again or use a different account, or `star logout` to sign out.
+
+New browser sign-in message is pinned by TestLoginSaysWhatGoesToCloud (same wording as signedInMessage).
