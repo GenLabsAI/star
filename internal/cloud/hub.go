@@ -136,10 +136,12 @@ type HubQuestionOption struct {
 
 // HubHTTPError is a non-success hub reply with a clear message.
 type HubHTTPError struct {
-	Status  int
-	Code    string
-	Message string
-	Body    string
+	Status    int
+	Code      string
+	Message   string
+	Retryable bool
+	Hint      string
+	Body      string
 }
 
 func (e *HubHTTPError) Error() string {
@@ -153,16 +155,20 @@ func (e *HubHTTPError) Error() string {
 		base = "The API has no such cloud thread or run (HTTP 404)"
 	case http.StatusNotImplemented:
 		base = "This cloud runner does not support that action (HTTP 501)"
+	case http.StatusServiceUnavailable:
+		base = "The API is busy right now (HTTP 503)"
 	case http.StatusConflict:
 		if e.Code == "no_pending_question" {
 			return "No question is waiting on that cloud thread."
 		}
 	}
 	if e.Message != "" {
-		return base + ": " + e.Message
+		base += ": " + e.Message
+	} else if e.Body != "" {
+		base += ": " + truncate(strings.TrimSpace(e.Body), 200)
 	}
-	if e.Body != "" {
-		return base + ": " + truncate(strings.TrimSpace(e.Body), 200)
+	if e.Status == http.StatusServiceUnavailable || (e.Retryable && e.Status >= 500) {
+		base = strings.TrimRight(base, ". ") + ". Please try again in a moment."
 	}
 	return base
 }
@@ -170,72 +176,128 @@ func (e *HubHTTPError) Error() string {
 func hubError(status int, body []byte) error {
 	e := &HubHTTPError{Status: status, Body: string(body)}
 	var decoded struct {
-		Code  string `json:"code"`
-		Error string `json:"error"`
+		Code      string `json:"code"`
+		Error     string `json:"error"`
+		Retryable bool   `json:"retryable"`
+		Hint      string `json:"hint"`
 	}
 	if json.Unmarshal(body, &decoded) == nil {
 		e.Code = decoded.Code
 		e.Message = decoded.Error
+		e.Retryable = decoded.Retryable
+		e.Hint = decoded.Hint
 	}
 	return e
 }
 
-// hubDo issues one short hub request without the long cloud retry loop, so
-// callers report what failed now instead of waiting minutes to report a 401.
+// hubReadMaxAttempts bounds retries for idempotent hub reads. The short
+// delays keep interactive screens responsive while riding out a 503.
+const hubReadMaxAttempts = 5
+
+// hubDo issues one short hub request without retrying writes. A prompt,
+// answer or cancel is reported to the user if it fails, never sent twice.
 func (c *Client) hubDo(ctx context.Context, method, path string, query url.Values, payload any) ([]byte, int, error) {
-	var body io.Reader
+	return c.hubDoAttempts(ctx, method, path, query, payload, 1)
+}
+
+// hubRead issues a read with retries on 5xx and network errors.
+func (c *Client) hubRead(ctx context.Context, method, path string, query url.Values) ([]byte, int, error) {
+	return c.hubDoAttempts(ctx, method, path, query, nil, hubReadMaxAttempts)
+}
+
+func (c *Client) hubDoAttempts(ctx context.Context, method, path string, query url.Values, payload any, maxAttempts int) ([]byte, int, error) {
+	var encoded []byte
 	if payload != nil {
 		data, err := json.Marshal(payload)
 		if err != nil {
 			return nil, 0, fmt.Errorf("Failed to encode the hub request: %w", err)
 		}
-		body = bytes.NewReader(data)
+		encoded = data
 	}
 	target := c.baseURL + path
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, method, target, body)
-	if err != nil {
-		return nil, 0, fmt.Errorf("Failed to build the hub request: %w", err)
-	}
-	if payload != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "star")
-	if c.deviceID != "" {
-		req.Header.Set(DeviceHeader, c.deviceID)
-	}
-	if sid := sessionID(); sid != "" {
-		req.AddCookie(&http.Cookie{Name: "sessionid", Value: sid})
-	}
-	if c.userToken != "" {
-		req.Header.Set("Authorization", "Bearer "+c.userToken)
-	} else if sid := sessionID(); sid == "" {
+	if c.userToken == "" && sessionID() == "" {
 		return nil, 0, errors.New("Cloud threads need a GenLabs sign-in: run `star login`, or set DECA_API_KEY")
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	req = req.WithContext(callCtx)
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, 0, ctx.Err()
+	delay := retryBaseDelay
+	for attempt := 1; ; attempt++ {
+		var body io.Reader
+		if encoded != nil {
+			body = bytes.NewReader(encoded)
 		}
-		return nil, 0, fmt.Errorf("Hub request failed: %w", err)
+		req, err := http.NewRequestWithContext(ctx, method, target, body)
+		if err != nil {
+			return nil, 0, fmt.Errorf("Failed to build the hub request: %w", err)
+		}
+		if payload != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("User-Agent", "star")
+		if c.deviceID != "" {
+			req.Header.Set(DeviceHeader, c.deviceID)
+		}
+		if sid := sessionID(); sid != "" {
+			req.AddCookie(&http.Cookie{Name: "sessionid", Value: sid})
+		}
+		if c.userToken != "" {
+			req.Header.Set("Authorization", "Bearer "+c.userToken)
+		}
+		callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		req = req.WithContext(callCtx)
+		resp, err := c.httpClient.Do(req)
+		if err != nil {
+			cancel()
+			if ctx.Err() != nil {
+				return nil, 0, ctx.Err()
+			}
+			if attempt >= maxAttempts {
+				return nil, 0, fmt.Errorf("Hub request failed: %w", err)
+			}
+			if !sleepCtx(ctx, delay) {
+				return nil, 0, ctx.Err()
+			}
+			delay = nextRequestDelay(delay)
+			continue
+		}
+		data, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		status := resp.StatusCode
+		header := resp.Header.Clone()
+		_ = resp.Body.Close()
+		cancel()
+		if readErr != nil {
+			if ctx.Err() != nil {
+				return nil, status, ctx.Err()
+			}
+			if attempt >= maxAttempts {
+				return nil, status, fmt.Errorf("Failed to read the hub reply: %w", readErr)
+			}
+			if !sleepCtx(ctx, delay) {
+				return nil, status, ctx.Err()
+			}
+			delay = nextRequestDelay(delay)
+			continue
+		}
+		if retryableStatus(status) && attempt < maxAttempts {
+			wait := delay
+			if after := retryAfter(header.Get("Retry-After")); after > wait {
+				wait = after
+			}
+			if !sleepCtx(ctx, wait) {
+				return data, status, ctx.Err()
+			}
+			delay = nextRequestDelay(delay)
+			continue
+		}
+		return data, status, nil
 	}
-	defer resp.Body.Close()
-	data, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if readErr != nil {
-		return nil, resp.StatusCode, fmt.Errorf("Failed to read the hub reply: %w", readErr)
-	}
-	return data, resp.StatusCode, nil
 }
 
 // HubThreadState reads the live state of one thread.
 func (c *Client) HubThreadState(ctx context.Context, threadID string) (HubState, error) {
-	body, status, err := c.hubDo(ctx, http.MethodGet, "/deca/v1/threads/"+url.PathEscape(threadID)+"/state", nil, nil)
+	body, status, err := c.hubRead(ctx, http.MethodGet, "/deca/v1/threads/"+url.PathEscape(threadID)+"/state", nil)
 	if err != nil {
 		return HubState{}, err
 	}
@@ -251,7 +313,7 @@ func (c *Client) HubThreadState(ctx context.Context, threadID string) (HubState,
 
 // HubRunState reads the live state of one run.
 func (c *Client) HubRunState(ctx context.Context, runID string) (HubState, error) {
-	body, status, err := c.hubDo(ctx, http.MethodGet, "/deca/v1/runs/"+url.PathEscape(runID), nil, nil)
+	body, status, err := c.hubRead(ctx, http.MethodGet, "/deca/v1/runs/"+url.PathEscape(runID), nil)
 	if err != nil {
 		return HubState{}, err
 	}
@@ -283,7 +345,7 @@ type HubQuestionInfo struct {
 // HubGetQuestion reads the pending question, the last answer and the answer
 // format for one thread.
 func (c *Client) HubGetQuestion(ctx context.Context, threadID string) (HubQuestionInfo, error) {
-	body, status, err := c.hubDo(ctx, http.MethodGet, "/deca/v1/threads/"+url.PathEscape(threadID)+"/question", nil, nil)
+	body, status, err := c.hubRead(ctx, http.MethodGet, "/deca/v1/threads/"+url.PathEscape(threadID)+"/question", nil)
 	if err != nil {
 		return HubQuestionInfo{}, err
 	}
@@ -529,7 +591,7 @@ func (s *HubStream) Next(ctx context.Context) (HubStreamEvent, error) {
 					return HubStreamEvent{}, ctx.Err()
 				}
 				var httpErr *HubHTTPError
-				if errors.As(err, &httpErr) {
+				if errors.As(err, &httpErr) && httpErr.Status < 500 {
 					// A refused route or sign-in will not fix itself.
 					s.done = true
 					return HubStreamEvent{}, err
