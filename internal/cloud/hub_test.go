@@ -220,3 +220,28 @@ func TestHubStateLocalRunFields(t *testing.T) {
 	require.True(t, state.Run.Local)
 	require.Equal(t, "laptop-device-1", state.Run.DeviceID)
 }
+
+// A hub read retries one transient 500, so a single bad API instance does
+// not fail opening a thread or reading its state.
+func TestHubReadRetriesTransient500(t *testing.T) {
+	t.Parallel()
+	var calls int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/deca/v1/threads/t-flaky/state", func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error":"Could not read the thread state"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"thread_id":"t-flaky","state":"running","live":true}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := NewClient(srv.URL, "test-key", "")
+
+	state, err := c.HubThreadState(context.Background(), "t-flaky")
+	require.NoError(t, err)
+	require.Equal(t, "t-flaky", state.ThreadID)
+	require.Equal(t, int32(2), calls)
+}
