@@ -1,0 +1,44 @@
+                                                                                                                                            
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱  
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱    
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱     
+                                                                                                                                            
+  master ~/work                                                                                                                             
+                                                                                                                                            
+  ◇ Local Mock via Local Mock                                                                                                               
+                                                                                                                                            
+  LSPs                           MCPs                           Skills                                                                      
+                                                                                                                                            
+  None                           No╭─────────────────────────────────────────────────────────────────────╮                                  
+                                   │ Team threads ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱  │                                  
+                                   │ [team-public] Team thread  · Star Live Test 105  · member           │                                  
+                                   │ [team-public] Team thread  · Star Live Test 105  · member           │                                  
+                                   │ [team-public] Team thread  · Star Live Test 105  · member           │                                  
+                                   │ [team-public] Team thread  · Star Live Test 105  · member           │                                  
+                                   │ [team-public] Team thread  · Star Live Test 105  · member           │                                  
+                                   │ [team-public] Team thread  · Star Live Test 105  · member           │                                  
+                                   │ [team-public] Team thread  · Star Live Test 105  · member           │                                  
+                                   │ [team-public] new account star project probe  · Star Live Test 105  │                                  
+                                   │…                                                                    │                                  
+                                   │ [team-public] Probe cloud team 28111  · Star Live Test 105  ·       │                                  
+                                   │member                                                               │                                  
+                                   │ [team-public] Probe local team 1675  · Star Live Test 105  · member │                                  
+                                   │ [team-public] Probe cloud team 8620  · Star Live Test 105  · member │                                  
+                                   │ [team-public] Hardening local team project  · Star Live Test 105    │                                  
+                                   │·…                                                                   │                                  
+                                   │ [team-public] joined member probe  · Star Live Test 105  · member   │                                  
+                                   │                                                                     │                                  
+                                   │ ↑ previous • ↓ next • enter open • esc exit                         │                                  
+                                   ╰─────────────────────────────────────────────────────────────────────╯                                  
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Ready for instructions                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+ tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more
