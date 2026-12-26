@@ -11,11 +11,12 @@ The launcher prints a gold breathing-star splash on the alt screen, hands the te
 
 1. Get `star` / `star.exe` and `star-core` / `star-core.exe` for your platform (see Releases below).
 2. Put them in `~/bin` (`%USERPROFILE%\bin` on Windows). The launcher runs the core from there and keeps downloaded versions in `~/bin/versions`.
-3. Run `star` / `star.exe`. It shows the splash, then starts the core and hands over the terminal.
+3. On Windows, run [`star-install.ps1`](star-install.ps1) to download the latest zip, verify its checksum, install both files into `%USERPROFILE%\bin`, and add that folder to your user PATH. If you install by hand, add `%USERPROFILE%\bin` to your PATH yourself.
+4. Open a new terminal and run `star` / `star.exe`. It shows the splash, then starts the core and hands over the terminal. On first run the model picker opens if no provider is configured. In the background it also wires Star into Star Desktop and tries to install Star Desktop; details go to `~/bin/desktop.log` (`%USERPROFILE%\bin\desktop.log` on Windows).
 
 ## Updating
 
-Every `star` launch checks for a newer release and, when there is one, installs `star-core` before starting it. The install goes into a versioned directory under `bin/` and only then moves the `current` pointer, so a session that is already running keeps the binary it started from and the next launch uses the new one. The same startup pass also brings the Paseo desktop app to its latest release, so the terminal agent and the desktop app do not drift apart. Each result is one line on the terminal: what was installed, or what failed and why.
+Every `star` launch checks for a newer release and, when there is one, installs `star-core` before starting it. The install goes into a versioned directory under `bin/` and only then moves the `current` pointer, so a session that is already running keeps the binary it started from and the next launch uses the new one. The same startup pass also brings Star Desktop to its latest release, so the terminal agent and the desktop app do not drift apart. Each result is one line on the terminal: what was installed, or what failed and why. Existing releases publish no Star Desktop installer yet, so that line currently says so unless `STAR_DESKTOP_INSTALLER` points at a hand-built installer.
 
 The launcher does not replace itself. When a release includes launcher changes (the splash handoff is one), download `star` / `star.exe` from the release archive and replace the current launcher with it.
 

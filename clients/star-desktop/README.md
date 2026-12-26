@@ -64,12 +64,13 @@ End users never build this. They download the `star` launcher for their OS
 from a GitHub release and run it from wherever they put it. On first run the
 launcher:
 
-1. removes the app the old install left behind — its uninstaller runs, and its
+1. wires Star into the app's config (it runs before every network step,
+   and hands the core the launcher's absolute path),
+2. removes the app the old install left behind — its uninstaller runs, and its
    Start Menu entries go, before any network work, so a feed with no desktop
    installer cannot leave an old shortcut in place,
-2. wires Star into the app's config (it runs before every network step,
-   and hands the core the launcher's absolute path),
-3. silently installs the latest Star Desktop per-user (no admin) and opens it,
+3. silently installs the latest Star Desktop per-user (no admin) and opens it
+   on a first install,
 4. writes one Start Menu entry on Windows,
    `Programs\Star Desktop.lnk` — the same file the installer writes, so the
    menu holds one entry and not two.
