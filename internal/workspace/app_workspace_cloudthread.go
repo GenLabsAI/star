@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/message"
@@ -101,13 +102,68 @@ func (w *AppWorkspace) CloudThreadID(sessionID string) string {
 	return w.app.Threads.ThreadIDFor(sessionID)
 }
 
-// CloudThreadState reads one thread's live state from the hub.
+// CloudThreadState reads one thread's live state from the hub. A cloud run
+// that never attached, never sent a heartbeat and is older than two lease
+// windows is dead. The backend sweep only handles runs with a lease, so
+// star settles it with the existing run patch and re-reads the state.
 func (w *AppWorkspace) CloudThreadState(ctx context.Context, threadID string) (cloud.HubState, error) {
 	client := w.hubClient()
 	if client == nil {
 		return cloud.HubState{}, errors.New("Cloud threads need a GenLabs sign-in: run `star login`, or set DECA_API_KEY")
 	}
-	return client.HubThreadState(ctx, threadID)
+	state, err := client.HubThreadState(ctx, threadID)
+	if err != nil {
+		return state, err
+	}
+	if !hubCloudRunLooksDead(state, time.Now()) {
+		return state, nil
+	}
+	account := threads.NewClient(cloud.APIBaseURL(), cloud.SessionCredential(), strings.TrimSpace(os.Getenv("DECA_API_KEY")))
+	if _, serr := threads.SweepStaleRuns(ctx, account, "", threads.DefaultLeaseTTL, time.Now()); serr != nil {
+		return state, nil
+	}
+	if fresh, ferr := client.HubThreadState(ctx, threadID); ferr == nil {
+		return fresh, nil
+	}
+	return state, nil
+}
+
+// hubCloudRunLooksDead reports whether a hub state describes a cloud run
+// that started but never became live or attached after two lease windows.
+func hubCloudRunLooksDead(state cloud.HubState, now time.Time) bool {
+	if state.Live || state.Attached || state.Run == nil {
+		return false
+	}
+	name := strings.ToLower(strings.TrimSpace(state.State))
+	if name == "" || name == "unknown" {
+		name = strings.ToLower(strings.TrimSpace(fmt.Sprint(state.RunState)))
+	}
+	if name == "" {
+		name = strings.ToLower(strings.TrimSpace(state.Run.State))
+	}
+	switch name {
+	case "starting", "created", "running", "queued", "stopping", "in_progress":
+	default:
+		return false
+	}
+	started, ok := parseHubTime(state.Run.StartedAt)
+	if !ok {
+		return false
+	}
+	return now.Sub(started) > 2*threads.DefaultLeaseTTL
+}
+
+func parseHubTime(value string) (time.Time, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02T15:04:05.999999"} {
+		if t, err := time.Parse(layout, value); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }
 
 // CloudThreadPrompt sends a prompt through the hub, which queues it behind
