@@ -132,7 +132,12 @@ func TestLocalRunReadOnly(t *testing.T) {
 	require.False(t, v.hubCanPrompt("t-denied"))
 	require.Equal(t, hubLocalReadOnlyMessage, v.hubPermissionMessage("t-denied"))
 
-	// Once the thread shows no local run, the read-only block clears.
+	// A state frame with no run does not clear the local block or add a
+	// second notice.
+	require.False(t, u.noteHubLocalRun("t-local", cloud.HubState{ThreadID: "t-local", State: "done"}))
+	require.False(t, u.hubCanPrompt("t-local"))
+
+	// Once the thread shows a non-local run, the read-only block clears.
 	require.False(t, u.noteHubLocalRun("t-local", cloudState))
 	require.True(t, u.hubCanPrompt("t-local"))
 }

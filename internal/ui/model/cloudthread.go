@@ -415,7 +415,11 @@ const hubLocalReadOnlyMessage = "This run is local and was started on another de
 // this device may not control. A missing device id is treated as another
 // device, because without a match the account refuses control.
 func hubLocalRunReadOnly(state cloud.HubState, ownDeviceID string) (bool, string) {
-	if state.Run == nil || !state.Run.Local {
+	if state.Run == nil {
+		// No run in this frame: keep any earlier local read-only result.
+		return false, ""
+	}
+	if !state.Run.Local {
 		return false, ""
 	}
 	own := strings.TrimSpace(ownDeviceID)
@@ -445,7 +449,10 @@ func (m *UI) noteHubLocalRun(threadID string, state cloud.HubState) bool {
 	}
 	readOnly, message := hubLocalRunReadOnly(state, m.hubCurrentDeviceID())
 	if !readOnly {
-		if m.hubLocalReadOnly != nil {
+		// A state frame without a run does not prove the thread stopped
+		// being local. Keep the known local status so a later state frame
+		// does not add the same notice a second time.
+		if state.Run != nil && m.hubLocalReadOnly != nil {
 			delete(m.hubLocalReadOnly, threadID)
 		}
 		return false
