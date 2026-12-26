@@ -454,6 +454,7 @@ type UI struct {
 	hubThreads        map[string]string
 	hubRoles          map[string]string
 	hubBlocked        map[string]string
+	hubLocalReadOnly  map[string]string
 	hubLastState      map[string]string
 	hubActionSeq      map[string]int64
 	hubStream         hubStreamState
@@ -882,6 +883,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		hubThreads:          make(map[string]string),
 		hubRoles:            make(map[string]string),
 		hubBlocked:          make(map[string]string),
+		hubLocalReadOnly:    make(map[string]string),
 		hubLastState:        make(map[string]string),
 		hubActionSeq:        make(map[string]int64),
 	}
@@ -1609,6 +1611,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.applyHubState(msg.sessionID, msg.threadID, msg.state)...)
 		} else {
 			m.noteHubRole(msg.threadID, msg.state.Role)
+			m.noteHubLocalRun(msg.threadID, msg.state)
 		}
 	case hubStreamMsg:
 		cmds = append(cmds, m.handleHubStreamMsg(msg)...)

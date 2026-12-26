@@ -37,15 +37,26 @@ func (w *AppWorkspace) localThreadDeviceID(threadID string) string {
 	return w.app.Threads.LocalThreadDeviceID(threadID)
 }
 
-// hubControlClient returns the hub client for control calls. When the
-// thread is local and belongs to this laptop, it carries the device id so
-// the account lets this laptop control its own run.
+// LocalDeviceID returns the id this machine uses for its local runs. The
+// UI compares it with the run's device id so a local run shows read-only
+// everywhere except on the machine that started it (GenLabsAI/star#52).
+func (w *AppWorkspace) LocalDeviceID() string {
+	if w == nil || w.app == nil || w.app.Threads == nil {
+		return ""
+	}
+	return w.app.Threads.DeviceID()
+}
+
+// hubControlClient returns the hub client for control calls. It always
+// carries this machine's device id: the account ignores it for cloud runs
+// and uses it to allow control of this machine's local runs. A local run
+// started on another device keeps refusing control with 403.
 func (w *AppWorkspace) hubControlClient(threadID string) *cloud.Client {
 	client := w.hubClient()
 	if client == nil {
 		return nil
 	}
-	if id := w.localThreadDeviceID(threadID); id != "" {
+	if id := w.LocalDeviceID(); id != "" {
 		return client.WithDeviceID(id)
 	}
 	return client
