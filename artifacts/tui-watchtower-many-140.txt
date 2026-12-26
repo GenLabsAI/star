@@ -42,4 +42,4 @@ ago│      │Agent 27: update docs             │
                                                                                                                                             
                                                                                                                                             
                                                                                                                                             
-canvas 2/2 ↔ · 2/2 ↕   enter open • ←↑↓→/hjkl move • shift+←↑↓→/HJKL pan • esc exit • q close
+canvas 2/2 ↔ · 2/2 ↕   enter answer or open • ←↑↓→/hjkl pick a card • shift+←↑↓→/HJKL pan • esc exit • q close

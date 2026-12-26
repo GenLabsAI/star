@@ -73,37 +73,13 @@ type ActionOpenCloudWork struct {
 	Team     string
 }
 
-// ActionOpenTeams asks the UI to read the account's teams.
+// ActionOpenTeams asks the UI to read the account's team threads.
 type ActionOpenTeams struct{}
-
-// ActionOpenTeamProject asks the UI to list a team project's threads.
-type ActionOpenTeamProject struct {
-	TeamID     string
-	TeamName   string
-	ProjectKey string
-}
-
-// ActionCreateTeamInvite collects the invite email and role in the
-// arguments dialog and then asks the UI to make an invite for that
-// email. Args is nil on the first pass.
-type ActionCreateTeamInvite struct {
-	TeamID    string
-	TeamName  string
-	Arguments []commands.Argument
-	Args      map[string]string
-}
 
 // ActionOpenTeamThread collects a thread id in the arguments dialog and
 // then asks the UI to open that thread in the normal chat view. Args is
 // nil on the first pass.
 type ActionOpenTeamThread struct {
-	Arguments []commands.Argument
-	Args      map[string]string
-}
-
-// ActionAcceptTeamInvite collects an invite link in the arguments dialog
-// and then asks the UI to accept it. Args is nil on the first pass.
-type ActionAcceptTeamInvite struct {
 	Arguments []commands.Argument
 	Args      map[string]string
 }

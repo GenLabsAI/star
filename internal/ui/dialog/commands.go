@@ -491,8 +491,9 @@ func (c *Commands) defaultCommands() []*CommandItem {
 			WithDescription("Open from chat with /watchtower: see every agent and answer its questions"),
 		NewCommandItem(c.com.Styles, "cloud_work", "Cloud Work", "", ActionOpenCloudWorkList{}).
 			WithDescription("Cloud turns on your account, running and finished"),
-		NewCommandItem(c.com.Styles, "teams", "Teams", "", ActionOpenTeams{}).
-			WithDescription("Your teams, their projects and shared threads"),
+		NewCommandItem(c.com.Styles, "teams", "Team Threads", "", ActionOpenTeams{}).
+			WithAliases("teams").
+			WithDescription("Your team threads. Manage teams on genlabs.dev/star"),
 		NewCommandItem(c.com.Styles, "teams_open", "Open Team Thread", "", ActionOpenTeamThread{
 			Arguments: []commands.Argument{{
 				ID:          "thread",
@@ -503,16 +504,6 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		}).
 			WithAliases("teams open", "open team thread").
 			WithDescription("Open a team thread by id"),
-		NewCommandItem(c.com.Styles, "teams_accept", "Accept Team Invite", "", ActionAcceptTeamInvite{
-			Arguments: []commands.Argument{{
-				ID:          "link",
-				Title:       "Invite link",
-				Description: "Paste the invite link or token",
-				Required:    true,
-			}},
-		}).
-			WithAliases("teams accept", "accept invite").
-			WithDescription("Join a team with an invite link or token"),
 	}
 
 	// Only show session-scoped commands if there's an active session.

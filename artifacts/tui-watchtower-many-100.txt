@@ -27,4 +27,4 @@ ca-2.5-pro        │
                                                                                                     
                                                                                                     
                                                                                                     
-canvas 2/2 ↔ · 3/3 ↕   enter open • ←↑↓→/hjkl move • shift+←↑↓→/HJKL pan • esc exit • q close
+canvas 2/2 ↔ · 3/3 ↕   esc exit • enter answer or open • ←↑↓→/hjkl pick a card …

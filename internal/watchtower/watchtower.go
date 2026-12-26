@@ -75,6 +75,9 @@ type Session struct {
 	State   State  `json:"state"`
 	// RunID is the newest account run, empty for a local-only session.
 	RunID string `json:"run_id"`
+	// LocalRun is true when the newest account run ran on a device, so
+	// only the machine that started it can continue the thread.
+	LocalRun bool `json:"local_run"`
 	// FailureReason is the plain reason the newest cloud run failed.
 	FailureReason string `json:"failure_reason"`
 	// EndedAt is when the newest run ended, zero while it still runs.
@@ -516,6 +519,9 @@ func applyHubState(row *Session, state cloud.HubState) {
 	if state.RunID != "" {
 		row.RunID = state.RunID
 	}
+	if state.Run != nil {
+		row.LocalRun = state.Run.Local
+	}
 	role := state.Role
 	if role == "" && state.Thread != nil {
 		role = state.Thread.Role
@@ -786,6 +792,7 @@ func (s *Service) sessionFromThread(thread threads.Thread, runs []threads.Run) S
 	if len(runs) > 0 {
 		latest := runs[0]
 		row.RunID = latest.ID
+		row.LocalRun = latest.Local
 		row.Machine = latest.Machine
 		row.Model = latest.Model
 		row.StartedAt = parseTime(latest.StartedAt)
@@ -879,6 +886,7 @@ func (s *Service) sessionFromLocal(sess session.Session, all []session.Session) 
 	row := Session{
 		ID:             sess.ID,
 		LocalSessionID: sess.ID,
+		LocalRun:       true,
 		Title:          firstNonEmpty(sess.Title, "Untitled Session"),
 		Source:         "local",
 		Machine:        s.machine,

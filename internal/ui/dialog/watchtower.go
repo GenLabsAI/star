@@ -307,13 +307,13 @@ func (w *Watchtower) openSelected() Action {
 		return nil
 	}
 	w.markSeen(row)
+	if row.LocalSessionID != "" && (row.ThreadID == "" || row.LocalRun) {
+		return ActionSelectSession{Session: session.Session{ID: row.LocalSessionID, Title: row.Title}}
+	}
 	if row.ThreadID != "" {
 		return ActionOpenCloudThread{ThreadID: row.ThreadID, Title: row.Title, LocalSessionID: row.LocalSessionID}
 	}
-	if row.LocalSessionID == "" {
-		return nil
-	}
-	return ActionSelectSession{Session: session.Session{ID: row.LocalSessionID, Title: row.Title}}
+	return nil
 }
 
 // markSeen saves that the owner opened this agent and drops a finished

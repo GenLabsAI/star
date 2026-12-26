@@ -1,61 +1,55 @@
 package dialog
 
 import (
-	"image"
+	"regexp"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/threads"
-	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 )
 
-// TestTeamsMemberRoleShowsInFull checks that a long email address shortens
-// the email, not the member role, at every dialog width.
-func TestTeamsMemberRoleShowsInFull(t *testing.T) {
+// TestTeamThreadsOpensInNormalChat checks picking a team thread returns
+// the action that opens it in the normal chat view, with its team name.
+func TestTeamThreadsOpensInNormalChat(t *testing.T) {
 	t.Parallel()
-	com := newPickerTestCommon()
-	teams := []threads.Team{{ID: "team-1", Name: "Acme", Role: "owner"}}
-	members := map[string][]threads.TeamMember{
-		"team-1": {
-			{Email: "owner@local.test", Role: "owner"},
-			{Email: "member@local.test", Role: "member"},
-			{Email: "very.long.name@company.example.com", Role: "viewer"},
-		},
-	}
-	for _, width := range []int{120, 80, 60, 44} {
-		d := NewTeams(com, teams, nil, members)
-		scr := uv.NewScreenBuffer(width, 24)
-		d.Draw(scr, image.Rect(0, 0, width, 24))
-		screen := scr.String()
-		for _, role := range []string{"owner", "member", "viewer"} {
-			require.Containsf(t, screen, "· "+role, "role %q is clipped at width %d:\n%s", role, width, screen)
-		}
-		require.NotContainsf(t, screen, "ow…", "role is truncated at width %d:\n%s", width, screen)
-		require.NotContainsf(t, screen, "ber\n", "member row wraps at width %d:\n%s", width, screen)
-	}
+	d := NewTeamThreads(newPickerTestCommon(), []TeamThreadItem{{
+		Thread: threads.Thread{ID: "thread-1", Title: "Shared fix", Visibility: "public"},
+		Team:   "Acme",
+	}})
+	action := d.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
+	open, ok := action.(ActionOpenCloudWork)
+	require.True(t, ok)
+	require.Equal(t, "thread-1", open.ThreadID)
+	require.Equal(t, "Shared fix", open.Title)
+	require.Equal(t, "Acme", open.Team)
 }
 
-// TestTeamsLongEmailKeepsRole checks the row itself keeps the role whole
-// after the email is shortened.
-func TestTeamsLongEmailKeepsRole(t *testing.T) {
+// TestTeamThreadsDrawShowsTeamName checks each thread row shows its team
+// name and the dialog offers no invite action.
+func TestTeamThreadsDrawShowsTeamName(t *testing.T) {
 	t.Parallel()
-	com := newPickerTestCommon()
-	teams := []threads.Team{{ID: "team-1", Name: "Acme"}}
-	members := map[string][]threads.TeamMember{
-		"team-1": {{Email: "a.very.long.address@company.example.com", Role: "owner"}},
+	d := NewTeamThreads(newPickerTestCommon(), []TeamThreadItem{{
+		Thread: threads.Thread{ID: "thread-1", Title: "Shared fix", Visibility: "public"},
+		Team:   "Acme",
+	}})
+	text := strings.Join(drawFits(t, d, 100, 20), "\n")
+	require.Contains(t, text, "Shared fix")
+	require.Contains(t, text, "Acme")
+	require.NotContains(t, strings.ToLower(text), "invite")
+}
+
+// TestNoTeamManagementCommands checks the terminal command list has no
+// create team, invite, accept invite or member command.
+func TestNoTeamManagementCommands(t *testing.T) {
+	t.Parallel()
+	c := newPickerTestCommands(t)
+	management := regexp.MustCompile(`\b(invite|invites|accept|accepts|member|members)\b`)
+	for _, item := range c.defaultCommands() {
+		label := strings.ToLower(item.title + " " + item.description + " " + item.id)
+		require.False(t, management.MatchString(label), item.id)
+		require.NotContains(t, label, "create team")
+		require.NotContains(t, label, "make a team")
 	}
-	d := NewTeams(com, teams, nil, members)
-	row := -1
-	for i, r := range d.rows {
-		if r.role == "owner" {
-			row = i
-			break
-		}
-	}
-	require.NotEqual(t, -1, row, "member row missing")
-	rendered := ansi.Strip(d.row(row, 42))
-	require.True(t, strings.HasSuffix(strings.TrimSpace(rendered), " · owner"), "role clipped: %q", rendered)
-	require.Contains(t, rendered, "…", "email should be the part that is shortened: %q", rendered)
 }

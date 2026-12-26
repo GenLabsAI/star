@@ -10,7 +10,7 @@
                                                                                                          │
  line 186                                                                                                │
                                                                                                          │  /tmp/TestMemoryAccountScreens
- line 187                                                                                                │  hots3637762481/001/widget
+ line 187                                                                                                │  hots730725419/001/widget
                                                                                                          │
  line 188                                                                                                │  ◇
                                                                                                          │
