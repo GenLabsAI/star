@@ -195,6 +195,13 @@ jobs:
           EP_GH_IGNORE_TIME: "true"
           GH_TOKEN: ${{ github.token }}
         run: cd "$RUNNER_TEMP/paseo" && npm run build:desktop -- --publish never ${{ matrix.build_args }}
+      - name: Keep each macOS update manifest separate
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/paseo/packages/desktop/release"
+          test -f latest-mac.yml
+          mv latest-mac.yml "latest-mac-${{ matrix.arch }}.yml"
       - name: Export Star web
         if: matrix.platform == 'linux'
         shell: bash
