@@ -448,6 +448,10 @@ func hubNameActive(name string) bool {
 }
 
 func hubStateActive(s cloud.HubState) bool {
+	switch hubStateName(s) {
+	case "failed", "error":
+		return false
+	}
 	if hubNameActive(hubStateName(s)) {
 		return true
 	}

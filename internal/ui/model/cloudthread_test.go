@@ -94,6 +94,7 @@ func TestHubStateNameAndActive(t *testing.T) {
 	require.True(t, hubStateActive(cloud.HubState{State: "done", Live: true}))
 	require.False(t, hubStateActive(cloud.HubState{State: "done"}))
 	require.False(t, hubStateActive(cloud.HubState{State: "stopped"}))
+	require.False(t, hubStateActive(cloud.HubState{State: "failed", Live: true, Attached: true}))
 	require.Equal(t, "failed", hubStateName(cloud.HubState{RunState: "failed"}))
 	ev := threads.Event{
 		Kind:    threads.EventKindAction,
