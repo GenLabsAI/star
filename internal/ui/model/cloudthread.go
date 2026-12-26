@@ -489,8 +489,13 @@ func (m *UI) applyHubState(sessionID, threadID string, state cloud.HubState) []t
 			cmds = append(cmds, m.hubNotice("Cloud run finished.", util.InfoTypeSuccess))
 			cmds = append(cmds, m.hubSyncCmd(sessionID, threadID))
 		case "failed", "error":
-			cmds = append(cmds, m.hubFinishCmd(sessionID, name, ""))
-			cmds = append(cmds, m.hubNotice("Cloud run failed: the hub reported state "+name+".", util.InfoTypeError))
+			reason := strings.TrimSpace(state.FailureReason)
+			notice := "Cloud run failed: the hub reported state " + name + "."
+			if reason != "" {
+				notice = "Cloud run failed: " + reason
+			}
+			cmds = append(cmds, m.hubFinishCmd(sessionID, name, reason))
+			cmds = append(cmds, m.hubNotice(notice, util.InfoTypeError))
 			cmds = append(cmds, m.hubSyncCmd(sessionID, threadID))
 		case "stopped", "cancelled", "canceled":
 			cmds = append(cmds, m.hubFinishCmd(sessionID, name, ""))
