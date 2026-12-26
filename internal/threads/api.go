@@ -22,6 +22,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -334,53 +335,157 @@ func (c *Client) allowedWithRunToken(method, path string) bool {
 	return false
 }
 
+// readMaxAttempts bounds retries for idempotent thread reads. Writes are
+// sent once so a stale sequence or duplicate prompt is never created by a
+// blind retry; the caller gets the plain error and decides.
+const readMaxAttempts = 5
+
+// Variables so tests can shrink the delays.
+var (
+	retryBaseDelay = time.Second
+	retryMaxDelay  = 30 * time.Second
+)
+
+func retryableStatus(status int) bool {
+	return status == http.StatusRequestTimeout || status == http.StatusTooEarly ||
+		status == http.StatusTooManyRequests || (status >= 500 && status <= 599)
+}
+
+func nextRetryDelay(d time.Duration) time.Duration {
+	d *= 2
+	if d > retryMaxDelay {
+		return retryMaxDelay
+	}
+	return d
+}
+
+func retryAfter(value string) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil && seconds > 0 {
+		d := time.Duration(seconds) * time.Second
+		if d > retryMaxDelay {
+			return retryMaxDelay
+		}
+		return d
+	}
+	if when, err := http.ParseTime(value); err == nil {
+		d := time.Until(when)
+		if d <= 0 {
+			return 0
+		}
+		if d > retryMaxDelay {
+			return retryMaxDelay
+		}
+		return d
+	}
+	return 0
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, payload any) ([]byte, int, error) {
 	if !c.allowedWithRunToken(method, path) {
 		return nil, 0, fmt.Errorf("A cloud run token is only valid for its own thread's events and runs, not %s %s", method, path)
 	}
-	var body io.Reader
+	var encoded []byte
 	if payload != nil {
 		data, err := json.Marshal(payload)
 		if err != nil {
 			return nil, 0, fmt.Errorf("Failed to encode the thread request: %w", err)
 		}
-		body = bytes.NewReader(data)
+		encoded = data
 	}
 	target := c.baseURL + path
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, method, target, body)
-	if err != nil {
-		return nil, 0, fmt.Errorf("Failed to build the thread request: %w", err)
+	attempts := 1
+	if method == http.MethodGet {
+		attempts = readMaxAttempts
 	}
-	if payload != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if c.sessionID != "" {
-		req.AddCookie(&http.Cookie{Name: "sessionid", Value: c.sessionID})
-	}
-	switch {
-	case c.runToken != "":
-		req.Header.Set("Authorization", "Bearer "+c.runToken)
-	case c.apiKey != "":
-		req.Header.Set("Authorization", "Bearer "+c.apiKey)
-	}
-	req.Header.Set("User-Agent", "star-threads")
-	if c.deviceID != "" {
-		req.Header.Set(DeviceHeader, c.deviceID)
-	}
+	delay := retryBaseDelay
+	for attempt := 1; ; attempt++ {
+		var body io.Reader
+		if encoded != nil {
+			body = bytes.NewReader(encoded)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, target, body)
+		if err != nil {
+			return nil, 0, fmt.Errorf("Failed to build the thread request: %w", err)
+		}
+		if payload != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if c.sessionID != "" {
+			req.AddCookie(&http.Cookie{Name: "sessionid", Value: c.sessionID})
+		}
+		switch {
+		case c.runToken != "":
+			req.Header.Set("Authorization", "Bearer "+c.runToken)
+		case c.apiKey != "":
+			req.Header.Set("Authorization", "Bearer "+c.apiKey)
+		}
+		req.Header.Set("User-Agent", "star-threads")
+		if c.deviceID != "" {
+			req.Header.Set(DeviceHeader, c.deviceID)
+		}
 
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, 0, fmt.Errorf("Thread request failed: %w", err)
+		resp, err := c.http.Do(req)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, 0, ctx.Err()
+			}
+			if attempt >= attempts {
+				return nil, 0, fmt.Errorf("Thread request failed after %d attempts: %w", attempt, err)
+			}
+			if !sleepCtx(ctx, delay) {
+				return nil, 0, ctx.Err()
+			}
+			delay = nextRetryDelay(delay)
+			continue
+		}
+		data, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+		status := resp.StatusCode
+		header := resp.Header.Clone()
+		_ = resp.Body.Close()
+		if readErr != nil {
+			if ctx.Err() != nil {
+				return nil, status, ctx.Err()
+			}
+			if attempt >= attempts {
+				return nil, status, fmt.Errorf("Failed to read the thread response after %d attempts: %w", attempt, readErr)
+			}
+			if !sleepCtx(ctx, delay) {
+				return nil, status, ctx.Err()
+			}
+			delay = nextRetryDelay(delay)
+			continue
+		}
+		if retryableStatus(status) && attempt < attempts {
+			wait := delay
+			if after := retryAfter(header.Get("Retry-After")); after > wait {
+				wait = after
+			}
+			if !sleepCtx(ctx, wait) {
+				return data, status, ctx.Err()
+			}
+			delay = nextRetryDelay(delay)
+			continue
+		}
+		return data, status, nil
 	}
-	defer resp.Body.Close()
-	data, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-	if readErr != nil {
-		return nil, resp.StatusCode, fmt.Errorf("Failed to read the thread response: %w", readErr)
-	}
-	return data, resp.StatusCode, nil
 }
 
 // CreateThread makes a new thread for the signed-in user.
