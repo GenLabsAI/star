@@ -88,3 +88,30 @@ func TestRetryAfterParsing(t *testing.T) {
 	require.Equal(t, time.Duration(0), retryAfter("not-a-time"))
 	require.Equal(t, retryMaxDelay, retryAfter("99999"))
 }
+
+func TestClientRetriesDatabase503WithRetryAfter(t *testing.T) {
+	withFastRetries(t)
+	retryMaxDelay = 2 * time.Second
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":"Could not read the thread","code":"database_busy","retryable":true,"hint":"Retry the request in a moment."}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "token", "")
+	start := time.Now()
+	body, status, err := client.do(t.Context(), http.MethodGet, "/deca/v1/threads/t1/state", false, nil)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, status)
+	require.Equal(t, "ok", string(body))
+	require.EqualValues(t, 2, attempts.Load())
+	require.Greater(t, time.Since(start), 900*time.Millisecond)
+}
