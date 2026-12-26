@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -174,6 +176,47 @@ func TestHubStreamReconnectsWithCursor(t *testing.T) {
 	require.Len(t, seen, 2)
 	require.Equal(t, "cursor= last=", seen[0])
 	require.Equal(t, "cursor=5 last=5", seen[1], "a reconnect must replay after the last id")
+}
+
+func TestHubReadRetries503AndPromptFailsPlain(t *testing.T) {
+	withFastRetries(t)
+	retryMaxDelay = 2 * time.Second
+	var stateAttempts, promptAttempts atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/deca/v1/threads/t1/state", func(w http.ResponseWriter, r *http.Request) {
+		if stateAttempts.Add(1) == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":"Could not read the thread state","code":"database_busy","retryable":true,"hint":"Retry the request in a moment."}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"thread_id":"t1","state":"running"}`))
+	})
+	mux.HandleFunc("/deca/v1/threads/t1/prompt", func(w http.ResponseWriter, r *http.Request) {
+		promptAttempts.Add(1)
+		w.Header().Set("Retry-After", "1")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":"Could not read the thread","code":"database_busy","retryable":true,"hint":"Retry the request in a moment."}`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := NewClient(srv.URL, "test-key", "")
+
+	start := time.Now()
+	state, err := c.HubThreadState(context.Background(), "t1")
+	require.NoError(t, err)
+	require.Equal(t, "running", state.State)
+	require.EqualValues(t, 2, stateAttempts.Load())
+	require.Greater(t, time.Since(start), 900*time.Millisecond, "the read must honor Retry-After")
+
+	_, err = c.HubPrompt(context.Background(), "t1", "hello")
+	require.Error(t, err)
+	require.EqualValues(t, 1, promptAttempts.Load(), "a prompt write must not be sent twice")
+	require.ErrorContains(t, err, "The API is busy right now (HTTP 503)")
+	require.ErrorContains(t, err, "Could not read the thread")
+	require.ErrorContains(t, err, "Please try again in a moment.")
 }
 
 func TestParseHubQuestionShapes(t *testing.T) {

@@ -49,6 +49,7 @@ func TestCreateThreadDoesNotRetryWrite(t *testing.T) {
 	withFastThreadRetries(t)
 	var attempts atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
 		w.Header().Set("Retry-After", "1")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_, _ = w.Write([]byte(`{"error":"Could not create the thread","code":"database_busy","retryable":true}`))
