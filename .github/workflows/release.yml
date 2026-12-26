@@ -136,8 +136,96 @@ jobs:
             dist/star-${{ matrix.goos }}-${{ matrix.goarch }}.bin
           if-no-files-found: error
 
+  # Star Desktop is the pinned upstream tree plus this repository's patches.
+  # Each runner builds its own OS installers with no signing secrets: the
+  # release is unsigned by decision (patches/README.md).
+  desktop:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            arch: x64
+            build_args: --win --x64
+          - os: ubuntu-latest
+            platform: linux
+            arch: x64
+            build_args: --linux --x64
+          - os: macos-latest
+            platform: macos
+            arch: arm64
+            build_args: --mac --arm64
+          - os: macos-26-intel
+            platform: macos
+            arch: x64
+            build_args: --mac --x64
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Clone pinned upstream and apply patches
+        shell: bash
+        run: |
+          git clone https://github.com/getpaseo/paseo.git "$RUNNER_TEMP/paseo"
+          cd "$RUNNER_TEMP/paseo"
+          git checkout 6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6
+          for p in "$GITHUB_WORKSPACE"/patches/00*.patch; do git apply "$p"; done
+      - name: Set desktop package version
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/paseo"
+          node -e 'const fs=require("fs");const p="packages/desktop/package.json";const j=JSON.parse(fs.readFileSync(p,"utf8"));j.version=process.argv[1].replace(/^v/,"");fs.writeFileSync(p,JSON.stringify(j,null,2)+"\n")' "$VERSION"
+      - name: Install Linux packaging tools
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - name: Install JS dependencies
+        shell: bash
+        run: cd "$RUNNER_TEMP/paseo" && npm ci
+      - name: Build Star Desktop
+        shell: bash
+        env:
+          EP_GH_IGNORE_TIME: "true"
+          GH_TOKEN: ${{ github.token }}
+        run: cd "$RUNNER_TEMP/paseo" && npm run build:desktop -- --publish never ${{ matrix.build_args }}
+      - name: Export Star web
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: cd "$RUNNER_TEMP/paseo" && npm run build:star-web
+      - name: Upload Star web export
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-dist
+          path: ${{ runner.temp }}/paseo/packages/app/dist-star-web
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload desktop installers
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.exe
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.dmg
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.zip
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.AppImage
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.deb
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.rpm
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.tar.gz
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.yml
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.blockmap
+          if-no-files-found: error
+
   release:
-    needs: [version, build]
+    needs: [version, build, desktop]
+    if: always() && needs.version.result == 'success' && needs.build.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -145,6 +233,13 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
+          pattern: star-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.desktop.result == 'success'
+        with:
+          pattern: desktop-*
           path: dist
           merge-multiple: true
       - name: Tag and publish release
@@ -153,10 +248,10 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           cd dist
-          # Checksum the release files, not the bundle directories that
-          # share the star- prefix. -type f skips any directory so a stray
-          # folder can never make sha256sum fail with "Is a directory".
-          find . -maxdepth 1 -type f -name 'star-*' -exec sha256sum {} + > checksums.txt
+          # Checksum every published file, including the Star Desktop
+          # installers and update manifests. -type f skips directories so a
+          # stray folder can never make sha256sum fail with "Is a directory".
+          find . -maxdepth 1 -type f ! -name checksums.txt -exec sha256sum {} + | sort > checksums.txt
           cd ..
           git tag "$VERSION"
           git push origin "$VERSION"

@@ -51,6 +51,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0023-session-search.patch` | History search also matches Star's message text: the desktop main process runs `star session search <words> --all --json`, and hits show the time, the session title and one line around the match; a hit the app already imported opens that thread, any other hit opens `star session show --json` read-only |
 | `0024-watchtower-screen.patch` | Watchtower screen in Star Desktop: a sidebar row and canvas of live session cards by state (light and dark), a waiting question on the card with inline answer on expand, pan beyond one screen, and opening a session in the normal chat view; the daemon relays `star watchtower --json --watch` and attaches local agent ids |
 | `0025-star-web-genlabs-host.patch` | Star web host transport: the Paseo app talks to GenLabs API instead of a local daemon (Deca sign-in, account threads as Paseo agents, wake on open and prompt, SSE thread stream, prompt, answer, cancel, idle/stop-time labels and banner), plus `npm run build:star-web` for a static browser build; the normal Paseo UI is reused unchanged, Watchtower is untouched |
+| `0026-unsigned-release-build.patch` | Turn off macOS signing and notarization in `electron-builder.yml` (`identity: null`, `notarize: false`) so release jobs need no Apple secrets; releases are unsigned by decision |
 
 
 ## Kept on purpose
@@ -70,10 +71,9 @@ Still needed before a release:
 - Icon binaries (`icon.icns`, `icon.ico`, the PNGs): regenerate with
   `node assets/brand/build-app-icons.mjs`. The desktop build script runs it.
 - The placeholder star mark: our designers must approve or replace it.
-- A release CI job for the Electron app in `GenLabsAI/star`.
 - Live-account check of the Star web host transport: `patches/0025` talks to
   `api.genlabs.dev` and needs a real Deca sign-in to confirm the wake response
   envelope, the `sessionid` cookie behavior on `genlabs.dev/star`, and the Deca
   auth redirect allowlist for the public `/star` page. Local stand-in tests
   cover the request/response flow.
-- Signing: none, by decision.
+- Signing: none, by decision. Patch `0026` disables the macOS signing and notarization hooks, so the release build needs no Apple secrets.

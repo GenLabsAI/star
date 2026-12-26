@@ -1,0 +1,19 @@
+diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
+index b9bd88b0e..5e2a5c714 100644
+--- a/packages/desktop/electron-builder.yml
++++ b/packages/desktop/electron-builder.yml
+@@ -45,9 +45,11 @@ mac:
+   category: public.app-category.developer-tools
+   # An Icon Composer document, compiled by Xcode's actool (26 or later) at build time.
+   icon: assets/icon.icon
+-  hardenedRuntime: true
+-  notarize: true
+-  sign: ./scripts/mac-sign.js
++  # Releases are unsigned by decision (patches/README.md). Setting identity
++  # to null skips signing and notarization without any signing secrets.
++  identity: null
++  hardenedRuntime: false
++  notarize: false
+   entitlements: build/entitlements.mac.plist
+   entitlementsInherit: build/entitlements.mac.inherit.plist
+   extraResources:
