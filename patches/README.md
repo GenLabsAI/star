@@ -51,6 +51,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0023-session-search.patch` | History search also matches Star's message text: the desktop main process runs `star session search <words> --all --json`, and hits show the time, the session title and one line around the match; a hit the app already imported opens that thread, any other hit opens `star session show --json` read-only |
 | `0024-watchtower-screen.patch` | Watchtower screen in Star Desktop: a sidebar row and canvas of live session cards by state (light and dark), a waiting question on the card with inline answer on expand, pan beyond one screen, and opening a session in the normal chat view; the daemon relays `star watchtower --json --watch` and attaches local agent ids |
 | `0025-star-web-genlabs-host.patch` | Star web host transport: the Paseo app talks to GenLabs API instead of a local daemon (Deca sign-in, account threads as Paseo agents, wake on open and prompt, SSE thread stream, prompt, answer, cancel, idle/stop-time labels and banner), plus `npm run build:star-web` for a static browser build; the normal Paseo UI is reused unchanged, Watchtower is untouched |
+| `0026-star-local-run-readonly.patch` | Star Desktop shows a local run started on another device as read-only: reads `local` and `device_id` on thread runs, hides prompt and answer controls, and shows the one-line local read-only notice instead of the team permission notice |
 
 
 ## Kept on purpose

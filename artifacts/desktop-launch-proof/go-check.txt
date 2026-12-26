@@ -1,0 +1,27 @@
+START 01:45:12
+BUILD_RC=0
+go: downloading go.uber.org/goleak v1.3.0
+go: downloading charm.land/x/vcr v0.1.1
+go: downloading github.com/charmbracelet/x/exp/golden v0.1.0
+go: downloading gopkg.in/dnaeon/go-vcr.v4 v4.0.6-0.20251110073552-01de4eb40290
+internal/cloud/client.go:60:11: assignment copies lock value to clone: github.com/charmbracelet/crush/internal/cloud.Client contains sync.Mutex
+VET_RC=1
+TEST_START ./internal/threads
+ok  	github.com/charmbracelet/crush/internal/threads	0.755s
+TEST_RC ./internal/threads 0
+TEST_START ./internal/cloud
+ok  	github.com/charmbracelet/crush/internal/cloud	2.601s
+TEST_RC ./internal/cloud 0
+TEST_START ./internal/ui/dialog
+ok  	github.com/charmbracelet/crush/internal/ui/dialog	3.699s
+TEST_RC ./internal/ui/dialog 0
+TEST_START ./internal/ui/model
+ok  	github.com/charmbracelet/crush/internal/ui/model	29.735s
+TEST_RC ./internal/ui/model 0
+TEST_START ./internal/workspace
+ok  	github.com/charmbracelet/crush/internal/workspace	94.670s
+TEST_RC ./internal/workspace 0
+TEST_START ./internal/cmd
+ok  	github.com/charmbracelet/crush/internal/cmd	7.745s
+TEST_RC ./internal/cmd 0
+DONE 01:48:58

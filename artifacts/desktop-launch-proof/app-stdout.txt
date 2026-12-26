@@ -1,0 +1,71 @@
+02:05:06.651 › [desktop] app startup { version: '0.20.2', platform: 'linux', arch: 'x64', isPackaged: true }
+02:05:06.661 › [electron-flags] --remote-debugging-port=9224 --disable-gpu --no-sandbox --disable-dev-shm-usage
+02:05:06.662 › [linux-sandbox] { enabled: false, reason: 'requested by PASEO_ELECTRON_FLAGS' }
+02:05:06.669 › [login-shell-env] start {
+  shell: '/bin/bash',
+  shellArgs: [ '-i', '-l', '-c' ],
+  attempts: [
+    { attemptKind: 'interactive', shellArgs: [Array] },
+    { attemptKind: 'non-interactive', shellArgs: [Array] }
+  ],
+  timeoutMs: 30000,
+  beforePath: '/usr/local/bin:/usr/bin:/bin'
+}
+02:05:06.792 › [login-shell-env] attempt applied {
+  attemptKind: 'interactive',
+  shell: '/bin/bash',
+  shellArgs: [ '-i', '-l', '-c' ],
+  reason: 'success',
+  durationMs: 122,
+  timeoutMs: 15000
+}
+02:05:06.793 › [login-shell-env] applied {
+  attemptKind: 'interactive',
+  durationMs: 126,
+  timeoutMs: 30000,
+  beforePath: '/usr/local/bin:/usr/bin:/bin',
+  afterPath: '/usr/local/bin:/usr/bin:/bin',
+  pathChanged: false,
+  shell: null
+}
+02:05:08.683 › [open-project] renderer requested pending path: { webContentsId: 1, pendingPath: null }
+02:05:08.738 › [auto-updater] check started {
+  currentVersion: '0.20.2',
+  releaseChannel: 'stable',
+  intent: 'automatic'
+}
+02:05:08.743 › [auto-updater] check completed {
+  currentVersion: '0.20.2',
+  targetVersion: '0.20.2',
+  releaseChannel: 'stable',
+  intent: 'automatic',
+  hasUpdate: false,
+  readyToInstall: false,
+  errorMessage: null
+}
+02:05:08.744 › [auto-updater] check started {
+  currentVersion: '0.20.2',
+  releaseChannel: 'stable',
+  intent: 'automatic'
+}
+02:05:08.746 › [auto-updater] check completed {
+  currentVersion: '0.20.2',
+  targetVersion: '0.20.2',
+  releaseChannel: 'stable',
+  intent: 'automatic',
+  hasUpdate: false,
+  readyToInstall: false,
+  errorMessage: null
+}
+02:05:08.787 › [open-project] renderer requested pending path: { webContentsId: 1, pendingPath: null }
+02:05:08.791 › [open-project] renderer requested pending path: { webContentsId: 1, pendingPath: null }
+02:05:08.794 › [desktop daemon] initial status check before start {
+  pid: null,
+  status: 'stopped',
+  listen: null,
+  serverId: null,
+  error: null,
+  desktopManaged: false
+}
+02:05:18.197 › [open-project] renderer requested pending path: { webContentsId: 1, pendingPath: null }
+02:05:18.873 › [open-project] renderer requested pending path: { webContentsId: 1, pendingPath: null }

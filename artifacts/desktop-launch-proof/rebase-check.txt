@@ -1,0 +1,8 @@
+main local: e2229e77a511201b4155a32bd357ec4374f6da56
+main remote (ls-remote): e2229e77a511201b4155a32bd357ec4374f6da56
+fix/issue-52-local-run-readonly head=d8d452d0a main-ancestor=yes merge-base=e2229e77a511201b4155a32bd357ec4374f6da56
+fix/transient-5xx-retry head=2092956f0 main-ancestor=yes merge-base=e2229e77a511201b4155a32bd357ec4374f6da56
+fix/issue-105-teams-web-only head=6888a2f0e main-ancestor=yes merge-base=e2229e77a511201b4155a32bd357ec4374f6da56
+fix/login-cloud-message head=a269bca37 main-ancestor=yes merge-base=e2229e77a511201b4155a32bd357ec4374f6da56
+fix/cloud-dead-run head=d0b761efd main-ancestor=yes merge-base=e2229e77a511201b4155a32bd357ec4374f6da56
+fix/desktop-patch-proof head=97c982d1b main-ancestor=yes merge-base=e2229e77a511201b4155a32bd357ec4374f6da56

@@ -113,7 +113,7 @@ index 4e58aaeec..95abc55bc 100644
        </View>
      );
 @@ -176,8 +184,9 @@ export function TeamsScreen() {
-                       {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`}
+                       {`${visibilityMarker(thread.visibility) || "[team-public]"} ${displayName(thread.title, "Team thread")}`}
                      </Text>
                      <Text style={styles.hintText}>
 -                      {displayName(thread.project_key, "Team project")}
@@ -189,7 +189,7 @@ index 4e58aaeec..95abc55bc 100644
 -                  testID={`shared-thread-${thread.id}`}
 -                >
 -                  <Text style={styles.threadTitle}>
--                    {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`}
+-                    {`${visibilityMarker(thread.visibility)} ${displayName(thread.title, "Team thread")}`.trimStart()}
 -                  </Text>
 -                  <Text style={styles.hintText}>
 -                    {displayName(thread.project_key, "Team project")}
