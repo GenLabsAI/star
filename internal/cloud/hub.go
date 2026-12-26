@@ -34,6 +34,7 @@ type HubState struct {
 	QueuedPrompts     []HubQueuedPrompt `json:"queued_prompts"`
 	SteeringSupported bool              `json:"steering_supported"`
 	ACPSessionID      string            `json:"acp_session_id"`
+	FailureReason     string            `json:"failure_reason"`
 	Thread            *HubThread        `json:"thread"`
 	Role              string            `json:"role,omitempty"`
 	Run               *HubRun           `json:"run"`
