@@ -149,6 +149,7 @@ func TestRefreshMergesThisMachineAndTheCloud(t *testing.T) {
 	require.False(t, cloudRow.OnThisMachine())
 	require.Equal(t, "cloud", cloudRow.Source)
 	require.Equal(t, StateDone, cloudRow.State)
+	require.True(t, cloudRow.Seen, "the first look saves old sessions as seen")
 	require.Equal(t, "CLOUD", cloudRow.Recent[0].Text)
 	require.Equal(t, StateRunning, snap.Sessions[0].State, "a running session sorts before a finished one")
 }
@@ -242,7 +243,7 @@ func TestRefreshKeepsLastGoodListWhenTheAccountDrops(t *testing.T) {
 	require.Equal(t, "Kept session", second.Sessions[0].Title)
 }
 
-func TestMarkSeenHidesFinishedRunUntilItRunsAgain(t *testing.T) {
+func TestFirstLookBaselineThenUnreadOnlyForNewActivity(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	seenPath := filepath.Join(dir, "watchtower-seen.json")
@@ -256,32 +257,64 @@ func TestMarkSeenHidesFinishedRunUntilItRunsAgain(t *testing.T) {
 	svc := New(account, &fakeLocal{}, "here", "", seenPath)
 	snap := svc.Refresh(context.Background())
 	require.Len(t, snap.Sessions, 1)
-	require.False(t, snap.Sessions[0].Seen)
+	require.True(t, snap.Sessions[0].Seen, "a first-ever look must not mark old sessions unread")
 
-	svc.MarkSeen(snap.Sessions[0])
-	require.Empty(t, svc.Refresh(context.Background()).Sessions, "an opened finished card leaves the screen")
-
-	// The seen state survives a restart.
+	// The baseline survives a restart.
 	restarted := New(account, &fakeLocal{}, "here", "", seenPath)
-	require.Empty(t, restarted.Refresh(context.Background()).Sessions)
-
-	// The same agent running again is back on the screen.
-	account.runs = []threads.Run{
-		{ID: "run-2", ThreadID: "thread-a", State: "running", Machine: "deca cloud",
-			StartedAt: "2026-12-11T22:10:00Z"},
-	}
 	snap = restarted.Refresh(context.Background())
 	require.Len(t, snap.Sessions, 1)
-	require.Equal(t, StateRunning, snap.Sessions[0].State)
+	require.True(t, snap.Sessions[0].Seen)
 
-	// A new finished run is unseen again, even with the same id.
+	// A new finished run after the baseline is unread.
 	account.runs = []threads.Run{
 		{ID: "run-2", ThreadID: "thread-a", State: "done", Machine: "deca cloud",
 			StartedAt: "2026-12-11T22:10:00Z", EndedAt: "2026-12-11T22:11:00Z"},
 	}
 	snap = restarted.Refresh(context.Background())
 	require.Len(t, snap.Sessions, 1)
+	require.False(t, snap.Sessions[0].Seen, "a new finished run is unread")
+
+	// Opening it marks it seen and the card stays on the canvas.
+	restarted.MarkSeen(snap.Sessions[0])
+	snap = restarted.Refresh(context.Background())
+	require.Len(t, snap.Sessions, 1)
+	require.True(t, snap.Sessions[0].Seen)
+
+	// Seen state survives a restart, and the card still stays.
+	restarted = New(account, &fakeLocal{}, "here", "", seenPath)
+	snap = restarted.Refresh(context.Background())
+	require.Len(t, snap.Sessions, 1)
+	require.True(t, snap.Sessions[0].Seen)
+
+	// Another new finished run is unread again.
+	account.runs = []threads.Run{
+		{ID: "run-3", ThreadID: "thread-a", State: "done", Machine: "deca cloud",
+			StartedAt: "2026-12-11T22:20:00Z", EndedAt: "2026-12-11T22:21:00Z"},
+	}
+	snap = restarted.Refresh(context.Background())
+	require.Len(t, snap.Sessions, 1)
 	require.False(t, snap.Sessions[0].Seen)
+}
+
+func TestFirstLookWaitsForTheAccountRead(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	seenPath := filepath.Join(dir, "watchtower-seen.json")
+	account := &fakeAccount{err: errors.New("HTTP 503")}
+	svc := New(account, &fakeLocal{}, "here", "", seenPath)
+	_ = svc.Refresh(context.Background())
+
+	// The account read works later. The sessions it returns already existed
+	// before the first successful look, so they are not unread.
+	account.err = nil
+	account.threads = []threads.Thread{{ID: "thread-a", Title: "Finished work", Source: "cloud"}}
+	account.runs = []threads.Run{
+		{ID: "run-1", ThreadID: "thread-a", State: "done", Machine: "deca cloud",
+			StartedAt: "2026-12-11T21:58:00Z", EndedAt: "2026-12-11T21:59:00Z"},
+	}
+	snap := svc.Refresh(context.Background())
+	require.Len(t, snap.Sessions, 1)
+	require.True(t, snap.Sessions[0].Seen)
 }
 
 func TestRefreshAppliesHubStateAndPendingCloudQuestion(t *testing.T) {

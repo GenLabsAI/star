@@ -1,0 +1,45 @@
+Watchtower  2 running · 2 waiting on you · 4 done · 2 failed · 2 stopped                                       ● live · updated 1 second ago
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+               ╔══════════════════════════════════════════════════╗   │cloud · deca-2.6-mini             │                                  
+               ║○ WAITING ON YOU                           10m 20s║   ╰──────────────────────────────────╯                                  
+               ║Release upload                                    ║                                                                         
+               ║genlabsai/star                                    ║                                                                         
+               ║cloud · deca-2.6-mini                             ║   ╭──────────────────────────────────────────────────╮                  
+               ║▸ Waiting for your approval.                      ║   │○ WAITING ON YOU                           12m 20s│                  
+               ║enter to open in chat                             ║   │Fix checkout retry                                │                  
+               ║                                                  ║   │genlabsai/star                                    │                  
+               ╚══════════════════════════════════════════════════╝   │cloud · deca-2.6-mini                             │                  
+                                                                      │▸ Need an answer before the next edit.            │                  
+                                                                      │enter to open in chat                             │                  
+                                                                      │                                                  │                  
+                              ╭──────────────────────────────────╮    ╰──────────────────────────────────────────────────╯                  
+─────────────────╮            │× FAILED          ended 1 week ago│                                                                          
+           9m 20s│            │Deploy smoke test                 │                                                                          
+uild check       │            │→ Permission denied               │                                             ╭──────────────────────────╮ 
+ the build check…│            │cloud · deca-2.6-mini             │                                             │● RUNNING          11m 20s│ 
+─────────────────╯            ╰──────────────────────────────────╯                                             │Docs cleanup              │ 
+                                                                                                               │▸ Reading the docs tree.  │ 
+                                                                                                               ╰──────────────────────────╯ 
+ ╭──────────────────────────────────╮   ╭──────────────────────────────────╮                                                                
+ │× FAILED          ended 1 week ago│   │✓ DONE            ended 1 week ago│                                                                
+ │Migration retry                   │   │watchtower live cancel            │                                                                
+ │→ Runner timed out                │   │→ Run cancelled and recorded.     │                                                                
+ │cloud · deca-2.6-mini             │   │cloud · Qwen/Qwen3.8-27B:cerebras │                                                                
+ ╰──────────────────────────────────╯   ╰──────────────────────────────────╯                                                                
+                                                                                                                                            
+                                                                                                                                            
+ ╭──────────────────────────────────╮   ╭──────────────────────────────────╮                                                                
+ │✓ DONE            ended 1 week ago│   │✓ DONE           ended 2 weeks ago│                                                                
+ │Untitled Session                  │   │Cloud proof                       │                                                                
+ │→ Copy updated and tests pass.    │   │                                  │                                                                
+ │cloud · deca-2.6-mini             │   │cloud · deca-2.6-mini             │                                                                
+ ╰──────────────────────────────────╯   ╰──────────────────────────────────╯                                                                
+                                                                                                                                            
+                                                                                                                                            
+                    ╭──────────────────────────────────╮                                                                                    
+                    │– STOPPED        ended 2 weeks ago│                                                                                    
+                    │Stopped run                       │                                                                                    
+                    │                                  │                                                                                    
+                    │cloud · deca-2.5-mini             │                                                                                    
+                    ╰──────────────────────────────────╯                                                                                    
+ enter answer or open • ←↑↓→/hjkl pick a card • shift+←↑↓→/HJKL pan • esc exit • q close

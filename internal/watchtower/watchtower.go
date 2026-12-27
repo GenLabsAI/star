@@ -160,10 +160,13 @@ type Service struct {
 	machine string
 	// cursors is the recorder's folder of session-to-thread cursors.
 	cursors string
-	// seenPath is the file that keeps which finished runs the owner
-	// already looked at, so a finished card stays gone after a restart.
+	// seenPath is the file that keeps which runs the owner already
+	// looked at, so unread means new activity since that look.
 	seenPath string
 	seen     map[string]string
+	// firstLook is true until the first successful refresh has saved a
+	// baseline, so a first-ever look never marks every session unread.
+	firstLook bool
 
 	events   map[string]cachedEvents
 	eventsMu sync.Mutex
@@ -269,9 +272,10 @@ func (s *Service) SetPendingProvider(fn func() []question.Request) {
 	s.pending = fn
 }
 
-// loadSeen reads the saved seen state. A missing or broken file means no
-// run was opened yet, which only shows finished cards a little longer.
+// loadSeen reads the saved seen state. A missing or broken file means
+// this is the first-ever look, so the first refresh saves a baseline.
 func (s *Service) loadSeen() {
+	s.firstLook = true
 	if s.seenPath == "" {
 		return
 	}
@@ -284,18 +288,11 @@ func (s *Service) loadSeen() {
 		return
 	}
 	s.seen = seen
+	s.firstLook = false
 }
 
-// MarkSeen records that the owner opened this agent. A finished card then
-// leaves the screen, and stays gone after a restart, until the agent runs
-// again and finishes a new run.
-func (s *Service) MarkSeen(sess Session) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.seen == nil {
-		s.seen = map[string]string{}
-	}
-	s.seen[sess.ID] = seenSig(sess)
+// saveSeenLocked writes the seen state to disk. The caller holds s.mu.
+func (s *Service) saveSeenLocked() {
 	if s.seenPath == "" {
 		return
 	}
@@ -311,6 +308,18 @@ func (s *Service) MarkSeen(sess Session) {
 		return
 	}
 	_ = os.Rename(tmp, s.seenPath)
+}
+
+// MarkSeen records that the owner opened this agent, so its finished run
+// is no longer unread until something new happens on it.
+func (s *Service) MarkSeen(sess Session) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seen == nil {
+		s.seen = map[string]string{}
+	}
+	s.seen[sess.ID] = seenSig(sess)
+	s.saveSeenLocked()
 }
 
 // seenSig names one finished run. A new run or a new finish time is a new
@@ -438,11 +447,17 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 		}
 	}
 
+	// The first-ever look saves what already exists as the baseline. Only
+	// activity that arrives after that baseline can be unread.
+	if s.firstLook && out.AccountErr == "" {
+		for _, row := range byThread {
+			s.seen[row.ID] = seenSig(row)
+		}
+		s.firstLook = false
+		s.saveSeenLocked()
+	}
 	for _, row := range byThread {
 		row.Seen = !row.Active() && s.seen[row.ID] == seenSig(row)
-		if !row.Active() && row.Seen {
-			continue
-		}
 		out.Sessions = append(out.Sessions, row)
 	}
 	sortSessions(out.Sessions)
