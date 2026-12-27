@@ -209,6 +209,74 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 	return work, nil
 }
 
+// AccountThreads lists the account's cloud threads and the team threads
+// the signed-in account may see, each once, with its team name filled
+// in. Account local threads that are not shared with a team stay out of
+// this list: they are read from the local store on the machine that made
+// them.
+func (r *Recorder) AccountThreads(ctx context.Context) ([]Thread, error) {
+	client, ok := r.accountClient()
+	if !ok || client == nil {
+		return nil, nil
+	}
+	own, err := client.ListThreads(ctx, "", "")
+	if err != nil {
+		return nil, err
+	}
+	result := make([]Thread, 0, len(own))
+	index := make(map[string]int, len(own))
+	add := func(thread Thread) {
+		if at, seen := index[thread.ID]; seen {
+			if result[at].TeamName == "" {
+				result[at].TeamName = thread.TeamName
+			}
+			if result[at].TeamID == "" {
+				result[at].TeamID = thread.TeamID
+			}
+			if result[at].Visibility == "" {
+				result[at].Visibility = thread.Visibility
+			}
+			if result[at].Role == "" {
+				result[at].Role = thread.Role
+			}
+			if len(result[at].Permissions) == 0 {
+				result[at].Permissions = thread.Permissions
+			}
+			return
+		}
+		index[thread.ID] = len(result)
+		result = append(result, thread)
+	}
+	for _, thread := range own {
+		if thread.Source == "cloud" {
+			add(thread)
+		}
+	}
+	// Team routes that are not deployed or refuse access leave the
+	// account's own cloud threads untouched.
+	if teams, terr := client.Teams(ctx); terr == nil {
+		for _, team := range teams {
+			items, ierr := client.TeamThreads(ctx, team.ID)
+			if ierr != nil {
+				continue
+			}
+			for _, thread := range items {
+				if strings.TrimSpace(thread.TeamName) == "" {
+					thread.TeamName = team.Name
+				}
+				if strings.TrimSpace(thread.TeamID) == "" {
+					thread.TeamID = team.ID
+				}
+				if strings.TrimSpace(thread.Visibility) == "" {
+					thread.Visibility = "public"
+				}
+				add(thread)
+			}
+		}
+	}
+	return result, nil
+}
+
 // LastSequenceFor returns the newest account sequence this machine has
 // already applied for a session. A resume asks the cloud for everything
 // after it, so no step is streamed twice.

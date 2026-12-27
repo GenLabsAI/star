@@ -51,8 +51,11 @@ type ActionOpenDialog struct {
 }
 
 // ActionSelectSession is a message indicating a session has been selected.
+// AccountThread is set when the row is an account cloud or team thread that
+// is not in the local store yet and must be opened from the account.
 type ActionSelectSession struct {
-	Session session.Session
+	Session       session.Session
+	AccountThread *AccountThreadRef
 }
 
 // ActionOpenCloudThread opens an account thread in the normal chat view,

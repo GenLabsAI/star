@@ -44,12 +44,12 @@ const (
 
 // Session is a session selector dialog.
 type Session struct {
-	com      *common.Common
-	help     help.Model
-	list     *list.FilterableList
-	input    textinput.Model
-	sessions []session.Session
-	loading  bool
+	com     *common.Common
+	help    help.Model
+	list    *list.FilterableList
+	input   textinput.Model
+	entries []SessionEntry
+	loading bool
 
 	// busySpinner animates the braille indicator drawn left of the title for
 	// sessions with a run in flight, including a yeehaw session still
@@ -146,8 +146,18 @@ func NewSessionsLoading(com *common.Common) *Session {
 // Load shows sessions, with the cursor on the selected one, and keeps any
 // filter typed while they loaded.
 func (s *Session) Load(sessions []session.Session, selectedSessionID string) {
+	entries := make([]SessionEntry, len(sessions))
+	for i, sess := range sessions {
+		entries[i] = SessionEntry{Session: sess, Location: "this device"}
+	}
+	s.LoadEntries(entries, selectedSessionID)
+}
+
+// LoadEntries shows merged session list rows, with the cursor on the
+// selected one, and keeps any filter typed while they loaded.
+func (s *Session) LoadEntries(entries []SessionEntry, selectedSessionID string) {
 	s.loading = false
-	s.sessions = sessions
+	s.entries = entries
 	s.setListItems(s.sessionsMode)
 	// Draw scrolls the selected session into view from the top.
 	s.list.ScrollToTop()
@@ -158,8 +168,8 @@ func (s *Session) Load(sessions []session.Session, selectedSessionID string) {
 		return
 	}
 	selected := 0
-	for i, sess := range sessions {
-		if sess.ID == selectedSessionID {
+	for i, entry := range entries {
+		if entry.Session.ID == selectedSessionID {
 			selected = i
 			break
 		}
@@ -211,14 +221,15 @@ func (s *Session) HandleMsg(msg tea.Msg) Action {
 			case key.Matches(msg, s.keyMap.Close):
 				return ActionClose{}
 			case key.Matches(msg, s.keyMap.Rename):
-				// Nothing to rename when the filter matches no session.
-				if s.selectedSessionItem() == nil {
+				// Nothing to rename when the filter matches no session, and a
+				// cloud or team thread not on this device has no local row.
+				if item := s.selectedSessionItem(); item == nil || item.accountThread != nil {
 					break
 				}
 				s.sessionsMode = sessionsModeUpdating
 				s.setListItems(sessionsModeUpdating)
 			case key.Matches(msg, s.keyMap.Delete):
-				if s.selectedSessionItem() == nil {
+				if item := s.selectedSessionItem(); item == nil || item.accountThread != nil {
 					break
 				}
 				if s.isCurrentSessionBusy() {
@@ -245,7 +256,7 @@ func (s *Session) HandleMsg(msg tea.Msg) Action {
 			case key.Matches(msg, s.keyMap.Select):
 				if item := s.list.SelectedItem(); item != nil {
 					sessionItem := item.(*SessionItem)
-					return ActionSelectSession{sessionItem.Session}
+					return ActionSelectSession{Session: sessionItem.Session, AccountThread: sessionItem.accountThread}
 				}
 			default:
 				prevValue := s.input.Value()
@@ -335,7 +346,7 @@ func (s *Session) handleMouseClick(msg tea.MouseClickMsg) Action {
 	now := time.Now()
 	if s.lastClickID == sessionItem.ID() && now.Sub(s.lastClickTime) <= sessionDoubleClickThreshold {
 		s.resetMouseClick()
-		return ActionSelectSession{sessionItem.Session}
+		return ActionSelectSession{Session: sessionItem.Session, AccountThread: sessionItem.accountThread}
 	}
 	s.lastClickTime = now
 	s.lastClickID = sessionItem.ID()
@@ -390,7 +401,7 @@ func (s *Session) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	switch {
 	case s.loading:
 		msg = "Loading sessions…"
-	case len(s.sessions) == 0:
+	case len(s.entries) == 0:
 		msg = "No sessions yet."
 	}
 	f.addList(s.list, len(s.list.FilteredItems()) == 0, msg, func(listWidth int) {
@@ -434,14 +445,14 @@ func (s *Session) confirmDeleteSession() Action {
 }
 
 func (s *Session) removeSession(id string) {
-	var newSessions []session.Session
-	for _, sess := range s.sessions {
-		if sess.ID == id {
+	var newEntries []SessionEntry
+	for _, entry := range s.entries {
+		if entry.Session.ID == id {
 			continue
 		}
-		newSessions = append(newSessions, sess)
+		newEntries = append(newEntries, entry)
 	}
-	s.sessions = newSessions
+	s.entries = newEntries
 }
 
 func (s *Session) deleteSessionCmd(id string) tea.Cmd {
@@ -472,9 +483,9 @@ func (s *Session) confirmRenameSession() Action {
 }
 
 func (s *Session) updateSession(session session.Session) {
-	for existingID, sess := range s.sessions {
-		if sess.ID == session.ID {
-			s.sessions[existingID] = session
+	for i := range s.entries {
+		if s.entries[i].Session.ID == session.ID {
+			s.entries[i].Session = session
 			break
 		}
 	}
@@ -561,7 +572,7 @@ func (s *Session) FullHelp() [][]key.Binding {
 // setListItems rebuilds the list for the given mode, then re-applies the
 // current busy frame so freshly built items do not flash a stale glyph.
 func (s *Session) setListItems(mode sessionsMode) {
-	s.list.SetItems(sessionItems(s.com.Styles, mode, s.isSessionBusy, s.sessions...)...)
+	s.list.SetItems(sessionEntryItems(s.com.Styles, mode, s.isSessionBusy, s.entries)...)
 	s.applyBusyGlyph()
 }
 
