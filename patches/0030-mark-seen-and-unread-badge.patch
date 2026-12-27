@@ -191,9 +191,9 @@ diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-
 index 09a342b..e2ce3c0 100644
 --- a/packages/app/src/teams/star-teams.ts
 +++ b/packages/app/src/teams/star-teams.ts
-@@ -159,6 +159,7 @@ export type StarTeamsRequest =
-   | { action: "createInvite"; teamId: string; email: string; role?: string }
-   | { action: "acceptInvite"; link: string }
+@@ -141,6 +141,7 @@ export type StarTeamsRequest =
+   | { action: "teamProjects"; teamId: string }
+   | { action: "teamThreads"; teamId: string }
    | { action: "thread"; threadId: string }
 +  | { action: "markSeen"; threadId: string; seenAt?: string }
    | { action: "threads" }
