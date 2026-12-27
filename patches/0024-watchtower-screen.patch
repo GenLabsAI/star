@@ -90,10 +90,10 @@ index 771463586..438d4549d 100644
    const pathname = usePathname();
 diff --git a/packages/app/src/screens/watchtower-screen.tsx b/packages/app/src/screens/watchtower-screen.tsx
 new file mode 100644
-index 000000000..d34b207dc
+index 000000000..236309a27
 --- /dev/null
 +++ b/packages/app/src/screens/watchtower-screen.tsx
-@@ -0,0 +1,1274 @@
+@@ -0,0 +1,1276 @@
 +import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 +import { PanResponder, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 +import { router } from "expo-router";
@@ -126,7 +126,8 @@ index 000000000..d34b207dc
 +  mayAnswerRow,
 +  normalizeState,
 +  normalizeWatchtowerSnapshot,
-+  panIndicator,
++  WATCHTOWER_INLINE_ANSWERS,
++  WATCHTOWER_UNREAD_BADGE,
 +  placeLabel,
 +  projectLabel,
 +  stateColorKey,
@@ -224,7 +225,8 @@ index 000000000..d34b207dc
 +  const question = firstQuestion(row);
 +  const waiting = normalizeState(row.state) === "waiting";
 +  const active = isActiveState(row.state);
-+  const answerable = waiting && question !== null && mayAnswerRow(row);
++  const answerable =
++    WATCHTOWER_INLINE_ANSWERS && waiting && question !== null && mayAnswerRow(row);
 +  const place = placeLabel(row, machine);
 +  const project = projectLabel(row.project);
 +  const metaParts = [place, row.model, project].filter(Boolean);
@@ -236,7 +238,13 @@ index 000000000..d34b207dc
 +
 +  return (
 +    <Pressable
-+      onPress={onSelect}
++      onPress={() => {
++        if (!WATCHTOWER_INLINE_ANSWERS && waiting && question) {
++          onOpen();
++          return;
++        }
++        onSelect();
++      }}
 +      accessibilityRole="button"
 +      accessibilityLabel={`${row.title}. ${stateWord(row.state)}.`}
 +      testID={`watchtower-card-${row.id}`}
@@ -262,7 +270,7 @@ index 000000000..d34b207dc
 +          <Text style={[styles.stateLabel, { color: tone.fg }]} numberOfLines={1}>
 +            {stateLabel(row.state)}
 +          </Text>
-+          {!active && !row.seen ? (
++          {WATCHTOWER_UNREAD_BADGE && !active && !row.seen ? (
 +            compact ? (
 +              <View
 +                accessibilityLabel="Unread"
@@ -324,7 +332,7 @@ index 000000000..d34b207dc
 +        </View>
 +      )}
 +
-+      {expanded && waiting && question ? (
++      {WATCHTOWER_INLINE_ANSWERS && expanded && waiting && question ? (
 +        <View style={styles.answerArea} testID={`watchtower-answer-${row.id}`}>
 +          {question.description ? (
 +            <Text style={styles.questionDescription} numberOfLines={2}>
@@ -660,7 +668,7 @@ index 000000000..d34b207dc
 +
 +  const selectCard = useCallback((row: WatchtowerSession) => {
 +    setSelectedId(row.id);
-+    if (normalizeState(row.state) === "waiting" && firstQuestion(row)) {
++    if (WATCHTOWER_INLINE_ANSWERS && normalizeState(row.state) === "waiting" && firstQuestion(row)) {
 +      setExpandedId((current) => (current === row.id ? null : row.id));
 +    }
 +  }, []);
@@ -716,7 +724,6 @@ index 000000000..d34b207dc
 +  );
 +
 +  const counts = useMemo(() => countStates(rows), [rows]);
-+  const indicator = panIndicator(pan, layout, effectiveViewport.w, effectiveViewport.h);
 +  const accountNotice = snapshot?.account_err
 +    ? `Account records unavailable: ${snapshot.account_err}`
 +    : null;
@@ -807,7 +814,7 @@ index 000000000..d34b207dc
 +          <Text style={styles.emptySubtitle}>
 +            {snapshot && !snapshot.signed_in
 +              ? "This machine only. Sign in to see cloud and other-machine agents too."
-+              : "Agents that are running, waiting on you, or finished and not yet read will appear here."}
++              : "Sessions on this machine and in the cloud will appear here."}
 +          </Text>
 +          <View style={styles.emptyButtons}>
 +            <Button size="sm" onPress={() => router.push("/new")} testID="watchtower-empty-new">
@@ -922,12 +929,7 @@ index 000000000..d34b207dc
 +          Watchtower updates by itself every 2 seconds. Drag the canvas or use the arrows to pan.
 +        </Text>
 +        <View style={styles.footerRight}>
-+          {indicator ? (
-+            <Text style={styles.footerIndicator} testID="watchtower-pan-indicator">
-+              {indicator}
-+            </Text>
-+          ) : null}
-+          <Text style={styles.footerText}>Finished sessions leave after you open them.</Text>
++          <Text style={styles.footerText}>Finished sessions stay on the canvas after you open them.</Text>
 +        </View>
 +      </View>
 +    </View>
@@ -1369,7 +1371,7 @@ index 000000000..d34b207dc
 +  },
 +}));
 diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
-index 51c711c6d..84ab2533c 100644
+index fd6be4537..09a342b17 100644
 --- a/packages/app/src/teams/star-teams.ts
 +++ b/packages/app/src/teams/star-teams.ts
 @@ -129,6 +129,7 @@ export type StarTeamsRequest =
@@ -1408,10 +1410,10 @@ index 97709cece..482e076d7 100644
  }
 diff --git a/packages/app/src/watchtower/watchtower.test.ts b/packages/app/src/watchtower/watchtower.test.ts
 new file mode 100644
-index 000000000..003a84b12
+index 000000000..6f7e5554a
 --- /dev/null
 +++ b/packages/app/src/watchtower/watchtower.test.ts
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,184 @@
 +import { describe, expect, it } from "vitest";
 +import {
 +  ageText,
@@ -1422,7 +1424,6 @@ index 000000000..003a84b12
 +  countStates,
 +  mayAnswerRow,
 +  normalizeWatchtowerSnapshot,
-+  panIndicator,
 +  placeLabel,
 +  stateLabel,
 +  type WatchtowerSession,
@@ -1509,7 +1510,7 @@ index 000000000..003a84b12
 +    expect(tiny.every((card) => card.kind === "tiny")).toBe(true);
 +  });
 +
-+  it("reports the canvas page and clamps the pan to the board", () => {
++  it("clamps the pan to the board without page numbers", () => {
 +    const rows = Array.from({ length: 12 }, (_, i) =>
 +      row({ id: `agent-${i}`, title: `Agent ${i}`, state: i % 2 ? "done" : "running" }),
 +    );
@@ -1517,8 +1518,6 @@ index 000000000..003a84b12
 +    expect(layout.width).toBeGreaterThan(900);
 +    const clamped = clampPan({ x: 99999, y: 10 }, layout, 900, 560);
 +    expect(clamped.x).toBe(layout.width - 900);
-+    expect(panIndicator(clamped, layout, 900, 560)).toContain("canvas 2/2 ↔");
-+    expect(panIndicator({ x: 0, y: 0 }, layout, 900, 560)).toContain("canvas 1/2 ↔");
 +  });
 +
 +  it("shows the waiting question and maps choices or typed text to an answer", () => {
@@ -1601,11 +1600,19 @@ index 000000000..003a84b12
 +});
 diff --git a/packages/app/src/watchtower/watchtower.ts b/packages/app/src/watchtower/watchtower.ts
 new file mode 100644
-index 000000000..e8361ad0e
+index 000000000..4531c8af4
 --- /dev/null
 +++ b/packages/app/src/watchtower/watchtower.ts
-@@ -0,0 +1,722 @@
+@@ -0,0 +1,697 @@
 +export type WatchtowerState = "starting" | "running" | "waiting" | "done" | "failed" | "stopped";
++
++// Desktop Watchtower keeps unread hidden until the desktop has a way to
++// mark a session seen. The badge code and the snapshot field stay.
++export const WATCHTOWER_UNREAD_BADGE = false;
++
++// Waiting cards open the normal chat view, as in the terminal. The in-card
++// answer form stays in the code behind this flag.
++export const WATCHTOWER_INLINE_ANSWERS = false;
 +
 +export interface WatchtowerQuestionChoice {
 +  id: string;
@@ -2218,39 +2225,6 @@ index 000000000..e8361ad0e
 +    x: clamp(Math.round(pan.x), 0, Math.max(0, layout.width - viewportWidth)),
 +    y: clamp(Math.round(pan.y), 0, Math.max(0, layout.height - viewportHeight)),
 +  };
-+}
-+
-+export function canvasPage(
-+  offset: number,
-+  content: number,
-+  view: number,
-+): {
-+  page: number;
-+  pages: number;
-+} {
-+  if (view <= 0 || content <= view) return { page: 1, pages: 1 };
-+  const pages = Math.max(1, Math.ceil(content / view));
-+  const maxOffset = Math.max(0, content - view);
-+  if (maxOffset === 0) return { page: 1, pages: 1 };
-+  const page = clamp(Math.round((offset / maxOffset) * (pages - 1)) + 1, 1, pages);
-+  return { page, pages };
-+}
-+
-+export function panIndicator(
-+  pan: CanvasPan,
-+  layout: WatchtowerCanvasLayout,
-+  viewportWidth: number,
-+  viewportHeight: number,
-+): string {
-+  if (viewportWidth <= 0 || viewportHeight <= 0 || layout.cards.length === 0) return "";
-+  const x = canvasPage(pan.x, layout.width, viewportWidth);
-+  const y = canvasPage(pan.y, layout.height, viewportHeight);
-+  if (x.pages <= 1 && y.pages <= 1) return "";
-+  if (x.pages > 1 && y.pages > 1) {
-+    return `canvas ${x.page}/${x.pages} ↔ · ${y.page}/${y.pages} ↕`;
-+  }
-+  if (x.pages > 1) return `canvas ${x.page}/${x.pages} ↔`;
-+  return `canvas ${y.page}/${y.pages} ↕`;
 +}
 +
 +// -- Labels and time -----------------------------------------------------

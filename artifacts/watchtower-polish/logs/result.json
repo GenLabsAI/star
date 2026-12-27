@@ -1,0 +1,14 @@
+{
+  "watchtower": true,
+  "cards": true,
+  "fresh_unread_count": 0,
+  "fresh_has_page_numbers": false,
+  "seen_file_exists": true,
+  "seen_entries": 12,
+  "panned_has_canvas_label": false,
+  "panned_rows": 45,
+  "new_run_status": 200,
+  "after_new_unread_count": 1,
+  "old_cloud_proof_visible": true,
+  "fresh_title_visible": true
+}
