@@ -383,6 +383,9 @@ func (c *Commands) setCommandItems(commandType CommandType) {
 	switch c.selected {
 	case SystemCommands:
 		for _, cmd := range c.defaultCommands() {
+			if cmd.Hidden() {
+				continue
+			}
 			commandItems = append(commandItems, cmd)
 		}
 	case UserCommands:
@@ -486,13 +489,16 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		NewCommandItem(c.com.Styles, "cloud", "Move to Cloud", "", ActionHandoffToCloud{}).
 			WithDescription("Move this thread and its working tree to a cloud machine, one way"),
 		NewCommandItem(c.com.Styles, "push_cloud_work", "Push Cloud Work", "", ActionPushCloudWork{}).
-			WithDescription("Commit and push this session's cloud changes"),
+			WithDescription("Commit and push this session's cloud changes").
+			WithHidden(),
 		NewCommandItem(c.com.Styles, "watchtower", "Watchtower", "", ActionOpenDialog{WatchtowerID}).
 			WithDescription("Open from chat with /watchtower: see every agent and answer its questions"),
 		NewCommandItem(c.com.Styles, "cloud_work", "Cloud Work", "", ActionOpenCloudWorkList{}).
-			WithDescription("Cloud turns on your account, running and finished"),
+			WithDescription("Cloud turns on your account, running and finished").
+			WithHidden(),
 		NewCommandItem(c.com.Styles, "teams", "Teams", "", ActionOpenTeams{}).
-			WithDescription("Your teams, their projects and shared threads"),
+			WithDescription("Your teams, their projects and shared threads").
+			WithHidden(),
 		NewCommandItem(c.com.Styles, "teams_open", "Open Team Thread", "", ActionOpenTeamThread{
 			Arguments: []commands.Argument{{
 				ID:          "thread",
@@ -502,7 +508,8 @@ func (c *Commands) defaultCommands() []*CommandItem {
 			}},
 		}).
 			WithAliases("teams open", "open team thread").
-			WithDescription("Open a team thread by id"),
+			WithDescription("Open a team thread by id").
+			WithHidden(),
 		NewCommandItem(c.com.Styles, "teams_accept", "Accept Team Invite", "", ActionAcceptTeamInvite{
 			Arguments: []commands.Argument{{
 				ID:          "link",
@@ -512,7 +519,8 @@ func (c *Commands) defaultCommands() []*CommandItem {
 			}},
 		}).
 			WithAliases("teams accept", "accept invite").
-			WithDescription("Join a team with an invite link or token"),
+			WithDescription("Join a team with an invite link or token").
+			WithHidden(),
 	}
 
 	// Only show session-scoped commands if there's an active session.

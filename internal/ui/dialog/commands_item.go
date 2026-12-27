@@ -20,6 +20,7 @@ type CommandItem struct {
 	aliases     []string
 	t           *styles.Styles
 	hideInfo    bool
+	hidden      bool
 }
 
 var _ ListItem = &CommandItem{pickerRow: newPickerRow()}
@@ -47,6 +48,18 @@ func (c *CommandItem) WithAliases(aliases ...string) *CommandItem {
 func (c *CommandItem) WithDescription(desc string) *CommandItem {
 	c.description = desc
 	return c
+}
+
+// WithHidden hides the command from the command lists while leaving it
+// registered and runnable through its non-TUI paths.
+func (c *CommandItem) WithHidden() *CommandItem {
+	c.hidden = true
+	return c
+}
+
+// Hidden reports whether the command is hidden from the command lists.
+func (c *CommandItem) Hidden() bool {
+	return c.hidden
 }
 
 // Filter implements ListItem.

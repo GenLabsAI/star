@@ -1,0 +1,70 @@
+
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+                                                                                                            Command list capture
+
+                                                                                                            master
+                                                                                                            /workspace/chats/d2b15dd89a44
+                                                                                                            ea8e901d9695/.tmp/tui-
+                                                                                                            commands-before/proj
+
+                                                                                                            ◇ Test Model via Local
+                                                                                                              0% (0) $0.00
+
+                                                                                                            Modified Files ──────────────
+
+                                                                                                            None
+
+                                                                                                            LSPs ────────────────────────
+
+                                                                                                            None
+
+                                                                                                            MCPs ────────────────────────
+
+                                                                                                            None
+
+                                                                                                            Skills ──────────────────────
+
+                                                                                                            ● crush-config
+                                                                                                            ● crush-hooks
+                                                                                                            ● jq
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   > Ready...
+ :::
+ :::
+
+  LOCAL   tab         focus chat        ctrl+j       newline           ctrl+g less
+          shift+tab   mode              @            mention file      ctrl+c quit
+          alt+m       modes             ctrl+o       open editor
+          / or ctrl+p commands          ctrl+shift+v paste text
+          ctrl+l      models            ctrl+shift+a select all
+          ctrl+s      sessions          ctrl+shift+c copy selection
+          ctrl+n      new session       ctrl+shift+x cut selection
+
+          ctrl+b      toggle sidebar
+
