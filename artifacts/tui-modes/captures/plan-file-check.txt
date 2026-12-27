@@ -1,0 +1,1 @@
+plan mode: mode-proof.txt was NOT created

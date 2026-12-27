@@ -454,19 +454,26 @@ func (m *UI) permModeCached() permission.Mode {
 // disabling returns nil.
 func (m *UI) setYeehawMode(enable bool) tea.Cmd {
 	sessionID := m.currentSessionID()
-	if sessionID == "" {
-		return nil
-	}
 	if enable {
 		// The mode is written for this session only. Writing it globally
 		// would make every other session fall back to yeehaw, handing them
-		// autopilot and a horse they never asked for.
+		// autopilot and a horse they never asked for. With no session yet,
+		// the workspace mode is the only place to put it so the first
+		// session inherits it; the editor stays usable so the user can type
+		// the first prompt, and the horse arms when that prompt creates the
+		// session.
+		if sessionID == "" {
+			m.com.Workspace.PermissionSetMode(permission.ModeYeehaw)
+			m.modeCache.set(permission.ModeYeehaw)
+			m.busyFetchGen++
+			return nil
+		}
 		m.com.Workspace.PermissionSetSessionMode(sessionID, permission.ModeYeehaw)
+		m.rememberYeehaw(sessionID, true)
+		m.yeehawSessionID = sessionID
 		m.modeCache.set(permission.ModeYeehaw)
 		m.busyFetchGen++
 		m.yeehawActive = true
-		m.rememberYeehaw(sessionID, true)
-		m.yeehawSessionID = sessionID
 		// Capture the editor content for the fade-out and clear the textarea
 		// so new keystrokes cannot land in a retired editor.
 		m.yeehawFadeContent = m.textarea.View()
@@ -479,11 +486,15 @@ func (m *UI) setYeehawMode(enable bool) tea.Cmd {
 		m.yeehawHorseTick = 0
 		return m.armYeehawHorse()
 	} else {
-		m.com.Workspace.PermissionSetSessionMode(sessionID, "")
+		if sessionID != "" {
+			m.com.Workspace.PermissionSetSessionMode(sessionID, "")
+			m.rememberYeehaw(sessionID, false)
+		} else {
+			m.com.Workspace.PermissionSetMode("")
+		}
 		m.modeCache.set("")
 		m.busyFetchGen++
 		m.yeehawActive = false
-		m.rememberYeehaw(sessionID, false)
 		m.yeehawFadeContent = ""
 		m.yeehawFadeFrames = 0
 		m.yeehawHorseGen++

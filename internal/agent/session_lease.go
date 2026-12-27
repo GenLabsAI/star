@@ -148,6 +148,7 @@ func (a *sessionAgent) maybeEnqueueYeehaw(ctx context.Context, lease *sessionLea
 		queued = append(queued, SessionAgentCall{
 			SessionID: id,
 			Prompt:    promptText,
+			Model:     a.models().Large,
 			Automated: true,
 			Accepted:  a.BeginAccepted(id),
 		})

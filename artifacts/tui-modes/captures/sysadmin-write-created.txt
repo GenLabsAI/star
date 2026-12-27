@@ -1,0 +1,45 @@
+
+ │ CREATE_FILE sysadmin proof                                                                                                             ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   Writing the requested file.                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+   ✓ Write mode-proof.txt                                                                                                                 ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+      1   hello from agent                                                                                                                ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+   CREATE_FILE finished:  File successfully written: /tmp/star-tui-modes-proof/sysadmin-write/ws/mode-proof.txt                           Mode proof
+
+   ◇ Mock via Mock in 0s • 00:55 ──────────────────────────────────────────────────────────────────────────────────────────────────────   master
+                                                                                                                                          /tmp/star-tui-modes-
+                                                                                                                                          proof/sysadmin-write/ws
+
+                                                                                                                                          ◇ Mock via Mock
+                                                                                                                                            ~1% (2.3K) $0.00
+
+                                                                                                                                          Modified Files ──────────────
+
+                                                                                                                                          mode-proof.txt +1
+
+                                                                                                                                          LSPs ────────────────────────
+
+                                                                                                                                          None
+
+                                                                                                                                          MCPs ────────────────────────
+
+                                                                                                                                          None
+
+                                                                                                                                          Skills ──────────────────────
+
+                                                                                                                                          ● crush-config
+                                                                                                                                          ● crush-hooks
+                                                                                                                                          ● jq
+
+
+
+
+  #  Sysadmin mode!
+ :::
+ :::
+
+  ▼ SYSADMIN MODE  All commands are unblocked. Use wisely.                                                                         LOCAL
+
