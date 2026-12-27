@@ -1,0 +1,66 @@
+diff --git a/packages/app/src/hosts/genlabs/api.ts b/packages/app/src/hosts/genlabs/api.ts
+--- a/packages/app/src/hosts/genlabs/api.ts
++++ b/packages/app/src/hosts/genlabs/api.ts
+@@ -104,6 +104,7 @@
+   run_id?: string;
+   state?: string;
+   run_state?: string;
++  failure_reason?: string | null;
+   live?: boolean;
+   attached?: boolean;
+   pending_question?: GenLabsQuestion | null;
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.ts b/packages/app/src/hosts/genlabs/daemon-transport.ts
+--- a/packages/app/src/hosts/genlabs/daemon-transport.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
+@@ -795,10 +795,17 @@
+     }
+     const stateName =
+       asString(state.state) ?? asString(state.run_state) ?? asString(run.state) ?? null;
+-    if (state.live === true || isActiveThreadState(stateName)) {
++    const failureReason =
++      asString(state.failure_reason) ?? asString(run.failure_reason) ?? null;
++    if (stateName === "failed" || stateName === "error") {
++      this.statusOverrides.set(threadId, "error");
++      this.errors.set(threadId, failureReason ?? "Cloud run failed.");
++    } else if (state.live === true || isActiveThreadState(stateName)) {
+       this.statusOverrides.set(threadId, "running");
++      this.errors.delete(threadId);
+     } else if (state.live === false || (stateName && !isActiveThreadState(stateName))) {
+       this.statusOverrides.set(threadId, "idle");
++      this.errors.delete(threadId);
+       if (!hasIdleKeys(state) && !hasIdleKeys(nestedThread)) {
+         const current = this.idles.get(threadId) ?? defaultIdle();
+         this.idles.set(threadId, { ...current, idle: true });
+@@ -853,7 +860,9 @@
+     const timeline = this.timelineFor(threadId);
+     const row = appendAcpPiece(timeline, piece, new Date().toISOString());
+     this.emitTimelineRow(threadId, row);
+-    this.statusOverrides.set(threadId, "running");
++    if (this.statusOverrides.get(threadId) !== "error") {
++      this.statusOverrides.set(threadId, "running");
++    }
+     const currentIdle = this.idles.get(threadId);
+     if (currentIdle?.idle) {
+       this.idles.set(threadId, { ...currentIdle, idle: false });
+@@ -864,7 +873,9 @@
+   private handleEndFrame(threadId: string, handle: StreamHandle): void {
+     const previous = this.agentStatus(threadId);
+     handle.ended = true;
+-    this.statusOverrides.set(threadId, "idle");
++    if (previous !== "error") {
++      this.statusOverrides.set(threadId, "idle");
++    }
+     const current = this.idles.get(threadId) ?? defaultIdle();
+     this.idles.set(threadId, { ...current, idle: true });
+     if (previous === "running") {
+@@ -902,7 +913,9 @@
+           idleWindowSeconds: parsed.idleWindowSeconds ?? current.idleWindowSeconds,
+           stopsAt: parsed.stopsAt ?? current.stopsAt,
+         });
+-        if (!parsed.idle) this.statusOverrides.set(threadId, "running");
++        if (!parsed.idle && this.statusOverrides.get(threadId) !== "error") {
++          this.statusOverrides.set(threadId, "running");
++        }
+         this.broadcastAgent(threadId);
+       }
+     } catch {

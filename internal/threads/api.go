@@ -22,6 +22,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -334,22 +335,63 @@ func (c *Client) allowedWithRunToken(method, path string) bool {
 	return false
 }
 
-func threadRequestRetryable(method, path string) bool {
-	// A read can always be repeated. Creating a thread is repeated too: a
-	// 5xx from the account API means the row was not committed, and the
-	// next call creates it instead of losing the thread for the session.
-	return method == http.MethodGet || (method == http.MethodPost && path == threadsRoute)
+// readMaxAttempts bounds retries for idempotent thread reads. Writes are
+// sent once so a stale sequence or duplicate prompt is never created by a
+// blind retry; the caller gets the plain error and decides.
+const readMaxAttempts = 5
+
+// Variables so tests can shrink the delays.
+var (
+	retryBaseDelay = time.Second
+	retryMaxDelay  = 30 * time.Second
+)
+
+func retryableStatus(status int) bool {
+	return status == http.StatusRequestTimeout || status == http.StatusTooEarly ||
+		status == http.StatusTooManyRequests || (status >= 500 && status <= 599)
 }
 
-func sleepBeforeRetry(ctx context.Context, attempt int) bool {
-	delay := time.Duration(attempt) * 150 * time.Millisecond
-	t := time.NewTimer(delay)
+func nextRetryDelay(d time.Duration) time.Duration {
+	d *= 2
+	if d > retryMaxDelay {
+		return retryMaxDelay
+	}
+	return d
+}
+
+func retryAfter(value string) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil && seconds > 0 {
+		d := time.Duration(seconds) * time.Second
+		if d > retryMaxDelay {
+			return retryMaxDelay
+		}
+		return d
+	}
+	if when, err := http.ParseTime(value); err == nil {
+		d := time.Until(when)
+		if d <= 0 {
+			return 0
+		}
+		if d > retryMaxDelay {
+			return retryMaxDelay
+		}
+		return d
+	}
+	return 0
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
-	case <-ctx.Done():
-		return false
 	case <-t.C:
 		return true
+	case <-ctx.Done():
+		return false
 	}
 }
 
@@ -357,29 +399,33 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	if !c.allowedWithRunToken(method, path) {
 		return nil, 0, fmt.Errorf("A cloud run token is only valid for its own thread's events and runs, not %s %s", method, path)
 	}
-	var payloadData []byte
+	var encoded []byte
 	if payload != nil {
 		data, err := json.Marshal(payload)
 		if err != nil {
 			return nil, 0, fmt.Errorf("Failed to encode the thread request: %w", err)
 		}
-		payloadData = data
+		encoded = data
 	}
 	target := c.baseURL + path
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
-	retryable := threadRequestRetryable(method, path)
+	attempts := 1
+	if method == http.MethodGet {
+		attempts = readMaxAttempts
+	}
+	delay := retryBaseDelay
 	for attempt := 1; ; attempt++ {
 		var body io.Reader
-		if payloadData != nil {
-			body = bytes.NewReader(payloadData)
+		if encoded != nil {
+			body = bytes.NewReader(encoded)
 		}
 		req, err := http.NewRequestWithContext(ctx, method, target, body)
 		if err != nil {
 			return nil, 0, fmt.Errorf("Failed to build the thread request: %w", err)
 		}
-		if payloadData != nil {
+		if payload != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		if c.sessionID != "" {
@@ -398,23 +444,47 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 
 		resp, err := c.http.Do(req)
 		if err != nil {
-			if retryable && attempt < 3 && ctx.Err() == nil && sleepBeforeRetry(ctx, attempt) {
-				continue
+			if ctx.Err() != nil {
+				return nil, 0, ctx.Err()
 			}
-			return nil, 0, fmt.Errorf("Thread request failed: %w", err)
-		}
-		data, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-		_ = resp.Body.Close()
-		if readErr != nil {
-			if retryable && attempt < 3 && ctx.Err() == nil && sleepBeforeRetry(ctx, attempt) {
-				continue
+			if attempt >= attempts {
+				return nil, 0, fmt.Errorf("Thread request failed after %d attempts: %w", attempt, err)
 			}
-			return nil, resp.StatusCode, fmt.Errorf("Failed to read the thread response: %w", readErr)
-		}
-		if retryable && attempt < 3 && (resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests) && sleepBeforeRetry(ctx, attempt) {
+			if !sleepCtx(ctx, delay) {
+				return nil, 0, ctx.Err()
+			}
+			delay = nextRetryDelay(delay)
 			continue
 		}
-		return data, resp.StatusCode, nil
+		data, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+		status := resp.StatusCode
+		header := resp.Header.Clone()
+		_ = resp.Body.Close()
+		if readErr != nil {
+			if ctx.Err() != nil {
+				return nil, status, ctx.Err()
+			}
+			if attempt >= attempts {
+				return nil, status, fmt.Errorf("Failed to read the thread response after %d attempts: %w", attempt, readErr)
+			}
+			if !sleepCtx(ctx, delay) {
+				return nil, status, ctx.Err()
+			}
+			delay = nextRetryDelay(delay)
+			continue
+		}
+		if retryableStatus(status) && attempt < attempts {
+			wait := delay
+			if after := retryAfter(header.Get("Retry-After")); after > wait {
+				wait = after
+			}
+			if !sleepCtx(ctx, wait) {
+				return data, status, ctx.Err()
+			}
+			delay = nextRetryDelay(delay)
+			continue
+		}
+		return data, status, nil
 	}
 }
 
