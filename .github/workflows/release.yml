@@ -213,9 +213,10 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/paseo/packages/desktop/release"
           test -f latest-mac.yml
-          # Keep latest-mac.yml, which the macOS updater requests by default,
-          # and also keep a per-arch copy. Both point to this job's archive.
-          cp latest-mac.yml "latest-mac-${{ matrix.arch }}.yml"
+          # Upload only this job's per-arch manifest. The release job builds the
+          # shared latest-mac.yml from both per-arch manifests, so the two jobs
+          # never overwrite each other when artifacts merge.
+          mv latest-mac.yml "latest-mac-${{ matrix.arch }}.yml"
       - name: Export Star web
         if: matrix.platform == 'linux'
         shell: bash
@@ -271,6 +272,16 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: tar -C web-dist -czf "dist/star-web-${VERSION}.tar.gz" .
+      # The macOS jobs upload one manifest per architecture. electron-updater
+      # requests latest-mac.yml by name, then picks the arm64 or x64 file from
+      # its files list, so publish one merged manifest built from both.
+      - name: Build merged latest-mac.yml
+        run: |
+          python3 scripts/merge_mac_manifests.py \
+            --arm64 dist/latest-mac-arm64.yml \
+            --x64 dist/latest-mac-x64.yml \
+            --archives dist \
+            --out dist/latest-mac.yml
       - name: Tag and publish release
         env:
           GH_TOKEN: ${{ github.token }}
