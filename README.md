@@ -15,7 +15,15 @@ The launcher prints a gold breathing-star splash on the alt screen, hands the te
 
 ## Updating
 
-Every `star` launch checks for a newer release and, when there is one, installs `star-core` before starting it. The install goes into a versioned directory under `bin/` and only then moves the `current` pointer, so a session that is already running keeps the binary it started from and the next launch uses the new one. The same startup pass also brings the Paseo desktop app to its latest release, so the terminal agent and the desktop app do not drift apart. Each result is one line on the terminal: what was installed, or what failed and why.
+Every `star` launch checks for a newer release and, when there is one, installs `star-core` before starting it. The install goes into a versioned directory under `bin/` and only then moves the `current` pointer, so a session that is already running keeps the binary it started from and the next launch uses the new one. The same startup pass also brings Star Desktop to its latest release, so the terminal agent and the desktop app do not drift apart. Each result is one line on the terminal: what was installed, or what failed and why.
+
+If Star Desktop does not install or update on its own, finish it by hand in one step:
+
+```sh
+star desktop --install
+```
+
+It installs or updates Star Desktop from the latest release and prints one line with the result. `STAR_DESKTOP_INSTALLER=/path/to/installer star desktop --install` installs a local installer file instead.
 
 The launcher does not replace itself. When a release includes launcher changes (the splash handoff is one), download `star` / `star.exe` from the release archive and replace the current launcher with it.
 
@@ -49,10 +57,15 @@ The desktop app starts its background service with `stard`. Deep links use the
 
 The installed app is called Star Desktop everywhere a user can see it: the
 Start Menu entry, the window title, the apps list, the uninstall entry, the
-publisher and the shortcut icon. Existing releases publish `star` and
-`star-core` only, so no Star Desktop installer can be downloaded yet; to remove
-an old install and install Star Desktop today, follow
-[docs/star-desktop-clean-install.md](docs/star-desktop-clean-install.md).
+publisher and the shortcut icon. Releases up to `v0.1.254` publish `star` and
+`star-core` only, so no Star Desktop installer could be downloaded yet. The
+release workflow now builds Star Desktop installers for Windows
+(`Star-Desktop-Setup-<version>-x64.exe`), macOS (`Star-Desktop-<version>-x64.dmg`
+and `-arm64.dmg`), and Linux (`Star-Desktop-x86_64.AppImage`), plus the update
+manifests the app reads. Those assets first appear in the release after this
+workflow change. If auto-install still fails, run `star desktop --install`; see
+[docs/star-desktop-clean-install.md](docs/star-desktop-clean-install.md) for the
+Windows steps.
 
 See [clients/star-desktop](clients/star-desktop/README.md) for the entry and
 what both clients read, and [demo/star-desktop](demo/star-desktop/README.md)
@@ -62,7 +75,7 @@ for the web UI on its own. The branding work is described in
 
 ## Releases
 
-Releases are triggered by pushes to `main` (and `workflow_dispatch`). Each release publishes `star` / `star.exe` (launcher) and `star-core` / `star-core.exe` (Go core) for Windows, Linux (amd64/arm64), and macOS (amd64/arm64), plus checksums.
+Releases are triggered by pushes to `main` (and `workflow_dispatch`). Each release publishes `star` / `star.exe` (launcher) and `star-core` / `star-core.exe` (Go core) for Windows, Linux (amd64/arm64), and macOS (amd64/arm64), plus checksums. The workflow also builds Star Desktop installers and their update manifests (`latest*.yml`) for Windows, macOS and Linux.
 
 Each release has a companion news entry in the [Chronicle](news/). If you want the short version of what changed and why, start there.
 

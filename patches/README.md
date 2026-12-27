@@ -50,6 +50,8 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0022-unify-thread-list-daemon.patch` | One account thread list for Star Desktop and the web app: the daemon owns the GenlabsAPI call (`threads` action), both clients read fixed sections (`Your threads`, `Shared with you`, `Team threads`) in one order with shared state words, and the Desktop-only IPC bridge is removed |
 | `0023-session-search.patch` | History search also matches Star's message text: the desktop main process runs `star session search <words> --all --json`, and hits show the time, the session title and one line around the match; a hit the app already imported opens that thread, any other hit opens `star session show --json` read-only |
 | `0024-watchtower-screen.patch` | Watchtower screen in Star Desktop: a sidebar row and canvas of live session cards by state (light and dark), a waiting question on the card with inline answer on expand, pan beyond one screen, and opening a session in the normal chat view; the daemon relays `star watchtower --json --watch` and attaches local agent ids |
+| `0028-desktop-executable-names.patch` | Packaged-app smoke helper uses the Star Desktop executable name and the `star-desktop.desktop` Linux identity, so the release build does not fail in afterPack |
+| `0029-unsigned-release-build.patch` | macOS release builds skip signing and notarization, so the release workflow needs no signing secrets |
 
 
 ## Kept on purpose
@@ -69,7 +71,6 @@ Still needed before a release:
 - Icon binaries (`icon.icns`, `icon.ico`, the PNGs): regenerate with
   `node assets/brand/build-app-icons.mjs`. The desktop build script runs it.
 - The placeholder star mark: our designers must approve or replace it.
-- A release CI job for the Electron app in `GenLabsAI/star`.
 - A cloud host transport: `star cloud session` holds a real cloud session, but
   the app cannot attach a session as a host until the account API returns a host
   endpoint or Star runs a daemon in the cloud.

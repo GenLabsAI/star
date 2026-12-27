@@ -71,28 +71,29 @@ star
 ```
 
 `star` removes the old app on its own too, and writes a `Star Desktop.lnk`
-entry. It will say one line telling you what it did, or why it could not:
+entry. It will say one line telling you what it did, or why it could not. If
+the background install fails, finish it by hand in one step:
+
+```powershell
+star desktop --install
+```
+
+It installs or updates Star Desktop from the latest release and prints one
+line with the result. Read `%USERPROFILE%\bin\desktop.log` for the details.
+If the release has no Star Desktop installer yet, the command says:
 
 ```text
   Star Desktop setup failed: the latest Star release has no Star Desktop installer yet, so Star Desktop cannot be installed
 ```
 
-Read `%USERPROFILE%\bin\desktop.log` for the same details.
+## Windows installer status
 
-## No Windows installer is published yet
-
-There is no signed Windows installer for Star Desktop yet. The releases publish
-`star-windows-amd64.zip`, which holds `star.exe` and `star-core.exe` only. So
-`star` currently cannot fetch Star Desktop; it can only install an installer
-you already have.
-
-What is missing before a normal download exists:
-
-1. A release job that builds the patched Electron app on Windows and uploads
-   `Star-Desktop-Setup-<version>-x64.exe`. The app is the pinned upstream tree
-   plus `patches/`, so that job clones upstream, applies the patches and runs
-   `npm run build`.
-2. Code signing for that installer and the app. Today the build is unsigned.
+Releases up to `v0.1.254` publish `star-windows-amd64.zip`, which holds
+`star.exe` and `star-core.exe` only. The release workflow now builds the
+patched Electron app on Windows and uploads `Star-Desktop-Setup-<version>-x64.exe`
+and `latest.yml`, so both the launcher and the app's own updater can install an
+update. Those assets first appear in the release after this workflow change.
+The build is unsigned, so Windows SmartScreen can warn on first run.
 
 ## Use Star Desktop today (build it once)
 
@@ -116,13 +117,13 @@ npm run build
 
 The installer lands in `packages\desktop\release`. Install it through `star`,
 which is the same path a normal download takes — it runs the installer with
-`/S`, records the version, writes the Start Menu entry and opens the app:
+`/S`, records the version and writes the Start Menu entry:
 
 ```powershell
 $setup = Get-ChildItem "$work\packages\desktop\release" -Filter "Star-Desktop-Setup-*.exe" |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
 $env:STAR_DESKTOP_INSTALLER = $setup.FullName
-star
+star desktop --install
 ```
 
 Then start it from the Start Menu: the entry says **Star Desktop**, the window

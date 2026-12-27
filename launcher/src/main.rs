@@ -487,6 +487,11 @@ fn main() {
     if let Some(code) = auto_update_command(&args) {
         std::process::exit(code);
     }
+    // Manual desktop install/update is one clear step, answered by the
+    // launcher before the splash could take the screen.
+    if let Some(code) = desktop::manual_command(&args) {
+        std::process::exit(code);
+    }
 
     // Backups from a previous update could not be removed at the time because
     // this binary was still running. Nothing holds them now.

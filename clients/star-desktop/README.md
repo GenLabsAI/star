@@ -80,6 +80,16 @@ launch also replaces an older app with the latest Star Desktop, in step with
 the core update, and prints one line saying what it did or why it could not.
 `star --auto-update off` stops both updates and stays off across restarts.
 
+If the background install fails, finish it by hand in one step:
+
+```sh
+star desktop --install
+```
+
+It installs or updates Star Desktop from the latest release, ignores
+`--auto-update off`, and prints one line with the result. Set
+`STAR_DESKTOP_INSTALLER` to an installer file to install that file instead.
+
 Everything happens in the background on `~/bin/desktop.log`, so the terminal
 stays with the Star TUI.
 
@@ -88,9 +98,10 @@ stays with the Star TUI.
 - A **Star install on disk**. The provider entry names the launcher by its
   absolute path, so it does not have to be on PATH; the app spawns that path
   directly. Install the launcher wherever you like and run it once.
-- The Star Desktop installer. Today the releases do not publish one, so a
-  clean install on Windows is described in
-  [docs/star-desktop-clean-install.md](../../docs/star-desktop-clean-install.md).
+- The Star Desktop installer. Releases up to `v0.1.254` do not publish one;
+  the release workflow now builds it, so the next release includes it. If
+  auto-install fails, run `star desktop --install`. The clean Windows steps are
+  in [docs/star-desktop-clean-install.md](../../docs/star-desktop-clean-install.md).
 
 ## Run the web UI by hand
 
@@ -116,10 +127,10 @@ without one, prompts come back with "agent is not configured".
 
 ## Releases
 
-Nothing here is built by this repo's pipeline yet: the releases publish `star`
-and `star-core` only. Star Desktop is built from the pinned upstream tree plus
-`patches/`. A Windows installer for it is what is still missing before `star`
-can fetch the app on its own; see
+The release workflow builds Star Desktop from the pinned upstream tree plus
+`patches/` and publishes its installers and update manifests next to `star`
+and `star-core`. The build is unsigned. If `star` cannot fetch the app on its
+own, run `star desktop --install`; see
 [docs/star-desktop-clean-install.md](../../docs/star-desktop-clean-install.md).
 
 ## Troubleshooting
@@ -132,6 +143,7 @@ can fetch the app on its own; see
 - **`star desktop` says the config is not valid JSON.** The app's config is
   shared state, so the command refuses to rewrite a file it cannot read.
   Fix or move the file, then run it again.
-- **The desktop app never appears.** Check `~/bin/desktop.log`. If it says the
-  latest release has no Star Desktop installer, that is true today: no
-  installer is published yet.
+- **The desktop app never appears.** Run `star desktop --install` to finish
+  the install by hand in one step. Check `~/bin/desktop.log` for the details;
+  if the release at that moment has no Star Desktop installer, the command says
+  so.

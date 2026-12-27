@@ -143,6 +143,43 @@ enum Change {
     Updated(String),
 }
 
+/// The manual command that finishes a failed auto-install or update.
+pub const MANUAL_COMMAND: &str = "star desktop --install";
+
+/// Did the arguments ask for a manual desktop install or update?
+///
+/// `star desktop --install` and `star desktop --update` (or the words
+/// `install` / `update` without dashes) do the same one-step install.
+pub fn is_manual_command(args: &[String]) -> bool {
+    matches!(
+        args,
+        [first, second, ..]
+            if first == "desktop"
+                && matches!(second.as_str(), "--install" | "install" | "--update" | "update")
+    )
+}
+
+/// `star desktop --install`: install or update Star Desktop by hand, print
+/// one plain line, and exit before the splash or the core starts.
+///
+/// Returns the exit code when the arguments ask for it.
+pub fn manual_command(args: &[String]) -> Option<i32> {
+    if !is_manual_command(args) {
+        return None;
+    }
+    match manual_install() {
+        Ok(message) => {
+            println!("  {message}");
+            Some(0)
+        }
+        Err(error) => {
+            eprintln!("  Star Desktop setup failed: {error}");
+            eprintln!("  See {} for details.", log_file().display());
+            Some(1)
+        }
+    }
+}
+
 /// What to do about the desktop app on this start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
@@ -228,10 +265,105 @@ pub fn ensure_desktop_async() {
             }
             Ok(None) => {}
             Err(error) => {
-                report(&install_dir, format!("Star Desktop setup failed: {error}"));
+                report(
+                    &install_dir,
+                    format!(
+                        "Star Desktop setup failed: {error}. Run `{MANUAL_COMMAND}` to try again by hand."
+                    ),
+                );
             }
         }
     });
+}
+
+/// Install or update Star Desktop in one step, by hand.
+///
+/// Runs the same checks and installer as the startup path, but ignores
+/// `--auto-update off`: the user asked for this explicitly. It never opens
+/// the app, so the caller can print the result and exit.
+pub fn manual_install() -> Result<String, String> {
+    let install_dir = update::install_dir();
+    ensure_star_provider_logged(&install_dir);
+    remove_legacy_install(&install_dir)?;
+    remove_legacy_leftovers(&install_dir);
+
+    let present = install_present(&install_dir);
+    let Some(asset) = latest_desktop_asset(&install_dir)? else {
+        return Err(format!(
+            "the latest Star release has no Star Desktop installer yet, so {APP_NAME} cannot be installed"
+        ));
+    };
+    let installed = marker_version(&install_dir);
+    let action = manual_step(
+        present,
+        installed.as_deref(),
+        matches!(asset.source, AssetSource::Local(_)),
+        &asset.tag,
+    );
+    if action == Step::Leave {
+        #[cfg(target_os = "windows")]
+        ensure_windows_shortcut()?;
+        let message = format!("Star Desktop is already up to date ({}).", asset.tag);
+        log_line(&install_dir, &message);
+        return Ok(message);
+    }
+
+    install_desktop_asset(&install_dir, &asset)?;
+    let message = match action {
+        Step::Install => format!(
+            "Star Desktop installed ({}). Open it from the Start Menu.",
+            asset.tag
+        ),
+        _ => format!("Star Desktop updated to {}.", asset.tag),
+    };
+    log_line(&install_dir, &message);
+    Ok(message)
+}
+
+/// Decide what a manual install does.
+///
+/// A local installer file is an explicit choice to install that file again,
+/// even when its marker tag matches. A release asset behaves like startup:
+/// install when missing, update when older, leave alone when current.
+fn manual_step(present: bool, installed: Option<&str>, local: bool, tag: &str) -> Step {
+    if local && present {
+        Step::Update
+    } else {
+        step(present, installed, tag)
+    }
+}
+
+/// Wire Star into the app config, logging a failure instead of stopping the
+/// setup.
+fn ensure_star_provider_logged(install_dir: &Path) {
+    if let Err(error) = ensure_star_provider(install_dir) {
+        log_line(install_dir, &format!("star desktop: {error}"));
+    }
+}
+
+/// Download and run one picked installer, then record the version and repair
+/// the Start Menu entry. Shared by the startup path and the manual command.
+fn install_desktop_asset(install_dir: &Path, asset: &DesktopAsset) -> Result<(), String> {
+    log_line(
+        install_dir,
+        &format!("setting up Star Desktop {}", asset.tag),
+    );
+    // Held across the install so an exit mid-install is reported rather than
+    // passed off as "nothing to do".
+    let _installing = Installing::begin();
+    install_asset(install_dir, &asset.name, &asset.bytes()?)?;
+    write_marker(install_dir, &asset.tag)?;
+    remove_legacy_leftovers(install_dir);
+    log_line(install_dir, &format!("Star Desktop {} is ready", asset.tag));
+    if legacy_desktop_present() {
+        log_line(
+            install_dir,
+            "an old desktop app is still installed beside Star Desktop",
+        );
+    }
+    #[cfg(target_os = "windows")]
+    ensure_windows_shortcut()?;
+    Ok(())
 }
 
 /// Append one line to the silent setup log. Best effort: a log that cannot be
@@ -260,9 +392,7 @@ fn ensure_desktop(install_dir: &Path) -> Result<Option<Change>, String> {
     // install that fails must never leave a working desktop app without Star.
     // Its own failure is logged rather than returned, so it cannot hold up the
     // install either.
-    if let Err(error) = ensure_star_provider(install_dir) {
-        log_line(install_dir, &format!("star desktop: {error}"));
-    }
+    ensure_star_provider_logged(install_dir);
 
     // One app, one shortcut: remove the app installed before the white-label
     // first, and before any network work. While this ran after the release
@@ -308,25 +438,7 @@ fn ensure_desktop(install_dir: &Path) -> Result<Option<Change>, String> {
         return Ok(None);
     }
 
-    log_line(
-        install_dir,
-        &format!("setting up Star Desktop {}", asset.tag),
-    );
-    // Held across the install so an exit mid-install is reported rather than
-    // passed off as "nothing to do".
-    let _installing = Installing::begin();
-    install_asset(install_dir, &asset.name, &asset.bytes()?)?;
-    write_marker(install_dir, &asset.tag)?;
-    remove_legacy_leftovers(install_dir);
-    log_line(install_dir, &format!("Star Desktop {} is ready", asset.tag));
-    if legacy_desktop_present() {
-        log_line(
-            install_dir,
-            "an old desktop app is still installed beside Star Desktop",
-        );
-    }
-    #[cfg(target_os = "windows")]
-    ensure_windows_shortcut()?;
+    install_desktop_asset(install_dir, &asset)?;
 
     match action {
         Step::Install => {
@@ -1557,6 +1669,35 @@ mod tests {
         // The folder-shaped link this launcher used to write is a duplicate.
         assert!(stale.contains(&programs.join("Star Desktop").join("Star Desktop.lnk")));
         assert!(!stale.contains(&start_menu_link_in(base)));
+    }
+
+    /// `star desktop --install` is the one-step manual fallback, and it must
+    /// not swallow the plain `star desktop` wiring command.
+    #[test]
+    fn manual_command_matches_install_and_update_only() {
+        let args = |list: &[&str]| list.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+        assert!(is_manual_command(&args(&["desktop", "--install"])));
+        assert!(is_manual_command(&args(&["desktop", "--update"])));
+        assert!(is_manual_command(&args(&["desktop", "install"])));
+        assert!(!is_manual_command(&args(&["desktop"])));
+        assert!(!is_manual_command(&args(&["desktop", "--check"])));
+        assert!(!is_manual_command(&args(&["--version"])));
+    }
+
+    /// Manual install updates an older app, installs a missing one, and leaves
+    /// a current one alone; a local file always reinstalls.
+    #[test]
+    fn manual_step_installs_updates_or_leaves_alone() {
+        assert_eq!(manual_step(false, None, false, "v0.1.255"), Step::Install);
+        assert_eq!(
+            manual_step(true, Some("v0.1.254"), false, "v0.1.255"),
+            Step::Update
+        );
+        assert_eq!(
+            manual_step(true, Some("v0.1.255"), false, "v0.1.255"),
+            Step::Leave
+        );
+        assert_eq!(manual_step(true, Some("local"), true, "local"), Step::Update);
     }
 
     /// The decision that makes a bare `star` install the app.
