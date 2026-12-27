@@ -197,11 +197,13 @@ func localTargets(ctx context.Context, req Request) ([]localTarget, func(), erro
 		conn:    conn,
 		current: true,
 	}}
-	var extra []*sql.DB
+	// Connect hands back the shared, reference-counted handle that the app
+	// itself holds. Close would tear it down under the running UI; Release
+	// drops only this search's reference.
+	dirs := []string{dataDir}
 	cleanup := func() {
-		_ = conn.Close()
-		for _, c := range extra {
-			_ = c.Close()
+		for _, dir := range dirs {
+			_ = db.Release(dir)
 		}
 	}
 	if !req.AllProjects {
@@ -226,7 +228,7 @@ func localTargets(ctx context.Context, req Request) ([]localTarget, func(), erro
 		if err != nil {
 			continue
 		}
-		extra = append(extra, other)
+		dirs = append(dirs, project.DataDir)
 		targets = append(targets, localTarget{
 			label: projectName(project.Path),
 			dir:   project.Path,

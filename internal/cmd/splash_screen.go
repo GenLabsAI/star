@@ -151,11 +151,13 @@ func isAltScreenPrefix(data []byte) bool {
 }
 
 // rendererOutput is where the renderer writes. When the launcher owns the
-// alternate screen it is wrapped so the redundant mode changes are dropped;
-// a direct launch keeps stdout, and its own screen behaviour, unchanged.
+// alternate screen the redundant mode changes are dropped; a direct launch
+// keeps stdout and its own screen behaviour. Both paths rewrite bare line
+// feeds to cursor-down moves so a terminal or ConPTY that maps LF to CRLF
+// cannot shift the cursor into column 0.
 func rendererOutput(h *launcherHandshake) io.Writer {
 	if h == nil || !h.ownsScreen() {
-		return os.Stdout
+		return &newlineSafeWriter{out: os.Stdout}
 	}
-	return &launcherScreenWriter{out: os.Stdout}
+	return &newlineSafeWriter{out: &launcherScreenWriter{out: os.Stdout}}
 }

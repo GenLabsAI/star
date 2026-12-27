@@ -437,7 +437,7 @@ func (a *Arguments) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		cur = nil
 	}
 
-	DrawCenterCursor(scr, area, dialog, cur)
+	DrawCenterCursor(scr, area, dialog, cur, s.Background)
 	return cur
 }
 

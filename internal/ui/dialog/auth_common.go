@@ -2,6 +2,7 @@ package dialog
 
 import (
 	"image"
+	"image/color"
 	"slices"
 	"strings"
 
@@ -281,12 +282,12 @@ func offsetByFrame(style lipgloss.Style, cur *tea.Cursor) *tea.Cursor {
 // authDraw places a rendered sign-in dialog: bottom left during
 // onboarding, centered otherwise. cur, relative to the view, is moved
 // with it.
-func authDraw(scr uv.Screen, area uv.Rectangle, view string, cur *tea.Cursor, onboarding bool) {
+func authDraw(scr uv.Screen, area uv.Rectangle, view string, cur *tea.Cursor, onboarding bool, bg color.Color) {
 	if onboarding {
 		DrawOnboardingCursor(scr, area, view, cur)
 		return
 	}
-	DrawCenterCursor(scr, area, view, cur)
+	DrawCenterCursor(scr, area, view, cur, bg)
 }
 
 // authEscKey is esc in a sign-in dialog: it cancels while a sign-in is

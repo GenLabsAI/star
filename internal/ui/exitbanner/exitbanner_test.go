@@ -128,7 +128,7 @@ func TestRenderFlattensNewlinesInTitles(t *testing.T) {
 func TestRenderFitsTheGivenWidth(t *testing.T) {
 	t.Parallel()
 
-	for _, width := range []int{40, 80, 200} {
+	for _, width := range []int{16, 18, 20, 24, 40, 80, 200} {
 		for _, banner := range []config.ExitBanner{config.ExitBannerCompact, config.ExitBannerDefault} {
 			got := Render(&testStyles, banner, testSession(), width)
 			for _, line := range strings.Split(got, "\n") {
@@ -136,6 +136,23 @@ func TestRenderFitsTheGivenWidth(t *testing.T) {
 					"%s banner overflows width %d: %q", banner, width, line)
 			}
 		}
+	}
+}
+
+// TestRenderKeepsTheWordmarkWholeAtNarrowWidths guards the exit banner against
+// wrapping the 18-cell wordmark: at narrow widths each box-drawing row split
+// and its last character landed on the next line at column 0.
+func TestRenderKeepsTheWordmarkWholeAtNarrowWidths(t *testing.T) {
+	t.Parallel()
+
+	const firstRow = "╭──╮╶─┬─╴╭──╮ ╭──╮"
+	for width := 18; width <= 24; width++ {
+		got := Render(&testStyles, config.ExitBannerDefault, nil, width)
+		for _, line := range strings.Split(got, "\n") {
+			require.LessOrEqual(t, ansi.StringWidth(line), width,
+				"banner overflows width %d: %q", width, line)
+		}
+		require.Contains(t, ansi.Strip(got), firstRow, "wordmark must stay on one row at width %d", width)
 	}
 }
 

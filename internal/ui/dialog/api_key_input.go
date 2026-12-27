@@ -158,7 +158,7 @@ func (m *APIKeyInput) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	)
 	help := renderDialogHelp(t, &m.help, m, contentWidth)
 	view, cur := authFrame(t, width, area.Dy(), m.dialogTitle(), parts, help, m.isOnboarding)
-	authDraw(scr, area, view, cur, m.isOnboarding)
+	authDraw(scr, area, view, cur, m.isOnboarding, t.Background)
 	return cur
 }
 

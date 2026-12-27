@@ -216,7 +216,7 @@ func (d *Teams) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	rc.AddPart(t.Dialog.List.Render(body.String()))
 	rc.Help = renderDialogHelp(t, &d.help, d, innerWidth)
 	view := rc.Render()
-	DrawCenter(scr, area, view)
+	DrawCenter(scr, area, view, t.Background)
 	return nil
 }
 
@@ -375,7 +375,7 @@ func (d *TeamThreads) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	rc.AddPart(t.Dialog.List.Render(body.String()))
 	rc.Help = renderDialogHelp(t, &d.help, d, innerWidth)
 	view := rc.Render()
-	DrawCenter(scr, area, view)
+	DrawCenter(scr, area, view, t.Background)
 	return nil
 }
 
@@ -462,7 +462,7 @@ func (d *TeamInvite) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	rc.AddPart(t.Dialog.List.Render(body))
 	rc.Help = renderDialogHelp(t, &d.help, d, innerWidth)
 	view := rc.Render()
-	DrawCenter(scr, area, view)
+	DrawCenter(scr, area, view, t.Background)
 	return nil
 }
 

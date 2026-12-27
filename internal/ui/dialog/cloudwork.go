@@ -128,7 +128,7 @@ func (c *CloudWork) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	rc.AddPart(t.Dialog.List.Render(body.String()))
 	rc.Help = renderDialogHelp(t, &c.help, c, innerWidth)
 	view := rc.Render()
-	DrawCenter(scr, area, view)
+	DrawCenter(scr, area, view, t.Background)
 	return nil
 }
 

@@ -129,7 +129,7 @@ func (m *Pinentry) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		// under the title; the layout places the input and its margin.
 		cur.Y += above - t.Dialog.InputPrompt.GetMarginTop()
 	}
-	DrawCenterCursor(scr, area, view, cur)
+	DrawCenterCursor(scr, area, view, cur, t.Background)
 	return cur
 }
 

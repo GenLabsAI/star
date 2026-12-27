@@ -191,7 +191,7 @@ func (c *CloudThread) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	rc.Help = renderDialogHelp(t, &c.help, c, innerWidth)
 	view := rc.Render()
-	DrawCenterCursor(scr, area, view, nil)
+	DrawCenterCursor(scr, area, view, nil, t.Background)
 	return nil
 }
 

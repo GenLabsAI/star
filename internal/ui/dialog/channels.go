@@ -248,7 +248,7 @@ func (d *Channels) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	f.addList(d.list, len(d.list.FilteredItems()) == 0, msg, nil)
 	view := f.Render()
 	cur := d.Cursor()
-	DrawCenterCursor(scr, area, view, cur)
+	DrawCenterCursor(scr, area, view, cur, d.com.Styles.Background)
 	return cur
 }
 

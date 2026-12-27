@@ -184,7 +184,7 @@ func (m *Memory) HandleMsg(msg tea.Msg) Action {
 func (m *Memory) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := m.com.Styles
 	m.width = memoryDialogWidth(area.Dx(), t.Dialog.View.GetHorizontalFrameSize())
-	DrawCenter(scr, area, m.dialogContent())
+	DrawCenter(scr, area, m.dialogContent(), t.Background)
 	return nil
 }
 
