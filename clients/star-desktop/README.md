@@ -81,6 +81,16 @@ launch also replaces an older app with the latest Star Desktop, in step with
 the core update, and prints one line saying what it did or why it could not.
 `star --auto-update off` stops both updates and stays off across restarts.
 
+If the background install fails, finish it by hand in one step:
+
+```sh
+star desktop --install
+```
+
+It installs or updates Star Desktop from the latest release, ignores
+`--auto-update off`, and prints one line with the result. Set
+`STAR_DESKTOP_INSTALLER` to an installer file to install that file instead.
+
 Everything happens in the background on `~/bin/desktop.log`, so the terminal
 stays with the Star TUI.
 
@@ -91,8 +101,8 @@ stays with the Star TUI.
   directly. Install the launcher wherever you like and run it once.
 - The Star Desktop installer. Releases up to `v0.1.253` do not publish one;
   the release workflow now builds installers for Windows, macOS and Linux,
-  and they first appear in the next release. Until then, a clean install on
-  Windows is described in
+  and they first appear in the next release. If auto-install fails, run
+  `star desktop --install`. A clean install on Windows is described in
   [docs/star-desktop-clean-install.md](../../docs/star-desktop-clean-install.md).
 
 ## Run the web UI by hand
@@ -123,8 +133,9 @@ Star Desktop is built from the pinned upstream tree plus `patches/`. The
 release workflow builds it on Windows, macOS and Linux and publishes
 `Star-Desktop-Setup-<version>-x64.exe`, `Star-Desktop-<version>-x64.dmg`,
 `Star-Desktop-<version>-arm64.dmg`, and `Star-Desktop-x86_64.AppImage` (plus
-`.deb`, `.rpm`, `.tar.gz` and the update metadata). Releases up to `v0.1.253`
-predate this job; those assets first appear in the next release. See
+`.deb`, `.rpm`, `.tar.gz` and the update manifests `latest*.yml`). Releases up
+to `v0.1.253` predate this job; those assets first appear in the next release.
+If `star` cannot fetch the app on its own, run `star desktop --install`. See
 [docs/star-desktop-clean-install.md](../../docs/star-desktop-clean-install.md).
 
 ## Troubleshooting
@@ -137,6 +148,8 @@ predate this job; those assets first appear in the next release. See
 - **`star desktop` says the config is not valid JSON.** The app's config is
   shared state, so the command refuses to rewrite a file it cannot read.
   Fix or move the file, then run it again.
-- **The desktop app never appears.** Check `~/bin/desktop.log`. If it says the
+- **The desktop app never appears.** Check `~/bin/desktop.log`. Run
+  `star desktop --install` to finish the install by hand in one step. If the
   latest release has no Star Desktop installer, that release predates the
-  desktop build job; the next release includes the installers.
+  desktop build job and the command says so; the next release includes the
+  installers.

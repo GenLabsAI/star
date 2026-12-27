@@ -68,24 +68,35 @@ powershell -ExecutionPolicy Bypass -File "$env:TEMP\star-install.ps1"
 Open a **new** terminal so it picks up the PATH entry, then run `star`.
 
 `star` removes the old app on its own too, and writes a `Star Desktop.lnk`
-entry. It will say one line telling you what it did, or why it could not:
+entry. It will say one line telling you what it did, or why it could not. If
+the background install fails, finish it by hand in one step:
+
+```powershell
+star desktop --install
+```
+
+It installs or updates Star Desktop from the latest release and prints one
+line with the result. Read `%USERPROFILE%\bin\desktop.log` for the details.
+If the release has no Star Desktop installer yet, the command says:
 
 ```text
   Star Desktop setup failed: the latest Star release has no Star Desktop installer yet, so Star Desktop cannot be installed
 ```
 
-Read `%USERPROFILE%\bin\desktop.log` for the same details.
+## Windows installer status
 
 ## Windows installer status
 
 Releases up to `v0.1.253` publish `star-windows-amd64.zip`, which holds
 `star.exe` and `star-core.exe` only. The release workflow now builds the
-patched Electron app on Windows and uploads `Star-Desktop-Setup-<version>-x64.exe`.
-That asset first appears in the release after this workflow change. The build
-is unsigned by decision, so Windows SmartScreen can warn on first run.
+patched Electron app on Windows and uploads `Star-Desktop-Setup-<version>-x64.exe`
+and `latest.yml`, so both the launcher and the app's own updater can install an
+update. That asset first appears in the release after this workflow change.
+The build is unsigned by decision, so Windows SmartScreen can warn on first run.
 
 If the release has no Star Desktop installer, `star` reports that the latest
-release has no installer and keeps any app already installed.
+release has no installer and keeps any app already installed. Run
+`star desktop --install` to finish the install by hand in one step.
 
 ## Use Star Desktop today (build it once)
 
@@ -106,13 +117,13 @@ npm run build:desktop -- --publish never --win --x64
 
 The installer lands in `packages\desktop\release`. Install it through `star`,
 which is the same path a normal download takes — it runs the installer with
-`/S`, records the version, writes the Start Menu entry and opens the app:
+`/S`, records the version and writes the Start Menu entry:
 
 ```powershell
 $setup = Get-ChildItem "$work\packages\desktop\release" -Filter "Star-Desktop-Setup-*.exe" |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
 $env:STAR_DESKTOP_INSTALLER = $setup.FullName
-star
+star desktop --install
 ```
 
 Then start it from the Start Menu: the entry says **Star Desktop**, the window
