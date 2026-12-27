@@ -128,7 +128,11 @@ func (m *UI) selectMode(target dialog.Mode) tea.Cmd {
 		switch target {
 		case dialog.ModePlan:
 			return m.setInputMode(uiInputModeCode)
-		case dialog.ModeSysadmin, dialog.ModeYeehaw:
+		case dialog.ModeSysadmin:
+			m.setPermissionMode("")
+			return modeBanner(uiInputModeCode, "")
+		case dialog.ModeYeehaw:
+			m.setYeehawMode(false)
 			m.setPermissionMode("")
 			return modeBanner(uiInputModeCode, "")
 		}
@@ -143,6 +147,22 @@ func (m *UI) selectMode(target dialog.Mode) tea.Cmd {
 	}
 	if target == dialog.ModePlan {
 		return m.setInputMode(uiInputModePlan)
+	}
+	if target == dialog.ModeYeehaw {
+		// Yeehaw needs the editing-side arming, not only a permission mode:
+		// it retires the editor for the horse lane and arms autopilot.
+		arm := m.enterYeehaw()
+		if planning {
+			switchCmd := m.setInputMode(uiInputModeCode)
+			if arm == nil {
+				return switchCmd
+			}
+			return tea.Batch(arm, switchCmd)
+		}
+		if arm == nil {
+			return modeBanner(uiInputModeCode, m.permModeCached())
+		}
+		return tea.Batch(arm, modeBanner(uiInputModeCode, permission.ModeYeehaw))
 	}
 	m.setPermissionMode(modePermission(target))
 	if planning {

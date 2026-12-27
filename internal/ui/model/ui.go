@@ -3541,6 +3541,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 
 	// Command dialog messages.
 	case dialog.ActionSetModeYeehaw:
+		m.dialog.CloseDialog(dialog.CommandsID)
 		if m.yeehawActive {
 			// Toggle off: return to normal coding mode.
 			if cmd := m.setYeehawMode(false); cmd != nil {
@@ -3549,6 +3550,20 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		} else if cmd := m.enterYeehaw(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case dialog.ActionSetModePlan:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		if m.mode == uiInputModePlan {
+			break
+		}
+		if m.modeSwitching {
+			cmds = append(cmds, util.ReportInfo("Switching input mode, one moment..."))
+			break
+		}
+		if m.isAgentBusy() {
+			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before switching input mode..."))
+			break
+		}
+		cmds = append(cmds, m.setInputMode(uiInputModePlan))
 	case dialog.ActionToggleSysadminMode:
 		cmds = append(cmds, m.toggleModeAndReport(permission.ModeSysadmin))
 		m.dialog.CloseDialog(dialog.CommandsID)
@@ -6730,7 +6745,9 @@ func (m *UI) applyModeSwitch(msg modeSwitchedMsg) []tea.Cmd {
 	// orthogonal to the input mode, but the workspace has to agree with the
 	// editor prompt the switch is about to show. Entering plan mode keeps
 	// the permission mode, so a sysadmin coder comes back to sysadmin.
-	if msg.mode == uiInputModeCode {
+	// Yeehaw is session-scoped and already armed by setYeehawMode, so do
+	// not write it workspace-wide here.
+	if msg.mode == uiInputModeCode && msg.perm != permission.ModeYeehaw {
 		m.setPermissionMode(msg.perm)
 	}
 	m.setEditorPrompt(m.permModeCached())
@@ -7363,6 +7380,16 @@ func (m *UI) sendMessageInternal(content string, hidden, queue bool, attachments
 	}
 	if loadCmd != nil {
 		cmds = append(cmds, loadCmd)
+	}
+
+	// Yeehaw picked before any session existed was parked on the workspace
+	// mode so the first prompt could still be typed in the editor. The
+	// session exists now: move the mode onto it and arm the presentation
+	// before the turn starts, so autopilot takes over when it ends.
+	if m.hasSession() && m.permModeCached() == permission.ModeYeehaw && !m.yeehawActive {
+		if cmd := m.setYeehawMode(true); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	}
 
 	// A prompt sent behind a running turn steers it, so it keeps that

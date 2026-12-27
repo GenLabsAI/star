@@ -1,0 +1,45 @@
+
+ │ CREATE_FILE plan proof                                                                                                                 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   Trying to write even though plan mode should block it.                                                                                 de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+   × Write mode-proof.txt                                                                                                                 ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+    ERROR  tool not found: write. Available tools: agent_dispatch, agent_send, agent_status, agent_stop, glob, grep, l…                   ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+   CREATE_FILE finished: tool not found: write. Available tools: agent_dispatch, agent_send, agent_status, agent_stop,                    Mode proof
+   glob, grep, ls, question, sourcegraph, view
+                                                                                                                                          master
+   ◇ Mock via Mock in 0s • 00:55 ──────────────────────────────────────────────────────────────────────────────────────────────────────   /tmp/star-tui-modes-
+                                                                                                                                          proof/plan/ws
+
+                                                                                                                                          ◇ Mock via Mock
+                                                                                                                                            ~0% (1.5K) $0.00
+
+                                                                                                                                          Modified Files ──────────────
+
+                                                                                                                                          None
+
+                                                                                                                                          LSPs ────────────────────────
+
+                                                                                                                                          None
+
+                                                                                                                                          MCPs ────────────────────────
+
+                                                                                                                                          None
+
+                                                                                                                                          Skills ──────────────────────
+
+                                                                                                                                          ● crush-config
+                                                                                                                                          ● crush-hooks
+                                                                                                                                          ● jq
+
+
+
+
+  P  Let's plan
+ :::
+ :::
+
+  ▼ PLAN MODE  Plan with Star before generating any code.                                                                          LOCAL
+

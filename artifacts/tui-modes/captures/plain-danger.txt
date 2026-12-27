@@ -1,0 +1,45 @@
+
+ │ DANGEROUS_ECHO plain proof                                                                                                             ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   Running the blocked command.                                                                                                           de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+   × Ran 1 command · 1 failed (double-click to expand)                                                                                    ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                                          ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+   DANGEROUS_ECHO finished: blocked: curl is a dangerous command. Star blocks a few dangerous commands without asking. Tell               ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   the user: they can switch to sysadmin mode to allow it, add it to the safe list, or use a permission hook, or drop it
+   from the block list with  permissions unblock curl .                                                                                   Mode proof
+
+   ◇ Mock via Mock in 0s • 00:56 ──────────────────────────────────────────────────────────────────────────────────────────────────────   master
+                                                                                                                                          /tmp/star-tui-modes-
+                                                                                                                                          proof/plain-danger/ws
+
+                                                                                                                                          ◇ Mock via Mock
+                                                                                                                                            ~1% (2.3K) $0.00
+
+                                                                                                                                          Modified Files ──────────────
+
+                                                                                                                                          None
+
+                                                                                                                                          LSPs ────────────────────────
+
+                                                                                                                                          None
+
+                                                                                                                                          MCPs ────────────────────────
+
+                                                                                                                                          None
+
+                                                                                                                                          Skills ──────────────────────
+
+                                                                                                                                          ● crush-config
+                                                                                                                                          ● crush-hooks
+                                                                                                                                          ● jq
+
+
+
+
+   > Ready?
+ :::
+ :::
+
+  LOCAL   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar • ctrl+j newline • ctrl+c quit •
+
