@@ -182,7 +182,7 @@ func (ed *ThemeEditor) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 			inputPrefixWidth
 	}
 
-	DrawCenterCursor(scr, area, view, cur)
+	DrawCenterCursor(scr, area, view, cur, t.Background)
 	if cur != nil {
 		// A slot line is cut to the list width, so keep the cursor on
 		// screen even when the input has no room left.

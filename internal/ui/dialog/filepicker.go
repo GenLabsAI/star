@@ -286,7 +286,7 @@ func (f *FilePicker) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	view := rc.Render()
 
-	DrawCenter(scr, area, view)
+	DrawCenter(scr, area, view, t.Background)
 	return nil
 }
 

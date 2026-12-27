@@ -251,6 +251,31 @@ func TestRunCloudErrorKeepsLocalHits(t *testing.T) {
 	require.Len(t, resp.Results, 1, "a cloud failure does not hide the local hit")
 }
 
+// TestRunKeepsTheAppDatabaseOpen guards against search closing the shared,
+// reference-counted handle the running UI still owns. The first search used to
+// call Close on it, so the next search failed with "sql: database is closed".
+func TestRunKeepsTheAppDatabaseOpen(t *testing.T) {
+	dir := t.TempDir()
+	f := newFixtureWithDir(t, dir)
+	now := time.Now()
+	f.session(t, "s1", "Deploy checklist", now)
+	f.say(t, "s1", "m1", message.User, now, text("Run the deploy checklist for staging."))
+
+	req := Request{
+		Query:          "deploy",
+		Opts:           SearchOpts{Limit: 20, Sources: []string{SourceLocal}},
+		CurrentDir:     dir,
+		CurrentDataDir: dir,
+		Now:            now,
+	}
+	for i := range 2 {
+		resp, err := Run(t.Context(), req)
+		require.NoError(t, err, "search %d must work", i+1)
+		require.Len(t, resp.Results, 1, "search %d must find the session", i+1)
+	}
+	require.NoError(t, f.db.PingContext(t.Context()), "the app's database handle must still be open")
+}
+
 // newFixtureWithDir builds a fixture whose database lives in a chosen data
 // directory, so one test can search two projects.
 func newFixtureWithDir(t *testing.T, dataDir string) *fixture {

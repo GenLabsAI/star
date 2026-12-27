@@ -497,7 +497,7 @@ func (p *Permissions) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		center.Min.Y+dialogStyle.GetMarginTop()+dialogStyle.GetBorderTopSize()+dialogStyle.GetPaddingTop()+buttonLine,
 	))
 
-	DrawCenterCursor(scr, area, view, nil)
+	DrawCenterCursor(scr, area, view, nil, t.Background)
 	return nil
 }
 

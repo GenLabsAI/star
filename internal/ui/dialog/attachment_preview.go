@@ -171,7 +171,7 @@ func (p *AttachmentPreview) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		p.picture = p.picture.Add(image.Pt(p.bounds.Min.X+left, p.bounds.Min.Y+h-bottom-p.picture.Dy()))
 		p.picture = p.picture.Intersect(p.bounds)
 	}
-	DrawCenter(scr, area, view)
+	DrawCenter(scr, area, view, t.Background)
 	return nil
 }
 

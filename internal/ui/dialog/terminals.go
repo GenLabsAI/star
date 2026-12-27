@@ -197,7 +197,7 @@ func (d *Terminals) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	})
 
 	cur := d.Cursor()
-	DrawCenterCursor(scr, area, f.Render(), cur)
+	DrawCenterCursor(scr, area, f.Render(), cur, d.com.Styles.Background)
 	return cur
 }
 

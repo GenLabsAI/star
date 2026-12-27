@@ -280,7 +280,7 @@ func (m *AuthMethod) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	}
 	m.updateCardAreas(origin.Add(cardsAt).Add(image.Pt(authMethodCardMargin, 0)), layout)
 
-	authDraw(scr, area, view, nil, m.isOnboarding)
+	authDraw(scr, area, view, nil, m.isOnboarding, t.Background)
 	return nil
 }
 

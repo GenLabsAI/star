@@ -125,7 +125,7 @@ func (d *toggleDialog) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := d.com.Styles
 	rows := d.src.toggleRows(d.scope)
 	d.width = max(0, min(d.requiredWidth(t, rows), area.Dx()-t.Dialog.View.GetHorizontalBorderSize()))
-	DrawCenter(scr, area, d.fit(len(rows), area.Dy(), func() string { return d.dialogContent(rows) }))
+	DrawCenter(scr, area, d.fit(len(rows), area.Dy(), func() string { return d.dialogContent(rows) }), t.Background)
 	return nil
 }
 

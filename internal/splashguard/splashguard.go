@@ -73,7 +73,7 @@ var pinnedFiles = []filePin{
 	{"internal/cmd/splash.go", "it declares the core's first fullscreen view and swaps in the UI"},
 	{"internal/cmd/splash_launch.go", "it fixes the launch order: release, workspace, mode reset, renderer"},
 	{"internal/cmd/splash_handshake.go", "it holds the core's handoff and interrupt sequences"},
-	{"internal/cmd/splash_screen.go", "it keeps the core from re-entering the alternate screen the launcher owns"},
+	{"internal/cmd/splash_screen.go", "it keeps the core from re-entering the alternate screen the launcher owns and rewrites bare line feeds to cursor-down moves"},
 	{"internal/cmd/splash_screen_test.go", "it guards the redundant alternate-screen suppression"},
 	{"internal/cmd/splash_alt_test.go", "it guards the handoff sequences and the fullscreen view"},
 	{"internal/cmd/splash_launch_test.go", "it guards the launch order and the interrupt path"},
@@ -687,8 +687,8 @@ func checkScreenOwnership(tr *tree) []string {
 	// would otherwise be blessed by a re-pin.
 	if body, ok := goFuncBody(src, "rendererOutput"); !ok {
 		findings = append(findings, rel+": rendererOutput is gone; the renderer's output must stay stdout unless the launcher owns the screen")
-	} else if !strings.Contains(strings.Join(strings.Fields(body), " "), "if h == nil || !h.ownsScreen() { return os.Stdout } return &launcherScreenWriter{out: os.Stdout}") {
-		findings = append(findings, rel+": rendererOutput must return os.Stdout unless the launcher owns the screen, and the filter otherwise; an inverted guard asks for a screen that is already open")
+	} else if !strings.Contains(strings.Join(strings.Fields(body), " "), "if h == nil || !h.ownsScreen() { return &newlineSafeWriter{out: os.Stdout} } return &newlineSafeWriter{out: &launcherScreenWriter{out: os.Stdout}}") {
+		findings = append(findings, rel+": rendererOutput must keep stdout wrapped for newline safety unless the launcher owns the screen, and apply the alt-screen filter otherwise; an inverted guard asks for a screen that is already open")
 	}
 	for i, line := range strings.Split(text, "\n") {
 		if strings.Contains(line, "altScreenMode") && strings.Contains(line, "Write") {

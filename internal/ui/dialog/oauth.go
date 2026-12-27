@@ -319,7 +319,7 @@ func (m *OAuth) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	title := fmt.Sprintf("Authenticate with %s", m.oAuthProvider.name())
 	help := renderDialogHelp(t, &m.help, m, innerWidth)
 	view, cur := authFrame(t, width, area.Dy(), title, m.body(innerWidth), help, m.isOnboarding)
-	authDraw(scr, area, view, cur, m.isOnboarding)
+	authDraw(scr, area, view, cur, m.isOnboarding, t.Background)
 	return cur
 }
 

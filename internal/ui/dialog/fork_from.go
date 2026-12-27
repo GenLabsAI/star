@@ -248,7 +248,7 @@ func (d *ForkFrom) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	view := rc.Render()
 	d.updateBodyArea(area, view, bodyView, rc.Help, listHeight)
-	DrawCenter(scr, area, view)
+	DrawCenter(scr, area, view, t.Background)
 	return nil
 }
 

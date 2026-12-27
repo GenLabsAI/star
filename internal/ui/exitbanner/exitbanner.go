@@ -39,7 +39,13 @@ func Render(t *styles.Styles, banner config.ExitBanner, sess *session.Session, w
 
 	default:
 		// Unrecognized values render the full banner rather than nothing.
-		style := lipgloss.NewStyle().Padding(1, 3)
+		// Keep the 18-cell wordmark whole on narrow terminals: shrink the
+		// side padding first so its box-drawing rows never wrap and split.
+		padX := 3
+		if width < 18+2*padX {
+			padX = max(0, min(3, (width-18)/2))
+		}
+		style := lipgloss.NewStyle().Padding(1, padX)
 		contentWidth := width - style.GetHorizontalFrameSize()
 
 		sections := []string{logoSection(t, contentWidth)}
@@ -52,14 +58,27 @@ func Render(t *styles.Styles, banner config.ExitBanner, sess *session.Session, w
 
 // logoSection returns the ASCII art logo followed by the parting message.
 func logoSection(t *styles.Styles, contentWidth int) string {
-	crushLogo := logo.Render(t.Logo.GradCanvas, version.Version, true, logo.Opts{
+	opts := logo.Opts{
 		FieldColor:   t.Logo.FieldColor,
 		TitleColorA:  t.Logo.TitleColorA,
 		TitleColorB:  t.Logo.TitleColorB,
 		CharmColor:   t.Logo.CharmColor,
 		VersionColor: t.Logo.VersionColor,
 		Hyper:        false,
-	})
+	}
+	crushLogo := logo.Render(t.Logo.GradCanvas, version.Version, true, opts)
+	if contentWidth > 0 {
+		if lipgloss.Width(crushLogo) > contentWidth {
+			// Too narrow for the stacked wordmark: use the single-line mark
+			// that fits the width, then clip anything still too long.
+			crushLogo = logo.SmallRender(t, contentWidth, opts)
+		}
+		lines := strings.Split(crushLogo, "\n")
+		for i, line := range lines {
+			lines[i] = ansi.Truncate(line, contentWidth, "")
+		}
+		crushLogo = strings.Join(lines, "\n")
+	}
 	// Wrap the greeting and the message together: wrapping only the message
 	// leaves the greeting's own width unaccounted for and overflows the frame.
 	return crushLogo + "\n" +
@@ -80,6 +99,9 @@ func sessionResumeLines(t *styles.Styles, sess *session.Session, contentWidth in
 	hash := session.HashID(sess.ID)[:7]
 	sessionLine := t.ExitBanner.Label.Render("Session  ") + t.ExitBanner.Text.Render(title)
 	continueLine := t.ExitBanner.Label.Render("Continue ") + t.ExitBanner.Text.Render("star -s "+hash)
+	if contentWidth > 0 {
+		continueLine = ansi.Truncate(continueLine, contentWidth, "…")
+	}
 	return sessionLine + "\n" + continueLine
 }
 

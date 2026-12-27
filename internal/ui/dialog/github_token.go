@@ -123,7 +123,7 @@ func (m *CloudGitToken) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	if cur != nil {
 		cur.Y += 1 + lipgloss.Height(description)
 	}
-	DrawCenterCursor(scr, area, view, cur)
+	DrawCenterCursor(scr, area, view, cur, t.Background)
 	return cur
 }
 

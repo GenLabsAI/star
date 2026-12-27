@@ -2,6 +2,8 @@ package dialog
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"image"
 	"strconv"
 	"strings"
@@ -314,7 +316,7 @@ func (s *SearchDialog) HandleMsg(msg tea.Msg) Action {
 			return nil
 		}
 		if msg.err != nil {
-			s.errText = "Search unavailable: " + msg.err.Error()
+			s.errText = searchErrorText(msg.err)
 			s.list.SetItems()
 			return nil
 		}
@@ -368,6 +370,17 @@ func (s *SearchDialog) updateNote() {
 		parts = append(parts, "cloud sessions searched")
 	}
 	s.noteText = strings.Join(parts, " · ")
+}
+
+// searchErrorText turns a search failure into what the dialog shows. A
+// database that is closed or not connected yet means search is not ready, not
+// that the query is broken, so it gets one plain sentence instead of raw SQL.
+func searchErrorText(err error) string {
+	if errors.Is(err, sql.ErrConnDone) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		strings.Contains(strings.ToLower(err.Error()), "database is closed") {
+		return "Search is not ready yet. Try again in a moment."
+	}
+	return "Search unavailable: " + err.Error()
 }
 
 // searchFilterNote names the filters a query carries, so a narrowed list never
@@ -443,6 +456,6 @@ func (s *SearchDialog) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	rc.Help = renderDialogHelp(t, &s.help, s, innerWidth)
 	view := rc.Render()
 
-	DrawCenterCursor(scr, area, view, cur)
+	DrawCenterCursor(scr, area, view, cur, t.Background)
 	return cur
 }

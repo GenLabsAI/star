@@ -223,7 +223,7 @@ func (r *Review) dialogWidth(areaWidth int) (total, inner int) {
 func (r *Review) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	total, inner := r.dialogWidth(area.Dx())
 	maxHeight := max(6, area.Dy()-2)
-	DrawCenter(scr, area, r.renderDialog(total, inner, maxHeight))
+	DrawCenter(scr, area, r.renderDialog(total, inner, maxHeight), r.com.Styles.Background)
 	return nil
 }
 

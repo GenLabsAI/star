@@ -1245,7 +1245,7 @@ func quickStyle(o quickStyleOpts) Styles {
 	s.Dialog.ModeMenu.PlanAccent = o.primary
 	s.Dialog.ModeMenu.YeehawAccent = o.yeehaw
 	s.Dialog.ModeMenu.SysadminAccent = o.destructive
-	s.Dialog.View = base.Border(lipgloss.RoundedBorder()).BorderForeground(o.primary)
+	s.Dialog.View = base.Background(o.bgBase).Border(lipgloss.RoundedBorder()).BorderForeground(o.primary)
 	s.Dialog.PrimaryText = base.Padding(0, 1).Foreground(o.primary)
 	s.Dialog.SecondaryText = base.Padding(0, 1).Foreground(o.fgMostSubtle)
 	s.Dialog.HelpView = base.Padding(0, 1).AlignHorizontal(lipgloss.Left)

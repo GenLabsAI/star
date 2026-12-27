@@ -501,6 +501,44 @@ contain exactly one `?1049h` - at the start, from the launcher - and no
 and repaint (`\x1b[H\x1b[2J` followed by every row), and the settled screen
 must equal a directly launched core's at the same size.
 
+## 10. Rows shift left on Windows consoles
+
+### Symptoms
+
+Selected rows and labels are drawn at the left edge instead of inside their
+dialog, the sidebar labels and status box are misplaced, and old cells stay on
+screen. It happens on Windows conhost or ConPTY, most clearly with a dialog
+open.
+
+### Cause
+
+Ultraviolet moves the cursor down one to three rows with a bare line feed and
+assumes the terminal keeps the column. Windows conhost and ConPTY can translate
+LF to CRLF unless `DISABLE_NEWLINE_AUTO_RETURN` is set. The cursor lands in
+column 0, and the relative left moves that follow are measured from the wrong
+column, so rows shift left and stale cells remain.
+
+### Fix
+
+The renderer output is wrapped in `newlineSafeWriter`
+(`internal/cmd/newline_safe.go`) for both the direct and launcher-owned
+output. It rewrites each bare line feed outside an escape string to a
+cursor-down sequence (`CSI n B`). A CRLF pair and a line feed inside CSI, OSC,
+DCS, APC, PM or SOS pass through unchanged. The writer implements `term.File`,
+so Bubble Tea still reads the window size, the color profile and the Windows
+console mode through it. Interactive editors and shells keep the real terminal
+handles so their own newlines are not rewritten.
+
+### Regression checks
+
+```sh
+CGO_ENABLED=0 go test ./internal/cmd \
+  -run 'TestNewlineSafeWriter|TestRendererOutput' -count=1
+```
+
+The writer's output for a renderer frame must contain no bare line feed
+outside an escape string, so an LF-to-CRLF mapping is a no-op for it.
+
 ## When a splash report arrives
 
 - Ask which binary is installed, not just which core version is printed.

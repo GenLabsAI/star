@@ -310,7 +310,7 @@ func (t *TerminalPanel) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	if area.Dx() < terminalMinCols || area.Dy() < terminalMinRows {
 		view := sty.Terminal.TooSmall.Render("terminal too small")
-		DrawCenter(scr, area, view)
+		DrawCenter(scr, area, view, sty.Background)
 		return nil
 	}
 

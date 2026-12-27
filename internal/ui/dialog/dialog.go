@@ -1,6 +1,7 @@
 package dialog
 
 import (
+	"image/color"
 	"slices"
 	"time"
 
@@ -307,7 +308,7 @@ func (d *Overlay) StopLoading() {
 // DrawCenterCursor draws the given string view centered in the screen area and
 // adjusts the cursor position accordingly. Content larger than the area is
 // clamped to fit.
-func DrawCenterCursor(scr uv.Screen, area uv.Rectangle, view string, cur *tea.Cursor) {
+func DrawCenterCursor(scr uv.Screen, area uv.Rectangle, view string, cur *tea.Cursor, bg color.Color) {
 	width, height := lipgloss.Size(view)
 	// Clamp to available area so oversized dialogs don't draw outside bounds.
 	width = min(width, area.Dx())
@@ -318,11 +319,34 @@ func DrawCenterCursor(scr uv.Screen, area uv.Rectangle, view string, cur *tea.Cu
 		cur.Y += center.Min.Y
 	}
 	uv.NewStyledString(view).Draw(scr, center)
+	fillDialogBackground(scr, center, bg)
+}
+
+// fillDialogBackground gives every cell in a dialog's rectangle an opaque
+// background. Nested styles inside the dialog (title gradients, inputs,
+// selected rows) end their SGR runs with a background reset, which leaves
+// those cells transparent and lets the terminal's wallpaper or old screen
+// text show through. A cell that already has its own background keeps it.
+func fillDialogBackground(scr uv.Screen, rect uv.Rectangle, bg color.Color) {
+	if bg == nil {
+		return
+	}
+	for y := rect.Min.Y; y < rect.Max.Y; y++ {
+		for x := rect.Min.X; x < rect.Max.X; x++ {
+			cell := scr.CellAt(x, y)
+			if cell == nil || cell.Style.Bg != nil {
+				continue
+			}
+			c := cell.Clone()
+			c.Style.Bg = bg
+			scr.SetCell(x, y, c)
+		}
+	}
 }
 
 // DrawCenter draws the given string view centered in the screen area.
-func DrawCenter(scr uv.Screen, area uv.Rectangle, view string) {
-	DrawCenterCursor(scr, area, view, nil)
+func DrawCenter(scr uv.Screen, area uv.Rectangle, view string, bg color.Color) {
+	DrawCenterCursor(scr, area, view, nil, bg)
 }
 
 // DrawOnboarding draws the given string view centered in the screen area.
