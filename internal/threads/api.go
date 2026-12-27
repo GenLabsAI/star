@@ -494,6 +494,83 @@ func (c *Client) ListThreads(ctx context.Context, projectKey, state string) ([]T
 	return decoded.Threads, nil
 }
 
+// UnreadThread is one thread the account reports as having new activity
+// since this device last marked it seen.
+type UnreadThread struct {
+	ThreadID       string `json:"thread_id"`
+	LastActivityAt string `json:"last_activity_at,omitempty"`
+	SeenAt         string `json:"seen_at,omitempty"`
+}
+
+// Unread is the account's unread count and the threads that make it up for
+// one device. A thread with no new activity since the device's seen point
+// is not in the list.
+type Unread struct {
+	Count   int            `json:"count"`
+	Threads []UnreadThread `json:"threads"`
+}
+
+// UnreadThreads asks the account which threads have new activity since this
+// device last looked at them.
+// GET /deca/v1/threads/unread with X-Star-Device-Id.
+func (c *Client) UnreadThreads(ctx context.Context, deviceID string) (Unread, error) {
+	path := threadsRoute + "/unread"
+	client := c
+	if strings.TrimSpace(deviceID) != "" {
+		client = c.WithDeviceID(deviceID)
+	}
+	body, status, err := client.do(ctx, http.MethodGet, path, nil, nil)
+	if err != nil {
+		return Unread{}, err
+	}
+	if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
+		return Unread{}, &RouteMissingError{Method: http.MethodGet, Path: path, Status: status}
+	}
+	if status != http.StatusOK {
+		return Unread{}, &StatusError{Status: status, Body: string(body)}
+	}
+	var decoded Unread
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return Unread{}, fmt.Errorf("Failed to decode the unread list: %w", err)
+	}
+	if decoded.Count == 0 && len(decoded.Threads) > 0 {
+		decoded.Count = len(decoded.Threads)
+	}
+	return decoded, nil
+}
+
+// MarkThreadSeen records that this device has read a thread up to seenAt.
+// The account keeps the seen point per account and device, so another
+// device's unread count is not cleared by this call.
+// POST /deca/v1/threads/{id}/seen with X-Star-Device-Id and
+// {"device_id": ..., "seen_at": ...}.
+func (c *Client) MarkThreadSeen(ctx context.Context, deviceID, threadID, seenAt string) error {
+	threadID = strings.TrimSpace(threadID)
+	if threadID == "" {
+		return errors.New("A thread id is needed to mark it seen")
+	}
+	deviceID = strings.TrimSpace(deviceID)
+	if deviceID == "" {
+		return errors.New("A device id is needed to mark a thread seen")
+	}
+	path := threadsRoute + "/" + url.PathEscape(threadID) + "/seen"
+	payload := map[string]any{"device_id": deviceID}
+	if strings.TrimSpace(seenAt) != "" {
+		payload["seen_at"] = strings.TrimSpace(seenAt)
+	}
+	body, status, err := c.WithDeviceID(deviceID).do(ctx, http.MethodPost, path, nil, payload)
+	if err != nil {
+		return err
+	}
+	if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
+		return &RouteMissingError{Method: http.MethodPost, Path: path, Status: status}
+	}
+	if status != http.StatusOK && status != http.StatusCreated && status != http.StatusNoContent {
+		return &StatusError{Status: status, Body: string(body)}
+	}
+	return nil
+}
+
 // AppendEvents appends one batch. A stale sequence is a *StaleError and
 // nothing is written.
 func (c *Client) AppendEvents(ctx context.Context, threadID string, events []OutgoingEvent) (AppendResult, error) {

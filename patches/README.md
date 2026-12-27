@@ -55,6 +55,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0027-new-user-copy.patch` | Plain first-day text on Star Desktop and Star web: raw 402 credit errors, setup failures and network errors become one sentence; no-credit text names the credits page; empty thread/team wording matches the terminal; Failed and Stopped status words match the website |
 | `0028-desktop-executable-names.patch` | The packaged-app smoke helper looks for `Star Desktop`, not `Paseo`, and its Linux check expects `star-desktop.desktop` |
 | `0029-unsigned-release-build.patch` | Turn off macOS signing and notarization in `electron-builder.yml` (`identity: null`, `notarize: false`) so release jobs need no Apple secrets; releases are unsigned by decision |
+| `0030-mark-seen-and-unread-badge.patch` | Desktop unread badge on from the account unread count: the daemon gets a `markSeen` action that posts `POST /deca/v1/threads/<id>/seen` with the shared device id and body `{device_id, seen_at}`; the team thread screen sends it only while the route, app, page and window are in front, throttled to one call per 10 s with a trailing call; Watchtower shows card unread badges and an `N unread` count chip from `unread_count`; GenlabsAPI still needs the matching unread/seen routes |
 
 
 ## Kept on purpose

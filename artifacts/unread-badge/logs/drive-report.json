@@ -1,0 +1,200 @@
+{
+  "steps": [
+    {
+      "at": "2026-12-27T05:20:17.294Z",
+      "step": "baseline-and-activity",
+      "value": {
+        "deviceA": {
+          "count": 2,
+          "threads": [
+            {
+              "thread_id": "thread-watch-b",
+              "last_activity_at": "2026-12-27T05:20:17.289Z",
+              "seen_at": ""
+            },
+            {
+              "thread_id": "thread-watch-a",
+              "last_activity_at": "2026-12-27T05:20:17.287Z",
+              "seen_at": ""
+            }
+          ]
+        },
+        "deviceB": {
+          "count": 2,
+          "threads": [
+            {
+              "thread_id": "thread-watch-b",
+              "last_activity_at": "2026-12-27T05:20:17.289Z",
+              "seen_at": ""
+            },
+            {
+              "thread_id": "thread-watch-a",
+              "last_activity_at": "2026-12-27T05:20:17.287Z",
+              "seen_at": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-12-27T05:20:20.055Z",
+      "step": "focus-state",
+      "value": {
+        "hasFocus": true,
+        "visibility": "visible"
+      }
+    },
+    {
+      "at": "2026-12-27T05:20:20.206Z",
+      "step": "two-unread-visible",
+      "value": {
+        "a": {
+          "text": "DONE just now Open Watchtower unread A → No result on the account yet Cloud deca-2.6-mini genlabsai/star",
+          "ariaUnread": 1,
+          "unread": true
+        },
+        "b": {
+          "text": "DONE just now Open Watchtower unread B → No result on the account yet Cloud deca-2.6-mini genlabsai/star",
+          "ariaUnread": 1,
+          "unread": true
+        },
+        "chip": "2 unread"
+      }
+    },
+    {
+      "at": "2026-12-27T05:20:23.787Z",
+      "step": "second-device-did-not-clear-device-a",
+      "value": {
+        "secondDeviceUnread": {
+          "count": 1,
+          "threads": [
+            {
+              "thread_id": "thread-watch-b",
+              "last_activity_at": "2026-12-27T05:20:17.289Z",
+              "seen_at": ""
+            }
+          ]
+        },
+        "cards": {
+          "a": {
+            "text": "DONE just now Open Watchtower unread A → No result on the account yet Cloud deca-2.6-mini genlabsai/star",
+            "ariaUnread": 1,
+            "unread": true
+          },
+          "b": {
+            "text": "DONE just now Open Watchtower unread B → No result on the account yet Cloud deca-2.6-mini genlabsai/star",
+            "ariaUnread": 1,
+            "unread": true
+          }
+        }
+      }
+    },
+    {
+      "at": "2026-12-27T05:20:27.406Z",
+      "step": "thread-a-open",
+      "value": {
+        "url": "http://127.0.0.1:6817/teams/thread/yours/thread-watch-a",
+        "callsA": [
+          {
+            "at": "2026-12-27T05:20:23.896Z",
+            "method": "POST",
+            "url": "/deca/v1/threads/thread-watch-a/seen",
+            "body": "{\"device_id\":\"device-a\",\"seen_at\":\"2026-12-27T05:20:23.889Z\"}"
+          }
+        ],
+        "seenText": "Watchtower unread A Back Your thread Your role: owner Assistant New result for thread A Assistant New result for thread A Send"
+      }
+    },
+    {
+      "at": "2026-12-27T05:20:27.551Z",
+      "step": "open-a-cleared-only-a",
+      "value": {
+        "cards": {
+          "a": {
+            "text": "DONE just now Open Watchtower unread A → New result for thread A Cloud deca-2.6-mini genlabsai/star",
+            "ariaUnread": 0,
+            "unread": false
+          },
+          "b": {
+            "text": "DONE just now Open Watchtower unread B → New result for thread B Cloud deca-2.6-mini genlabsai/star",
+            "ariaUnread": 1,
+            "unread": true
+          }
+        },
+        "chip": "1 unread",
+        "accountUnread": {
+          "count": 1,
+          "threads": [
+            {
+              "thread_id": "thread-watch-b",
+              "last_activity_at": "2026-12-27T05:20:17.289Z",
+              "seen_at": ""
+            }
+          ]
+        },
+        "deviceBUnread": {
+          "count": 1,
+          "threads": [
+            {
+              "thread_id": "thread-watch-b",
+              "last_activity_at": "2026-12-27T05:20:17.289Z",
+              "seen_at": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "at": "2026-12-27T05:20:47.177Z",
+      "step": "throttle",
+      "value": {
+        "burstActivities": 4,
+        "burstMs": 16512,
+        "seenCallsBeforeBurst": 1,
+        "seenCallsAfterBurst": 2,
+        "callsB": [
+          {
+            "at": "2026-12-27T05:20:27.651Z",
+            "method": "POST",
+            "url": "/deca/v1/threads/thread-watch-b/seen",
+            "body": "{\"device_id\":\"device-a\",\"seen_at\":\"2026-12-27T05:20:27.648Z\"}"
+          },
+          {
+            "at": "2026-12-27T05:20:37.650Z",
+            "method": "POST",
+            "url": "/deca/v1/threads/thread-watch-b/seen",
+            "body": "{\"device_id\":\"device-a\",\"seen_at\":\"2026-12-27T05:20:37.639Z\"}"
+          }
+        ],
+        "unreadAfterBurst": {
+          "count": 0,
+          "threads": []
+        }
+      }
+    }
+  ],
+  "seenCalls": {
+    "threadA": [
+      {
+        "at": "2026-12-27T05:20:23.896Z",
+        "method": "POST",
+        "url": "/deca/v1/threads/thread-watch-a/seen",
+        "body": "{\"device_id\":\"device-a\",\"seen_at\":\"2026-12-27T05:20:23.889Z\"}"
+      }
+    ],
+    "threadB": [
+      {
+        "at": "2026-12-27T05:20:27.651Z",
+        "method": "POST",
+        "url": "/deca/v1/threads/thread-watch-b/seen",
+        "body": "{\"device_id\":\"device-a\",\"seen_at\":\"2026-12-27T05:20:27.648Z\"}"
+      },
+      {
+        "at": "2026-12-27T05:20:37.650Z",
+        "method": "POST",
+        "url": "/deca/v1/threads/thread-watch-b/seen",
+        "body": "{\"device_id\":\"device-a\",\"seen_at\":\"2026-12-27T05:20:37.639Z\"}"
+      }
+    ]
+  }
+}
