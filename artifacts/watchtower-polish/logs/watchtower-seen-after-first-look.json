@@ -1,0 +1,14 @@
+{
+  "t-done-1": "run-t-done-1:done",
+  "t-done-2": "run-t-done-2:done",
+  "t-done-3": "run-t-done-3:done",
+  "t-done-4": "run-t-done-4:done",
+  "t-fail-1": "run-t-fail-1:failed",
+  "t-fail-2": "run-t-fail-2:failed",
+  "t-run-cloud": "run-t-run-cloud:running",
+  "t-run-remote": "run-t-run-remote:running",
+  "t-stop-1": "run-t-stop-1:stopped",
+  "t-stop-2": "run-t-stop-2:stopped",
+  "t-wait-cloud": "run-t-wait-cloud:waiting",
+  "t-wait-remote": "run-t-wait-remote:waiting"
+}

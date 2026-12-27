@@ -251,13 +251,18 @@ func TestWatchtowerOpenLocalAndRemoteAndMarkSeen(t *testing.T) {
 	w.SetSnapshot(watchtowerTestSnapshot())
 	countBefore := len(w.Sessions())
 
-	// Enter on a finished local card opens its session and removes it.
+	// Enter on a finished local card opens its session and marks it seen.
 	selectWatchtowerTitle(t, w, 140, 45, "Finished local agent")
 	action := w.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
 	selectAction, ok := action.(ActionSelectSession)
 	require.True(t, ok, "enter on a local agent opens its session")
 	require.Equal(t, "local-done", selectAction.Session.ID)
-	require.Len(t, w.Sessions(), countBefore-1, "a finished card leaves the screen once opened")
+	require.Len(t, w.Sessions(), countBefore, "the card stays on the canvas")
+	for _, row := range w.Sessions() {
+		if row.ID == "local-done" {
+			require.True(t, row.Seen, "opening the card marks it seen")
+		}
+	}
 
 	// A running agent stays on the screen after it is opened.
 	selectWatchtowerTitle(t, w, 140, 45, "Running local agent")
@@ -265,7 +270,7 @@ func TestWatchtowerOpenLocalAndRemoteAndMarkSeen(t *testing.T) {
 	selectAction, ok = action.(ActionSelectSession)
 	require.True(t, ok)
 	require.Equal(t, "local-run", selectAction.Session.ID)
-	require.Len(t, w.Sessions(), countBefore-1)
+	require.Len(t, w.Sessions(), countBefore)
 }
 
 func TestWatchtowerOpensCloudCardInNormalChatAndMarksSeen(t *testing.T) {
@@ -281,10 +286,15 @@ func TestWatchtowerOpensCloudCardInNormalChatAndMarksSeen(t *testing.T) {
 	require.Equal(t, "thread-cloud", openAction.ThreadID)
 	require.Equal(t, "Finished cloud agent", openAction.Title)
 
-	// The dashboard keeps the card list; the opened finished card is gone.
+	// The card stays on the canvas and is no longer unread.
 	grid := drawWatchtower(w, 100, 30)
-	require.NotContains(t, grid, "Finished cloud agent")
+	require.Contains(t, grid, "Finished cloud agent")
 	require.Contains(t, grid, "Waiting cloud agent")
+	for _, row := range w.Sessions() {
+		if row.ID == "cloud-done" {
+			require.True(t, row.Seen, "opening the cloud card marks it seen")
+		}
+	}
 }
 
 func TestWatchtowerRemoteWaitingOpensNormalChat(t *testing.T) {
@@ -327,14 +337,15 @@ func TestWatchtowerPanningWithManyCards(t *testing.T) {
 	layout := w.lastLayout
 	innerW, bodyH := w.bodyDims()
 	require.True(t, layout.width > innerW || layout.height > bodyH, "many cards make a board bigger than the screen")
-	require.Contains(t, view, "canvas", "the footer shows where the viewport is on the canvas")
+	require.NotContains(t, view, "canvas ", "the canvas has no page numbers")
+	require.NotContains(t, view, "1/", "the footer has no page tabs")
 
 	// Pan right and down with star's shift+arrow / uppercase letters.
 	w.HandleMsg(tea.KeyPressMsg{Code: 'L', Text: "L"})
 	require.Greater(t, w.camX, 0, "L pans the canvas right")
 	pannedRight := w.camX
 	view = drawWatchtower(w, 100, 24)
-	require.Contains(t, view, "canvas")
+	require.NotContains(t, view, "canvas ")
 
 	w.HandleMsg(tea.KeyPressMsg{Code: 'J', Text: "J"})
 	require.GreaterOrEqual(t, w.camY, 0)
