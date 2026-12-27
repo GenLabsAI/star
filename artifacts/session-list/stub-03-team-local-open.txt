@@ -1,0 +1,45 @@
+
+   Team local run says hello.                                                                                         ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   ◇ deca-2.6-mini via deca in 0s • 04:31 ─────────────────────────────────────────────────────────────────────────   de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+   Cloud: Cloud live stream stopped: The API has no such cloud thread or run (HTTP 404): not found                    ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+                                                                                                                      Team local run
+                                                                                                                      Alpha · member · team-public
+
+                                                                                                                      master
+                                                                                                                      /workspace/chats/6293575c6cad
+                                                                                                                      4e85b4b216a9/.tmp/session-
+                                                                                                                      list-proof/stub-project
+
+                                                                                                                      ◇ Mock via Mock
+                                                                                                                        0% (0) $0.00
+
+                                                                                                                      Modified Files ──────────────
+
+                                                                                                                      None
+
+                                                                                                                      LSPs ────────────────────────
+
+                                                                                                                      None
+
+                                                                                                                      MCPs ────────────────────────
+
+                                                                                                                      None
+
+                                                                                                                      Skills ──────────────────────
+
+                                                                                                                      ● crush-config
+                                                                                                                      ● crush-hooks
+                                                                                                                      ● jq
+
+
+
+   > You can only read this team thread.
+ :::
+ :::
+
+  CLOUD   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …

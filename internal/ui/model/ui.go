@@ -217,9 +217,9 @@ type (
 	}
 	// sessionsLoadedMsg carries the sessions listed for picker.
 	sessionsLoadedMsg struct {
-		picker   *dialog.Session
-		sessions []session.Session
-		err      error
+		picker  *dialog.Session
+		entries []dialog.SessionEntry
+		err     error
 	}
 	// mcpStateChangedMsg is sent when there is a change in MCP client states.
 	mcpStateChangedMsg struct {
@@ -1854,7 +1854,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, util.ReportError(msg.err))
 			break
 		}
-		msg.picker.Load(msg.sessions, m.currentSessionID())
+		msg.picker.LoadEntries(msg.entries, m.currentSessionID())
 	case pubsub.Event[session.Session]:
 		if msg.Type == pubsub.DeletedEvent {
 			if m.session != nil && m.session.ID == msg.Payload.ID {
@@ -3413,12 +3413,18 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 	// Session dialog messages.
 	case dialog.ActionSelectSession:
 		m.dialog.CloseDialog(dialog.SessionsID)
+		m.dialog.CloseDialog(dialog.WatchtowerID)
+		if acct := msg.AccountThread; acct != nil {
+			// A cloud or team thread that never ran on this device is read
+			// from the account and opened in the normal chat view.
+			cmds = append(cmds, m.openCloudWorkItem(acct.ThreadID, msg.Session.Title, acct.Team))
+			break
+		}
 		if msg.Session.ID != m.currentSessionID() {
 			if cmd := m.abandonPendingPreview(); cmd != nil {
 				cmds = append(cmds, cmd)
 			}
 		}
-		m.dialog.CloseDialog(dialog.WatchtowerID)
 		if !m.showsSession(msg.Session.ID) {
 			cmds = append(cmds, m.loadSession(msg.Session.ID))
 		}
@@ -7843,12 +7849,11 @@ func (m *UI) openSessionsDialog() tea.Cmd {
 // listSessionsCmd lists the sessions for picker. The timeout keeps a server
 // that never answers from leaving the picker loading.
 func (m *UI) listSessionsCmd(picker *dialog.Session) tea.Cmd {
-	ws := m.com.Workspace
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), sessionListTimeout)
 		defer cancel()
-		sessions, err := ws.ListSessions(ctx)
-		return sessionsLoadedMsg{picker: picker, sessions: sessions, err: err}
+		entries, err := m.loadSessionList(ctx)
+		return sessionsLoadedMsg{picker: picker, entries: entries, err: err}
 	}
 }
 

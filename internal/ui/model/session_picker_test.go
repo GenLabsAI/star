@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/charmbracelet/crush/internal/session"
+	"github.com/charmbracelet/crush/internal/threads"
 	"github.com/charmbracelet/crush/internal/ui/dialog"
 	"github.com/charmbracelet/crush/internal/workspace"
 )
@@ -122,6 +123,92 @@ func TestSessionsLoadErrorClosesPicker(t *testing.T) {
 	u := newPickerTestUI(&pickerWorkspace{err: errors.New("database is locked")})
 	u.Update(u.openSessionsDialog()())
 	require.False(t, u.dialog.ContainsDialog(dialog.SessionsID))
+}
+
+// accountPickerWorkspace returns a merged local + account list and records
+// which account thread the picker asks to open.
+func (w *accountPickerWorkspace) SessionList(context.Context) ([]workspace.SessionListEntry, error) {
+	w.listCalls++
+	return w.entries, w.err
+}
+
+func (w *accountPickerWorkspace) CloudWork(context.Context) ([]threads.Work, error) {
+	return nil, nil
+}
+
+func (w *accountPickerWorkspace) OpenCloudWork(_ context.Context, threadID, _ string) (session.Session, error) {
+	w.opened = append(w.opened, "cloud:"+threadID)
+	return session.Session{ID: "local-opened"}, nil
+}
+
+func (w *accountPickerWorkspace) OpenTeamThread(_ context.Context, threadID, _ string) (session.Session, threads.Access, error) {
+	w.opened = append(w.opened, "team:"+threadID)
+	return session.Session{ID: "local-opened"}, threads.Access{Team: "Alpha"}, nil
+}
+
+type accountPickerWorkspace struct {
+	pickerWorkspace
+	entries []workspace.SessionListEntry
+	opened  []string
+}
+
+// TestSessionsPickerShowsLocalCloudAndTeamTogether covers the merged picker:
+// one list holds the local session, an account cloud thread and a team
+// thread, each marked where it lives. Selecting a thread that never ran on
+// this device opens it from the account in the normal chat view.
+func TestSessionsPickerShowsLocalCloudAndTeamTogether(t *testing.T) {
+	t.Parallel()
+
+	ws := &accountPickerWorkspace{entries: []workspace.SessionListEntry{
+		{Session: session.Session{ID: "local-1", Title: "Local notes", UpdatedAt: 400}, Origin: workspace.SessionOriginDevice, Location: "this device"},
+		{Session: session.Session{ID: "thread:c1", Title: "Cloud answer", UpdatedAt: 300}, Origin: workspace.SessionOriginCloud, Location: "cloud", ThreadID: "c1", FromAccount: true},
+		{Session: session.Session{ID: "thread:t1", Title: "Shared fixes", UpdatedAt: 200}, Origin: workspace.SessionOriginTeam, Location: "team Alpha", ThreadID: "t1", Team: "Alpha", FromAccount: true},
+	}}
+	u := newPickerTestUI(&pickerWorkspace{})
+	u.com.Workspace = ws
+
+	cmd := u.openSessionsDialog()
+	u.Update(cmd())
+	screen := drawDialogs(u)
+	require.Contains(t, screen, "[this device] Local notes")
+	require.Contains(t, screen, "[cloud] Cloud answer")
+	require.Contains(t, screen, "[team Alpha] Shared fixes")
+
+	// Row 2 is the cloud thread. Selecting it asks the workspace to open it
+	// from the account, and that session opens in the normal chat view.
+	u.dialog.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	action := u.dialog.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	selected, ok := action.(dialog.ActionSelectSession)
+	require.True(t, ok, "expected a session action, got %T", action)
+	require.NotNil(t, selected.AccountThread)
+	require.Equal(t, "c1", selected.AccountThread.ThreadID)
+	openCmd := u.handleDialogAction(selected)
+	require.NotNil(t, openCmd)
+	openMsg := openCmd()
+	msg, ok := openMsg.(cloudWorkOpenedMsg)
+	require.True(t, ok, "expected the cloud open message, got %T", openMsg)
+	require.NoError(t, msg.err)
+	require.Equal(t, "c1", msg.threadID)
+	require.Equal(t, []string{"cloud:c1"}, ws.opened)
+
+	// Row 3 is a team thread; it opens through the team route and carries
+	// the server's access so read-only roles stay refused.
+	u.Update(u.openSessionsDialog()())
+	u.dialog.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	u.dialog.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	action = u.dialog.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	selected, ok = action.(dialog.ActionSelectSession)
+	require.True(t, ok)
+	require.Equal(t, "t1", selected.AccountThread.ThreadID)
+	require.Equal(t, "Alpha", selected.AccountThread.Team)
+	openCmd = u.handleDialogAction(selected)
+	openMsg = openCmd()
+	msg, ok = openMsg.(cloudWorkOpenedMsg)
+	require.True(t, ok)
+	require.NoError(t, msg.err)
+	require.True(t, msg.hasAccess)
+	require.Equal(t, "Alpha", msg.access.Team)
+	require.Equal(t, []string{"cloud:c1", "team:t1"}, ws.opened)
 }
 
 func TestSessionsLoadOnlyFillsItsPicker(t *testing.T) {

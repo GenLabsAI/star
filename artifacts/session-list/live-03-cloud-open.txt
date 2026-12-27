@@ -1,0 +1,45 @@
+
+   Cloud setup done.                                                                                                  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   ◇ deca-2.6-mini via deca in 0s • 04:27 ─────────────────────────────────────────────────────────────────────────   de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                                      ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+                                                                                                                      Pass 5 star clone freq 1
+
+                                                                                                                      master
+                                                                                                                      /workspace/chats/6293575c6cad
+                                                                                                                      4e85b4b216a9/.tmp/session-
+                                                                                                                      list-proof/project
+
+                                                                                                                      ◇ Mock via Mock
+                                                                                                                        0% (0) $0.00
+
+                                                                                                                      Modified Files ──────────────
+
+                                                                                                                      None
+
+                                                                                                                      LSPs ────────────────────────
+
+                                                                                                                      None
+
+                                                                                                                      MCPs ────────────────────────
+
+                                                                                                                      None
+
+                                                                                                                      Skills ──────────────────────
+
+                                                                                                                      ● crush-config
+                                                                                                                      ● crush-hooks
+                                                                                                                      ● jq
+
+
+
+
+   > Ready for instructions
+ :::
+ :::
+
+  CLOUD   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar …

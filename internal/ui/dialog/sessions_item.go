@@ -41,6 +41,23 @@ type ListItem interface {
 	ID() string
 }
 
+// AccountThreadRef names the account thread a list row opens from the
+// account when it has never run on this device. Team is set for a team
+// thread.
+type AccountThreadRef struct {
+	ThreadID string
+	Team     string
+}
+
+// SessionEntry is one row of the merged session list. Location says where
+// the thread lives: "this device", "cloud", or "team <name>".
+// AccountThread is nil for a local session row.
+type SessionEntry struct {
+	Session       session.Session
+	Location      string
+	AccountThread *AccountThreadRef
+}
+
 // SessionItem wraps a [session.Session] to implement the [ListItem] interface.
 type SessionItem struct {
 	pickerRow
@@ -51,6 +68,8 @@ type SessionItem struct {
 	hideInfo         bool
 	busy             bool
 	busyGlyph        string
+	location         string
+	accountThread    *AccountThreadRef
 }
 
 var _ ListItem = &SessionItem{}
@@ -127,7 +146,11 @@ func (s *SessionItem) Render(width int) string {
 		}
 	}
 
-	return s.renderSessionRow(styles, s.Title, info, width)
+	title := s.Title
+	if s.location != "" {
+		title = "[" + s.location + "] " + title
+	}
+	return s.renderSessionRow(styles, title, info, width)
 }
 
 // busyText returns the styled busy glyph drawn left of the title, or "" when
@@ -247,9 +270,29 @@ func (s *SessionItem) Busy() bool {
 // sessionItems takes a slice of [session.Session]s and convert them to a slice
 // of [ListItem]s.
 func sessionItems(t *styles.Styles, mode sessionsMode, isBusy func(string) bool, sessions ...session.Session) []list.FilterableItem {
-	items := make([]list.FilterableItem, len(sessions))
+	entries := make([]SessionEntry, len(sessions))
 	for i, s := range sessions {
-		item := &SessionItem{pickerRow: newPickerRow(), Session: s, t: t, sessionsMode: mode}
+		entries[i] = SessionEntry{Session: s, Location: "this device"}
+	}
+	return sessionEntryItems(t, mode, isBusy, entries)
+}
+
+// sessionEntryItems turns merged session list rows into list items.
+func sessionEntryItems(t *styles.Styles, mode sessionsMode, isBusy func(string) bool, entries []SessionEntry) []list.FilterableItem {
+	items := make([]list.FilterableItem, len(entries))
+	for i, entry := range entries {
+		s := entry.Session
+		item := &SessionItem{
+			pickerRow:     newPickerRow(),
+			Session:       s,
+			t:             t,
+			sessionsMode:  mode,
+			location:      entry.Location,
+			accountThread: entry.AccountThread,
+		}
+		if item.location == "" {
+			item.location = "this device"
+		}
 		if isBusy != nil {
 			item.busy = isBusy(s.ID)
 		}
