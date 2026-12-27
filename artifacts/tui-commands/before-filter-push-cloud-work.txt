@@ -1,0 +1,70 @@
+
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+                                                                                                            Command list capture
+
+                                                                                                            master
+                                                                                                            /workspace/chats/d2b15dd89a44
+                                                                                                            ea8e901d9695/.tmp/tui-
+                                                                                                            commands-before/proj
+
+                                                                                                            ◇ Test Model via Local
+                                                                                                              0% (0) $0.00
+
+                                                                                                            Modified Files ──────────────
+
+                                                                                                            None
+
+                                                                                                            LSPs ────────────────────────
+                                   ╭────────────────────────────────────────────────────────────────────╮
+                                   │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │   None
+                                   │                                                                    │
+                                   │ > Push Cloud Work                                                  │   MCPs ────────────────────────
+                                   │                                                                    │
+                                   │ Push Cloud Work                                                    │   None
+                                   │ Commit and push this session's cloud changes                       │
+                                   │                                                                    │   Skills ──────────────────────
+                                   │                                                                    │
+                                   │                                                                    │   ● crush-config
+                                   │                                                                    │   ● crush-hooks
+                                   │                                                                    │   ● jq
+                                   │                                                                    │
+                                   │                                                                    │
+                                   │                                                                    │
+                                   │                                                                    │
+                                   │                                                                    │
+                                   │                                                                    │
+                                   │                                                                    │
+                                   │                                                                    │
+                                   │ enter confirm • esc exit • ↑/↓ choose                              │
+                                   ╰────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   > Ready...
+ :::
+ :::
+
+  LOCAL   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar •
+

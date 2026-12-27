@@ -55,3 +55,35 @@ func TestCommandsHelpHidesTabWithoutLists(t *testing.T) {
 	help := c.ShortHelp()
 	require.Equal(t, "tab", help[len(help)-1].Help().Key)
 }
+
+// TestCommandsHideNonBetaEntries checks the five launch-cut commands stay
+// registered but do not show in the palette, while Terminals and the other
+// commands still do.
+func TestCommandsHideNonBetaEntries(t *testing.T) {
+	t.Parallel()
+	c := newPickerTestCommands(t)
+
+	registered := make(map[string]*CommandItem)
+	for _, cmd := range c.defaultCommands() {
+		registered[cmd.ID()] = cmd
+	}
+	hidden := []string{"push_cloud_work", "cloud_work", "teams", "teams_open", "teams_accept"}
+	for _, id := range hidden {
+		cmd, ok := registered[id]
+		require.True(t, ok, "%s must stay registered", id)
+		require.True(t, cmd.Hidden(), "%s must be hidden", id)
+	}
+
+	shown := make(map[string]bool)
+	for _, item := range c.list.FilteredItems() {
+		if cmd, ok := item.(*CommandItem); ok {
+			shown[cmd.ID()] = true
+		}
+	}
+	for _, id := range hidden {
+		require.False(t, shown[id], "%s must not show in the palette", id)
+	}
+	for _, id := range []string{"terminals", "cloud", "watchtower"} {
+		require.True(t, shown[id], "%s must still show in the palette", id)
+	}
+}
