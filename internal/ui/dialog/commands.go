@@ -511,17 +511,6 @@ func (c *Commands) defaultCommands() []*CommandItem {
 			WithAliases("teams open", "open team thread").
 			WithDescription("Open a team thread by id").
 			WithHidden(),
-		NewCommandItem(c.com.Styles, "teams_accept", "Accept Team Invite", "", ActionAcceptTeamInvite{
-			Arguments: []commands.Argument{{
-				ID:          "link",
-				Title:       "Invite link",
-				Description: "Paste the invite link or token",
-				Required:    true,
-			}},
-		}).
-			WithAliases("teams accept", "accept invite").
-			WithDescription("Join a team with an invite link or token").
-			WithHidden(),
 	}
 
 	// Only show session-scoped commands if there's an active session.

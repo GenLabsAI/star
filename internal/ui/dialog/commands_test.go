@@ -56,7 +56,7 @@ func TestCommandsHelpHidesTabWithoutLists(t *testing.T) {
 	require.Equal(t, "tab", help[len(help)-1].Help().Key)
 }
 
-// TestCommandsHideNonBetaEntries checks the five launch-cut commands stay
+// TestCommandsHideNonBetaEntries checks the launch-cut commands stay
 // registered but do not show in the palette, while Terminals and the other
 // commands still do.
 func TestCommandsHideNonBetaEntries(t *testing.T) {
@@ -67,7 +67,7 @@ func TestCommandsHideNonBetaEntries(t *testing.T) {
 	for _, cmd := range c.defaultCommands() {
 		registered[cmd.ID()] = cmd
 	}
-	hidden := []string{"push_cloud_work", "cloud_work", "teams", "teams_open", "teams_accept"}
+	hidden := []string{"push_cloud_work", "cloud_work", "teams", "teams_open"}
 	for _, id := range hidden {
 		cmd, ok := registered[id]
 		require.True(t, ok, "%s must stay registered", id)
