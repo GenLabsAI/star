@@ -87,3 +87,25 @@ func TestCommandsHideNonBetaEntries(t *testing.T) {
 		require.True(t, shown[id], "%s must still show in the palette", id)
 	}
 }
+
+// TestCommandsTeamManagementFiltersShowNoMatches checks the hidden team
+// management commands have no palette entry and their filtered view says
+// No matches.
+func TestCommandsTeamManagementFiltersShowNoMatches(t *testing.T) {
+	t.Parallel()
+	c := newPickerTestCommands(t)
+	for _, query := range []string{
+		"teams create",
+		"teams invite",
+		"teams accept",
+		"accept team invite",
+		"make a team",
+		"i invite",
+	} {
+		c.input.SetValue(query)
+		c.applyFilter(query)
+		require.Emptyf(t, c.list.FilteredItems(), "query %q must have no palette entry", query)
+		text := strings.Join(drawFits(t, c, 100, 30), "\n")
+		require.Containsf(t, text, "No matches.", "query %q must show No matches.", query)
+	}
+}

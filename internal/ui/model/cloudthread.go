@@ -546,7 +546,11 @@ func (m *UI) noteHubForbidden(threadID string, err error) bool {
 		if m.hubLocalReadOnly == nil {
 			m.hubLocalReadOnly = make(map[string]string)
 		}
-		m.hubLocalReadOnly[threadID] = hubLocalReadOnlyMessage
+		msg := strings.TrimSpace(httpErr.Message)
+		if msg == "" {
+			msg = hubLocalReadOnlyMessage
+		}
+		m.hubLocalReadOnly[threadID] = msg
 		return true
 	}
 	if m.hubBlocked == nil {
