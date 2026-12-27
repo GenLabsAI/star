@@ -129,6 +129,9 @@ type Snapshot struct {
 	SignedIn bool      `json:"signed_in"`
 	Machine  string    `json:"machine"`
 	At       time.Time `json:"at"`
+	// UnreadCount is the account's unread thread count for this device. It
+	// is zero when the account has no unread route yet.
+	UnreadCount int `json:"unread_count"`
 	// AccountErr says why account records could not be read. Sessions then
 	// holds what this machine knows.
 	AccountErr string `json:"account_err"`
@@ -140,6 +143,14 @@ type Account interface {
 	ListThreads(ctx context.Context, projectKey, state string) ([]threads.Thread, error)
 	ListRuns(ctx context.Context, state, machine string) ([]threads.Run, error)
 	GetThread(ctx context.Context, threadID string, events int) (threads.Snapshot, error)
+}
+
+// UnreadAccount is the optional account slice for seen points and unread
+// counts. *threads.Client implements it. Older test doubles that only
+// implement Account keep working with no unread badges.
+type UnreadAccount interface {
+	UnreadThreads(ctx context.Context, deviceID string) (threads.Unread, error)
+	MarkThreadSeen(ctx context.Context, deviceID, threadID, seenAt string) error
 }
 
 // Local is what this machine knows about its own sessions.
@@ -155,9 +166,10 @@ type Service struct {
 	// races its event cache.
 	mu sync.Mutex
 
-	account Account
-	local   Local
-	machine string
+	account  Account
+	local    Local
+	machine  string
+	deviceID string
 	// cursors is the recorder's folder of session-to-thread cursors.
 	cursors string
 	// seenPath is the file that keeps which runs the owner already
@@ -234,10 +246,15 @@ func New(account Account, local Local, machine, cursors, seenPath string) *Servi
 	if strings.TrimSpace(machine) == "" {
 		machine, _ = os.Hostname()
 	}
+	deviceID := ""
+	if strings.TrimSpace(cursors) != "" {
+		deviceID = threads.EnsureDeviceID(cursors)
+	}
 	s := &Service{
 		account:   account,
 		local:     local,
 		machine:   machine,
+		deviceID:  deviceID,
 		cursors:   cursors,
 		seenPath:  seenPath,
 		seen:      map[string]string{},
@@ -311,8 +328,24 @@ func (s *Service) saveSeenLocked() {
 }
 
 // MarkSeen records that the owner opened this agent, so its finished run
-// is no longer unread until something new happens on it.
+// is no longer unread until something new happens on it. Account threads
+// record the seen point on the account for this device; local-only
+// sessions keep the local seen file.
 func (s *Service) MarkSeen(sess Session) {
+	if sess.ThreadID != "" {
+		ua, ok := s.account.(UnreadAccount)
+		deviceID := s.deviceID
+		threadID := sess.ThreadID
+		if ok && deviceID != "" {
+			seenAt := time.Now().UTC().Format(time.RFC3339Nano)
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				_ = ua.MarkThreadSeen(ctx, deviceID, threadID, seenAt)
+			}()
+		}
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.seen == nil {
@@ -447,17 +480,45 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 		}
 	}
 
-	// The first-ever look saves what already exists as the baseline. Only
-	// activity that arrives after that baseline can be unread.
+	// Account threads read their unread state from the account's seen
+	// points for this device. Local-only sessions keep the local baseline.
+	unreadSet := map[string]bool{}
+	if out.AccountErr == "" {
+		if ua, ok := s.account.(UnreadAccount); ok && s.deviceID != "" {
+			callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			unread, err := ua.UnreadThreads(callCtx, s.deviceID)
+			cancel()
+			if err == nil {
+				for _, item := range unread.Threads {
+					if item.ThreadID != "" {
+						unreadSet[item.ThreadID] = true
+					}
+				}
+				out.UnreadCount = unread.Count
+				if out.UnreadCount == 0 {
+					out.UnreadCount = len(unreadSet)
+				}
+			}
+		}
+	}
+
+	// The first-ever look saves what already exists as the baseline for
+	// local-only sessions. Account threads get that baseline on the account.
 	if s.firstLook && out.AccountErr == "" {
-		for _, row := range byThread {
-			s.seen[row.ID] = seenSig(row)
+		for id, row := range byThread {
+			if row.ThreadID == "" {
+				s.seen[id] = seenSig(row)
+			}
 		}
 		s.firstLook = false
 		s.saveSeenLocked()
 	}
 	for _, row := range byThread {
-		row.Seen = !row.Active() && s.seen[row.ID] == seenSig(row)
+		if row.ThreadID != "" {
+			row.Seen = !unreadSet[row.ThreadID]
+		} else {
+			row.Seen = !row.Active() && s.seen[row.ID] == seenSig(row)
+		}
 		out.Sessions = append(out.Sessions, row)
 	}
 	sortSessions(out.Sessions)

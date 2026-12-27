@@ -1,0 +1,14 @@
+date: 2026-12-27T05:19:15Z
+== GET /deca/v1/threads (count only)
+
+HTTP 200
+threads: 111
+probe_thread_id: 02bbcd5c-e2b1-4c54-876c-3f225e89a098
+== GET /deca/v1/threads/unread
+{"code":"internal_error","error":"Could not read the thread","retryable":false}
+
+HTTP 500
+== POST /deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/seen
+{"error":{"code":"RES_001","details":"The requested URL /deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/seen was not found on the server.","message":"Resource not found"},"status":"error"}
+
+HTTP 404

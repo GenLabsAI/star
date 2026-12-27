@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,10 +20,15 @@ import (
 )
 
 type fakeAccount struct {
-	threads []threads.Thread
-	runs    []threads.Run
-	events  map[string][]threads.Event
-	err     error
+	mu        sync.Mutex
+	threads   []threads.Thread
+	runs      []threads.Run
+	events    map[string][]threads.Event
+	err       error
+	unread    threads.Unread
+	unreadErr error
+	marked    map[string]string
+	markedDev string
 }
 
 func (f *fakeAccount) ListThreads(context.Context, string, string) ([]threads.Thread, error) {
@@ -38,6 +44,27 @@ func (f *fakeAccount) GetThread(_ context.Context, id string, _ int) (threads.Sn
 		return threads.Snapshot{}, f.err
 	}
 	return threads.Snapshot{Events: f.events[id]}, nil
+}
+
+func (f *fakeAccount) UnreadThreads(_ context.Context, deviceID string) (threads.Unread, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.unreadErr != nil {
+		return threads.Unread{}, f.unreadErr
+	}
+	f.markedDev = deviceID
+	return f.unread, nil
+}
+
+func (f *fakeAccount) MarkThreadSeen(_ context.Context, deviceID, threadID, seenAt string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.marked == nil {
+		f.marked = map[string]string{}
+	}
+	f.marked[threadID] = seenAt
+	f.markedDev = deviceID
+	return nil
 }
 
 type fakeLocal struct {
@@ -243,7 +270,7 @@ func TestRefreshKeepsLastGoodListWhenTheAccountDrops(t *testing.T) {
 	require.Equal(t, "Kept session", second.Sessions[0].Title)
 }
 
-func TestFirstLookBaselineThenUnreadOnlyForNewActivity(t *testing.T) {
+func TestUnreadComesFromTheAccountAndMarkSeenRecordsIt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	seenPath := filepath.Join(dir, "watchtower-seen.json")
@@ -253,47 +280,48 @@ func TestFirstLookBaselineThenUnreadOnlyForNewActivity(t *testing.T) {
 			{ID: "run-1", ThreadID: "thread-a", State: "done", Machine: "deca cloud",
 				StartedAt: "2026-12-11T21:58:00Z", EndedAt: "2026-12-11T21:59:00Z"},
 		},
+		unread: threads.Unread{
+			Count:   1,
+			Threads: []threads.UnreadThread{{ThreadID: "thread-a"}},
+		},
 	}
-	svc := New(account, &fakeLocal{}, "here", "", seenPath)
+	svc := New(account, &fakeLocal{}, "here", dir, seenPath)
 	snap := svc.Refresh(context.Background())
 	require.Len(t, snap.Sessions, 1)
-	require.True(t, snap.Sessions[0].Seen, "a first-ever look must not mark old sessions unread")
+	require.False(t, snap.Sessions[0].Seen, "an account-unread thread shows the badge")
+	require.Equal(t, 1, snap.UnreadCount)
+	require.NotEmpty(t, account.markedDev, "the unread read carries this machine's device id")
 
-	// The baseline survives a restart.
-	restarted := New(account, &fakeLocal{}, "here", "", seenPath)
-	snap = restarted.Refresh(context.Background())
+	// Opening it records the seen point on the account for this device.
+	svc.MarkSeen(snap.Sessions[0])
+	require.Eventually(t, func() bool {
+		account.mu.Lock()
+		defer account.mu.Unlock()
+		return account.marked["thread-a"] != ""
+	}, 2*time.Second, 10*time.Millisecond)
+
+	// The account now reports no unread threads.
+	account.mu.Lock()
+	account.unread = threads.Unread{}
+	account.mu.Unlock()
+	snap = svc.Refresh(context.Background())
 	require.Len(t, snap.Sessions, 1)
 	require.True(t, snap.Sessions[0].Seen)
+	require.Equal(t, 0, snap.UnreadCount)
+}
 
-	// A new finished run after the baseline is unread.
-	account.runs = []threads.Run{
-		{ID: "run-2", ThreadID: "thread-a", State: "done", Machine: "deca cloud",
-			StartedAt: "2026-12-11T22:10:00Z", EndedAt: "2026-12-11T22:11:00Z"},
+func TestUnreadRouteMissingLeavesNoBadges(t *testing.T) {
+	t.Parallel()
+	account := &fakeAccount{
+		threads:   []threads.Thread{{ID: "thread-a", Title: "Finished work", Source: "cloud"}},
+		runs:      []threads.Run{{ID: "run-1", ThreadID: "thread-a", State: "done", Machine: "deca cloud"}},
+		unreadErr: &threads.RouteMissingError{Method: http.MethodGet, Path: "/deca/v1/threads/unread", Status: http.StatusNotFound},
 	}
-	snap = restarted.Refresh(context.Background())
+	svc := New(account, &fakeLocal{}, "here", t.TempDir(), "")
+	snap := svc.Refresh(context.Background())
 	require.Len(t, snap.Sessions, 1)
-	require.False(t, snap.Sessions[0].Seen, "a new finished run is unread")
-
-	// Opening it marks it seen and the card stays on the canvas.
-	restarted.MarkSeen(snap.Sessions[0])
-	snap = restarted.Refresh(context.Background())
-	require.Len(t, snap.Sessions, 1)
-	require.True(t, snap.Sessions[0].Seen)
-
-	// Seen state survives a restart, and the card still stays.
-	restarted = New(account, &fakeLocal{}, "here", "", seenPath)
-	snap = restarted.Refresh(context.Background())
-	require.Len(t, snap.Sessions, 1)
-	require.True(t, snap.Sessions[0].Seen)
-
-	// Another new finished run is unread again.
-	account.runs = []threads.Run{
-		{ID: "run-3", ThreadID: "thread-a", State: "done", Machine: "deca cloud",
-			StartedAt: "2026-12-11T22:20:00Z", EndedAt: "2026-12-11T22:21:00Z"},
-	}
-	snap = restarted.Refresh(context.Background())
-	require.Len(t, snap.Sessions, 1)
-	require.False(t, snap.Sessions[0].Seen)
+	require.True(t, snap.Sessions[0].Seen, "no unread route means no untrusted badge")
+	require.Equal(t, 0, snap.UnreadCount)
 }
 
 func TestFirstLookWaitsForTheAccountRead(t *testing.T) {
