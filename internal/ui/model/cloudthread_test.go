@@ -34,6 +34,9 @@ func TestHubRolesBlockNonPrompters(t *testing.T) {
 	require.True(t, u.noteHubForbidden("t-unknown", &cloud.HubHTTPError{Status: 403}))
 	require.False(t, u.hubCanPrompt("t-unknown"))
 	require.Contains(t, u.hubPermissionMessage("t-unknown"), "HTTP 403")
+	require.True(t, u.noteHubForbidden("t-local", &cloud.HubHTTPError{Status: 403, Code: "local_run_read_only", Message: "This run is local and only the device that started it can control it"}))
+	require.Contains(t, u.hubPermissionMessage("t-local"), "only the device that started it")
+	require.NotContains(t, u.hubPermissionMessage("t-local"), "no permission")
 	require.False(t, u.noteHubForbidden("t-unknown", &cloud.HubHTTPError{Status: 500}))
 	require.False(t, u.noteHubForbidden("t-unknown", errors.New("network")))
 }

@@ -422,6 +422,14 @@ func (m *UI) noteHubForbidden(threadID string, err error) bool {
 	if m.hubBlocked == nil {
 		m.hubBlocked = make(map[string]string)
 	}
+	if httpErr.Code == "local_run_read_only" {
+		msg := httpErr.Message
+		if msg == "" {
+			msg = "This run is local and only the device that started it can control it."
+		}
+		m.hubBlocked[threadID] = msg
+		return true
+	}
 	m.hubBlocked[threadID] = "The hub refused this action (HTTP 403): this account has no permission to prompt, answer, or stop runs on this thread."
 	return true
 }
