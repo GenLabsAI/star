@@ -1,14 +1,5 @@
-Star Desktop, the packaged-app smoke helper names
-
-The Windows installer build failed in afterPack: the packaged-app smoke helper
-(called by afterPack and afterSign) still looked for `Paseo` / `Paseo.exe` /
-`Paseo.app`. The executable electron-builder builds is `Star Desktop`. Use
-that name in the helper, and check the packaged Linux desktopName patch 0001
-set, `star-desktop.desktop`. The Linux after-pack launcher rename lives in
-patch 0001.
-
 diff --git a/packages/desktop/e2e/packaged-app-smoke.js b/packages/desktop/e2e/packaged-app-smoke.js
-index 42cc2af..8042b16 100644
+index 0a6ad93d4..3efbf0abb 100644
 --- a/packages/desktop/e2e/packaged-app-smoke.js
 +++ b/packages/desktop/e2e/packaged-app-smoke.js
 @@ -9,7 +9,7 @@ const { extractFile } = require("@electron/asar");
@@ -56,3 +47,83 @@ index 42cc2af..8042b16 100644
      process.exit(2);
    }
  
+diff --git a/packages/desktop/src/daemon/desktop-packaging.test.ts b/packages/desktop/src/daemon/desktop-packaging.test.ts
+index 88437c851..85f8f8b7c 100644
+--- a/packages/desktop/src/daemon/desktop-packaging.test.ts
++++ b/packages/desktop/src/daemon/desktop-packaging.test.ts
+@@ -385,24 +385,24 @@ describe("desktop packaging", () => {
+ 
+     const root = mkdtempSync(join(tmpdir(), "paseo-darwin-smoke-test-"));
+     try {
+-      const appPath = join(root, "Paseo.app");
++      const appPath = join(root, "Star Desktop.app");
+       const pluginHelperExe = join(
+         appPath,
+         "Contents",
+         "Frameworks",
+-        "Paseo Helper (Plugin).app",
++        "Star Desktop Helper (Plugin).app",
+         "Contents",
+         "MacOS",
+-        "Paseo Helper (Plugin)",
++        "Star Desktop Helper (Plugin)",
+       );
+       const genericHelperExe = join(
+         appPath,
+         "Contents",
+         "Frameworks",
+-        "Paseo Helper.app",
++        "Star Desktop Helper.app",
+         "Contents",
+         "MacOS",
+-        "Paseo Helper",
++        "Star Desktop Helper",
+       );
+       const bundledAddon = join(
+         appPath,
+@@ -428,19 +428,19 @@ describe("desktop packaging", () => {
+       const entitlementsByPath = new Map<string, string>([
+         [appPath, readFileSync(join(packageRoot, "build", "entitlements.mac.plist"), "utf8")],
+         [
+-          join(appPath, "Contents", "Frameworks", "Paseo Helper.app"),
++          join(appPath, "Contents", "Frameworks", "Star Desktop Helper.app"),
+           readFileSync(join(packageRoot, "build", "entitlements.mac.inherit.plist"), "utf8"),
+         ],
+         [
+-          join(appPath, "Contents", "Frameworks", "Paseo Helper (GPU).app"),
++          join(appPath, "Contents", "Frameworks", "Star Desktop Helper (GPU).app"),
+           readFileSync(join(packageRoot, "build", "entitlements.mac.inherit.plist"), "utf8"),
+         ],
+         [
+-          join(appPath, "Contents", "Frameworks", "Paseo Helper (Renderer).app"),
++          join(appPath, "Contents", "Frameworks", "Star Desktop Helper (Renderer).app"),
+           readFileSync(join(packageRoot, "build", "entitlements.mac.inherit.plist"), "utf8"),
+         ],
+         [
+-          join(appPath, "Contents", "Frameworks", "Paseo Helper (Plugin).app"),
++          join(appPath, "Contents", "Frameworks", "Star Desktop Helper (Plugin).app"),
+           readFileSync(join(packageRoot, "build", "entitlements.mac.plugin.plist"), "utf8"),
+         ],
+       ]);
+@@ -551,10 +551,10 @@ describe("desktop packaging", () => {
+           arch: "arm64",
+           log: () => {},
+           spawnSync: createFakeSpawn({
+-            missingRuntimeFlagFor: join(appPath, "Contents", "Frameworks", "Paseo Helper.app"),
++            missingRuntimeFlagFor: join(appPath, "Contents", "Frameworks", "Star Desktop Helper.app"),
+           }),
+         }),
+-      ).toThrow(/Expected Hardened Runtime flag on Paseo Helper\.app/);
++      ).toThrow(/Expected Hardened Runtime flag on Star Desktop Helper\.app/);
+ 
+       const badEntitlements = new Map(entitlementsByPath);
+       badEntitlements.set(
+@@ -568,7 +568,7 @@ describe("desktop packaging", () => {
+           log: () => {},
+           spawnSync: createFakeSpawn({ entitlementsOverride: badEntitlements }),
+         }),
+-      ).toThrow(/Unexpected macOS entitlements on Paseo\.app/);
++      ).toThrow(/Unexpected macOS entitlements on Star Desktop\.app/);
+     } finally {
+       rmSync(root, { recursive: true, force: true });
+     }

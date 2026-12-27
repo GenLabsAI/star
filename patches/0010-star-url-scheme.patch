@@ -1,5 +1,18 @@
+diff --git a/packages/app/app.config.js b/packages/app/app.config.js
+index bc1fdda5c..e4de6e3a4 100644
+--- a/packages/app/app.config.js
++++ b/packages/app/app.config.js
+@@ -107,7 +107,7 @@ export default {
+     version: nativeReleaseVersion.appVersion,
+     orientation: "default",
+     icon: "./assets/images/icon.png",
+-    scheme: "paseo",
++    scheme: "star",
+     userInterfaceStyle: "automatic",
+     newArchEnabled: true,
+     ios: {
 diff --git a/packages/app/e2e/browser/file-link-context-menu.spec.ts b/packages/app/e2e/browser/file-link-context-menu.spec.ts
-index b3661a9..b6d1717 100644
+index b3661a985..b6d171720 100644
 --- a/packages/app/e2e/browser/file-link-context-menu.spec.ts
 +++ b/packages/app/e2e/browser/file-link-context-menu.spec.ts
 @@ -135,9 +135,9 @@ test("links in chat and file tabs offer file actions and reveal the file in File
@@ -33,7 +46,7 @@ index b3661a9..b6d1717 100644
      await internalLink.click();
      await expect(page).toHaveURL(/\/settings\/general$/);
 diff --git a/packages/app/e2e/mobile/appearance-keyboard/android.mjs b/packages/app/e2e/mobile/appearance-keyboard/android.mjs
-index cb56dec..46533a0 100644
+index cb56dec90..46533a05d 100644
 --- a/packages/app/e2e/mobile/appearance-keyboard/android.mjs
 +++ b/packages/app/e2e/mobile/appearance-keyboard/android.mjs
 @@ -77,9 +77,9 @@ ad("cdp", "target", "select", targets[0].split(/\s+/)[0]);
@@ -58,7 +71,7 @@ index cb56dec..46533a0 100644
      "android",
      "--no-test-ime",
 diff --git a/packages/app/e2e/mobile/composer-keyboard/ios.mjs b/packages/app/e2e/mobile/composer-keyboard/ios.mjs
-index e7512bc..4780f0f 100644
+index e7512bc92..4780f0fe1 100644
 --- a/packages/app/e2e/mobile/composer-keyboard/ios.mjs
 +++ b/packages/app/e2e/mobile/composer-keyboard/ios.mjs
 @@ -610,7 +610,7 @@ async function runFullscreenToggles(host) {
@@ -93,7 +106,7 @@ index e7512bc..4780f0f 100644
  for (const [host, url] of hosts) {
    ad("open", url, "--platform", "ios", ...deviceArgs);
 diff --git a/packages/app/src/components/markdown/renderers.web.browser.test.tsx b/packages/app/src/components/markdown/renderers.web.browser.test.tsx
-index bd0f7d9..bb7b171 100644
+index bd0f7d96c..bb7b17145 100644
 --- a/packages/app/src/components/markdown/renderers.web.browser.test.tsx
 +++ b/packages/app/src/components/markdown/renderers.web.browser.test.tsx
 @@ -91,9 +91,9 @@ it("renders a pending streaming link as a non-interactive link-styled span", ()
@@ -124,7 +137,7 @@ index bd0f7d9..bb7b171 100644
      throw new Error("Expected a web link renderer");
    }
 diff --git a/packages/app/src/components/markdown/renderers.web.tsx b/packages/app/src/components/markdown/renderers.web.tsx
-index ab1b35f..20c8451 100644
+index ab1b35f69..20c84514b 100644
 --- a/packages/app/src/components/markdown/renderers.web.tsx
 +++ b/packages/app/src/components/markdown/renderers.web.tsx
 @@ -76,14 +76,14 @@ function resolveWebAnchorHref(rawHref: string | undefined): string | undefined {
@@ -146,7 +159,7 @@ index ab1b35f..20c8451 100644
    }
    return rawHref;
 diff --git a/packages/app/src/diagnostics/app-diagnostic-report.test.ts b/packages/app/src/diagnostics/app-diagnostic-report.test.ts
-index b330d56..67a5414 100644
+index b330d5674..67a541410 100644
 --- a/packages/app/src/diagnostics/app-diagnostic-report.test.ts
 +++ b/packages/app/src/diagnostics/app-diagnostic-report.test.ts
 @@ -165,7 +165,7 @@ describe("app diagnostics report", () => {
@@ -159,7 +172,7 @@ index b330d56..67a5414 100644
        [host],
      );
 diff --git a/packages/app/src/diagnostics/app-diagnostic-report.ts b/packages/app/src/diagnostics/app-diagnostic-report.ts
-index e1db5c3..492ece3 100644
+index e1db5c351..492ece35f 100644
 --- a/packages/app/src/diagnostics/app-diagnostic-report.ts
 +++ b/packages/app/src/diagnostics/app-diagnostic-report.ts
 @@ -113,7 +113,7 @@ export function redactAppDiagnosticReport(report: string, hosts: HostProfile[]):
@@ -172,7 +185,7 @@ index e1db5c3..492ece3 100644
        /([?&](?:password|token|secret|key|publicKey|daemonPublicKeyB64)=)[^&\s"']+/gi,
        "$1[redacted]",
 diff --git a/packages/app/src/external-protocol/mobile-policy.test.ts b/packages/app/src/external-protocol/mobile-policy.test.ts
-index 9f7e0c1..03c8446 100644
+index 9f7e0c153..03c844602 100644
 --- a/packages/app/src/external-protocol/mobile-policy.test.ts
 +++ b/packages/app/src/external-protocol/mobile-policy.test.ts
 @@ -59,13 +59,13 @@ describe("mobile external protocol consent runtime", () => {
@@ -193,7 +206,7 @@ index 9f7e0c1..03c8446 100644
    });
  });
 diff --git a/packages/app/src/git/open-forge-url.test.ts b/packages/app/src/git/open-forge-url.test.ts
-index 8101699..c9ef0cb 100644
+index 810169966..c9ef0cb55 100644
 --- a/packages/app/src/git/open-forge-url.test.ts
 +++ b/packages/app/src/git/open-forge-url.test.ts
 @@ -11,7 +11,7 @@ describe("openForgeUrl", () => {
@@ -206,7 +219,7 @@ index 8101699..c9ef0cb 100644
      await openForgeUrl(null, opener);
      await openForgeUrl(undefined, opener);
 diff --git a/packages/app/src/navigation/open-internal-link.ts b/packages/app/src/navigation/open-internal-link.ts
-index 117a6bb..0b09ec5 100644
+index 117a6bbe0..0b09ec543 100644
 --- a/packages/app/src/navigation/open-internal-link.ts
 +++ b/packages/app/src/navigation/open-internal-link.ts
 @@ -23,7 +23,7 @@ const DEFAULT_DEPS: InternalLinkNavigatorDeps = {
@@ -219,7 +232,7 @@ index 117a6bb..0b09ec5 100644
   * preserving Expo Router stack invariants across Desktop, Web, and Mobile.
   */
 diff --git a/packages/app/src/runtime/host-runtime.test.ts b/packages/app/src/runtime/host-runtime.test.ts
-index cf91297..e13790d 100644
+index cf91297aa..e13790d8a 100644
 --- a/packages/app/src/runtime/host-runtime.test.ts
 +++ b/packages/app/src/runtime/host-runtime.test.ts
 @@ -6307,7 +6307,7 @@ describe("HostRuntimeStore initial connection hint bootstrap", () => {
@@ -232,7 +245,7 @@ index cf91297..e13790d 100644
  
      const initialImport = store.importConnectionLink(offerUrl("old-daemon-key"), "openProject");
 diff --git a/packages/app/src/stores/download-store.ts b/packages/app/src/stores/download-store.ts
-index ae7ac64..53da08a 100644
+index ae7ac647b..53da08ace 100644
 --- a/packages/app/src/stores/download-store.ts
 +++ b/packages/app/src/stores/download-store.ts
 @@ -335,7 +335,7 @@ function buildDownloadUrl(baseUrl: string, token: string): string {
@@ -245,7 +258,7 @@ index ae7ac64..53da08a 100644
   */
  async function fetchDownload(fetchFile: typeof fetch, url: string): Promise<Blob> {
 diff --git a/packages/app/src/utils/open-external-url.test.ts b/packages/app/src/utils/open-external-url.test.ts
-index cd1ba32..02344e2 100644
+index cd1ba3223..02344e201 100644
 --- a/packages/app/src/utils/open-external-url.test.ts
 +++ b/packages/app/src/utils/open-external-url.test.ts
 @@ -9,16 +9,16 @@ describe("unified link opening", () => {
@@ -320,7 +333,7 @@ index cd1ba32..02344e2 100644
      await open("mailto:person@example.com");
      await open("obsidian://open?vault=notes");
 diff --git a/packages/desktop/e2e/packaged-app-smoke.js b/packages/desktop/e2e/packaged-app-smoke.js
-index 8ad6138..99a8e54 100644
+index 8ad61380f..99a8e54d1 100644
 --- a/packages/desktop/e2e/packaged-app-smoke.js
 +++ b/packages/desktop/e2e/packaged-app-smoke.js
 @@ -870,13 +870,13 @@ async function waitForPackagedAppPage(browser, deadline) {
@@ -340,7 +353,7 @@ index 8ad6138..99a8e54 100644
  
  async function assertPackagedRendererLoaded(page, deadline) {
 diff --git a/packages/desktop/e2e/plugin-links.electron.mjs b/packages/desktop/e2e/plugin-links.electron.mjs
-index 7f55030..3a4e58d 100644
+index 7f550306a..3a4e58dbf 100644
 --- a/packages/desktop/e2e/plugin-links.electron.mjs
 +++ b/packages/desktop/e2e/plugin-links.electron.mjs
 @@ -8,10 +8,10 @@ const VSCODE_SDK_OPEN_URL = "vscode://vscode-remote/ssh-remote+qa-box/home/user/
@@ -386,7 +399,7 @@ index 7f55030..3a4e58d 100644
      await expect(page).toHaveURL(/\/settings\/general$/);
      expect(await page.evaluate(() => window.location.origin)).toBe(appOrigin);
 diff --git a/packages/desktop/src/agent-navigation.test.ts b/packages/desktop/src/agent-navigation.test.ts
-index 3bc1206..8eb7347 100644
+index 3bc1206e4..8eb734797 100644
 --- a/packages/desktop/src/agent-navigation.test.ts
 +++ b/packages/desktop/src/agent-navigation.test.ts
 @@ -2,27 +2,27 @@ import { describe, expect, it } from "vitest";
@@ -423,7 +436,7 @@ index 3bc1206..8eb7347 100644
  
    it("holds navigation until the existing renderer is ready", () => {
 diff --git a/packages/desktop/src/features/external-protocol-policy.test.ts b/packages/desktop/src/features/external-protocol-policy.test.ts
-index 650ce37..3c2e3fe 100644
+index 650ce37b5..3c2e3fe1a 100644
 --- a/packages/desktop/src/features/external-protocol-policy.test.ts
 +++ b/packages/desktop/src/features/external-protocol-policy.test.ts
 @@ -21,7 +21,7 @@ afterEach(async () => {
@@ -456,7 +469,7 @@ index 650ce37..3c2e3fe 100644
        "utf8",
      );
 diff --git a/packages/desktop/src/features/opener.test.ts b/packages/desktop/src/features/opener.test.ts
-index 2662c93..680349e 100644
+index 2662c93e0..680349edd 100644
 --- a/packages/desktop/src/features/opener.test.ts
 +++ b/packages/desktop/src/features/opener.test.ts
 @@ -38,7 +38,7 @@ function windowOpenDetails(
@@ -572,11 +585,15 @@ index 2662c93..680349e 100644
      });
      expect(internalEvent.preventDefault).toHaveBeenCalledTimes(1);
 diff --git a/packages/desktop/src/features/session-permissions.test.ts b/packages/desktop/src/features/session-permissions.test.ts
-index f6b7cef..d4973d6 100644
+index f6b7cef9e..f31f073a2 100644
 --- a/packages/desktop/src/features/session-permissions.test.ts
 +++ b/packages/desktop/src/features/session-permissions.test.ts
-@@ -268,7 +268,7 @@ describe("main app session permissions", () => {
-         appScheme: "paseo",
+@@ -265,15 +265,15 @@ describe("main app session permissions", () => {
+     expect(
+       resolveAppTrustedOrigin({
+         isPackaged: true,
+-        appScheme: "paseo",
++        appScheme: "star",
          devServerUrl: "http://localhost:8081",
        }),
 -    ).toBe("paseo://app");
@@ -584,6 +601,21 @@ index f6b7cef..d4973d6 100644
  
      expect(
        resolveAppTrustedOrigin({
+         isPackaged: false,
+-        appScheme: "paseo",
++        appScheme: "star",
+         devServerUrl: "http://localhost:8081/chat",
+       }),
+     ).toBe("http://localhost:8081");
+@@ -281,7 +281,7 @@ describe("main app session permissions", () => {
+     expect(
+       resolveAppTrustedOrigin({
+         isPackaged: false,
+-        appScheme: "paseo",
++        appScheme: "star",
+         devServerUrl: "not-a-valid-url",
+       }),
+     ).toBeNull();
 @@ -291,21 +291,21 @@ describe("main app session permissions", () => {
      const fake = createFakeSession();
      const appWindow = { getType: () => "window" };
@@ -719,7 +751,7 @@ index f6b7cef..d4973d6 100644
        }),
      ).toBe(false);
 diff --git a/packages/desktop/src/features/session-permissions.ts b/packages/desktop/src/features/session-permissions.ts
-index d05c1f8..9944d2d 100644
+index d05c1f825..9944d2dc2 100644
 --- a/packages/desktop/src/features/session-permissions.ts
 +++ b/packages/desktop/src/features/session-permissions.ts
 @@ -28,7 +28,7 @@ const configuredSessionPolicies = new WeakMap<object, SessionPermissionPolicyKin
@@ -731,8 +763,21 @@ index d05c1f8..9944d2d 100644
   */
  export function extractOrigin(raw: string | undefined): string | null {
    if (!raw) {
+diff --git a/packages/desktop/src/main.ts b/packages/desktop/src/main.ts
+index 9a4873309..3155b14fb 100644
+--- a/packages/desktop/src/main.ts
++++ b/packages/desktop/src/main.ts
+@@ -133,7 +133,7 @@ import {
+ import { InternalNavigationInbox, parseInternalLinkFromArgv } from "./agent-navigation.js";
+ 
+ const DEV_SERVER_URL = process.env.EXPO_DEV_URL ?? "http://localhost:8081";
+-const APP_SCHEME = "paseo";
++const APP_SCHEME = "star";
+ const PASEO_DEBUG = process.env.PASEO_DEBUG === "1";
+ const DISABLE_SINGLE_INSTANCE_LOCK = process.env.PASEO_DISABLE_SINGLE_INSTANCE_LOCK === "1";
+ const APP_NAME = process.env.PASEO_TEST_APP_NAME?.trim() || "Star Desktop";
 diff --git a/packages/desktop/src/window/renderer-recovery.test.ts b/packages/desktop/src/window/renderer-recovery.test.ts
-index 2d1ba58..0e9ef73 100644
+index 2d1ba58e4..0e9ef732e 100644
 --- a/packages/desktop/src/window/renderer-recovery.test.ts
 +++ b/packages/desktop/src/window/renderer-recovery.test.ts
 @@ -4,7 +4,7 @@ import { reloadWhenRendererExits } from "./renderer-recovery.js";
@@ -745,7 +790,7 @@ index 2d1ba58..0e9ef73 100644
      return this.url;
    }
 diff --git a/packages/desktop/src/window/window-manager.test.ts b/packages/desktop/src/window/window-manager.test.ts
-index 1f32410..60d0e23 100644
+index 1f324109e..36b47b4d7 100644
 --- a/packages/desktop/src/window/window-manager.test.ts
 +++ b/packages/desktop/src/window/window-manager.test.ts
 @@ -166,7 +166,7 @@ describe("window-manager", () => {
@@ -757,7 +802,7 @@ index 1f32410..60d0e23 100644
        const opened: string[] = [];
        const onOpenLink = (url: string) => opened.push(url);
  
-@@ -188,7 +188,7 @@ describe("window-manager", () => {
+@@ -188,16 +188,16 @@ describe("window-manager", () => {
  
        const internalItems = buildStandardContextMenuItems(
          fakeContents,
@@ -765,8 +810,10 @@ index 1f32410..60d0e23 100644
 +        { ...(baseParams as object), linkURL: "star://h/s1/agent/a1" } as never,
          { onOpenLink },
        );
-       expect(internalItems[0]?.label).toBe("Open Link in Paseo");
-@@ -197,7 +197,7 @@ describe("window-manager", () => {
+-      expect(internalItems[0]?.label).toBe("Open Link in Paseo");
++      expect(internalItems[0]?.label).toBe("Open Link in Star Desktop");
+       (internalItems[0]?.click as (() => void) | undefined)?.();
+ 
        expect(opened).toEqual([
          "https://example.com/",
          "vscode://file/a.ts",
@@ -794,7 +841,7 @@ index 1f32410..60d0e23 100644
        );
        expect(hasOpenLinkAction(webviewInternal)).toBe(false);
 diff --git a/packages/plugin/src/client/index.ts b/packages/plugin/src/client/index.ts
-index 82a09bb..6d27262 100644
+index 82a09bb9f..6d2726261 100644
 --- a/packages/plugin/src/client/index.ts
 +++ b/packages/plugin/src/client/index.ts
 @@ -176,7 +176,7 @@ export declare function getPaseoClient(serverId: string): import("@getpaseo/clie
@@ -807,7 +854,7 @@ index 82a09bb..6d27262 100644
   */
  export declare function openExternalUrl(url: string): Promise<void>;
 diff --git a/packages/protocol/src/agent-deep-link.test.ts b/packages/protocol/src/agent-deep-link.test.ts
-index a8f6ca9..c496b17 100644
+index a8f6ca96f..c496b17ab 100644
 --- a/packages/protocol/src/agent-deep-link.test.ts
 +++ b/packages/protocol/src/agent-deep-link.test.ts
 @@ -11,15 +11,15 @@ describe("agent deep links", () => {
@@ -831,7 +878,7 @@ index a8f6ca9..c496b17 100644
    });
  });
 diff --git a/packages/protocol/src/external-protocol-policy.test.ts b/packages/protocol/src/external-protocol-policy.test.ts
-index dee8eaa..c80ae12 100644
+index dee8eaa82..c80ae1292 100644
 --- a/packages/protocol/src/external-protocol-policy.test.ts
 +++ b/packages/protocol/src/external-protocol-policy.test.ts
 @@ -27,7 +27,7 @@ function createMemoryStorage(initial: string[] = []): ExternalProtocolStorage &
@@ -869,7 +916,7 @@ index dee8eaa..c80ae12 100644
      expect(() => parsePersistedExternalProtocols("{bad")).toThrow();
    });
 diff --git a/packages/protocol/src/internal-link.test.ts b/packages/protocol/src/internal-link.test.ts
-index c004f46..8bc7448 100644
+index c004f4690..8bc7448ef 100644
 --- a/packages/protocol/src/internal-link.test.ts
 +++ b/packages/protocol/src/internal-link.test.ts
 @@ -12,47 +12,47 @@ describe("internal Paseo links", () => {
@@ -978,7 +1025,7 @@ index c004f46..8bc7448 100644
      ];
  
 diff --git a/packages/protocol/src/internal-link.ts b/packages/protocol/src/internal-link.ts
-index 4737210..6083b73 100644
+index 4737210b6..6083b7324 100644
 --- a/packages/protocol/src/internal-link.ts
 +++ b/packages/protocol/src/internal-link.ts
 @@ -1,4 +1,4 @@
@@ -1020,7 +1067,7 @@ index 4737210..6083b73 100644
   */
  export function parseInternalLink(input: string): PaseoInternalLinkTarget | null {
 diff --git a/packages/protocol/src/link-classification.test.ts b/packages/protocol/src/link-classification.test.ts
-index eb06ca8..0f13d69 100644
+index eb06ca8f4..0f13d695b 100644
 --- a/packages/protocol/src/link-classification.test.ts
 +++ b/packages/protocol/src/link-classification.test.ts
 @@ -15,36 +15,36 @@ describe("link classification", () => {
@@ -1084,7 +1131,7 @@ index eb06ca8..0f13d69 100644
        "javascript:",
        "ms-msdt:",
 diff --git a/packages/server/src/server/bootstrap.ts b/packages/server/src/server/bootstrap.ts
-index 0a16a8b..efdb730 100644
+index 0a16a8bff..efdb730d0 100644
 --- a/packages/server/src/server/bootstrap.ts
 +++ b/packages/server/src/server/bootstrap.ts
 @@ -831,8 +831,8 @@ async function assemblePaseoDaemon({
@@ -1099,7 +1146,7 @@ index 0a16a8b..efdb730 100644
      ...(listenTarget.type === "tcp"
        ? [
 diff --git a/packages/server/src/server/session/daemon/daemon-session.test.ts b/packages/server/src/server/session/daemon/daemon-session.test.ts
-index 6baa2d1..a8770fa 100644
+index 6baa2d13c..a8770faff 100644
 --- a/packages/server/src/server/session/daemon/daemon-session.test.ts
 +++ b/packages/server/src/server/session/daemon/daemon-session.test.ts
 @@ -400,7 +400,7 @@ describe("DaemonSession", () => {
@@ -1112,7 +1159,7 @@ index 6baa2d1..a8770fa 100644
  
      await subsystem.handleDiagnosticsRequest({ type: "diagnostics.request", requestId: "d-1" });
 diff --git a/packages/server/src/server/session/daemon/diagnostics.ts b/packages/server/src/server/session/daemon/diagnostics.ts
-index 9cff35c..4767dac 100644
+index 9cff35cb3..4767dacb3 100644
 --- a/packages/server/src/server/session/daemon/diagnostics.ts
 +++ b/packages/server/src/server/session/daemon/diagnostics.ts
 @@ -556,7 +556,7 @@ export function redactDiagnostic(
@@ -1124,29 +1171,3 @@ index 9cff35c..4767dac 100644
      .replace(
        /([?&](?:password|token|secret|key|publicKey|daemonPublicKeyB64)=)[^&\s"']+/gi,
        "$1[redacted]",
-diff --git a/packages/app/app.config.js b/packages/app/app.config.js
-index bc1fdda..e4de6e3 100644
---- a/packages/app/app.config.js
-+++ b/packages/app/app.config.js
-@@ -107,7 +107,7 @@ export default {
-     version: nativeReleaseVersion.appVersion,
-     orientation: "default",
-     icon: "./assets/images/icon.png",
--    scheme: "paseo",
-+    scheme: "star",
-     userInterfaceStyle: "automatic",
-     newArchEnabled: true,
-     ios: {
-diff --git a/packages/desktop/src/main.ts b/packages/desktop/src/main.ts
-index 9a48733..3155b14 100644
---- a/packages/desktop/src/main.ts
-+++ b/packages/desktop/src/main.ts
-@@ -133,7 +133,7 @@ import {
- import { InternalNavigationInbox, parseInternalLinkFromArgv } from "./agent-navigation.js";
- 
- const DEV_SERVER_URL = process.env.EXPO_DEV_URL ?? "http://localhost:8081";
--const APP_SCHEME = "paseo";
-+const APP_SCHEME = "star";
- const PASEO_DEBUG = process.env.PASEO_DEBUG === "1";
- const DISABLE_SINGLE_INSTANCE_LOCK = process.env.PASEO_DISABLE_SINGLE_INSTANCE_LOCK === "1";
- const APP_NAME = process.env.PASEO_TEST_APP_NAME?.trim() || "Star Desktop";

@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
-index b9bd88b0e..5e2a5c714 100644
+index e468f23c7..abbd572e1 100644
 --- a/packages/desktop/electron-builder.yml
 +++ b/packages/desktop/electron-builder.yml
 @@ -45,9 +45,11 @@ mac:
@@ -17,3 +17,23 @@ index b9bd88b0e..5e2a5c714 100644
    entitlements: build/entitlements.mac.plist
    entitlementsInherit: build/entitlements.mac.inherit.plist
    extraResources:
+diff --git a/packages/desktop/src/daemon/desktop-packaging.test.ts b/packages/desktop/src/daemon/desktop-packaging.test.ts
+index 85f8f8b7c..16103b666 100644
+--- a/packages/desktop/src/daemon/desktop-packaging.test.ts
++++ b/packages/desktop/src/daemon/desktop-packaging.test.ts
+@@ -215,10 +215,12 @@ describe("desktop packaging", () => {
+     }
+   });
+ 
+-  it("scopes macOS disable-library-validation to Helper (Plugin) while keeping main app and other helpers library-validated", () => {
++  it("keeps macOS releases unsigned while keeping the entitlement files in place", () => {
+     const config = readFileSync(join(packageRoot, "electron-builder.yml"), "utf8");
+-    expect(config).toContain("hardenedRuntime: true");
+-    expect(config).toContain("sign: ./scripts/mac-sign.js");
++    expect(config).toContain("identity: null");
++    expect(config).toContain("hardenedRuntime: false");
++    expect(config).toContain("notarize: false");
++    expect(config).not.toContain("sign: ./scripts/mac-sign.js");
+     expect(config).toContain("entitlements: build/entitlements.mac.plist");
+     expect(config).toContain("entitlementsInherit: build/entitlements.mac.inherit.plist");
+ 

@@ -1,5 +1,5 @@
 diff --git a/packages/app/src/i18n/resources/ar.ts b/packages/app/src/i18n/resources/ar.ts
-index b8515b3..d204f1d 100644
+index b8515b3ef..d204f1d19 100644
 --- a/packages/app/src/i18n/resources/ar.ts
 +++ b/packages/app/src/i18n/resources/ar.ts
 @@ -1654,7 +1654,7 @@ export const ar: TranslationResources = {
@@ -21,7 +21,7 @@ index b8515b3..d204f1d 100644
      },
    },
 diff --git a/packages/app/src/i18n/resources/en.ts b/packages/app/src/i18n/resources/en.ts
-index 05f1ff7..71ceadc 100644
+index 05f1ff7c8..71ceadcbe 100644
 --- a/packages/app/src/i18n/resources/en.ts
 +++ b/packages/app/src/i18n/resources/en.ts
 @@ -1681,7 +1681,7 @@ export const en = {
@@ -43,7 +43,7 @@ index 05f1ff7..71ceadc 100644
      },
    },
 diff --git a/packages/app/src/i18n/resources/es.ts b/packages/app/src/i18n/resources/es.ts
-index ea418e5..04bf4ee 100644
+index ea418e5d5..04bf4eea9 100644
 --- a/packages/app/src/i18n/resources/es.ts
 +++ b/packages/app/src/i18n/resources/es.ts
 @@ -1691,7 +1691,7 @@ export const es: TranslationResources = {
@@ -65,7 +65,7 @@ index ea418e5..04bf4ee 100644
      },
    },
 diff --git a/packages/app/src/i18n/resources/fr.ts b/packages/app/src/i18n/resources/fr.ts
-index ae571de..0c5ef6b 100644
+index ae571de14..0c5ef6b3f 100644
 --- a/packages/app/src/i18n/resources/fr.ts
 +++ b/packages/app/src/i18n/resources/fr.ts
 @@ -1684,7 +1684,7 @@ export const fr: TranslationResources = {
@@ -87,7 +87,7 @@ index ae571de..0c5ef6b 100644
      },
    },
 diff --git a/packages/app/src/i18n/resources/ja.ts b/packages/app/src/i18n/resources/ja.ts
-index 484a293..b0e488e 100644
+index 484a293d5..b0e488eeb 100644
 --- a/packages/app/src/i18n/resources/ja.ts
 +++ b/packages/app/src/i18n/resources/ja.ts
 @@ -1669,7 +1669,7 @@ export const ja: TranslationResources = {
@@ -109,7 +109,7 @@ index 484a293..b0e488e 100644
      },
    },
 diff --git a/packages/app/src/i18n/resources/ko.ts b/packages/app/src/i18n/resources/ko.ts
-index a1290d7..72fdc77 100644
+index a1290d735..72fdc7781 100644
 --- a/packages/app/src/i18n/resources/ko.ts
 +++ b/packages/app/src/i18n/resources/ko.ts
 @@ -1660,7 +1660,7 @@ export const ko: TranslationResources = {
@@ -131,7 +131,7 @@ index a1290d7..72fdc77 100644
      },
    },
 diff --git a/packages/app/src/i18n/resources/pt-BR.ts b/packages/app/src/i18n/resources/pt-BR.ts
-index 8d09aed..850e0e1 100644
+index 8d09aeda1..850e0e1c2 100644
 --- a/packages/app/src/i18n/resources/pt-BR.ts
 +++ b/packages/app/src/i18n/resources/pt-BR.ts
 @@ -1681,7 +1681,7 @@ export const ptBR: TranslationResources = {
@@ -153,7 +153,7 @@ index 8d09aed..850e0e1 100644
      },
    },
 diff --git a/packages/app/src/i18n/resources/ru.ts b/packages/app/src/i18n/resources/ru.ts
-index 979f414..7dcb2e8 100644
+index 979f4143b..7dcb2e8ba 100644
 --- a/packages/app/src/i18n/resources/ru.ts
 +++ b/packages/app/src/i18n/resources/ru.ts
 @@ -1675,7 +1675,7 @@ export const ru: TranslationResources = {
@@ -175,7 +175,7 @@ index 979f414..7dcb2e8 100644
      },
    },
 diff --git a/packages/app/src/i18n/resources/zh-CN.ts b/packages/app/src/i18n/resources/zh-CN.ts
-index b365810..6ebe207 100644
+index b36581042..6ebe207eb 100644
 --- a/packages/app/src/i18n/resources/zh-CN.ts
 +++ b/packages/app/src/i18n/resources/zh-CN.ts
 @@ -1642,7 +1642,7 @@ export const zhCN: TranslationResources = {
@@ -201,7 +201,7 @@ similarity index 100%
 rename from packages/cli/bin/paseo
 rename to packages/cli/bin/stard
 diff --git a/packages/cli/package.json b/packages/cli/package.json
-index 6853d6a..30c0df2 100644
+index 6853d6a79..30c0df28c 100644
 --- a/packages/cli/package.json
 +++ b/packages/cli/package.json
 @@ -1,7 +1,7 @@
@@ -223,7 +223,7 @@ index 6853d6a..30c0df2 100644
    "files": [
      "bin",
 diff --git a/packages/cli/src/cli.ts b/packages/cli/src/cli.ts
-index a5898fe..abbbe87 100644
+index a5898fe27..abbbe8781 100644
 --- a/packages/cli/src/cli.ts
 +++ b/packages/cli/src/cli.ts
 @@ -317,7 +317,7 @@ function createRootProgram(): Command {
@@ -236,7 +236,7 @@ index a5898fe..abbbe87 100644
      .version(VERSION, "-v, --version", "output the version number")
      // Global output options
 diff --git a/packages/cli/src/run.ts b/packages/cli/src/run.ts
-index 0efb935..5aee58c 100644
+index 0efb9355b..5aee58cae 100644
 --- a/packages/cli/src/run.ts
 +++ b/packages/cli/src/run.ts
 @@ -22,7 +22,7 @@ export function createCliParseArgv(input: {
@@ -258,10 +258,10 @@ index 0efb935..5aee58c 100644
  // the failed write as an uncaught error.
  function ignoreClosedStdout(error: NodeJS.ErrnoException): void {
 diff --git a/packages/desktop/bin/paseo b/packages/desktop/bin/stard
-similarity index 74%
+similarity index 69%
 rename from packages/desktop/bin/paseo
 rename to packages/desktop/bin/stard
-index c26b65e..07ea479 100755
+index c26b65eee..6a31d6b32 100755
 --- a/packages/desktop/bin/paseo
 +++ b/packages/desktop/bin/stard
 @@ -7,7 +7,7 @@ case "$SCRIPT_PATH" in
@@ -278,7 +278,7 @@ index c26b65e..07ea479 100755
  
  MACOS_DIR="${RESOURCES_DIR}/../MacOS"
 -MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/Paseo Helper (Plugin).app/Contents/MacOS/Paseo Helper (Plugin)"
-+MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/Star Desktop Helper (Plugin).app/Contents/MacOS/Paseo Helper (Plugin)"
++MACOS_HELPER_EXECUTABLE="${RESOURCES_DIR}/../Frameworks/Star Desktop Helper (Plugin).app/Contents/MacOS/Star Desktop Helper (Plugin)"
  
  # macOS CLI invocations must enter Electron through the Plugin Helper: it runs
  # as an LSUIElement agent (avoiding main APPL Dock/UI lifecycle inheritance)
@@ -293,10 +293,12 @@ index c26b65e..07ea479 100755
    APP_EXECUTABLE="${MACOS_HELPER_EXECUTABLE}"
 -elif [ -x "${RESOURCES_DIR}/../Paseo.bin" ]; then
 -  APP_EXECUTABLE="${RESOURCES_DIR}/../Paseo.bin"
+-elif [ -x "${RESOURCES_DIR}/../Paseo" ]; then
+-  APP_EXECUTABLE="${RESOURCES_DIR}/../Paseo"
 +elif [ -x "${RESOURCES_DIR}/../Star Desktop.bin" ]; then
 +  APP_EXECUTABLE="${RESOURCES_DIR}/../Star Desktop.bin"
- elif [ -x "${RESOURCES_DIR}/../Paseo" ]; then
-   APP_EXECUTABLE="${RESOURCES_DIR}/../Paseo"
++elif [ -x "${RESOURCES_DIR}/../Star Desktop" ]; then
++  APP_EXECUTABLE="${RESOURCES_DIR}/../Star Desktop"
  else
 -  echo "Bundled Paseo executable not found relative to ${RESOURCES_DIR}" >&2
 +  echo "Bundled Star Desktop executable not found relative to ${RESOURCES_DIR}" >&2
@@ -307,7 +309,7 @@ diff --git a/packages/desktop/bin/paseo.cmd b/packages/desktop/bin/stard.cmd
 similarity index 76%
 rename from packages/desktop/bin/paseo.cmd
 rename to packages/desktop/bin/stard.cmd
-index 2dac445..d31a6b9 100644
+index 2dac44538..d31a6b909 100644
 --- a/packages/desktop/bin/paseo.cmd
 +++ b/packages/desktop/bin/stard.cmd
 @@ -3,9 +3,9 @@ setlocal
@@ -323,10 +325,15 @@ index 2dac445..d31a6b9 100644
  )
  
 diff --git a/packages/desktop/e2e/packaged-app-smoke.js b/packages/desktop/e2e/packaged-app-smoke.js
-index 99a8e54..42cc2af 100644
+index 99a8e54d1..0a6ad93d4 100644
 --- a/packages/desktop/e2e/packaged-app-smoke.js
 +++ b/packages/desktop/e2e/packaged-app-smoke.js
-@@ -85,7 +85,7 @@ function getCliShimPath(appPath) {
+@@ -81,14 +81,14 @@ function getExecutablePath(appPath) {
+ 
+ function getCliShimPath(appPath) {
+   if (process.platform === "darwin") {
+-    return path.join(appPath, "Contents", "Resources", "bin", "paseo");
++    return path.join(appPath, "Contents", "Resources", "bin", "stard");
    }
  
    if (process.platform === "win32") {
@@ -334,9 +341,13 @@ index 99a8e54..42cc2af 100644
 +    return path.join(appPath, "resources", "bin", "stard.cmd");
    }
  
-   return path.join(appPath, "resources", "bin", "paseo");
+-  return path.join(appPath, "resources", "bin", "paseo");
++  return path.join(appPath, "resources", "bin", "stard");
+ }
+ 
+ function getMacMainExecutablePath(appPath) {
 diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
-index 25c3fbb..472361d 100644
+index 25c3fbb85..472361d9b 100644
 --- a/packages/desktop/electron-builder.yml
 +++ b/packages/desktop/electron-builder.yml
 @@ -51,8 +51,8 @@ mac:
@@ -381,7 +392,7 @@ index 25c3fbb..472361d 100644
      - target: nsis
        arch:
 diff --git a/packages/desktop/src/daemon/cli/entrypoints.ts b/packages/desktop/src/daemon/cli/entrypoints.ts
-index 9b983c4..9eb6a28 100644
+index 9b983c4df..9eb6a28ee 100644
 --- a/packages/desktop/src/daemon/cli/entrypoints.ts
 +++ b/packages/desktop/src/daemon/cli/entrypoints.ts
 @@ -10,7 +10,7 @@ import {
@@ -394,7 +405,7 @@ index 9b983c4..9eb6a28 100644
  
  const esmRequire = createRequire(__filename);
 diff --git a/packages/desktop/src/daemon/daemon-manager.ts b/packages/desktop/src/daemon/daemon-manager.ts
-index 774e9b9..caf4fc2 100644
+index 774e9b9a2..caf4fc230 100644
 --- a/packages/desktop/src/daemon/daemon-manager.ts
 +++ b/packages/desktop/src/daemon/daemon-manager.ts
 @@ -33,7 +33,8 @@ import {
@@ -423,9 +434,49 @@ index 774e9b9..caf4fc2 100644
    });
    try {
 diff --git a/packages/desktop/src/daemon/desktop-packaging.test.ts b/packages/desktop/src/daemon/desktop-packaging.test.ts
-index 2390d91..5fcdf43 100644
+index 2390d91d2..264dbee06 100644
 --- a/packages/desktop/src/daemon/desktop-packaging.test.ts
 +++ b/packages/desktop/src/daemon/desktop-packaging.test.ts
+@@ -42,31 +42,31 @@ function createFakeMacBundle(options: {
+   shimPath: string;
+ } {
+   const root = mkdtempSync(join(tmpdir(), "paseo-cli-shim-test-"));
+-  const appPath = join(root, "Paseo.app");
++  const appPath = join(root, "Star Desktop.app");
+   const contentsPath = join(appPath, "Contents");
+   const resourcesPath = join(contentsPath, "Resources");
+-  const shimPath = join(resourcesPath, "bin", "paseo");
+-  const mainPath = join(contentsPath, "MacOS", "Paseo");
++  const shimPath = join(resourcesPath, "bin", "stard");
++  const mainPath = join(contentsPath, "MacOS", "Star Desktop");
+   const genericHelperPath = join(
+     contentsPath,
+     "Frameworks",
+-    "Paseo Helper.app",
++    "Star Desktop Helper.app",
+     "Contents",
+     "MacOS",
+-    "Paseo Helper",
++    "Star Desktop Helper",
+   );
+   const pluginHelperPath = join(
+     contentsPath,
+     "Frameworks",
+-    "Paseo Helper (Plugin).app",
++    "Star Desktop Helper (Plugin).app",
+     "Contents",
+     "MacOS",
+-    "Paseo Helper (Plugin)",
++    "Star Desktop Helper (Plugin)",
+   );
+ 
+   mkdirSync(dirname(shimPath), { recursive: true });
+   mkdirSync(dirname(mainPath), { recursive: true });
+-  copyFileSync(join(packageRoot, "bin", "paseo"), shimPath);
++  copyFileSync(join(packageRoot, "bin", "stard"), shimPath);
+   chmodSync(shimPath, 0o755);
+ 
+   writeExecutable(mainPath, "#!/bin/sh\necho main-executable\n");
 @@ -157,7 +157,7 @@ describe("desktop packaging", () => {
    });
  
@@ -435,8 +486,17 @@ index 2390d91..5fcdf43 100644
    // these workspace packages by string, so static analysis (TypeScript, Knip) cannot
    // see the link. If a runtime-required workspace dep is dropped from
    // dependencies, the build still succeeds but ships a broken bundle. This
+@@ -207,7 +207,7 @@ describe("desktop packaging", () => {
+       const result = spawnSync(bundle.shimPath, ["--version"], { encoding: "utf8" });
+ 
+       expect(result.status).toBe(1);
+-      expect(result.stderr).toContain("Bundled Paseo Helper (Plugin) executable not found");
++      expect(result.stderr).toContain("Bundled Star Desktop Helper (Plugin) executable not found");
+       expect(result.stdout).not.toContain("main-executable");
+       expect(result.stdout).not.toContain("generic-helper-executable");
+     } finally {
 diff --git a/packages/desktop/src/integrations/cli-install/install.ts b/packages/desktop/src/integrations/cli-install/install.ts
-index ac5aac7..9aa8efc 100644
+index ac5aac715..9aa8efcfa 100644
 --- a/packages/desktop/src/integrations/cli-install/install.ts
 +++ b/packages/desktop/src/integrations/cli-install/install.ts
 @@ -67,7 +67,7 @@ export async function installCli(): Promise<InstallStatus> {
@@ -458,7 +518,7 @@ index ac5aac7..9aa8efc 100644
    return getCliInstallStatus();
  }
 diff --git a/packages/desktop/src/integrations/cli-install/path.test.ts b/packages/desktop/src/integrations/cli-install/path.test.ts
-index 77d340b..5504b9b 100644
+index 77d340b40..de9ab00bc 100644
 --- a/packages/desktop/src/integrations/cli-install/path.test.ts
 +++ b/packages/desktop/src/integrations/cli-install/path.test.ts
 @@ -10,9 +10,9 @@ describe("cli-install-path", () => {
@@ -524,8 +584,25 @@ index 77d340b..5504b9b 100644
  
    it("uses the workspace CLI for an unpackaged Electron launcher", () => {
      expect(
+@@ -82,7 +82,7 @@ describe("CLI executable selection", () => {
+         executablePath: "/opt/Paseo/paseo",
+         resolveWorkspaceCli,
+       }),
+-    ).toBe(path.join("/opt/Paseo", "resources", "bin", "paseo"));
++    ).toBe(path.join("/opt/Paseo", "resources", "bin", "stard"));
+     expect(
+       resolveCliShimPath({
+         platform: "darwin",
+@@ -90,6 +90,6 @@ describe("CLI executable selection", () => {
+         executablePath: "/Applications/Paseo.app/Contents/MacOS/Paseo",
+         resolveWorkspaceCli,
+       }),
+-    ).toBe(path.join("/Applications/Paseo.app", "Contents", "Resources", "bin", "paseo"));
++    ).toBe(path.join("/Applications/Paseo.app", "Contents", "Resources", "bin", "stard"));
+   });
+ });
 diff --git a/packages/desktop/src/integrations/cli-install/path.ts b/packages/desktop/src/integrations/cli-install/path.ts
-index 0cad7fc..ed653f9 100644
+index 0cad7fc75..ed653f9b6 100644
 --- a/packages/desktop/src/integrations/cli-install/path.ts
 +++ b/packages/desktop/src/integrations/cli-install/path.ts
 @@ -38,7 +38,7 @@ export function resolveCliShimPath(input: {
@@ -538,7 +615,7 @@ index 0cad7fc..ed653f9 100644
      const bundle = input.executablePath.replace(/\/Contents\/MacOS\/.+$/, "");
      return path.join(bundle, "Contents", "Resources", "bin", filename);
 diff --git a/packages/desktop/src/integrations/cli-install/paths.ts b/packages/desktop/src/integrations/cli-install/paths.ts
-index 1f7bf98..ce3fb2d 100644
+index 1f7bf98f4..ce3fb2d45 100644
 --- a/packages/desktop/src/integrations/cli-install/paths.ts
 +++ b/packages/desktop/src/integrations/cli-install/paths.ts
 @@ -9,7 +9,7 @@ export function getLocalBinDir(): string {
