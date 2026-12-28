@@ -76,7 +76,6 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
       EP_GH_IGNORE_TIME: "true"
-      SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/desktop-smoke
     steps:
       # Windows runners default to core.autocrlf=true, which would turn the
       # .patch files into CRLF before git apply reads them.
@@ -136,14 +135,20 @@ jobs:
       # packaged executable directly so its log and exit code are observable.
       - name: Launch smoke (Linux, Xvfb)
         if: matrix.platform == 'linux'
+        env:
+          SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/desktop-smoke
         shell: bash
         run: xvfb-run -a --server-args="-screen 0 1280x800x24" node scripts/desktop-launch-smoke.mjs --app "$RUNNER_TEMP/paseo/packages/desktop/release/linux-unpacked/Star Desktop"
       - name: Launch smoke (macOS)
         if: matrix.platform == 'macos'
+        env:
+          SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/desktop-smoke
         shell: bash
         run: node scripts/desktop-launch-smoke.mjs --app "$RUNNER_TEMP/paseo/packages/desktop/release/mac-arm64/Star Desktop.app/Contents/MacOS/Star Desktop"
       - name: Launch smoke (Windows)
         if: matrix.platform == 'windows'
+        env:
+          SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/desktop-smoke
         shell: bash
         run: node scripts/desktop-launch-smoke.mjs --app "$RUNNER_TEMP/paseo/packages/desktop/release/win-unpacked/Star Desktop.exe"
       - name: Upload launch smoke diagnostics
