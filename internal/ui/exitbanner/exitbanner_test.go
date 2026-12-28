@@ -140,19 +140,49 @@ func TestRenderFitsTheGivenWidth(t *testing.T) {
 }
 
 // TestRenderKeepsTheWordmarkWholeAtNarrowWidths guards the exit banner against
-// wrapping the 18-cell wordmark: at narrow widths each box-drawing row split
-// and its last character landed on the next line at column 0.
+// wrapping the 23-cell STAR wordmark. At narrow widths each row must stay
+// whole, and the single-line fallback takes over when the block mark cannot
+// fit.
 func TestRenderKeepsTheWordmarkWholeAtNarrowWidths(t *testing.T) {
 	t.Parallel()
 
-	const firstRow = "╭──╮╶─┬─╴╭──╮ ╭──╮"
-	for width := 18; width <= 24; width++ {
+	starRows := []string{
+		"▄▀▀▀▀ ▀▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄",
+		"▀▀▀▀█   █   █▀▀▀█ █▀▀▀▄",
+		"▀▀▀▀▀   ▀   ▀   ▀ ▀   ▀",
+	}
+	const wordmarkWidth = 23
+	for _, row := range starRows {
+		require.Equal(t, wordmarkWidth, ansi.StringWidth(row))
+	}
+
+	// Widths too narrow for the block mark use the single-line fallback and
+	// must still fit without spilling the old art or splitting a row.
+	for width := 18; width <= 28; width++ {
 		got := Render(&testStyles, config.ExitBannerDefault, nil, width)
+		stripped := ansi.Strip(got)
 		for _, line := range strings.Split(got, "\n") {
 			require.LessOrEqual(t, ansi.StringWidth(line), width,
 				"banner overflows width %d: %q", width, line)
 		}
-		require.Contains(t, ansi.Strip(got), firstRow, "wordmark must stay on one row at width %d", width)
+		require.NotContains(t, stripped, "╭──╮╶", "old garbled mark returned at width %d", width)
+		require.Contains(t, stripped, "╱╱╱ Star ╱", "single-line mark must stay whole at width %d", width)
+	}
+
+	// At the narrowest width that fits the 23-cell mark and at a normal width,
+	// all three rows must appear whole and keep the theme gradient colours.
+	for _, width := range []int{29, 80} {
+		got := Render(&testStyles, config.ExitBannerDefault, nil, width)
+		stripped := ansi.Strip(got)
+		for _, line := range strings.Split(got, "\n") {
+			require.LessOrEqual(t, ansi.StringWidth(line), width,
+				"banner overflows width %d: %q", width, line)
+		}
+		require.NotContains(t, stripped, "╭──╮╶", "old garbled mark returned at width %d", width)
+		for _, row := range starRows {
+			require.Contains(t, stripped, row, "wordmark row missing at width %d", width)
+		}
+		require.Contains(t, got, "\x1b[38;2;", "wordmark lost its gradient colour at width %d", width)
 	}
 }
 
