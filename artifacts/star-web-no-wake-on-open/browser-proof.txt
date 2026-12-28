@@ -1,0 +1,41 @@
+
+== open-workspace ==
+GET /deca/v1/threads?limit=100
+GET /deca/v1/threads?limit=100
+GET /deca/v1/threads/165709e1-0c21-4ec5-8a5b-b9bff7df1019?events=200
+GET /deca/v1/threads/165709e1-0c21-4ec5-8a5b-b9bff7df1019/question
+GET /deca/v1/threads/165709e1-0c21-4ec5-8a5b-b9bff7df1019/state
+
+== open-local-thread ==
+GET /deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098?events=200
+GET /deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/question
+GET /deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/state
+GET /deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/state
+GET /deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/stream
+-> 200 GET /deca/v1/threads/165709e1-0c21-4ec5-8a5b-b9bff7df1019/state
+-> 200 GET /deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/state
+-> 200 GET /deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/state
+runsBefore: [{"id":"3d147620-02f2-4d7a-a443-10b832fee546","state":"done","local":true,"started_at":"2026-12-27T00:07:13.694152+00:00"}]
+runsAfter: [{"id":"3d147620-02f2-4d7a-a443-10b832fee546","state":"done","local":true,"started_at":"2026-12-27T00:07:13.694152+00:00"}]
+runsUnchanged: true
+readOnlyNoticeVisible: true
+readOnlyNoticeText: "Read-only here. This run is local and was started on another device. Only the device that started it can prompt, answer, or stop it."
+promptInputsVisible: 0
+
+== open-cloud-thread ==
+GET /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153?events=200
+GET /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/question
+GET /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/state
+GET /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/stream
+-> 200 GET /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/state
+runsBefore: [{"id":"236d6a33-75b7-4795-8822-ca745445df35","state":"done","local":false,"started_at":"2026-12-28T08:47:25.792225+00:00"}]
+runsAfter: [{"id":"236d6a33-75b7-4795-8822-ca745445df35","state":"done","local":false,"started_at":"2026-12-28T08:47:25.792225+00:00"}]
+runsUnchanged: true
+readOnlyNoticeVisible: false
+composerVisible: true
+
+== prompt-cloud-thread ==
+skipped: true
+reason: "SEND_CLOUD_PROMPT is not 1; live prompt proof recorded separately"
+
+PROOF ASSERTIONS PASSED

@@ -57,6 +57,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0029-desktop-executable-names.patch` | The packaged-app smoke helper looks for `Star Desktop`, not `Paseo`, and its Linux check expects `star-desktop.desktop` |
 | `0030-unsigned-release-build.patch` | Turn off macOS signing and notarization in `electron-builder.yml` (`identity: null`, `notarize: false`) so release jobs need no Apple secrets; releases are unsigned by decision |
 | `0031-mark-seen-and-unread-badge.patch` | Desktop unread badge on from the account unread count: the daemon gets a `markSeen` action that posts `POST /deca/v1/threads/<id>/seen` with the shared device id and body `{device_id, seen_at}`; the team thread screen sends it only while the route, app, page and window are in front, throttled to one call per 10 s with a trailing call; Watchtower shows card unread badges and an `N unread` count chip from `unread_count`; GenlabsAPI still needs the matching unread/seen routes |
+| `0032-star-web-no-wake-on-open.patch` | Star web opens a thread with reads only: the host transport loads the thread snapshot and `GET /threads/<id>/state` without calling `/wake` or `/prompt`; wake stays on prompt send. A current run with `local: true` is read-only in the browser (another device): pending permissions are hidden, prompt/answer/cancel are refused, and the composer is replaced by the plain local read-only notice. |
 
 ## Kept on purpose
 

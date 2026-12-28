@@ -1,0 +1,187 @@
+{
+  "base": "http://127.0.0.1:8899",
+  "live": "https://api.genlabs.dev",
+  "localThread": "02bbcd5c-e2b1-4c54-876c-3f225e89a098",
+  "cloudThread": "052ba05e-05a0-466a-a9a9-5d4293715153",
+  "steps": [
+    {
+      "name": "open-workspace",
+      "note": "workspace row opens the default thread",
+      "requests": [
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads?limit=100",
+          "body": ""
+        },
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads?limit=100",
+          "body": ""
+        },
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/165709e1-0c21-4ec5-8a5b-b9bff7df1019?events=200",
+          "body": ""
+        },
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/165709e1-0c21-4ec5-8a5b-b9bff7df1019/question",
+          "body": ""
+        },
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/165709e1-0c21-4ec5-8a5b-b9bff7df1019/state",
+          "body": ""
+        }
+      ],
+      "responses": []
+    },
+    {
+      "name": "open-local-thread",
+      "threadId": "02bbcd5c-e2b1-4c54-876c-3f225e89a098",
+      "requests": [
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098?events=200",
+          "body": ""
+        },
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/question",
+          "body": ""
+        },
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/state",
+          "body": ""
+        },
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/state",
+          "body": ""
+        },
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/stream",
+          "body": ""
+        }
+      ],
+      "responses": [
+        {
+          "kind": "response",
+          "status": 200,
+          "method": "GET",
+          "path": "/deca/v1/threads/165709e1-0c21-4ec5-8a5b-b9bff7df1019/state"
+        },
+        {
+          "kind": "response",
+          "status": 200,
+          "method": "GET",
+          "path": "/deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/state"
+        },
+        {
+          "kind": "response",
+          "status": 200,
+          "method": "GET",
+          "path": "/deca/v1/threads/02bbcd5c-e2b1-4c54-876c-3f225e89a098/state"
+        }
+      ],
+      "wakePosts": [],
+      "promptPosts": [],
+      "runsBefore": [
+        {
+          "id": "3d147620-02f2-4d7a-a443-10b832fee546",
+          "state": "done",
+          "local": true,
+          "started_at": "2026-12-27T00:07:13.694152+00:00"
+        }
+      ],
+      "runsAfter": [
+        {
+          "id": "3d147620-02f2-4d7a-a443-10b832fee546",
+          "state": "done",
+          "local": true,
+          "started_at": "2026-12-27T00:07:13.694152+00:00"
+        }
+      ],
+      "runsUnchanged": true,
+      "readOnlyNoticeVisible": true,
+      "readOnlyNoticeText": "Read-only here. This run is local and was started on another device. Only the device that started it can prompt, answer, or stop it.",
+      "promptInputsVisible": 0
+    },
+    {
+      "name": "open-cloud-thread",
+      "threadId": "052ba05e-05a0-466a-a9a9-5d4293715153",
+      "requests": [
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153?events=200",
+          "body": ""
+        },
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/question",
+          "body": ""
+        },
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/state",
+          "body": ""
+        },
+        {
+          "kind": "request",
+          "method": "GET",
+          "path": "/deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/stream",
+          "body": ""
+        }
+      ],
+      "responses": [
+        {
+          "kind": "response",
+          "status": 200,
+          "method": "GET",
+          "path": "/deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/state"
+        }
+      ],
+      "wakePosts": [],
+      "promptPosts": [],
+      "runsBefore": [
+        {
+          "id": "236d6a33-75b7-4795-8822-ca745445df35",
+          "state": "done",
+          "local": false,
+          "started_at": "2026-12-28T08:47:25.792225+00:00"
+        }
+      ],
+      "runsAfter": [
+        {
+          "id": "236d6a33-75b7-4795-8822-ca745445df35",
+          "state": "done",
+          "local": false,
+          "started_at": "2026-12-28T08:47:25.792225+00:00"
+        }
+      ],
+      "runsUnchanged": true,
+      "readOnlyNoticeVisible": false,
+      "composerVisible": true
+    },
+    {
+      "name": "prompt-cloud-thread",
+      "skipped": true,
+      "reason": "SEND_CLOUD_PROMPT is not 1; live prompt proof recorded separately"
+    }
+  ]
+}
