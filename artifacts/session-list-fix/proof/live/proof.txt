@@ -1,0 +1,25 @@
+APP_SPAWNED pid=9192
+CDP_CONNECTED Chrome/152.0.7977.76
+START_URL star://app/open-project
+TEAMS_SECTIONS [{"tid":"thread-section-yours","rows":111},{"tid":"thread-section-shared","rows":0},{"tid":"thread-section-team","rows":0}]
+TEAMS_YOURS_ROWS 111
+TEAMS_PERSONAL_MARKER_COUNT 0
+TEAMS_PERSONAL_PRIVATE_MARKER_COUNT 0
+OPEN_PERSONAL_ROW Pass 5 star clone freq 1 github.com/genlabsai/star active
+PERSONAL_THREAD_HAS_OWNER true
+PERSONAL_THREAD_MARKER_COUNT 0
+HISTORY_URL star://app/sessions
+HISTORY_EMPTY_COUNT 0
+HISTORY_AGENT_ROWS 111
+HISTORY_UNIQUE_IDS 111
+HISTORY_FIRST_ROWS ["Untitled thread local, read-only 1d ago","Pass 5 star clone freq 1 1d ago","Pass 5 star clone freq 2 1d ago","Pass 5 setup line proof 1d ago","Pass 4 cloud path 1d ago","Pass 4 cloud path 1d ago","Untitled thread local, read-only 6d ago","Untitled thread local, read-only 6d ago"]
+HISTORY_LOCAL_READONLY_ROWS 50
+HISTORY_TEAM_FILTER_CONTROLS 0
+OPEN_LOCAL_ROW Untitled thread local, read-only 1d ago
+LOCAL_THREAD_SCREENS 2
+LOCAL_THREAD_HAS_ANOTHER_DEVICE_MESSAGE true
+LOCAL_THREAD_READONLY_COMPOSER 1
+LOCAL_THREAD_INPUT_DISABLED false SEND_DISABLED true
+LOCAL_THREAD_BODY Team thread Back Your thread Your role: owner This run is local and was started on another device. You can read it here, but only the device that started it can prompt, answer, or stop it. Member JAN1_SIGNED_OUT_DESKTOP reply with PONG only. Assistant PONG Send
+APP_PROCESS_EXIT code=0 signal=null
+QUIT_EXITED true EXIT_CODE 0

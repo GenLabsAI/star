@@ -1,0 +1,76 @@
+{
+  "providers": {
+    "providerPickerText": "StarGPT-5.2gpt-5.2Gemini 3.1 Flash Litegemini-3.1-flash-lite",
+    "models": [
+      "GPT-5.2gpt-5.2",
+      "Gemini 3.1 Flash Litegemini-3.1-flash-lite"
+    ],
+    "createRequest": {
+      "method": "POST",
+      "path": "/deca/v1/threads",
+      "body": {
+        "project_key": "github.com/genlabsai/star",
+        "source": "cloud"
+      }
+    },
+    "createdThreadId": "thread-cloud-new",
+    "postCreateCalls": [
+      "GET /deca/v1/threads?limit=100",
+      "GET /deca/v1/threads?limit=100",
+      "POST /deca/v1/threads",
+      "GET /deca/v1/threads/thread-local-1?events=200",
+      "GET /deca/v1/threads/thread-local-1/question",
+      "GET /deca/v1/threads/thread-local-1/state",
+      "GET /deca/v1/threads/thread-local-1/stream"
+    ],
+    "postWakeOrPromptAfterCreate": 0
+  },
+  "noWake": {
+    "localOpenCalls": [
+      "GET /deca/v1/threads/thread-local-1?events=200",
+      "GET /deca/v1/threads/thread-local-1/question",
+      "GET /deca/v1/threads/thread-local-1/state",
+      "GET /deca/v1/threads/thread-local-1/stream"
+    ],
+    "localOpenPostRequests": 0,
+    "cloudThreadCalls": [
+      "GET /deca/v1/threads/thread-cloud-1?events=200",
+      "GET /deca/v1/threads/thread-cloud-1/question",
+      "GET /deca/v1/threads/thread-cloud-1/state",
+      "GET /deca/v1/threads/thread-cloud-1/stream"
+    ],
+    "cloudPostWakeOrPrompt": 0,
+    "localThreadCalls": [],
+    "localPostWakeOrPrompt": 0,
+    "localReadOnlyNotice": "Read-only here. This run is local and was started on another device. Only the device that started it can prompt, answer, or stop it.",
+    "localPromptInputs": 0,
+    "fixtureWakesCreated": 0
+  },
+  "sessionExpired": {
+    "warmCacheRows": 7,
+    "cacheRowsAfter401": 0,
+    "signInGateVisible": true,
+    "expiredWording": "Your session expired. Sign in again to open your cloud threads.",
+    "draftWording": "Your unsent message was kept. Sign in again to send it.",
+    "draftKept": true,
+    "sessionStored": null,
+    "localStorageKeys": [
+      "@paseo/provider-snapshot-index/v3",
+      "@paseo:app-settings",
+      "@paseo:changes-preferences",
+      "@paseo:client-id-v1",
+      "@paseo:daemon-registry",
+      "@paseo:settings-migrations",
+      "panel-state",
+      "paseo-drafts",
+      "paseo:orphaned-workspace-drafts-swept",
+      "paseo:workspace-mru",
+      "sidebar-view"
+    ],
+    "accountCallsAfter401": [
+      "GET /deca/v1/threads?limit=100",
+      "GET /deca/v1/threads?limit=100"
+    ],
+    "retriedThreadsRead": 2
+  }
+}

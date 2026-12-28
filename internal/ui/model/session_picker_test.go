@@ -160,9 +160,9 @@ func TestSessionsPickerShowsLocalCloudAndTeamTogether(t *testing.T) {
 	t.Parallel()
 
 	ws := &accountPickerWorkspace{entries: []workspace.SessionListEntry{
-		{Session: session.Session{ID: "local-1", Title: "Local notes", UpdatedAt: 400}, Origin: workspace.SessionOriginDevice, Location: "this device"},
-		{Session: session.Session{ID: "thread:c1", Title: "Cloud answer", UpdatedAt: 300}, Origin: workspace.SessionOriginCloud, Location: "cloud", ThreadID: "c1", FromAccount: true},
-		{Session: session.Session{ID: "thread:t1", Title: "Shared fixes", UpdatedAt: 200}, Origin: workspace.SessionOriginTeam, Location: "team Alpha", ThreadID: "t1", Team: "Alpha", FromAccount: true},
+		{Session: session.Session{ID: "local-1", Title: "Local notes", UpdatedAt: 400}, Origin: workspace.SessionOriginDevice, Location: "this device", Section: "yours"},
+		{Session: session.Session{ID: "thread:c1", Title: "Cloud answer", UpdatedAt: 300}, Origin: workspace.SessionOriginCloud, Location: "cloud", ThreadID: "c1", Section: "yours", FromAccount: true},
+		{Session: session.Session{ID: "thread:t1", Title: "Shared fixes", UpdatedAt: 200}, Origin: workspace.SessionOriginTeam, Location: "team Alpha", ThreadID: "t1", Team: "Alpha", Section: "team", FromAccount: true},
 	}}
 	u := newPickerTestUI(&pickerWorkspace{})
 	u.com.Workspace = ws
@@ -172,6 +172,11 @@ func TestSessionsPickerShowsLocalCloudAndTeamTogether(t *testing.T) {
 	screen := drawDialogs(u)
 	require.Contains(t, screen, "[this device] Local notes")
 	require.Contains(t, screen, "[cloud] Cloud answer")
+	require.NotContains(t, screen, "[team Alpha] Shared fixes", "team threads stay hidden by default")
+
+	// The team filter shows team threads again.
+	u.dialog.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
+	screen = drawDialogs(u)
 	require.Contains(t, screen, "[team Alpha] Shared fixes")
 
 	// Row 2 is the cloud thread. Selecting it asks the workspace to open it
@@ -194,6 +199,7 @@ func TestSessionsPickerShowsLocalCloudAndTeamTogether(t *testing.T) {
 	// Row 3 is a team thread; it opens through the team route and carries
 	// the server's access so read-only roles stay refused.
 	u.Update(u.openSessionsDialog()())
+	u.dialog.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl})
 	u.dialog.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	u.dialog.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	action = u.dialog.Update(tea.KeyPressMsg{Code: tea.KeyEnter})

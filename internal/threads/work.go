@@ -213,11 +213,16 @@ func (r *Recorder) CloudWork(ctx context.Context) ([]Work, error) {
 	return work, nil
 }
 
-// AccountThreads lists the account's cloud threads and the team threads
-// the signed-in account may see, each once, with its team name filled
-// in. Account local threads that are not shared with a team stay out of
-// this list: they are read from the local store on the machine that made
-// them.
+// AccountThreads lists every thread the signed-in account holds: the
+// account's own threads (cloud and local), threads shared directly with
+// it, and the team threads it may see. Each thread appears once with
+// its account section filled in. A thread is an own thread when the
+// account says the caller owns it, a team thread when a team route
+// returned it and the caller does not own it, and shared with the
+// caller otherwise. A local thread from another device joins this list
+// so every client sees the same account session list. Team routes that
+// are not deployed or refuse access leave the account's own threads
+// untouched.
 func (r *Recorder) AccountThreads(ctx context.Context) ([]Thread, error) {
 	client, ok := r.accountClient()
 	if !ok || client == nil {
@@ -227,37 +232,16 @@ func (r *Recorder) AccountThreads(ctx context.Context) ([]Thread, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := make([]Thread, 0, len(own))
-	index := make(map[string]int, len(own))
-	add := func(thread Thread) {
-		if at, seen := index[thread.ID]; seen {
-			if result[at].TeamName == "" {
-				result[at].TeamName = thread.TeamName
-			}
-			if result[at].TeamID == "" {
-				result[at].TeamID = thread.TeamID
-			}
-			if result[at].Visibility == "" {
-				result[at].Visibility = thread.Visibility
-			}
-			if result[at].Role == "" {
-				result[at].Role = thread.Role
-			}
-			if len(result[at].Permissions) == 0 {
-				result[at].Permissions = thread.Permissions
-			}
-			return
-		}
-		index[thread.ID] = len(result)
-		result = append(result, thread)
+
+	type teamMeta struct {
+		teamID      string
+		teamName    string
+		visibility  string
+		role        string
+		permissions PermissionList
 	}
-	for _, thread := range own {
-		if thread.Source == "cloud" {
-			add(thread)
-		}
-	}
-	// Team routes that are not deployed or refuse access leave the
-	// account's own cloud threads untouched.
+	meta := make(map[string]teamMeta)
+	teamOrder := make([]Thread, 0)
 	if teams, terr := client.Teams(ctx); terr == nil {
 		for _, team := range teams {
 			items, ierr := client.TeamThreads(ctx, team.ID)
@@ -265,18 +249,111 @@ func (r *Recorder) AccountThreads(ctx context.Context) ([]Thread, error) {
 				continue
 			}
 			for _, thread := range items {
-				if strings.TrimSpace(thread.TeamName) == "" {
-					thread.TeamName = team.Name
+				teamName := strings.TrimSpace(thread.TeamName)
+				if teamName == "" {
+					teamName = team.Name
 				}
-				if strings.TrimSpace(thread.TeamID) == "" {
-					thread.TeamID = team.ID
+				teamID := strings.TrimSpace(thread.TeamID)
+				if teamID == "" {
+					teamID = team.ID
 				}
-				if strings.TrimSpace(thread.Visibility) == "" {
-					thread.Visibility = "public"
+				visibility := strings.TrimSpace(thread.Visibility)
+				if visibility == "" {
+					visibility = "public"
 				}
-				add(thread)
+				_, exists := meta[thread.ID]
+				current := meta[thread.ID]
+				if current.teamName == "" {
+					current.teamName = teamName
+				}
+				if current.teamID == "" {
+					current.teamID = teamID
+				}
+				if current.visibility == "" {
+					current.visibility = visibility
+				}
+				if current.role == "" {
+					current.role = strings.TrimSpace(thread.Role)
+				}
+				if len(current.permissions) == 0 {
+					current.permissions = thread.Permissions
+				}
+				meta[thread.ID] = current
+				if !exists {
+					teamOrder = append(teamOrder, thread)
+				}
 			}
 		}
+	}
+
+	result := make([]Thread, 0, len(own)+len(teamOrder))
+	index := make(map[string]int, len(own)+len(teamOrder))
+	add := func(thread Thread) {
+		if at, seen := index[thread.ID]; seen {
+			existing := &result[at]
+			if existing.TeamName == "" {
+				existing.TeamName = thread.TeamName
+			}
+			if existing.TeamID == "" {
+				existing.TeamID = thread.TeamID
+			}
+			if existing.Visibility == "" {
+				existing.Visibility = thread.Visibility
+			}
+			if existing.Role == "" {
+				existing.Role = thread.Role
+			}
+			if len(existing.Permissions) == 0 {
+				existing.Permissions = thread.Permissions
+			}
+			if existing.AccountSection == "" {
+				existing.AccountSection = thread.AccountSection
+			}
+			return
+		}
+		index[thread.ID] = len(result)
+		result = append(result, thread)
+	}
+	applyMeta := func(thread *Thread, inTeam bool) {
+		if !inTeam {
+			return
+		}
+		m := meta[thread.ID]
+		if strings.TrimSpace(thread.TeamName) == "" {
+			thread.TeamName = m.teamName
+		}
+		if strings.TrimSpace(thread.TeamID) == "" {
+			thread.TeamID = m.teamID
+		}
+		if strings.TrimSpace(thread.Visibility) == "" {
+			thread.Visibility = m.visibility
+		}
+		if strings.TrimSpace(thread.Role) == "" {
+			thread.Role = m.role
+		}
+		if len(thread.Permissions) == 0 && len(m.permissions) > 0 {
+			thread.Permissions = m.permissions
+		}
+	}
+	for _, thread := range own {
+		_, inTeam := meta[thread.ID]
+		applyMeta(&thread, inTeam)
+		if strings.EqualFold(strings.TrimSpace(thread.Role), RoleOwner) {
+			thread.AccountSection = "yours"
+		} else if inTeam {
+			thread.AccountSection = "team"
+		} else {
+			thread.AccountSection = "shared"
+		}
+		add(thread)
+	}
+	for _, thread := range teamOrder {
+		if _, seen := index[thread.ID]; seen {
+			continue
+		}
+		applyMeta(&thread, true)
+		thread.AccountSection = "team"
+		add(thread)
 	}
 	return result, nil
 }

@@ -27,10 +27,11 @@ func TestMergeSessionListPutsLocalCloudAndTeamTogether(t *testing.T) {
 		{ID: "local-team", Title: "Our shared thread", UpdatedAt: now.Add(-3 * time.Hour).Unix()},
 	}
 	account := []threads.Thread{
-		{ID: "t-cloud-bound", Source: "cloud", Title: "Moved here", UpdatedAt: stamp(2 * time.Hour)},
-		{ID: "t-cloud-new", Source: "cloud", Title: "Cloud on another laptop", UpdatedAt: stamp(30 * time.Minute)},
-		{ID: "t-team-cloud", Source: "cloud", Title: "Team cloud", TeamID: "team-1", TeamName: "Alpha", Visibility: "public", UpdatedAt: stamp(10 * time.Minute)},
-		{ID: "t-team-local", Source: "local", Title: "Team local", TeamID: "team-1", TeamName: "Alpha", Visibility: "public", UpdatedAt: stamp(4 * time.Hour)},
+		{ID: "t-cloud-bound", Source: "cloud", Title: "Moved here", AccountSection: "yours", UpdatedAt: stamp(2 * time.Hour)},
+		{ID: "t-cloud-new", Source: "cloud", Title: "Cloud on another laptop", AccountSection: "yours", UpdatedAt: stamp(30 * time.Minute)},
+		{ID: "t-local-other", Source: "local", Title: "Local run on another laptop", AccountSection: "yours", UpdatedAt: stamp(45 * time.Minute)},
+		{ID: "t-team-cloud", Source: "cloud", Title: "Team cloud", AccountSection: "team", TeamID: "team-1", TeamName: "Alpha", Visibility: "public", UpdatedAt: stamp(10 * time.Minute)},
+		{ID: "t-team-local", Source: "local", Title: "Team local", AccountSection: "team", TeamID: "team-1", TeamName: "Alpha", Visibility: "public", UpdatedAt: stamp(4 * time.Hour)},
 	}
 	bindings := map[string]string{
 		"local-cloud": "t-cloud-bound",
@@ -42,7 +43,7 @@ func TestMergeSessionListPutsLocalCloudAndTeamTogether(t *testing.T) {
 	for _, entry := range entries {
 		byTitle[entry.Session.Title] = entry
 	}
-	require.Len(t, entries, 5, "each thread appears once")
+	require.Len(t, entries, 6, "each thread appears once")
 
 	localNotes := byTitle["Local notes"]
 	require.Equal(t, SessionOriginDevice, localNotes.Origin)
@@ -59,12 +60,21 @@ func TestMergeSessionListPutsLocalCloudAndTeamTogether(t *testing.T) {
 	require.Equal(t, SessionOriginCloud, cloudNew.Origin)
 	require.Equal(t, "cloud", cloudNew.Location)
 	require.True(t, cloudNew.FromAccount)
+	require.False(t, cloudNew.ReadOnly)
+	require.Equal(t, "yours", cloudNew.Section)
 	require.Equal(t, "t-cloud-new", cloudNew.ThreadID)
+
+	localOther := byTitle["Local run on another laptop"]
+	require.Equal(t, "local, read-only", localOther.Location)
+	require.True(t, localOther.ReadOnly, "a local run from another device is read-only here")
+	require.Equal(t, "yours", localOther.Section)
+	require.True(t, localOther.FromAccount)
 
 	teamCloud := byTitle["Team cloud"]
 	require.Equal(t, SessionOriginTeam, teamCloud.Origin)
 	require.Equal(t, "team Alpha", teamCloud.Location)
 	require.Equal(t, "Alpha", teamCloud.Team)
+	require.Equal(t, "team", teamCloud.Section)
 	require.True(t, teamCloud.FromAccount)
 
 	teamLocal := byTitle["Our shared thread"]

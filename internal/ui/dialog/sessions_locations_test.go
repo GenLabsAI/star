@@ -21,8 +21,14 @@ func TestSessionEntriesShowWhereEachThreadLives(t *testing.T) {
 			AccountThread: &AccountThreadRef{ThreadID: "c1"},
 		},
 		{
+			Session:       session.Session{ID: "thread:l2", Title: "Local elsewhere"},
+			Location:      "local, read-only",
+			AccountThread: &AccountThreadRef{ThreadID: "l2"},
+		},
+		{
 			Session:       session.Session{ID: "thread:t1", Title: "Shared fixes"},
 			Location:      "team Alpha",
+			TeamThread:    true,
 			AccountThread: &AccountThreadRef{ThreadID: "t1", Team: "Alpha"},
 		},
 	}, "l1")
@@ -30,7 +36,16 @@ func TestSessionEntriesShowWhereEachThreadLives(t *testing.T) {
 	screen := strings.Join(drawFits(t, d, 100, 30), "\n")
 	require.Contains(t, screen, "[this device] Local notes")
 	require.Contains(t, screen, "[cloud] Cloud answer")
-	require.Contains(t, screen, "[team Alpha] Shared fixes")
+	require.Contains(t, screen, "[local, read-only] Local elsewhere")
+	require.NotContains(t, screen, "Shared fixes", "team threads stay hidden by default")
+
+	d.HandleMsg(ctrlT)
+	screen = strings.Join(drawFits(t, d, 100, 30), "\n")
+	require.Contains(t, screen, "[team Alpha] Shared fixes", "the team filter shows team threads")
+
+	d.HandleMsg(ctrlT)
+	screen = strings.Join(drawFits(t, d, 100, 30), "\n")
+	require.NotContains(t, screen, "Shared fixes", "the team filter hides them again")
 }
 
 func TestSelectingAccountRowCarriesItsThread(t *testing.T) {

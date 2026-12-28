@@ -55,6 +55,7 @@ type AccountThreadRef struct {
 type SessionEntry struct {
 	Session       session.Session
 	Location      string
+	TeamThread    bool
 	AccountThread *AccountThreadRef
 }
 

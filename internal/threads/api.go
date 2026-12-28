@@ -63,19 +63,24 @@ const (
 
 // Thread is one conversation as the API carries it.
 type Thread struct {
-	ID          string         `json:"id"`
-	ProjectKey  string         `json:"project_key"`
-	Source      string         `json:"source"`
-	Title       string         `json:"title"`
-	State       string         `json:"state"`
-	CreatedAt   string         `json:"created_at"`
-	UpdatedAt   string         `json:"updated_at"`
-	LastEventAt string         `json:"last_event_at"`
-	Visibility  string         `json:"visibility,omitempty"`
-	Role        string         `json:"role,omitempty"`
-	Permissions PermissionList `json:"permissions,omitempty"`
-	TeamID      string         `json:"team_id,omitempty"`
-	TeamName    string         `json:"team_name,omitempty"`
+	ID          string `json:"id"`
+	ProjectKey  string `json:"project_key"`
+	Source      string `json:"source"`
+	Title       string `json:"title"`
+	State       string `json:"state"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+	LastEventAt string `json:"last_event_at"`
+	Visibility  string `json:"visibility,omitempty"`
+	Role        string `json:"role,omitempty"`
+
+	// AccountSection says where the account thread list puts the thread:
+	// "yours", "shared" or "team". AccountThreads fills it in; the API
+	// does not send it.
+	AccountSection string         `json:"-"`
+	Permissions    PermissionList `json:"permissions,omitempty"`
+	TeamID         string         `json:"team_id,omitempty"`
+	TeamName       string         `json:"team_name,omitempty"`
 }
 
 // VisibilityLabel is the plain word a thread row shows for who can see

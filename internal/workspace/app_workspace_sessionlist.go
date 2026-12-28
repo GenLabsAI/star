@@ -38,6 +38,8 @@ type SessionListEntry struct {
 	ThreadID    string
 	Team        string
 	Visibility  string
+	Section     string
+	ReadOnly    bool
 	FromAccount bool
 }
 
@@ -99,6 +101,14 @@ func mergeSessionList(local []session.Session, account []threads.Thread, threadF
 					entry.Location = location
 					entry.Team = team
 					entry.Visibility = thread.Visibility
+					entry.Section = thread.AccountSection
+					if entry.Section == "" {
+						if origin == SessionOriginTeam {
+							entry.Section = "team"
+						} else {
+							entry.Section = "yours"
+						}
+					}
 					seenThread[threadID] = true
 				}
 			}
@@ -110,11 +120,29 @@ func mergeSessionList(local []session.Session, account []threads.Thread, threadF
 			continue
 		}
 		origin, location, team := threadLocation(thread)
+		section := strings.TrimSpace(thread.AccountSection)
+		if section == "" {
+			if origin == SessionOriginTeam {
+				section = "team"
+			} else {
+				section = "yours"
+			}
+		}
+		// A local thread from the account that has no local session on
+		// this device was started on another device. It joins the list
+		// read-only.
+		readOnly := section != "team" && strings.EqualFold(strings.TrimSpace(thread.Source), "local")
+		if readOnly {
+			location = "local, read-only"
+		}
 		title := strings.TrimSpace(thread.Title)
 		if title == "" {
-			if origin == SessionOriginTeam {
+			switch {
+			case origin == SessionOriginTeam:
 				title = "(untitled team thread)"
-			} else {
+			case readOnly:
+				title = "(untitled local thread)"
+			default:
 				title = "(untitled cloud thread)"
 			}
 		}
@@ -138,6 +166,8 @@ func mergeSessionList(local []session.Session, account []threads.Thread, threadF
 			ThreadID:    thread.ID,
 			Team:        team,
 			Visibility:  thread.Visibility,
+			Section:     section,
+			ReadOnly:    readOnly,
 			FromAccount: true,
 		})
 	}

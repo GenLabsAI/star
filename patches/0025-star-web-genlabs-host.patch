@@ -204,10 +204,10 @@ index 000000000..086b2c667
 +});
 diff --git a/packages/app/src/hosts/genlabs/api.ts b/packages/app/src/hosts/genlabs/api.ts
 new file mode 100644
-index 000000000..aa0668744
+index 000000000..7c3a81a76
 --- /dev/null
 +++ b/packages/app/src/hosts/genlabs/api.ts
-@@ -0,0 +1,683 @@
+@@ -0,0 +1,700 @@
 +/**
 + * GenLabs API client for the Star web host.
 + *
@@ -563,6 +563,23 @@ index 000000000..aa0668744
 +    idle: parseIdleFields(body),
 +    raw: body,
 +  };
++}
++
++/**
++ * Create a cloud thread for one project. The hub creates a thread with
++ * `source: "cloud"`; opening it later wakes a runner.
++ */
++export async function createGenLabsCloudThread(
++  config: GenLabsClientConfig,
++  projectKey: string,
++): Promise<GenLabsThread> {
++  const raw = await requestJson<Record<string, unknown>>(config, "POST", "/deca/v1/threads", {
++    project_key: projectKey,
++    source: "cloud",
++  });
++  const body = recordOf(raw) ?? {};
++  const thread = recordOf(body.thread) ?? body;
++  return normalizeThread(thread);
 +}
 +
 +export async function listGenLabsThreads(config: GenLabsClientConfig): Promise<GenLabsThread[]> {
@@ -1539,10 +1556,10 @@ index 000000000..a48a6c7a1
 +});
 diff --git a/packages/app/src/hosts/genlabs/daemon-transport.ts b/packages/app/src/hosts/genlabs/daemon-transport.ts
 new file mode 100644
-index 000000000..eb6263577
+index 000000000..d75c51026
 --- /dev/null
 +++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
-@@ -0,0 +1,1502 @@
+@@ -0,0 +1,1674 @@
 +/**
 + * GenLabs API host transport.
 + *
@@ -1558,6 +1575,7 @@ index 000000000..eb6263577
 +  GenLabsApiError,
 +  answerGenLabsThread,
 +  cancelGenLabsThread,
++  createGenLabsCloudThread,
 +  getGenLabsThread,
 +  getGenLabsThreadState,
 +  listGenLabsThreads,
@@ -2503,11 +2521,13 @@ index 000000000..eb6263577
 +        machineKind: "cloud",
 +        capabilities: {},
 +        features: {
-+          providersSnapshot: false,
++          providersSnapshot: true,
 +          directorySync: false,
 +          terminalCollection: false,
 +          agentMessageQueue: false,
 +          timelineFreshnessCheck: false,
++          workspaceMultiplicity: true,
++          creationLifecycle: true,
 +        },
 +      },
 +    });
@@ -2608,15 +2628,48 @@ index 000000000..eb6263577
 +        });
 +        return;
 +      case "get_providers_snapshot_request":
-+      case "refresh_providers_snapshot_request":
++      case "refresh_providers_snapshot_request": {
++        const generatedAt = new Date().toISOString();
 +        this.emitMessage({
 +          type: "get_providers_snapshot_response",
 +          payload: {
-+            entries: [],
-+            generatedAt: new Date().toISOString(),
++            entries: [
++              {
++                provider: PROVIDER,
++                label: "Star",
++                description: "GenLabs cloud agent",
++                source: "builtin",
++                status: "ready",
++                enabled: true,
++                models: [
++                  {
++                    provider: "star",
++                    id: "gpt-5.2",
++                    label: "GPT-5.2",
++                    isDefault: true,
++                    isSelectable: true,
++                  },
++                  {
++                    provider: "star",
++                    id: "gemini-3.1-flash-lite",
++                    label: "Gemini 3.1 Flash Lite",
++                    isSelectable: true,
++                  },
++                ],
++                fetchedAt: generatedAt,
++              },
++            ],
++            generatedAt,
 +            requestId,
 +          },
 +        });
++        return;
++      }
++      case "workspace.create.request":
++        await this.handleCreateWorkspace(requestId, message);
++        return;
++      case "agent.create.request":
++        await this.handleCreateAgent(requestId, message);
 +        return;
 +      case "workspace.label.list.request":
 +        this.emitMessage({
@@ -2627,6 +2680,142 @@ index 000000000..eb6263577
 +      default:
 +        // Unsupported requests are ignored; the core thread flow stays usable.
 +        return;
++    }
++  }
++
++  private async handleCreateWorkspace(requestId: string, message: JsonRecord): Promise<void> {
++    try {
++      const source = asRecord(message.source);
++      const projectKey =
++        asString(source.projectId) ??
++        asString(message.projectId) ??
++        (asString(source.path) ?? asString(source.cwd) ?? "").replace(/^\/+/, "");
++      if (!projectKey) throw new Error("Choose a project before creating a workspace.");
++      const agentRequest = asRecord(message.agent);
++      const agentConfig = asRecord(agentRequest.config);
++      const created = await createGenLabsCloudThread(this.config, projectKey);
++      const threadId = created.id;
++      this.ensureThread({
++        ...created,
++        id: threadId,
++        project_key: asString(created.project_key) ?? projectKey,
++      });
++      const workspace = this.workspaceDescriptor(this.threadFor(threadId));
++      const agent = message.agent ? this.agentDescriptor(threadId) : undefined;
++      const initialPrompt =
++        asString(agentConfig.initialPrompt) ?? asString(asRecord(message.firstAgentContext).prompt);
++      this.broadcastWorkspace(threadId);
++      if (message.agent) this.broadcastAgent(threadId);
++      this.emitMessage({
++        type: "workspace.create.response",
++        payload: {
++          requestId,
++          workspace,
++          ...(agent ? { agent } : {}),
++          setupTerminalId: null,
++          error: null,
++        },
++      });
++      if (initialPrompt && message.agent) {
++        try {
++          await this.wakeForPrompt(threadId);
++          await promptGenLabsThread(this.config, threadId, initialPrompt);
++          this.statusOverrides.set(threadId, "running");
++          const timeline = this.timelineFor(threadId);
++          const row = appendUserMessage(
++            timeline,
++            initialPrompt,
++            asString(agentConfig.clientMessageId) ?? undefined,
++            new Date().toISOString(),
++          );
++          this.emitTimelineRow(threadId, row);
++          this.broadcastStream(threadId, {
++            event: { type: "turn_started", provider: PROVIDER },
++            timestamp: row.timestamp,
++          });
++          this.ensureStream(threadId);
++        } catch (error) {
++          this.errors.set(
++            threadId,
++            error instanceof Error ? error.message : "Could not send the prompt.",
++          );
++          this.statusOverrides.set(threadId, "error");
++        }
++        this.broadcastAgent(threadId);
++      }
++    } catch (error) {
++      this.emitMessage({
++        type: "workspace.create.response",
++        payload: {
++          requestId,
++          workspace: null,
++          setupTerminalId: null,
++          error: error instanceof Error ? error.message : String(error),
++        },
++      });
++    }
++  }
++
++  private async handleCreateAgent(requestId: string, message: JsonRecord): Promise<void> {
++    try {
++      const config = asRecord(message.config);
++      const workspaceId = asString(message.workspaceId) ?? "";
++      let projectKey = workspaceId.startsWith("workspace:")
++        ? workspaceId.slice("workspace:".length)
++        : "";
++      if (!projectKey) projectKey = (asString(config.cwd) ?? "").replace(/^\/+/, "");
++      if (!projectKey) throw new Error("Choose a project before creating an agent.");
++      const created = await createGenLabsCloudThread(this.config, projectKey);
++      const threadId = created.id;
++      this.ensureThread({
++        ...created,
++        id: threadId,
++        project_key: asString(created.project_key) ?? projectKey,
++      });
++      const agent = this.agentDescriptor(threadId);
++      const initialPrompt = asString(config.initialPrompt);
++      this.broadcastWorkspace(threadId);
++      this.broadcastAgent(threadId);
++      this.emitMessage({
++        type: "agent.create.response",
++        payload: { requestId, agent, error: null },
++      });
++      if (initialPrompt) {
++        try {
++          await this.wakeForPrompt(threadId);
++          await promptGenLabsThread(this.config, threadId, initialPrompt);
++          this.statusOverrides.set(threadId, "running");
++          const timeline = this.timelineFor(threadId);
++          const row = appendUserMessage(
++            timeline,
++            initialPrompt,
++            asString(config.clientMessageId) ?? undefined,
++            new Date().toISOString(),
++          );
++          this.emitTimelineRow(threadId, row);
++          this.broadcastStream(threadId, {
++            event: { type: "turn_started", provider: PROVIDER },
++            timestamp: row.timestamp,
++          });
++          this.ensureStream(threadId);
++        } catch (error) {
++          this.errors.set(
++            threadId,
++            error instanceof Error ? error.message : "Could not send the prompt.",
++          );
++          this.statusOverrides.set(threadId, "error");
++        }
++        this.broadcastAgent(threadId);
++      }
++    } catch (error) {
++      this.emitMessage({
++        type: "agent.create.response",
++        payload: {
++          requestId,
++          agent: null,
++          error: error instanceof Error ? error.message : String(error),
++        },
++      });
 +    }
 +  }
 +
