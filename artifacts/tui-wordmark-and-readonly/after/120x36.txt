@@ -1,0 +1,36 @@
+
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ devel ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ▄▀▀▀▀ ▀▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ▀▀▀▀█   █   █▀▀▀█ █▀▀▀▄ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ▀▀▀▀▀   ▀   ▀   ▀ ▀   ▀ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+
+
+
+
+ To start, let's choose a provider and model.
+
+ > Find your fave
+
+ Charm Hyper  ─────────────────────────────────────────────────────── ┃
+ Prism                                                                │
+ Prism Core                                                           │
+ Prism Flash                                                          │
+ DeepSeek V4.1 Flash 1214                                             │
+ DeepSeek V4.1 Flash 1214 (Economy)                                   │
+ DeepSeek V4.1 Flash 1017                                             │
+ DeepSeek V4.1 Flash 1017 (Economy)                                   │
+ DeepSeek V4 Pro 0813                                                 │
+ Kimi K3.1 Pro                                                        │
+ Kimi K3.1 Pro (Economy)                                              │
+ Kimi K3                                                              │
+ GLM-5.4                                                              │
+ GLM-5.4 (Economy)                                                    │
+ GLM-5.3                                                              │
+ GLM-5.3 Flash                                                        │
+ GLM-5.3 Flash (Economy)                                              │
+ MiniMax M3                                                           │
+ Qwen4-Max                                                            │
+ Qwen4-35B-A3B                                                        │
+
+ enter confirm • ↑/↓ choose
