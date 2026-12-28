@@ -20,22 +20,35 @@ func TestRender(t *testing.T) {
 		Width:        120,
 	}
 
+	starRows := []string{
+		"▄▀▀▀▀ ▀▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄",
+		"▀▀▀▀█   █   █▀▀▀█ █▀▀▀▄",
+		"▀▀▀▀▀   ▀   ▀   ▀ ▀   ▀",
+	}
+	requireStar := func(t *testing.T, rendered string) {
+		t.Helper()
+		for _, row := range starRows {
+			require.Contains(t, rendered, row)
+		}
+	}
+
 	// Normal render (not hyper, wide)
 	logo := ansi.Strip(Render(s.Logo.GradCanvas, "v1.2.3", false, o))
 	require.Contains(t, logo, "v1.2.3")
-	require.Contains(t, logo, "╭──╮╶─┬─╴╭──╮ ╭──╮")
-	require.NotContains(t, logo, "█▀▀▀▄") // ensure Hyper logo is absent
+	requireStar(t, logo)
+	require.NotContains(t, logo, "╭──╮╶") // the old garbled box-drawing mark is gone
+	require.NotContains(t, logo, "█▀▀▀▀") // ensure Hyper (E) logo is absent
 
 	// Hyper render (wide)
 	o.Hyper = true
 	logoHyper := ansi.Strip(Render(s.Logo.GradCanvas, "v1.2.3", false, o))
-	require.Contains(t, logoHyper, "╭──╮╶─┬─╴╭──╮ ╭──╮")
-	require.Contains(t, logoHyper, "█▀▀▀▄") // Hyper (H, Y, P, E, R) should be present
+	requireStar(t, logoHyper)
+	require.Contains(t, logoHyper, "█▀▀▀▀") // Hyper (H, Y, P, E, R) should be present
 
 	// Hyper render (compact)
 	logoHyperCompact := ansi.Strip(Render(s.Logo.GradCanvas, "v1.2.3", true, o))
-	require.Contains(t, logoHyperCompact, "╭──╮╶─┬─╴╭──╮ ╭──╮")
-	require.Contains(t, logoHyperCompact, "█▀▀▀▄")
+	requireStar(t, logoHyperCompact)
+	require.Contains(t, logoHyperCompact, "█▀▀▀▀")
 }
 
 func TestSmallRender(t *testing.T) {

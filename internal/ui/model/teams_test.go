@@ -114,7 +114,7 @@ func TestTeamThreadOpensInNormalChat(t *testing.T) {
 	ws := &teamChatWorkspace{access: threads.Access{Role: threads.RoleViewer, Team: "Acme"}}
 	u := &UI{com: &common.Common{Workspace: ws}}
 
-	cmd := u.openCloudWorkItem("thread-1", "Shared fix", "Acme")
+	cmd := u.openCloudWorkItem("thread-1", "Shared fix", "Acme", false)
 	msg, ok := cmd().(cloudWorkOpenedMsg)
 	require.True(t, ok)
 	require.NoError(t, msg.err)

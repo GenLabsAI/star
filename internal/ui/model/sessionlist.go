@@ -36,6 +36,7 @@ func (m *UI) loadSessionList(ctx context.Context) ([]dialog.SessionEntry, error)
 				out[i].AccountThread = &dialog.AccountThreadRef{
 					ThreadID: entry.ThreadID,
 					Team:     entry.Team,
+					ReadOnly: entry.ReadOnly,
 				}
 			}
 		}

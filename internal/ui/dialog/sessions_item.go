@@ -43,10 +43,12 @@ type ListItem interface {
 
 // AccountThreadRef names the account thread a list row opens from the
 // account when it has never run on this device. Team is set for a team
-// thread.
+// thread. ReadOnly is set when the thread is a local run started on another
+// device, so the chat view can show the read-only notice at open.
 type AccountThreadRef struct {
 	ThreadID string
 	Team     string
+	ReadOnly bool
 }
 
 // SessionEntry is one row of the merged session list. Location says where

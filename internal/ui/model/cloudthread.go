@@ -417,6 +417,34 @@ func (m *UI) hubLocalNotice(text string) tea.Cmd {
 	return nil
 }
 
+// markHubLocalReadOnly records that a list row opened from a local run
+// started on another device, so the chat view shows the read-only notice at
+// open instead of waiting for a hub state frame or a refused prompt.
+func (m *UI) markHubLocalReadOnly(threadID string) {
+	if threadID == "" {
+		return
+	}
+	if m.hubLocalReadOnly == nil {
+		m.hubLocalReadOnly = make(map[string]string)
+	}
+	if m.hubLocalReadOnly[threadID] == "" {
+		m.hubLocalReadOnly[threadID] = hubLocalReadOnlyMessage
+	}
+}
+
+// hubLocalReadOnlyNotice returns the persistent Local line for a thread known
+// to be a local read-only run, or nil when the thread is not one.
+func (m *UI) hubLocalReadOnlyNotice(threadID string) tea.Cmd {
+	if m.hubLocalReadOnly == nil {
+		return nil
+	}
+	text := m.hubLocalReadOnly[threadID]
+	if text == "" {
+		return nil
+	}
+	return m.hubLocalNotice(text)
+}
+
 // hubRole returns the hub role for a thread when the hub reports one.
 func (m *UI) hubRole(threadID string) string {
 	if m.hubRoles == nil {

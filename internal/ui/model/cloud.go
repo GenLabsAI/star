@@ -353,11 +353,12 @@ type cloudWorkMsg struct {
 // cloudWorkOpenedMsg carries the session a cloud turn now shows in.
 // access and hasAccess are set for a team thread.
 type cloudWorkOpenedMsg struct {
-	sessionID string
-	threadID  string
-	access    threads.Access
-	hasAccess bool
-	err       error
+	sessionID     string
+	threadID      string
+	access        threads.Access
+	hasAccess     bool
+	localReadOnly bool
+	err           error
 }
 
 func (m *UI) cloudWorkFor() cloudWorkLister {
@@ -384,7 +385,9 @@ func (m *UI) openCloudWorkList() tea.Cmd {
 
 // openCloudWorkItem opens one cloud turn and imports its transcript.
 // A team thread opens through OpenTeamThread and carries its access.
-func (m *UI) openCloudWorkItem(threadID, title, team string) tea.Cmd {
+// localReadOnly marks a row that the account listed as a local run started
+// on another device, so the chat view shows the read-only notice at open.
+func (m *UI) openCloudWorkItem(threadID, title, team string, localReadOnly bool) tea.Cmd {
 	lister := m.cloudWorkFor()
 	if lister == nil {
 		return util.ReportError(errors.New("Cloud work needs a local workspace (unavailable in client/server mode)"))
@@ -395,10 +398,10 @@ func (m *UI) openCloudWorkItem(threadID, title, team string) tea.Cmd {
 			if err == nil && access.Team == "" {
 				access.Team = team
 			}
-			return cloudWorkOpenedMsg{sessionID: sess.ID, threadID: threadID, access: access, hasAccess: true, err: err}
+			return cloudWorkOpenedMsg{sessionID: sess.ID, threadID: threadID, access: access, hasAccess: true, localReadOnly: localReadOnly, err: err}
 		}
 		sess, err := lister.OpenCloudWork(context.Background(), threadID, title)
-		return cloudWorkOpenedMsg{sessionID: sess.ID, threadID: threadID, err: err}
+		return cloudWorkOpenedMsg{sessionID: sess.ID, threadID: threadID, localReadOnly: localReadOnly, err: err}
 	}
 }
 

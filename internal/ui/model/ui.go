@@ -1494,6 +1494,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.hubThreads = make(map[string]string)
 				}
 				m.hubThreads[msg.sessionID] = msg.threadID
+				if msg.localReadOnly {
+					m.markHubLocalReadOnly(msg.threadID)
+				}
 			}
 			m.setCloudMode(msg.sessionID, true)
 			m.status.SetSessionPlace(PlaceCloud, m.cloudMachineFor(msg.sessionID))
@@ -1759,6 +1762,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if tid := m.hubThreadFor(msg.session.ID); tid != "" {
 			cmds = append(cmds, m.startHubThread(msg.session.ID, tid))
+			cmds = append(cmds, m.hubLocalReadOnlyNotice(tid))
 		}
 		// Reload prompt history for the new session.
 		m.historyReset()
@@ -3417,7 +3421,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		if acct := msg.AccountThread; acct != nil {
 			// A cloud or team thread that never ran on this device is read
 			// from the account and opened in the normal chat view.
-			cmds = append(cmds, m.openCloudWorkItem(acct.ThreadID, msg.Session.Title, acct.Team))
+			cmds = append(cmds, m.openCloudWorkItem(acct.ThreadID, msg.Session.Title, acct.Team, acct.ReadOnly))
 			break
 		}
 		if msg.Session.ID != m.currentSessionID() {
@@ -3436,7 +3440,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 	case dialog.ActionOpenCloudWork:
 		m.dialog.CloseDialog(dialog.CloudWorkID)
 		m.dialog.CloseDialog(dialog.TeamThreadsID)
-		cmds = append(cmds, m.openCloudWorkItem(msg.ThreadID, msg.Title, msg.Team))
+		cmds = append(cmds, m.openCloudWorkItem(msg.ThreadID, msg.Title, msg.Team, false))
 
 	case dialog.ActionOpenTeams:
 		m.dialog.CloseDialog(dialog.CommandsID)

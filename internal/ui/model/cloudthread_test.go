@@ -41,6 +41,25 @@ func TestHubRolesBlockNonPrompters(t *testing.T) {
 	require.False(t, u.noteHubForbidden("t-unknown", errors.New("network")))
 }
 
+// Opening a [local, read-only] row marks the thread read-only before any hub
+// frame arrives, so loadSessionMsg can add the Local line at open and prompts
+// are refused with the same wording.
+func TestLocalReadOnlyRowShowsNoticeAtOpen(t *testing.T) {
+	u := newProgramStatusUI(t)
+	u.hubThreads = map[string]string{"sess-1": "t-local"}
+
+	before := u.chat.list.Len()
+	u.markHubLocalReadOnly("t-local")
+	require.False(t, u.hubCanPrompt("t-local"))
+	require.Equal(t, hubLocalReadOnlyMessage, u.hubLocalReadOnly["t-local"])
+	require.NotNil(t, u.hubLocalReadOnlyNotice("t-local"))
+	require.Equal(t, before+1, u.chat.list.Len(), "the Local notice line is added to the chat")
+
+	// Threads that are not marked read-only add nothing.
+	require.Nil(t, u.hubLocalReadOnlyNotice("t-cloud"))
+	require.Equal(t, before+1, u.chat.list.Len())
+}
+
 // A finished run can still carry a stale pending_question in its state
 // payload. It must not open a question form; only an active run can ask.
 func TestHubQuestionIgnoredOnFinishedRun(t *testing.T) {

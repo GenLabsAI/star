@@ -217,6 +217,25 @@ func TestSessionsPickerShowsLocalCloudAndTeamTogether(t *testing.T) {
 	require.Equal(t, []string{"cloud:c1", "team:t1"}, ws.opened)
 }
 
+// A [local, read-only] row keeps its read-only flag so opening it can show
+// the notice before the hub answers.
+func TestSessionsPickerCarriesLocalReadOnlyFlag(t *testing.T) {
+	t.Parallel()
+
+	ws := &accountPickerWorkspace{entries: []workspace.SessionListEntry{
+		{Session: session.Session{ID: "thread:l1", Title: "Local probe"}, Origin: workspace.SessionOriginCloud, Location: "local, read-only", ThreadID: "l1", Section: "yours", FromAccount: true, ReadOnly: true},
+	}}
+	u := newPickerTestUI(&pickerWorkspace{})
+	u.com.Workspace = ws
+
+	entries, err := u.loadSessionList(context.Background())
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.NotNil(t, entries[0].AccountThread)
+	require.Equal(t, "l1", entries[0].AccountThread.ThreadID)
+	require.True(t, entries[0].AccountThread.ReadOnly)
+}
+
 func TestSessionsLoadOnlyFillsItsPicker(t *testing.T) {
 	t.Parallel()
 
