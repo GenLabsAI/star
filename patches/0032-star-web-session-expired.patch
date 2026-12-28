@@ -1,0 +1,940 @@
+diff --git a/packages/app/src/hosts/genlabs/api.test.ts b/packages/app/src/hosts/genlabs/api.test.ts
+index 086b2c6..df4f331 100644
+--- a/packages/app/src/hosts/genlabs/api.test.ts
++++ b/packages/app/src/hosts/genlabs/api.test.ts
+@@ -1,9 +1,19 @@
+-import { describe, expect, it } from "vitest";
++import { afterEach, describe, expect, it, vi } from "vitest";
+ import {
++  GENLABS_SESSION_KEY,
+   buildGenLabsSignInUrl,
++  listGenLabsThreads,
+   parseIdleFields,
+   parseSseBlock,
++  streamGenLabsThread,
+ } from "./api";
++import {
++  GENLABS_SESSION_EXPIRED_MESSAGE,
++  isGenLabsSessionExpired,
++  onGenLabsSessionExpired,
++  resetGenLabsAuthForTests,
++} from "./auth";
++import { NETWORK_ERROR_MESSAGE } from "./cloud-text";
+ import {
+   formatGenLabsIdleStatus,
+   genLabsIdleLabel,
+@@ -11,6 +21,33 @@ import {
+   idleLabels,
+ } from "./idle";
+ 
++const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
++
++function installStorage(): Map<string, string> {
++  const values = new Map<string, string>();
++  const storage = {
++    getItem: (key: string) => values.get(key) ?? null,
++    setItem: (key: string, value: string) => {
++      values.set(key, value);
++    },
++    removeItem: (key: string) => {
++      values.delete(key);
++    },
++    clear: () => values.clear(),
++  };
++  Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true });
++  return values;
++}
++
++afterEach(() => {
++  resetGenLabsAuthForTests();
++  if (originalLocalStorage) {
++    Object.defineProperty(globalThis, "localStorage", originalLocalStorage);
++  } else {
++    delete (globalThis as { localStorage?: unknown }).localStorage;
++  }
++});
++
+ describe("GenLabs API helpers", () => {
+   it("parses idle fields from the flat thread shape and from a hub envelope", () => {
+     const flat = parseIdleFields({
+@@ -108,3 +145,88 @@ describe("GenLabs API helpers", () => {
+     expect(url.searchParams.get("state")).toBe("state-1");
+   });
+ });
++
++describe("GenLabs 401 and network retry handling", () => {
++  it("clears the stored session and reports session expiry once for a 401, with no retry", async () => {
++    const values = installStorage();
++    values.set(GENLABS_SESSION_KEY, "stale-session");
++    values.set("star.genlabs.api_key", "stale-key");
++    let cleared = 0;
++    onGenLabsSessionExpired(() => {
++      cleared += 1;
++    });
++    const fetchImpl = vi.fn(
++      async () =>
++        new Response(JSON.stringify({ error: "not signed in" }), {
++          status: 401,
++          headers: { "content-type": "application/json" },
++        }),
++    );
++
++    await expect(listGenLabsThreads({ baseUrl: "http://genlabs.test", fetchImpl })).rejects.toMatchObject({
++      status: 401,
++      message: GENLABS_SESSION_EXPIRED_MESSAGE,
++    });
++    expect(fetchImpl).toHaveBeenCalledTimes(1);
++    expect(values.has(GENLABS_SESSION_KEY)).toBe(false);
++    expect(values.has("star.genlabs.api_key")).toBe(false);
++    expect(isGenLabsSessionExpired()).toBe(true);
++    expect(cleared).toBe(1);
++
++    // A second failing request must not clear or notify again.
++    await expect(listGenLabsThreads({ baseUrl: "http://genlabs.test", fetchImpl })).rejects.toMatchObject({
++      status: 401,
++    });
++    expect(fetchImpl).toHaveBeenCalledTimes(2);
++    expect(cleared).toBe(1);
++  });
++
++  it("treats a 401 on the thread stream as session expiry without a retry", async () => {
++    const values = installStorage();
++    values.set(GENLABS_SESSION_KEY, "stale-session");
++    let cleared = 0;
++    onGenLabsSessionExpired(() => {
++      cleared += 1;
++    });
++    const fetchImpl = vi.fn(
++      async () => new Response(JSON.stringify({ error: "not signed in" }), { status: 401 }),
++    );
++
++    await expect(
++      streamGenLabsThread(
++        { baseUrl: "http://genlabs.test", fetchImpl },
++        "thread-1",
++        { onFrame: () => undefined },
++      ),
++    ).rejects.toMatchObject({ status: 401, message: GENLABS_SESSION_EXPIRED_MESSAGE });
++    expect(fetchImpl).toHaveBeenCalledTimes(1);
++    expect(values.has(GENLABS_SESSION_KEY)).toBe(false);
++    expect(cleared).toBe(1);
++  });
++
++  it("retries once for a transient network failure", async () => {
++    const fetchImpl = vi
++      .fn<typeof fetch>()
++      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
++      .mockResolvedValueOnce(
++        new Response(JSON.stringify({ threads: [{ id: "thread-1", title: "Kept" }] }), {
++          status: 200,
++          headers: { "content-type": "application/json" },
++        }),
++      );
++
++    const threads = await listGenLabsThreads({ baseUrl: "http://genlabs.test", fetchImpl });
++    expect(fetchImpl).toHaveBeenCalledTimes(2);
++    expect(threads.map((thread) => thread.id)).toEqual(["thread-1"]);
++  });
++
++  it("stops after one retry when the network keeps failing", async () => {
++    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Failed to fetch"));
++
++    await expect(listGenLabsThreads({ baseUrl: "http://genlabs.test", fetchImpl })).rejects.toMatchObject({
++      status: 0,
++      message: NETWORK_ERROR_MESSAGE,
++    });
++    expect(fetchImpl).toHaveBeenCalledTimes(2);
++  });
++});
+diff --git a/packages/app/src/hosts/genlabs/api.ts b/packages/app/src/hosts/genlabs/api.ts
+index c7c9bb5..6836ff0 100644
+--- a/packages/app/src/hosts/genlabs/api.ts
++++ b/packages/app/src/hosts/genlabs/api.ts
+@@ -6,6 +6,11 @@
+  * transport in ./daemon-transport.ts, so the normal Paseo UI stays in place.
+  */
+ 
++import {
++  GENLABS_SESSION_EXPIRED_MESSAGE,
++  clearGenLabsSessionExpired,
++  notifyGenLabsSessionExpired,
++} from "./auth";
+ import { NETWORK_ERROR_MESSAGE, NO_CREDITS_MESSAGE, hasNoCreditsText } from "./cloud-text";
+ 
+ export type FetchLike = typeof fetch;
+@@ -160,7 +165,7 @@ function messageFromBody(parsed: unknown, text: string, status: number): string
+   }
+   const trimmed = text.trim();
+   if (trimmed && trimmed.length <= 300 && !trimmed.startsWith("<")) return trimmed;
+-  if (status === 401) return "Sign in to GenLabs to see your threads.";
++  if (status === 401) return GENLABS_SESSION_EXPIRED_MESSAGE;
+   if (status === 403) return "This account cannot act on that thread.";
+   if (status === 404) return "That thread was not found.";
+   return `GenLabs request failed (HTTP ${status}).`;
+@@ -181,6 +186,39 @@ function headersFor(
+   return headers;
+ }
+ 
++const NETWORK_RETRY_DELAY_MS = 250;
++
++function wait(ms: number): Promise<void> {
++  return new Promise((resolve) => setTimeout(resolve, ms));
++}
++
++/**
++ * One retry for a transient network failure. A response of any status (401
++ * included) is returned at once and never retried.
++ */
++async function fetchWithOneRetry(
++  fetchImpl: FetchLike,
++  url: string,
++  init: RequestInit,
++  signal?: AbortSignal,
++): Promise<Response> {
++  for (let attempt = 0; ; attempt += 1) {
++    try {
++      return await fetchImpl(url, init);
++    } catch (error) {
++      if (attempt >= 1 || signal?.aborted) throw error;
++      await wait(NETWORK_RETRY_DELAY_MS);
++      if (signal?.aborted) throw error;
++    }
++  }
++}
++
++/** The one place a 401 clears the session and sends the app to the gate. */
++function handleGenLabsUnauthorized(): void {
++  clearGenLabsSession();
++  notifyGenLabsSessionExpired();
++}
++
+ async function requestJson<T>(
+   config: GenLabsClientConfig,
+   method: string,
+@@ -190,7 +228,7 @@ async function requestJson<T>(
+   const fetchImpl = config.fetchImpl ?? fetch;
+   let response: Response;
+   try {
+-    response = await fetchImpl(trimBase(config.baseUrl) + route, {
++    response = await fetchWithOneRetry(fetchImpl, trimBase(config.baseUrl) + route, {
+       method,
+       headers: headersFor(config, payload !== undefined, "application/json"),
+       body: payload !== undefined ? JSON.stringify(payload) : undefined,
+@@ -213,6 +251,10 @@ async function requestJson<T>(
+       parsed && typeof parsed === "object" && typeof (parsed as Record<string, unknown>).code === "string"
+         ? String((parsed as Record<string, unknown>).code)
+         : undefined;
++    if (response.status === 401) {
++      handleGenLabsUnauthorized();
++      throw new GenLabsApiError(GENLABS_SESSION_EXPIRED_MESSAGE, 401, code);
++    }
+     throw new GenLabsApiError(messageFromBody(parsed, text, response.status), response.status, code);
+   }
+   return (parsed ?? {}) as T;
+@@ -520,12 +562,17 @@ export async function streamGenLabsThread(
+   const route = `/deca/v1/threads/${encodeURIComponent(threadId)}/stream${query}`;
+   let response: Response;
+   try {
+-    response = await fetchImpl(trimBase(config.baseUrl) + route, {
+-      method: "GET",
+-      headers: headersFor(config, false, "text/event-stream"),
+-      credentials: isBrowser() ? "include" : "same-origin",
+-      signal: options.signal,
+-    });
++    response = await fetchWithOneRetry(
++      fetchImpl,
++      trimBase(config.baseUrl) + route,
++      {
++        method: "GET",
++        headers: headersFor(config, false, "text/event-stream"),
++        credentials: isBrowser() ? "include" : "same-origin",
++        signal: options.signal,
++      },
++      options.signal,
++    );
+   } catch (error) {
+     if (options.signal?.aborted) throw error;
+     throw new GenLabsApiError(NETWORK_ERROR_MESSAGE, 0);
+@@ -538,6 +585,10 @@ export async function streamGenLabsThread(
+     } catch {
+       parsed = null;
+     }
++    if (response.status === 401) {
++      handleGenLabsUnauthorized();
++      throw new GenLabsApiError(GENLABS_SESSION_EXPIRED_MESSAGE, 401);
++    }
+     throw new GenLabsApiError(messageFromBody(parsed, text, response.status), response.status);
+   }
+   const body = response.body;
+@@ -636,6 +687,7 @@ export function storedGenLabsApiKey(): string {
+ export function saveGenLabsSessionId(sessionId: string): void {
+   const trimmed = sessionId.trim();
+   if (!trimmed) return;
++  clearGenLabsSessionExpired();
+   try {
+     if (typeof localStorage !== "undefined") localStorage.setItem(GENLABS_SESSION_KEY, trimmed);
+   } catch {
+diff --git a/packages/app/src/hosts/genlabs/auth.ts b/packages/app/src/hosts/genlabs/auth.ts
+new file mode 100644
+index 0000000..f9642a9
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/auth.ts
+@@ -0,0 +1,67 @@
++/**
++ * Signed-out state for the Star web GenLabs host.
++ *
++ * One account request returning 401 marks the session expired here. Listeners
++ * clear cached account state and the sign-in gate shows the expired wording.
++ * The notification runs once per signed-out session so a burst of failing
++ * requests cannot start a clear-and-retry loop.
++ */
++
++export const GENLABS_SESSION_EXPIRED_MESSAGE =
++  "Your session expired. Sign in again to open your cloud threads.";
++
++type Listener = () => void;
++
++let expired = false;
++const listeners = new Set<Listener>();
++const resetHandlers = new Set<Listener>();
++
++function notify(listener: Listener): void {
++  try {
++    listener();
++  } catch {
++    // One broken listener must not stop the others.
++  }
++}
++
++export function subscribeGenLabsSessionExpired(listener: Listener): () => void {
++  listeners.add(listener);
++  return () => listeners.delete(listener);
++}
++
++export function isGenLabsSessionExpired(): boolean {
++  return expired;
++}
++
++/** Register the cache clear that runs when an account request returns 401. */
++export function onGenLabsSessionExpired(handler: Listener): () => void {
++  resetHandlers.add(handler);
++  return () => resetHandlers.delete(handler);
++}
++
++/** Mark the session expired and clear account state. Repeats are ignored. */
++export function notifyGenLabsSessionExpired(): void {
++  if (expired) return;
++  expired = true;
++  for (const handler of resetHandlers) notify(handler);
++  for (const listener of listeners) notify(listener);
++}
++
++/** The stored sign-in state is gone: clear caches without the expired wording. */
++export function notifyGenLabsSignedOut(): void {
++  for (const handler of resetHandlers) notify(handler);
++}
++
++/** A fresh sign-in clears the expired wording. */
++export function clearGenLabsSessionExpired(): void {
++  if (!expired) return;
++  expired = false;
++  for (const listener of listeners) notify(listener);
++}
++
++/** Test hook: forget the expired state and every registered handler. */
++export function resetGenLabsAuthForTests(): void {
++  expired = false;
++  listeners.clear();
++  resetHandlers.clear();
++}
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.test.ts b/packages/app/src/hosts/genlabs/daemon-transport.test.ts
+index a48a6c7..7db54c6 100644
+--- a/packages/app/src/hosts/genlabs/daemon-transport.test.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.test.ts
+@@ -8,6 +8,7 @@ import {
+   type GenLabsTransportOptions,
+ } from "./daemon-transport";
+ import type { GenLabsClientConfig, GenLabsThread } from "./api";
++import { isGenLabsSessionExpired, resetGenLabsAuthForTests } from "./auth";
+ import { formatGenLabsIdleStatus, idleFieldsFromLabels } from "./idle";
+ 
+ interface RecordedCall {
+@@ -27,6 +28,7 @@ interface StandInState {
+   streams: Map<string, ServerResponse>;
+   stopAt: string;
+   runnerId: string;
++  unauthorized: boolean;
+ }
+ 
+ interface StandIn {
+@@ -115,6 +117,7 @@ async function createStandIn(options: {
+     streams: new Map(),
+     stopAt,
+     runnerId: "run-1",
++    unauthorized: false,
+   };
+ 
+   const record = (req: IncomingMessage, path: string, body: Record<string, unknown> | null) => {
+@@ -138,6 +141,13 @@ async function createStandIn(options: {
+     const method = req.method ?? "GET";
+     const body = method === "POST" || method === "PUT" ? await readBody(req) : null;
+ 
++    if (state.unauthorized) {
++      record(req, `${path}${url.search}`, body);
++      res.writeHead(401, { "content-type": "application/json" });
++      res.end(JSON.stringify({ error: "not signed in" }));
++      return;
++    }
++
+     if (method === "GET" && path === "/deca/v1/threads") {
+       record(req, `${path}${url.search}`, body);
+       res.writeHead(200, { "content-type": "application/json" });
+@@ -355,6 +365,7 @@ const activeStands: Array<() => Promise<void>> = [];
+ const activeClients: DaemonClient[] = [];
+ 
+ afterEach(async () => {
++  resetGenLabsAuthForTests();
+   for (const client of activeClients.splice(0)) {
+     await client.close().catch(() => undefined);
+   }
+@@ -619,6 +630,20 @@ describe("GenLabs daemon transport", () => {
+     expect(agent?.agent.status).toBe("idle");
+   });
+ 
++  it("clears cached threads and does not retry when the account list returns 401", async () => {
++    const stand = await createStandIn();
++    const harness = await createHarness(stand);
++    const before = await harness.client.fetchAgents();
++    expect(before.entries).toHaveLength(2);
++
++    // Simulate the Deca session ending: every account request now gets a 401.
++    stand.state.unauthorized = true;
++    const after = await harness.client.fetchAgents();
++    expect(after.entries).toEqual([]);
++    expect(stand.state.calls.filter((call) => call.path.startsWith("/deca/v1/threads?")).length).toBe(2);
++    expect(isGenLabsSessionExpired()).toBe(true);
++  });
++
+   it("sends a Bearer API key when one is configured instead of a cookie", async () => {
+     const stand = await createStandIn();
+     const harness = await createHarness(stand, { sessionId: undefined, apiKey: "deca-key-123" });
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.ts b/packages/app/src/hosts/genlabs/daemon-transport.ts
+index 603d737..01617e5 100644
+--- a/packages/app/src/hosts/genlabs/daemon-transport.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
+@@ -9,6 +9,7 @@
+  */
+ 
+ import type { DaemonTransport } from "@getpaseo/client/internal/daemon-client";
++import { onGenLabsSessionExpired } from "./auth";
+ import {
+   GenLabsApiError,
+   answerGenLabsThread,
+@@ -158,12 +159,14 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+   private readonly openedThreads = new Set<string>();
+   private readonly openingThreads = new Map<string, Promise<void>>();
+   private readonly streams = new Map<string, StreamHandle>();
++  private readonly unregisterAuthReset: () => void;
+ 
+   constructor(options: GenLabsTransportOptions) {
+     this.config = options.config;
+     this.fetchImpl = options.fetchImpl ?? options.config.fetchImpl ?? fetch;
+     this.reconnectDelayMs = options.reconnectDelayMs ?? DEFAULT_RECONNECT_MS;
+     this.serverId = options.serverId ?? DEFAULT_SERVER_ID;
++    this.unregisterAuthReset = onGenLabsSessionExpired(() => this.resetAccountState());
+   }
+ 
+   // --- DaemonTransport surface ---------------------------------------------
+@@ -188,6 +191,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+   close = (): void => {
+     if (this.closed) return;
+     this.closed = true;
++    this.unregisterAuthReset();
+     if (this.openTimer) {
+       clearTimeout(this.openTimer);
+       this.openTimer = null;
+@@ -240,6 +244,29 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     return () => this.errorHandlers.delete(handler);
+   };
+ 
++  /** Drop every cached thread, run, question and transcript after a 401. */
++  private resetAccountState(): void {
++    for (const handle of this.streams.values()) {
++      handle.stopped = true;
++      handle.controller.abort();
++    }
++    this.streams.clear();
++    this.threads.clear();
++    this.runs.clear();
++    this.idles.clear();
++    this.questions.clear();
++    this.statusOverrides.clear();
++    this.errors.clear();
++    this.timelines.clear();
++    this.loadedSnapshots.clear();
++    this.openedThreads.clear();
++    this.openingThreads.clear();
++    this.directorySubscriptions.clear();
++    this.workspaceSubscriptions.clear();
++    this.timelineSubscriptions.clear();
++    this.subCounter.clear();
++  }
++
+   // --- Outbound framing -----------------------------------------------------
+ 
+   private emitMessage(message: JsonRecord): void {
+@@ -630,7 +657,11 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+         this.broadcastAgent(threadId);
+         this.broadcastWorkspace(threadId);
+       } catch (error) {
+-        if (error instanceof GenLabsApiError && (error.status === 401 || error.status === 403)) {
++        if (error instanceof GenLabsApiError && error.status === 401) {
++          // The central 401 handler already cleared the account state.
++          return;
++        }
++        if (error instanceof GenLabsApiError && error.status === 403) {
+           this.openedThreads.add(threadId);
+           this.statusOverrides.set(threadId, "error");
+           this.errors.set(threadId, error.message);
+@@ -710,7 +741,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+       } catch (error) {
+         if (this.closed || handle.stopped || handle.controller.signal.aborted) return;
+         if (error instanceof GenLabsApiError && [401, 403, 404].includes(error.status)) {
+-          if (error.status !== 404) {
++          if (error.status === 403) {
+             this.errors.set(threadId, error.message);
+             this.statusOverrides.set(threadId, "error");
+             this.broadcastAgent(threadId);
+@@ -1119,7 +1150,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+       threads = await this.refreshThreadList();
+     } catch (error) {
+       threads = Array.from(this.threads.values());
+-      if (threads.length === 0) {
++      if (threads.length === 0 && !(error instanceof GenLabsApiError && error.status === 401)) {
+         const messageText =
+           error instanceof Error ? error.message : "Could not load GenLabs threads.";
+         for (const existing of this.threads.values()) {
+@@ -1278,6 +1309,10 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+       }
+       this.ensureStream(agentId);
+     } catch (error) {
++      if (error instanceof GenLabsApiError && error.status === 401) {
++        // The central 401 handler already cleared the account state.
++        return;
++      }
+       const text = error instanceof Error ? error.message : "Could not open the thread.";
+       this.errors.set(agentId, text);
+       this.broadcastAgent(agentId);
+diff --git a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
+index cc5b822..21829a7 100644
+--- a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
++++ b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
+@@ -1,25 +1,84 @@
++import { useEffect, useSyncExternalStore } from "react";
+ import { Pressable, StyleSheet, Text, View } from "react-native";
+-import { beginGenLabsSignIn } from "./api";
++import { beginGenLabsSignIn, GENLABS_SESSION_KEY } from "./api";
++import {
++  GENLABS_SESSION_EXPIRED_MESSAGE,
++  isGenLabsSessionExpired,
++  notifyGenLabsSignedOut,
++  subscribeGenLabsSessionExpired,
++} from "./auth";
+ import { hasGenLabsCredential, isStarWebMode, prepareGenLabsSignIn } from "./environment";
++import { useDraftStore } from "@/stores/draft-store";
++import { hasDraftContent } from "@/composer/draft/input-draft-core";
++
++function subscribeGenLabsCredential(listener: () => void): () => void {
++  if (typeof window === "undefined") return () => undefined;
++  const onStorage = (event: StorageEvent) => {
++    if (event.key === null || event.key === GENLABS_SESSION_KEY || event.key === "star.genlabs.api_key") {
++      listener();
++    }
++  };
++  window.addEventListener("storage", onStorage);
++  return () => window.removeEventListener("storage", onStorage);
++}
++
++function hasUnsentDraftText(state: ReturnType<typeof useDraftStore.getState>): boolean {
++  return Object.values(state.drafts).some(
++    (record) => record.lifecycle === "active" && hasDraftContent(record.input),
++  );
++}
+ 
+ /**
+  * Gate for the static Star web build: the Paseo app is only shown once the
+  * page has a Deca session. Sign-in goes through the Deca account page and
+  * comes back with `session_id` in the URL (see consumeGenLabsSignInRedirect).
++ * A 401 from any account request clears the session and shows this gate with
++ * the session-expired wording.
+  */
+ export function StarWebSignInGate({ children }: { children: React.ReactNode }) {
+-  if (!isStarWebMode()) return <>{children}</>;
+-  prepareGenLabsSignIn();
+-  if (hasGenLabsCredential()) return <>{children}</>;
+-  return <StarWebSignInScreen />;
++  const web = isStarWebMode();
++  if (web) prepareGenLabsSignIn();
++  const expired = useSyncExternalStore(
++    subscribeGenLabsSessionExpired,
++    isGenLabsSessionExpired,
++    () => false,
++  );
++  const signedIn = useSyncExternalStore(
++    subscribeGenLabsCredential,
++    hasGenLabsCredential,
++    () => false,
++  );
++  const hasUnsentDraft = useDraftStore(hasUnsentDraftText);
++  useEffect(() => {
++    if (web && !signedIn) notifyGenLabsSignedOut();
++  }, [web, signedIn]);
++  if (!web) return <>{children}</>;
++  if (signedIn && !expired) return <>{children}</>;
++  return <StarWebSignInScreen expired={expired} hasUnsentDraft={hasUnsentDraft} />;
+ }
+ 
+-export function StarWebSignInScreen() {
++export function StarWebSignInScreen({
++  expired = false,
++  hasUnsentDraft = false,
++}: {
++  expired?: boolean;
++  hasUnsentDraft?: boolean;
++}) {
+   return (
+     <View style={styles.root} testID="star-web-sign-in">
+       <View style={styles.card}>
+         <Text style={styles.brand}>Star</Text>
+         <Text style={styles.title}>Sign in to open your cloud threads</Text>
++        {expired ? (
++          <Text style={styles.notice} testID="star-web-session-expired">
++            {GENLABS_SESSION_EXPIRED_MESSAGE}
++          </Text>
++        ) : null}
++        {hasUnsentDraft ? (
++          <Text style={styles.notice} testID="star-web-unsent-draft">
++            Your unsent message was kept. Sign in again to send it.
++          </Text>
++        ) : null}
+         <Text style={styles.body}>
+           Star Web uses your GenLabs account. Any thread you open runs on a GenLabs cloud runner;
+           idle runners stop after their idle window.
+@@ -72,6 +131,11 @@ const styles = StyleSheet.create({
+     fontSize: 14,
+     lineHeight: 20,
+   },
++  notice: {
++    color: "#f0c674",
++    fontSize: 14,
++    lineHeight: 20,
++  },
+   button: {
+     marginTop: 8,
+     alignItems: "center",
+diff --git a/packages/app/src/hosts/genlabs/star-web-ui.test.tsx b/packages/app/src/hosts/genlabs/star-web-ui.test.tsx
+index 9362a55..bd69c06 100644
+--- a/packages/app/src/hosts/genlabs/star-web-ui.test.tsx
++++ b/packages/app/src/hosts/genlabs/star-web-ui.test.tsx
+@@ -2,7 +2,7 @@
+  * @vitest-environment jsdom
+  */
+ import React from "react";
+-import { cleanup, render, screen, waitFor } from "@testing-library/react";
++import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+ import { afterEach, describe, expect, it } from "vitest";
+ import { createServer, type ServerResponse } from "node:http";
+ import type { AddressInfo } from "node:net";
+@@ -10,8 +10,10 @@ import { StarWebSignInGate, StarWebSignInScreen } from "./star-web-sign-in";
+ import { GenLabsIdleBanner } from "./genlabs-idle-banner";
+ import { GENLABS_THREAD_LABEL, idleLabels } from "./idle";
+ import { GENLABS_HOST_SERVER_ID, GENLABS_HOST_LABEL } from "./environment";
++import { isGenLabsSessionExpired, notifyGenLabsSessionExpired, resetGenLabsAuthForTests } from "./auth";
+ import { HostRuntimeStore } from "@/runtime/host-runtime";
+ import { useSessionStore } from "@/stores/session-store";
++import { useDraftStore } from "@/stores/draft-store";
+ 
+ function sleep(ms: number): Promise<void> {
+   return new Promise((resolve) => setTimeout(resolve, ms));
+@@ -28,8 +30,10 @@ async function waitForCondition(check: () => boolean, timeoutMs = 4000): Promise
+ 
+ async function createReadOnlyStandIn(): Promise<{
+   url: string;
++  setUnauthorized: (value: boolean) => void;
+   close: () => Promise<void>;
+ }> {
++  let unauthorized = false;
+   const stopAt = new Date(Date.now() + 19 * 60 * 1000 + 10_000).toISOString();
+   const thread = {
+     id: "thread-1",
+@@ -47,6 +51,11 @@ async function createReadOnlyStandIn(): Promise<{
+       res.writeHead(200, { "content-type": "application/json" });
+       res.end(JSON.stringify(value));
+     };
++    if (unauthorized) {
++      res.writeHead(401, { "content-type": "application/json" });
++      res.end(JSON.stringify({ error: "not signed in" }));
++      return;
++    }
+     if (req.method === "GET" && path === "/deca/v1/threads") {
+       json({ threads: [thread] });
+       return;
+@@ -118,6 +127,9 @@ async function createReadOnlyStandIn(): Promise<{
+   const address = server.address() as AddressInfo;
+   return {
+     url: `http://127.0.0.1:${address.port}`,
++    setUnauthorized: (value: boolean) => {
++      unauthorized = value;
++    },
+     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+   };
+ }
+@@ -126,11 +138,13 @@ const globals = globalThis as Record<string, unknown>;
+ 
+ afterEach(() => {
+   cleanup();
++  resetGenLabsAuthForTests();
+   delete globals.__STAR_WEB_MODE__;
+   delete globals.__STAR_GENLABS_API_URL__;
+   delete globals.__STAR_GENLABS_SESSION_ID__;
+   localStorage.clear();
+   useSessionStore.getState().clearSession(GENLABS_HOST_SERVER_ID);
++  useDraftStore.setState({ drafts: {} });
+ });
+ 
+ describe("Star web sign-in screen", () => {
+@@ -171,6 +185,38 @@ describe("Star web sign-in screen", () => {
+     render(<StarWebSignInScreen />);
+     expect(screen.getByText("Sign in to open your cloud threads")).toBeTruthy();
+   });
++
++  it("shows the session-expired wording and keeps unsent text after a 401", () => {
++    globals.__STAR_WEB_MODE__ = "true";
++    localStorage.setItem("star.genlabs.session_id", "stale-session");
++    useDraftStore.getState().saveDraftInput({
++      draftKey: "draft:genlabs-star:main",
++      draft: { text: "do not lose me", attachments: [] },
++    });
++    render(
++      <StarWebSignInGate>
++        <div data-testid="app-content">app</div>
++      </StarWebSignInGate>,
++    );
++    expect(screen.getByTestId("app-content")).toBeTruthy();
++
++    act(() => {
++      localStorage.removeItem("star.genlabs.session_id");
++      notifyGenLabsSessionExpired();
++    });
++
++    expect(screen.getByTestId("star-web-sign-in")).toBeTruthy();
++    expect(screen.getByTestId("star-web-session-expired").textContent).toContain(
++      "Your session expired.",
++    );
++    expect(screen.getByTestId("star-web-unsent-draft").textContent).toContain(
++      "Your unsent message was kept.",
++    );
++    expect(screen.queryByTestId("app-content")).toBeNull();
++    expect(useDraftStore.getState().getDraftInput("draft:genlabs-star:main")?.text).toBe(
++      "do not lose me",
++    );
++  });
+ });
+ 
+ describe("GenLabs idle banner", () => {
+@@ -298,4 +344,86 @@ describe("Star web host runtime without a local daemon", () => {
+       await stand.close();
+     }
+   }, 15_000);
++
++  it("clears cached account state when the sign-in state is gone on boot", async () => {
++    globals.__STAR_WEB_MODE__ = "true";
++    globals.__STAR_GENLABS_API_URL__ = "http://127.0.0.1:1";
++    useSessionStore.getState().initializeSession(GENLABS_HOST_SERVER_ID, null);
++    useSessionStore.getState().setAgents(
++      GENLABS_HOST_SERVER_ID,
++      new Map([
++        [
++          "thread-1",
++          {
++            id: "thread-1",
++            title: "Stale cached thread",
++          } as never,
++        ],
++      ]),
++    );
++    const values = new Map<string, string>([
++      ["workspace-layout-state", "{\"openTabs\":[\"stale\"]}"],
++      ["paseo:last-workspace-route-selection", "{\"workspaceId\":\"stale\"}"],
++    ]);
++    const storage = {
++      getItem: async (key: string) => values.get(key) ?? null,
++      setItem: async (key: string, value: string) => {
++        values.set(key, value);
++      },
++      removeItem: async (key: string) => {
++        values.delete(key);
++      },
++    };
++    const store = new HostRuntimeStore({ storage });
++    await store.boot();
++    expect(useSessionStore.getState().sessions[GENLABS_HOST_SERVER_ID]).toBeUndefined();
++    expect(values.has("workspace-layout-state")).toBe(false);
++    expect(values.has("paseo:last-workspace-route-selection")).toBe(false);
++    expect(store.getHosts()).toEqual([]);
++  });
++
++  it("clears the GenLabs host, threads and cached session when the API returns 401", async () => {
++    const stand = await createReadOnlyStandIn();
++    try {
++      globals.__STAR_WEB_MODE__ = "true";
++      globals.__STAR_GENLABS_API_URL__ = stand.url;
++      globals.__STAR_GENLABS_SESSION_ID__ = "stale-session";
++      localStorage.setItem("star.genlabs.session_id", "stale-session");
++
++      const values = new Map<string, string>();
++      const storage = {
++        getItem: async (key: string) => values.get(key) ?? null,
++        setItem: async (key: string, value: string) => {
++          values.set(key, value);
++        },
++        removeItem: async (key: string) => {
++          values.delete(key);
++        },
++      };
++      const store = new HostRuntimeStore({ storage });
++      await store.boot();
++      await waitForCondition(
++        () => store.getSnapshot(GENLABS_HOST_SERVER_ID)?.connectionStatus === "online",
++      );
++      const release = store.acquireDirectoryDemand(GENLABS_HOST_SERVER_ID);
++      await store.refreshDirectories(GENLABS_HOST_SERVER_ID);
++      await waitForCondition(
++        () => (useSessionStore.getState().sessions[GENLABS_HOST_SERVER_ID]?.agents.size ?? 0) === 1,
++      );
++
++      // The Deca session is gone: the next account request returns 401.
++      stand.setUnauthorized(true);
++      await store.refreshDirectories(GENLABS_HOST_SERVER_ID).catch(() => undefined);
++      await waitForCondition(
++        () =>
++          store.getHosts().length === 0 &&
++          useSessionStore.getState().sessions[GENLABS_HOST_SERVER_ID] === undefined,
++      );
++      expect(isGenLabsSessionExpired()).toBe(true);
++      expect(localStorage.getItem("star.genlabs.session_id")).toBeNull();
++      release();
++    } finally {
++      await stand.close();
++    }
++  }, 15_000);
+ });
+diff --git a/packages/app/src/runtime/host-runtime.ts b/packages/app/src/runtime/host-runtime.ts
+index 6917ca4..dd9af81 100644
+--- a/packages/app/src/runtime/host-runtime.ts
++++ b/packages/app/src/runtime/host-runtime.ts
+@@ -1,11 +1,13 @@
+ import { createHostPluginClientBundleStore } from "@/plugins/client-bundles";
+ import { createGenLabsDaemonTransport } from "@/hosts/genlabs/daemon-transport";
++import { onGenLabsSessionExpired } from "@/hosts/genlabs/auth";
+ import {
+   GENLABS_CONNECTION_ID,
+   GENLABS_HOST_LABEL,
+   GENLABS_HOST_SERVER_ID,
+   genLabsApiBaseUrl,
+   genLabsClientConfig,
++  hasGenLabsCredential,
+   isStarWebMode,
+   prepareGenLabsSignIn,
+ } from "@/hosts/genlabs/environment";
+@@ -2104,6 +2106,7 @@ export class HostRuntimeStore {
+   private lastConnectionStatusByServer = new Map<string, HostRuntimeConnectionStatus>();
+   private lastOnlineEpochByServer = new Map<string, number>();
+   private connectionStatusStartedAtByServer = new Map<string, number>();
++  private genLabsAuthUnsubscribe: (() => void) | null = null;
+   private directorySyncByServer = new Map<string, DirectorySync>();
+   private nextCancellationRequestId = 0;
+   private timelineReplicaByServer = new Map<string, TimelineReplica>();
+@@ -2183,6 +2186,10 @@ export class HostRuntimeStore {
+     }
+ 
+     if (isStarWebMode()) {
++      if (!hasGenLabsCredential()) {
++        await this.handleGenLabsSessionExpired();
++        return;
++      }
+       this.bootstrapStarWebHost();
+       return;
+     }
+@@ -2928,6 +2935,7 @@ export class HostRuntimeStore {
+       >;
+     },
+   ): void {
++    this.syncGenLabsAuthHandler(hosts.some((host) => host.serverId === GENLABS_HOST_SERVER_ID));
+     this.replicaCache.setHosts(hosts.map((host) => host.serverId));
+     projectIconCache.setHosts(hosts.map((host) => host.serverId));
+     const nextIds = new Set(hosts.map((host) => host.serverId));
+@@ -3075,6 +3083,36 @@ export class HostRuntimeStore {
+     useWorkspaceSetupStore.getState().clearServer(serverId);
+   }
+ 
++  private syncGenLabsAuthHandler(hasGenLabsHost: boolean): void {
++    if (hasGenLabsHost && !this.genLabsAuthUnsubscribe) {
++      this.genLabsAuthUnsubscribe = onGenLabsSessionExpired(() => {
++        void this.handleGenLabsSessionExpired();
++      });
++      return;
++    }
++    if (!hasGenLabsHost && this.genLabsAuthUnsubscribe) {
++      this.genLabsAuthUnsubscribe();
++      this.genLabsAuthUnsubscribe = null;
++    }
++  }
++
++  /** Clear account caches and remove the GenLabs host after a 401 or sign-out. */
++  private async handleGenLabsSessionExpired(): Promise<void> {
++    this.clearHostReplica(GENLABS_HOST_SERVER_ID);
++    this.replicaCache.clearHost(GENLABS_HOST_SERVER_ID);
++    queryClient.clear();
++    for (const key of [
++      "workspace-layout-state",
++      "paseo:last-workspace-route-selection",
++      "sidebar-project-workspace-order",
++    ]) {
++      await this.storage.removeItem(key).catch(() => undefined);
++    }
++    if (this.hosts.some((host) => host.serverId === GENLABS_HOST_SERVER_ID)) {
++      await this.removeHost(GENLABS_HOST_SERVER_ID).catch(() => undefined);
++    }
++  }
++
+   private syncDirectoryConnection(serverId: string): void {
+     const controller = this.controllers.get(serverId);
+     if (!controller) {
+diff --git a/packages/app/src/runtime/replica-cache/index.ts b/packages/app/src/runtime/replica-cache/index.ts
+index 9b48331..53a7324 100644
+--- a/packages/app/src/runtime/replica-cache/index.ts
++++ b/packages/app/src/runtime/replica-cache/index.ts
+@@ -1367,12 +1367,16 @@ export class ReplicaCache {
+     for (const serverId of [...removed, ...added]) this.invalidateHostReads(serverId);
+     this.activeServerIds.clear();
+     for (const serverId of next) this.activeServerIds.add(serverId);
+-    for (const serverId of removed) {
+-      this.removeStoredHost(serverId);
+-      this.dropPendingHostChanges(serverId);
+-      this.invalidatedHosts.delete(serverId);
+-      this.queueOperation(() => this.rowStore.deleteHost(serverId));
+-    }
++    for (const serverId of removed) this.clearHost(serverId);
++  }
++
++  /** Drop every stored row for one host, even if it was never active in this tab. */
++  clearHost(serverId: string): void {
++    this.invalidateHostReads(serverId);
++    this.removeStoredHost(serverId);
++    this.dropPendingHostChanges(serverId);
++    this.invalidatedHosts.delete(serverId);
++    this.queueOperation(() => this.rowStore.deleteHost(serverId));
+   }
+ 
+   reconcileServerId(oldServerId: string, newServerId: string): void {

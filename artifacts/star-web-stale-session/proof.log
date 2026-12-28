@@ -1,0 +1,155 @@
+PASS open-thread-after-signout
+PASS reload-after-signout
+PASS stale-cookie-401
+PASS signin-state-gone
+[
+  {
+    "scenario": "open-thread-after-signout",
+    "pass": true,
+    "warmCacheRows": 6,
+    "warmLocalStorageKeys": [
+      "@paseo:app-settings",
+      "@paseo:changes-preferences",
+      "@paseo:client-id-v1",
+      "@paseo:settings-migrations",
+      "panel-state",
+      "paseo-drafts",
+      "paseo:last-workspace-route-selection",
+      "paseo:orphaned-workspace-drafts-swept",
+      "paseo:workspace-mru",
+      "sidebar-project-workspace-order",
+      "sidebar-view",
+      "star.genlabs.session_id",
+      "workspace-layout-state"
+    ],
+    "liveRequests": [
+      {
+        "method": "POST",
+        "path": "/deca/v1/threads/thread-proof-1/wake",
+        "hasCookie": false
+      },
+      {
+        "method": "GET",
+        "path": "/deca/v1/threads/thread-proof-1",
+        "hasCookie": false
+      },
+      {
+        "method": "GET",
+        "path": "/deca/v1/threads/thread-proof-1/question",
+        "hasCookie": false
+      }
+    ],
+    "liveResponses": [
+      {
+        "method": "POST",
+        "path": "/deca/v1/threads/thread-proof-1/wake",
+        "status": 401
+      }
+    ]
+  },
+  {
+    "scenario": "reload-after-signout",
+    "pass": true,
+    "warmCacheRows": 6,
+    "warmLocalStorageKeys": [
+      "@paseo:app-settings",
+      "@paseo:changes-preferences",
+      "@paseo:client-id-v1",
+      "@paseo:settings-migrations",
+      "panel-state",
+      "paseo-drafts",
+      "paseo:last-workspace-route-selection",
+      "paseo:orphaned-workspace-drafts-swept",
+      "paseo:workspace-mru",
+      "sidebar-project-workspace-order",
+      "sidebar-view",
+      "star.genlabs.session_id",
+      "workspace-layout-state"
+    ],
+    "liveRequests": [
+      {
+        "method": "GET",
+        "path": "/deca/v1/threads",
+        "hasCookie": false
+      },
+      {
+        "method": "GET",
+        "path": "/deca/v1/threads",
+        "hasCookie": false
+      }
+    ],
+    "liveResponses": [
+      {
+        "method": "GET",
+        "path": "/deca/v1/threads",
+        "status": 401
+      },
+      {
+        "method": "GET",
+        "path": "/deca/v1/threads",
+        "status": 401
+      }
+    ]
+  },
+  {
+    "scenario": "stale-cookie-401",
+    "pass": true,
+    "warmCacheRows": 6,
+    "warmLocalStorageKeys": [
+      "@paseo:app-settings",
+      "@paseo:changes-preferences",
+      "@paseo:client-id-v1",
+      "@paseo:settings-migrations",
+      "panel-state",
+      "paseo-drafts",
+      "paseo:last-workspace-route-selection",
+      "paseo:orphaned-workspace-drafts-swept",
+      "paseo:workspace-mru",
+      "sidebar-project-workspace-order",
+      "sidebar-view",
+      "star.genlabs.session_id",
+      "workspace-layout-state"
+    ],
+    "liveRequests": [
+      {
+        "method": "GET",
+        "path": "/deca/v1/threads",
+        "hasCookie": true
+      },
+      {
+        "method": "GET",
+        "path": "/deca/v1/threads",
+        "hasCookie": false
+      }
+    ],
+    "liveResponses": [
+      {
+        "method": "GET",
+        "path": "/deca/v1/threads",
+        "status": 401
+      }
+    ]
+  },
+  {
+    "scenario": "signin-state-gone",
+    "pass": true,
+    "warmCacheRows": 6,
+    "warmLocalStorageKeys": [
+      "@paseo:app-settings",
+      "@paseo:changes-preferences",
+      "@paseo:client-id-v1",
+      "@paseo:settings-migrations",
+      "panel-state",
+      "paseo-drafts",
+      "paseo:last-workspace-route-selection",
+      "paseo:orphaned-workspace-drafts-swept",
+      "paseo:workspace-mru",
+      "sidebar-project-workspace-order",
+      "sidebar-view",
+      "star.genlabs.session_id",
+      "workspace-layout-state"
+    ],
+    "liveRequests": [],
+    "liveResponses": []
+  }
+]
