@@ -1,14 +1,13 @@
 diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
-index abbd572e1..71fb06781 100644
+index abbd572e1..a026a661e 100644
 --- a/packages/desktop/electron-builder.yml
 +++ b/packages/desktop/electron-builder.yml
-@@ -66,6 +66,9 @@ dmg:
- linux:
-   category: Development
-   icon: assets
-+  # Keep the deb and rpm package names lowercase and free of the
-+  # product-name space that electron-builder would otherwise derive.
+@@ -82,6 +82,8 @@ linux:
+ deb:
+   afterInstall: scripts/linux-sandbox/after-install.tpl
+ rpm:
++  # The rpm metadata name must be lowercase and have no product-name space.
 +  packageName: star-desktop
-   artifactName: "Star-Desktop-${version}-${arch}.${ext}"
-   maintainer: "GenLabs <help@genlabs.dev>"
-   vendor: "Star Desktop"
+   afterInstall: scripts/linux-sandbox/after-install.tpl
+   # Electron apps can bundle the same binaries under different install paths.
+   fpm:

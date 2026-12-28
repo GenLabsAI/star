@@ -110,3 +110,48 @@ Star Web browser proof details:
 
 - Fix the failing app and server tests listed above, or decide they are out of scope for this branch. Several are stale Paseo wording tests or missing tools (`gh`, Claude Code binary), and two server failures come from the relay-off patch.
 - Refresh or remove the old `fix/star-web-fixes` worktree in the other chat so the local branch points at the new origin head.
+
+## Downloads (28 December 2026, v0.1.255)
+
+Files live in `artifacts/star-web-fixes/downloads/` in this workspace. They are not committed because several desktop files are larger than GitHub's 100 MB commit limit; upload them as release assets when the release is allowed. `checksums.txt` lists every file below except itself.
+
+### Star CLI and TUI
+
+| File | Size (bytes) | SHA-256 | Platform / arch | Use | Reports |
+| --- | ---: | --- | --- | --- | --- |
+| `star-linux-amd64.tar.gz` | 34869742 | `e76b83d9558356865bec9c2eff4b185f34cc2545385d9fc099c5f15f04ea98a6` | Linux x86_64 | Extract, copy `star` and `star-core` to `~/bin` (or run `install.sh`), run `star` | `star version v0.1.255` |
+| `star-linux-arm64.tar.gz` | 31908764 | `a4c819e37c4f4250cb9971994d14ce34b82e6e4ade507752b44270e4f3f7c1da` | Linux aarch64 | Same as Linux amd64 | `star version v0.1.255` (core checked under qemu) |
+| `star-darwin-amd64.tar.gz` | 36400131 | `e7d486bb26045d81b8944f5a36cfe68166dc58f0447eaf587e6bc29d6ad170c4` | macOS Intel | Extract, copy to `~/bin`, run `star`; unsigned, allow in Privacy & Security if blocked | `star version v0.1.255` |
+| `star-darwin-arm64.tar.gz` | 33399678 | `277d3a0f31186b8ae5ef4bb62de883994ea360eedb611feafa5c594c711d4294` | macOS Apple Silicon | Same as macOS Intel | `star version v0.1.255` |
+| `star-windows-amd64.zip` | 35318652 | `9a6ce7e8c9e691bf728c4ceda65940b3e5cd25d0fff9cfcd68612fd1125c5df1` | Windows x64 | Unzip `star.exe` and `star-core.exe` to `%USERPROFILE%\bin`, or run `star-install.ps1` | `star version v0.1.255` |
+| `star-linux-amd64.bin` | 1748576 | `5aa1a21c91e486c94a5a1e5272e3be99b708398a98ccc3d084b366aa39820ff7` | Linux x86_64 | Launcher only; replaces an installed `star` | v0.1.255 |
+| `star-linux-arm64.bin` | 1523136 | `798dc5747be8ec7a5ed5e7312e4bac4a03f72ad66b961fcbe79c0388db3abecf` | Linux aarch64 | Launcher only | v0.1.255 |
+| `star-darwin-amd64.bin` | 1544320 | `aed2f716020909b953a162abf371399063fb1dc68dbbe41d9356048191cfca7a` | macOS Intel | Launcher only, ad-hoc signed | v0.1.255 |
+| `star-darwin-arm64.bin` | 1331536 | `1f1cec6c9255c2ace8efa2d47d71cc4710f7d94245b949a49532431df13bf9b8` | macOS Apple Silicon | Launcher only, ad-hoc signed | v0.1.255 |
+| `star-windows-amd64.exe` | 1618432 | `5806591ff4e2edc37cfa782368ef84ca257081699102b553aada259ea82c9de6` | Windows x64 | Launcher only | v0.1.255 |
+
+### Star Desktop (Linux x64)
+
+| File | Size (bytes) | SHA-256 | Use | Reports |
+| --- | ---: | --- | --- | --- |
+| `Star-Desktop-x86_64.AppImage` | 185094749 | `b0e37d3706327dd09656a1800191c134ebc925d7dff95409e9ef51b2839fd529` | `chmod +x` and run; no install | app `0.1.255` |
+| `Star-Desktop-0.1.255-amd64.deb` | 149985452 | `adea6e28b76dbacd1ad5d23ec3ddb7b3a7e33204bd02f24d051c9fe2cc8e47e9` | `sudo apt install ./Star-Desktop-0.1.255-amd64.deb` | app `0.1.255`, package `star-desktop 0.1.255` |
+| `Star-Desktop-0.1.255-x86_64.rpm` | 128502861 | `dc78b85c43a3f9c84320e74fc1cacbda973bae768a1bb6b0e0aef4b2adb6bcf9` | `sudo dnf install ./Star-Desktop-0.1.255-x86_64.rpm` (or `rpm -i`) | app `0.1.255`, package `star-desktop 0.1.255` |
+| `Star-Desktop-0.1.255-x64.tar.gz` | 179952770 | `5452a8b5e06106d956248b52272400a13b1ae7a284fe83ec6481577164b3748f` | Extract and run `Star-Desktop-0.1.255-x64/Star Desktop` | app `0.1.255` |
+| `latest-linux.yml` | 703 | `e8a70aae43fdca343c706640b7b5737257a88186cfa2bc1311b341105c6bb127` | Update manifest for the Linux app, not run by hand | lists `0.1.255` |
+
+The bundled `stard` CLI reports `0.20.2` (its own upstream package version); the Electron app reports `0.1.255`. macOS and Windows Star Desktop installers were not built here: they need a Mac (dmg/actool) and a Windows machine (NSIS, or wine). The release workflow builds both.
+
+### What was verified here
+
+- `star-linux-amd64.tar.gz` unpacked in a clean temp directory: `star --version` and `star-core --version` both printed `star version v0.1.255`; `star --help` printed the TUI help.
+- `star-linux-arm64.tar.gz`: `star-core --version` printed `star version v0.1.255` under `qemu-aarch64-static`; the arm64 launcher could not spawn the core under qemu because binfmt is not enabled here.
+- Star Desktop Linux: the `.deb` extracted in a clean temp directory, the `.AppImage` extracted with `--appimage-extract`, and the `linux-unpacked` tree each started under Xvfb for 8 seconds and logged `[desktop] app startup { version: '0.1.255', platform: 'linux', arch: 'x64', isPackaged: true }`.
+- `rpm -qp` reported `NAME=star-desktop VERSION=0.1.255 ARCH=x86_64`.
+- `install.sh` ran against the current public `v0.1.254` release and installed `star` and `star-core` into a temp HOME; `star --version` printed `star version v0.1.254`.
+- `sh scripts/check_merge_mac_manifests.sh` passed: the branch already merges `latest-mac-arm64.yml` and `latest-mac-x64.yml` into one `latest-mac.yml` (commit `ab39aa875`), so the two macOS build jobs do not collide.
+- macOS and Windows CLI archives and the macOS/Windows launchers were cross-built, but could not be run here. They need a Mac and a Windows machine for a smoke test.
+
+### install.sh note
+
+`install.sh` is at the repository root. It detects Linux and macOS architectures, resolves the latest GitHub release (or `--tag`), verifies the archive against `checksums.txt`, and installs `star` and `star-core` into `~/bin` with the core in `~/bin/versions/<tag>/star-core`. README and `docs/01-installation.md` now point to it.
