@@ -539,6 +539,32 @@ CGO_ENABLED=0 go test ./internal/cmd \
 The writer's output for a renderer frame must contain no bare line feed
 outside an escape string, so an LF-to-CRLF mapping is a no-op for it.
 
+## 10. Old box-drawing wordmark in the splash
+
+### Symptoms
+
+The Rust splash painted the old 18-cell box-drawing STAR wordmark while the
+TUI header draws the clean 23-cell block mark, so the app showed two
+different logos during startup.
+
+### Cause
+
+`launcher/src/splash.rs` kept its own pinned copy of the old `WORDMARK`
+string. The TUI wordmark was replaced in `internal/ui/logo/letterforms.go`
+as a separate pass, and the launcher copy was left behind.
+
+### Fix
+
+`WORDMARK` now matches `renderStarWordmark` exactly, three rows of 23 cells.
+The sweep travels across `w - 1` cells so the odd-width mark's midpoint lands
+on its centre cell, which keeps the bloom centred check true. The layout,
+starfield exclusion box and hairline width all compute from
+`wordmark_width()`, so they follow the new size automatically.
+
+Regression check: `cargo test --release --manifest-path launcher/Cargo.toml`
+includes `wordmark_matches_the_app_logo` and
+`light_sweep_is_centred_on_the_wordmark`.
+
 ## When a splash report arrives
 
 - Ask which binary is installed, not just which core version is printed.

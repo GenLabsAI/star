@@ -1,0 +1,170 @@
+[
+  {
+    "binary": "star-core-before",
+    "n": 0,
+    "rows": [
+      {
+        "at": 0.581,
+        "sessions": 0,
+        "unread": 0,
+        "err": ""
+      },
+      {
+        "at": 2.735,
+        "sessions": 0,
+        "unread": 0,
+        "err": ""
+      },
+      {
+        "at": 4.889,
+        "sessions": 0,
+        "unread": 0,
+        "err": ""
+      }
+    ],
+    "gaps": [
+      2.154,
+      2.154
+    ]
+  },
+  {
+    "binary": "star-core-after",
+    "n": 0,
+    "rows": [
+      {
+        "at": 0.476,
+        "sessions": 0,
+        "unread": 0,
+        "err": ""
+      },
+      {
+        "at": 2.528,
+        "sessions": 0,
+        "unread": 0,
+        "err": ""
+      },
+      {
+        "at": 4.579,
+        "sessions": 0,
+        "unread": 0,
+        "err": ""
+      }
+    ],
+    "gaps": [
+      2.052,
+      2.051
+    ]
+  },
+  {
+    "binary": "star-core-before",
+    "n": 1,
+    "rows": [
+      {
+        "at": 0.498,
+        "sessions": 1,
+        "unread": 1,
+        "err": ""
+      },
+      {
+        "at": 2.702,
+        "sessions": 1,
+        "unread": 1,
+        "err": ""
+      },
+      {
+        "at": 4.905,
+        "sessions": 1,
+        "unread": 1,
+        "err": ""
+      }
+    ],
+    "gaps": [
+      2.204,
+      2.203
+    ]
+  },
+  {
+    "binary": "star-core-after",
+    "n": 1,
+    "rows": [
+      {
+        "at": 0.526,
+        "sessions": 1,
+        "unread": 1,
+        "err": ""
+      },
+      {
+        "at": 2.579,
+        "sessions": 1,
+        "unread": 1,
+        "err": ""
+      },
+      {
+        "at": 4.631,
+        "sessions": 1,
+        "unread": 1,
+        "err": ""
+      }
+    ],
+    "gaps": [
+      2.053,
+      2.052
+    ]
+  },
+  {
+    "binary": "star-core-before",
+    "n": 400,
+    "rows": [
+      {
+        "at": 1.548,
+        "sessions": 400,
+        "unread": 3,
+        "err": ""
+      },
+      {
+        "at": 4.812,
+        "sessions": 400,
+        "unread": 3,
+        "err": ""
+      },
+      {
+        "at": 8.076,
+        "sessions": 400,
+        "unread": 3,
+        "err": ""
+      }
+    ],
+    "gaps": [
+      3.264,
+      3.264
+    ]
+  },
+  {
+    "binary": "star-core-after",
+    "n": 400,
+    "rows": [
+      {
+        "at": 1.267,
+        "sessions": 400,
+        "unread": 3,
+        "err": ""
+      },
+      {
+        "at": 4.402,
+        "sessions": 400,
+        "unread": 3,
+        "err": ""
+      },
+      {
+        "at": 6.513,
+        "sessions": 400,
+        "unread": 3,
+        "err": ""
+      }
+    ],
+    "gaps": [
+      3.135,
+      2.111
+    ]
+  }
+]

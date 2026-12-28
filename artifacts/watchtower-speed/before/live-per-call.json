@@ -1,0 +1,127 @@
+{
+  "list_threads": {
+    "status": 200,
+    "time": 1.201,
+    "size": 50322
+  },
+  "list_runs": {
+    "status": 200,
+    "time": 1.353,
+    "size": 41976
+  },
+  "counts": {
+    "threads": 112,
+    "runs": 121,
+    "failed_latest": 14
+  },
+  "hub_state_14": {
+    "wall_concurrency_8": 5.13,
+    "calls": [
+      {
+        "status": 200,
+        "time": 3.008,
+        "size": 1295
+      },
+      {
+        "status": 200,
+        "time": 3.204,
+        "size": 1326
+      },
+      {
+        "status": 200,
+        "time": 2.99,
+        "size": 1326
+      },
+      {
+        "status": 200,
+        "time": 3.234,
+        "size": 1755
+      },
+      {
+        "status": 200,
+        "time": 3.276,
+        "size": 1274
+      },
+      {
+        "status": 200,
+        "time": 3.106,
+        "size": 1263
+      },
+      {
+        "status": 200,
+        "time": 3.363,
+        "size": 1263
+      },
+      {
+        "status": 200,
+        "time": 3.005,
+        "size": 1296
+      },
+      {
+        "status": 200,
+        "time": 1.848,
+        "size": 1286
+      },
+      {
+        "status": 200,
+        "time": 1.817,
+        "size": 1274
+      },
+      {
+        "status": 200,
+        "time": 1.87,
+        "size": 1279
+      },
+      {
+        "status": 200,
+        "time": 1.883,
+        "size": 1274
+      },
+      {
+        "status": 200,
+        "time": 1.919,
+        "size": 1274
+      },
+      {
+        "status": 200,
+        "time": 1.828,
+        "size": 1266
+      }
+    ]
+  },
+  "thread_detail_60": {
+    "status": 200,
+    "time": 1.305,
+    "size": 2822
+  },
+  "unread_retry": {
+    "wall": 19.0,
+    "attempts": [
+      {
+        "status": 500,
+        "time": 0.792,
+        "size": 80
+      },
+      {
+        "status": 500,
+        "time": 0.821,
+        "size": 80
+      },
+      {
+        "status": 500,
+        "time": 0.794,
+        "size": 80
+      },
+      {
+        "status": 500,
+        "time": 0.784,
+        "size": 80
+      },
+      {
+        "status": 500,
+        "time": 0.808,
+        "size": 80
+      }
+    ]
+  }
+}

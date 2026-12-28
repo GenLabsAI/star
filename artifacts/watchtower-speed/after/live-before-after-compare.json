@@ -1,0 +1,8 @@
+{
+  "before_wall": 23.277,
+  "after_wall": 3.694,
+  "sessions": 112,
+  "identical_canonical": true,
+  "diffs": [],
+  "order_differences_ignored": "sessions compared by id; equal LastActivity ties use pre-existing map order"
+}

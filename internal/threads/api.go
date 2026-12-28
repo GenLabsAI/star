@@ -479,6 +479,15 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 			continue
 		}
 		if retryableStatus(status) && attempt < attempts {
+			// The API marks database 503s with retryable:true. A 500 that
+			// says retryable:false will not fix itself, so return it at once
+			// instead of stalling the caller through the whole backoff.
+			var reply struct {
+				Retryable *bool `json:"retryable"`
+			}
+			if json.Unmarshal(data, &reply) == nil && reply.Retryable != nil && !*reply.Retryable {
+				return data, status, nil
+			}
 			wait := delay
 			if after := retryAfter(header.Get("Retry-After")); after > wait {
 				wait = after
