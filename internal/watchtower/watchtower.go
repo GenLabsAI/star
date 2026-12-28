@@ -365,9 +365,9 @@ func seenSig(sess Session) string {
 }
 
 // AccountFromEnv builds the account client from the same credential the
-// recorder and the cloud client use. It returns nil when signed out, so
-// the screen quietly shows this machine alone.
-func AccountFromEnv() *threads.Client {
+// recorder and the cloud client use. It returns a nil interface when signed
+// out, so the screen quietly shows this machine alone.
+func AccountFromEnv() Account {
 	sessionID := cloud.SessionCredential()
 	apiKey := strings.TrimSpace(os.Getenv("DECA_API_KEY"))
 	if sessionID == "" && apiKey == "" {
