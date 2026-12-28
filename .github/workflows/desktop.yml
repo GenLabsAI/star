@@ -1,0 +1,191 @@
+name: desktop
+
+# Validates Star Desktop on every push to main: unit tests, launcher crate
+# tests, native installers per OS, and a short packaged-app launch smoke.
+# This workflow publishes nothing and needs no secrets.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compute next version
+        id: bump
+        run: |
+          # Same rule as release.yml: reuse the tag on this commit, otherwise
+          # bump the newest v0.1.* tag so artifact names carry that version.
+          existing=$(git tag --points-at HEAD --list 'v0.1.*' --sort=-v:refname | head -n1)
+          if [ -n "$existing" ]; then
+            next="$existing"
+          else
+            latest=$(git tag --list 'v0.1.*' --sort=-v:refname | head -n1)
+            if [ -z "$latest" ]; then
+              next="v0.1.0"
+            else
+              base=${latest#v}
+              major=$(echo "$base" | cut -d. -f1)
+              minor=$(echo "$base" | cut -d. -f2)
+              patch=$(echo "$base" | cut -d. -f3)
+              next="v${major}.${minor}.$((patch + 1))"
+            fi
+          fi
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+          echo "Desktop validation version: $next"
+
+  desktop:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            arch: x64
+            build_args: --linux --x64
+            installers: "*.AppImage *.deb *.rpm"
+          - os: macos-latest
+            platform: macos
+            arch: arm64
+            build_args: --mac --arm64
+            installers: "*.dmg *.zip"
+          - os: windows-latest
+            platform: windows
+            arch: x64
+            build_args: --win --x64
+            installers: "*.exe"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      EP_GH_IGNORE_TIME: "true"
+      SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/desktop-smoke
+    steps:
+      # Windows runners default to core.autocrlf=true, which would turn the
+      # .patch files into CRLF before git apply reads them.
+      - name: Keep LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Clone pinned upstream and apply patches
+        shell: bash
+        run: |
+          patches_dir="$PWD/patches"
+          git clone https://github.com/getpaseo/paseo.git "$RUNNER_TEMP/paseo"
+          cd "$RUNNER_TEMP/paseo"
+          git checkout 6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6
+          for p in "$patches_dir"/00*.patch; do git apply "$p"; done
+      - name: Install Linux packaging and display tools
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm xvfb xauth
+      - name: Install JS dependencies
+        shell: bash
+        run: cd "$RUNNER_TEMP/paseo" && npm ci
+      - name: Set desktop package version
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/paseo"
+          node -e 'const fs=require("fs");const p="packages/desktop/package.json";const j=JSON.parse(fs.readFileSync(p,"utf8"));j.version=process.argv[1].replace(/^v/,"");fs.writeFileSync(p,JSON.stringify(j,null,2)+"\n")' "$VERSION"
+      - name: Build server stack for desktop tests
+        shell: bash
+        run: cd "$RUNNER_TEMP/paseo" && npm run build:server
+      # Reuses the Paseo desktop vitest suites (scripts install-electron, then
+      # vitest run --exclude "e2e/**"). This includes the Linux launcher and
+      # sandbox suites; platform-gated tests skip themselves on other systems.
+      # The Playwright e2e suites under packages/desktop/e2e need a live
+      # daemon and are the full app E2E; they stay out of this per-push job.
+      - name: Run desktop vitest suites
+        shell: bash
+        run: cd "$RUNNER_TEMP/paseo" && npm run test --workspace=@getpaseo/desktop
+      # --test desktop_e2e is left out: it is #[ignore] by default, needs the
+      # network and a 150 MB AppImage, and its unix-only import does not
+      # compile on Windows.
+      - name: Run launcher crate tests
+        shell: bash
+        run: cargo test --release --manifest-path launcher/Cargo.toml --lib --bins --test desktop_naming
+      - name: Build Star Desktop
+        shell: bash
+        env:
+          EP_GH_IGNORE_TIME: "true"
+        run: cd "$RUNNER_TEMP/paseo" && npm run build:desktop -- --publish never ${{ matrix.build_args }}
+      # Start the built unpacked app, wait for "[desktop] app startup" in the
+      # log, then close it. Linux runs under Xvfb; macOS and Windows launch the
+      # packaged executable directly so its log and exit code are observable.
+      - name: Launch smoke (Linux, Xvfb)
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: xvfb-run -a --server-args="-screen 0 1280x800x24" node scripts/desktop-launch-smoke.mjs --app "$RUNNER_TEMP/paseo/packages/desktop/release/linux-unpacked/Star Desktop"
+      - name: Launch smoke (macOS)
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: node scripts/desktop-launch-smoke.mjs --app "$RUNNER_TEMP/paseo/packages/desktop/release/mac-arm64/Star Desktop.app/Contents/MacOS/Star Desktop"
+      - name: Launch smoke (Windows)
+        if: matrix.platform == 'windows'
+        shell: bash
+        run: node scripts/desktop-launch-smoke.mjs --app "$RUNNER_TEMP/paseo/packages/desktop/release/win-unpacked/Star Desktop.exe"
+      - name: Upload launch smoke diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-smoke-${{ matrix.platform }}-${{ matrix.arch }}-${{ needs.version.outputs.version }}
+          path: ${{ runner.temp }}/desktop-smoke
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Collect installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/installers"
+          cd "$RUNNER_TEMP/paseo/packages/desktop/release"
+          shopt -s nullglob
+          files=( ${{ matrix.installers }} )
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No installers matched: ${{ matrix.installers }}" >&2
+            exit 1
+          fi
+          cp "${files[@]}" "$RUNNER_TEMP/installers/"
+          ls -l "$RUNNER_TEMP/installers"
+      - name: Upload installers
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}-${{ needs.version.outputs.version }}
+          path: ${{ runner.temp }}/installers/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # A single stable check to mark required in branch protection.
+  desktop-required:
+    name: desktop-required
+    needs: [desktop]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every desktop job
+        run: |
+          result="${{ needs.desktop.result }}"
+          echo "desktop result: $result"
+          if [ "$result" != "success" ]; then
+            echo "::error::Star Desktop validation failed (result: $result)."
+            exit 1
+          fi
