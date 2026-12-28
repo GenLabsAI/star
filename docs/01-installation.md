@@ -44,7 +44,18 @@ Without the PATH entry, `star` is not found by name; run it with its full path
 
 ## macOS and Linux
 
-Download the archive for your system from the
+The recommended way is [`install.sh`](../install.sh). It resolves the latest
+release, verifies the SHA-256 checksum, unpacks `star` and `star-core` into
+`~/bin`, and writes the core to `~/bin/versions/<tag>/star-core`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/GenLabsAI/star/main/install.sh | sh
+```
+
+Pass `--tag v0.1.x` to install a specific release, or `--skip-upgrade` to stop
+if `star` is already installed.
+
+To install by hand, download the archive for your system from the
 [latest release](https://github.com/GenLabsAI/star/releases/latest):
 
 - macOS amd64: `star-darwin-amd64.tar.gz`

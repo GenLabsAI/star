@@ -1,0 +1,14 @@
+diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
+index abbd572e1..71fb06781 100644
+--- a/packages/desktop/electron-builder.yml
++++ b/packages/desktop/electron-builder.yml
+@@ -66,6 +66,9 @@ dmg:
+ linux:
+   category: Development
+   icon: assets
++  # Keep the deb and rpm package names lowercase and free of the
++  # product-name space that electron-builder would otherwise derive.
++  packageName: star-desktop
+   artifactName: "Star-Desktop-${version}-${arch}.${ext}"
+   maintainer: "GenLabs <help@genlabs.dev>"
+   vendor: "Star Desktop"

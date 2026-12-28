@@ -27,7 +27,13 @@ Invoke-WebRequest https://raw.githubusercontent.com/GenLabsAI/star/main/star-ins
 .\star-install.ps1
 ```
 
-On Linux and macOS:
+On Linux and macOS, run [`install.sh`](install.sh) to download the archive for your platform, verify its checksum, and put `star` and `star-core` in `~/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/GenLabsAI/star/main/install.sh | sh
+```
+
+To install by hand instead:
 
 ```sh
 mkdir -p ~/bin

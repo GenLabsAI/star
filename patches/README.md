@@ -60,6 +60,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0032-star-web-no-wake-on-open.patch` | Star web opens a thread with reads only: the host transport loads the thread snapshot and `GET /threads/<id>/state` without calling `/wake` or `/prompt`; wake stays on prompt send. A current run with `local: true` is read-only in the browser (another device): pending permissions are hidden, prompt/answer/cancel are refused, and the composer is replaced by the plain local read-only notice. |
 | `0033-star-web-session-expired.patch` | Star web ends a stale session: one 401 handler in the GenLabs API layer clears the stored session, workspaces, thread list, open transcript, replica cache and query cache, closes the account streams and shows the sign-in gate with `Your session expired. Sign in again to open your cloud threads.`; a gone sign-in state clears the same caches on boot or when another tab removes it; unsent draft text stays and the gate says it was kept; a transient network failure retries once and a 401 never retries |
 | `0034-session-list-own-threads.patch` | Session list shows the user's own threads, and team threads stay hidden until the user asks for them: the terminal shows own threads in the session picker, Star Desktop hides team threads in History by default and adds a toggle to show them, and a local-run thread stays read-only |
+| `0035-rpm-package-name.patch` | The Linux deb and rpm package metadata name is `star-desktop`, not the product name with a space, so the rpm package name is valid and stable |
 
 ## Kept on purpose
 
