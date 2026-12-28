@@ -1,0 +1,36 @@
+     ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  ╱╱╱│ Search ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │╱╱╱
+  ╱╱╱│                                                                                                            │╱╱
+  ╱╱╱│ > migration                                                                                                │╱
+  ╱╱╱│                                                                                                            │
+     │ cloud sessions searched                                                                                    │
+  mas│                                                                                                            │
+     │ > your message  The migration happy path still fails on the   Migrating the billing schema          1h ago │
+  ◇ M│                 retry step. Can you look at it?                                                            │
+     │                                                                                                            │
+  LSP│   agent answer  …re-inserts the invoice row before the migr…  Migrating the billing schema          1h ago │
+     │                                                                                                            │
+  Non│   tool output   building image uploading 12 files migration…  Deploy checklist for Friday          23h ago │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+     │                                                                                                            │
+   > │                                                                                                            │
+ ::: │                                                                                                            │
+ ::: │                                                                                                            │
+     │                                                                                                            │
+ tab │                                                                                                            │ore
+     │                                                                                                            │

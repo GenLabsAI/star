@@ -1,0 +1,36 @@
+
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱ devel ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+  master /tmp/tui-pass/app/ws
+                         ╭────────────────────────────────────────────────────────────────────╮
+  ◇ Mock via Local Mock  │ Sessions ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
+                         │                                                                    │
+  LSPs                   │ > Enter session name                                               │
+                         │                                                                    │
+  None                   │ [this device] Migrating the billing schema        15 seconds ago  ┃│
+                         │ [this device] Deploy checklist for Friday         15 seconds ago  ││
+                         │ [this device] Websocket timeout in the chat stre… 15 seconds ago  ││
+                         │ [this device] Search across sessions              15 seconds ago  ││
+                         │ [this device] Billing invoice rounding            15 seconds ago  ││
+                         │ [this device] Nightly build is red                15 seconds ago  ││
+                         │ [this device] Config reload crashes the TUI       15 seconds ago  ││
+                         │ [this device] Onboarding copy review              15 seconds ago  ││
+                         │ [this device] Rename the project to Star          15 seconds ago  ││
+                         │ [this device] Add a splash banner                 15 seconds ago  ││
+                         │ [cloud] (untitled cloud thread)                       1 hour ago  ││
+                         │ [local, read-only] helper probe                       1 hour ago  ││
+                         │ [local, read-only] (untitled local thread)             1 day ago  ││
+                         │ [cloud] Pass 5 star clone freq 1                       1 day ago  ││
+                         │                                                                    │
+                         │ enter open • esc exit • ↑/↓ choose • ctrl+r rename …               │
+                         ╰────────────────────────────────────────────────────────────────────╯
+
+   > Ready!
+ :::
+ :::
+
+ tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more
+
