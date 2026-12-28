@@ -17,14 +17,14 @@ Read this before you install. These are the gaps that are real on January 1, 202
 
 ## Star Web
 
-- **Star Web needs a sign-in.** Open [STAR WEB LINK] and sign in with your GenLabs account. The Star Web page address is still ccocks's decision. Run `star login` in the terminal once to set up the CLI side. Signed out, the page shows a sign-in screen instead of your threads. When a session expires, cached account data is cleared and your unsent draft is kept.
+- **Star Web needs a sign-in.** Open https://deca.genlabs.dev/star/ and sign in with your GenLabs account. Run `star login` in the terminal once to set up the CLI side. Signed out, the page shows a sign-in screen instead of your threads. When a session expires, cached account data is cleared and your unsent draft is kept.
 - **No live signed-in Star Web session was tested against the live API.** The browser check used a local build with fixture data and a mocked API. The page works in that setup. It has not been checked end to end with a real account in a browser.
 - **Local runs opened from another device are read-only.** If a run started on your laptop and you open that thread in the browser, you can read it, but you cannot prompt, answer, or stop it there. The page says so and hides the prompt box.
 
 ## Teams
 
 - **Team threads are hidden by default.** Your session list shows your own threads. Team threads stay out of the way until you turn them on in Star Desktop, or ask for them in the terminal. If you expect to see a team thread and do not, this is why.
-- **Team management is on the website.** Creating teams, inviting people, and changing roles happen at [STAR WEB LINK]. Star Desktop and the terminal read team threads but do not manage teams.
+- **Team management is on the website.** Creating teams, inviting people, and changing roles happen at https://deca.genlabs.dev/star/. Star Desktop and the terminal read team threads but do not manage teams.
 - **Teams need a sign-in.** Without `star login`, team screens show a plain message asking you to sign in.
 
 ## Test suites
