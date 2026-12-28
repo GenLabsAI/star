@@ -1,0 +1,31 @@
+Checks run on 26 Dec 2026 (branch fix/desktop-patch-proof)
+
+Go
+- go build ./...             exit 0
+- go vet ./...               exit 0
+- go test ./internal/cloud          exit 0  ok 2.8s
+- go test ./internal/threads        exit 0  ok 0.8s
+- go test ./internal/ui/dialog      exit 0  ok 3.5s
+- go test ./internal/ui/model       exit 0  ok 28.4s
+- go test ./internal/cmd            exit 0  ok 8.1s
+(Run one package at a time, per AGENTS.md.)
+
+Paseo app tests (single file runs)
+- npm test --workspace=@getpaseo/app -- src/hosts/genlabs/api.test.ts            5/5 passed
+- npm test --workspace=@getpaseo/app -- src/teams/star-teams.test.ts             10/10 passed
+- npm test --workspace=@getpaseo/app -- src/hosts/genlabs/daemon-transport.test.ts 10/10 passed
+
+Patches
+- Fresh Paseo v0.20.2 checkout 6d9c2f71 + patches 0001..0027: all 27 applied, exit 0.
+
+Desktop
+- Built packages/desktop/release/linux-unpacked/Star Desktop from Paseo 6d9c2f71 + patches 0001..0027.
+- Fresh account run: first screen star://app/open-project with Add project / Import session / Setup Star; Teams empty text correct; app exited 0.
+- Help account 402 thread run: plain no-credits line and link shown; app exited 0.
+- Unreachable API run: Teams error shows the plain network line; app exited 0.
+- Installer targets (AppImage/tar.gz) were not completed in the final rebuild; unpacked app is the tested build.
+
+Terminal
+- Wrong state callback: page 400 with plain sign-in-failed message; terminal error box single sentence, exit 1.
+- Fresh account browser loopback login: landing page You're all set; terminal signed-in message; exit 0.
+- /teams open 0-credit thread in TUI: plain no-credits line, no raw cloud-runner action text.

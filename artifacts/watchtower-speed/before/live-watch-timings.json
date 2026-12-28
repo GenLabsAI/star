@@ -1,0 +1,22 @@
+{
+  "binary": "/tmp/star-core-before",
+  "rows": [
+    {
+      "at": 23.32,
+      "sessions": 112,
+      "signed_in": true,
+      "unread": 0,
+      "err": ""
+    },
+    {
+      "at": 48.286,
+      "sessions": 112,
+      "signed_in": true,
+      "unread": 0,
+      "err": ""
+    }
+  ],
+  "gaps": [
+    24.966
+  ]
+}

@@ -40,6 +40,19 @@ func TestAlreadySignedInHintNamesTheWayOut(t *testing.T) {
 	require.Contains(t, alreadySignedInHint, "--force")
 	require.Contains(t, alreadySignedInHint, "different account")
 	require.Contains(t, alreadySignedInHint, "star logout")
+	require.Contains(t, alreadySignedInHint, "stay on this laptop")
+}
+
+// TestLoginSaysWhatGoesToCloud pins the plain explanation a new sign-in
+// prints: local work stays local, cloud and team data go to the account.
+func TestLoginSaysWhatGoesToCloud(t *testing.T) {
+	t.Parallel()
+
+	for _, msg := range []string{signedInMessage, alreadySignedInHint} {
+		require.Contains(t, msg, "Local runs stay on this laptop")
+		require.Contains(t, msg, "Cloud runs, team threads, and their transcripts go to your GenLabs account")
+		require.Contains(t, msg, "other signed-in devices can read them")
+	}
 }
 
 func TestLoginCmd_ValidArgs(t *testing.T) {

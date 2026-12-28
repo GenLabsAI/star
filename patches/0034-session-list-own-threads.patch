@@ -1,0 +1,314 @@
+diff --git a/packages/app/src/components/agent-list.tsx b/packages/app/src/components/agent-list.tsx
+index 81a10b13b..81d18e353 100644
+--- a/packages/app/src/components/agent-list.tsx
++++ b/packages/app/src/components/agent-list.tsx
+@@ -22,6 +22,7 @@ import { useProviderIcon } from "@/components/provider-icons";
+ import { router } from "expo-router";
+ import { navigateToAgent } from "@/utils/navigate-to-agent";
+ import { buildTeamThreadRoute } from "@/utils/host-routes";
++import { ACCOUNT_BADGE_LABEL } from "@/teams/star-teams";
+ import { useArchiveAgent } from "@/hooks/use-archive-agent";
+ import { HighlightedText } from "@/components/ui/highlighted-text";
+ import { ArchivedBadge } from "@/components/archived-badge";
+@@ -136,6 +137,9 @@ function SessionRowBadges({
+       {agent.labels?.["star.team.name"] ? (
+         <SessionBadge label={agent.labels["star.team.name"]} />
+       ) : null}
++      {agent.labels?.[ACCOUNT_BADGE_LABEL] ? (
++        <SessionBadge label={agent.labels[ACCOUNT_BADGE_LABEL]} />
++      ) : null}
+       {pendingPermissionCount > 0 ? (
+         <SessionBadge
+           label={t("agentList.badges.pending", { count: pendingPermissionCount })}
+diff --git a/packages/app/src/screens/sessions-screen.tsx b/packages/app/src/screens/sessions-screen.tsx
+index 3d534f37f..64f61d3ab 100644
+--- a/packages/app/src/screens/sessions-screen.tsx
++++ b/packages/app/src/screens/sessions-screen.tsx
+@@ -21,6 +21,7 @@ import { useImportSession } from "@/hooks/use-import-session";
+ import { useHosts } from "@/runtime/host-runtime";
+ import { buildOpenProjectRoute } from "@/utils/host-routes";
+ import { useTeamSessions } from "@/teams/use-team-sessions";
++import { ACCOUNT_SECTION_LABEL } from "@/teams/star-teams";
+ 
+ /** Long enough that a typed word is one request, short enough to feel live. */
+ const SEARCH_DEBOUNCE_MS = 200;
+@@ -98,21 +99,33 @@ function SessionsScreenContent() {
+     search,
+   });
+   const { agents: teamAgents, refresh: refreshTeamSessions } = useTeamSessions();
++  const [showTeamThreads, setShowTeamThreads] = useState(false);
++  const hasTeamThreads = useMemo(
++    () => teamAgents.some((agent) => agent.labels?.[ACCOUNT_SECTION_LABEL] === "team"),
++    [teamAgents],
++  );
++  const visibleTeamAgents = useMemo(
++    () =>
++      showTeamThreads
++        ? teamAgents
++        : teamAgents.filter((agent) => agent.labels?.[ACCOUNT_SECTION_LABEL] !== "team"),
++    [teamAgents, showTeamThreads],
++  );
+   const allAgents = useMemo(() => {
+     const query = search.trim().toLowerCase();
+     const matchingTeamAgents = query
+-      ? teamAgents.filter((agent) =>
++      ? visibleTeamAgents.filter((agent) =>
+           [agent.title ?? "", agent.labels["star.team.name"] ?? "", agent.cwd]
+             .join(" ")
+             .toLowerCase()
+             .includes(query)
+         )
+-      : teamAgents;
++      : visibleTeamAgents;
+     if (matchingTeamAgents.length === 0) return agents;
+     return [...matchingTeamAgents, ...agents].sort(
+       (left, right) => right.lastActivityAt.getTime() - left.lastActivityAt.getTime()
+     );
+-  }, [agents, search, teamAgents]);
++  }, [agents, search, visibleTeamAgents]);
+   const isSearching = isSearchSupported && search.length > 0;
+ 
+   useEffect(() => {
+@@ -139,7 +152,7 @@ function SessionsScreenContent() {
+     isAllHosts: selectedHost === ALL_HOSTS_OPTION_ID,
+   });
+   const showHostFilter = hosts.length > 1;
+-  const showFilterRow = showHostFilter || isSearchSupported;
++  const showFilterRow = showHostFilter || isSearchSupported || hasTeamThreads;
+   const showLoadError = isError && allAgents.length === 0;
+ 
+   const handleBack = useCallback(() => {
+@@ -194,6 +207,16 @@ function SessionsScreenContent() {
+               hostOptionTestID={sessionsHostOptionTestID}
+             />
+           ) : null}
++          {hasTeamThreads ? (
++            <Button
++              variant={showTeamThreads ? "default" : "secondary"}
++              size="sm"
++              onPress={() => setShowTeamThreads((value) => !value)}
++              testID="sessions-team-filter"
++            >
++              {showTeamThreads ? "Hide team threads" : "Show team threads"}
++            </Button>
++          ) : null}
+         </View>
+       ) : null}
+       {hostErrors.length > 0 ? <SessionHostErrorsBanner errors={hostErrors} t={t} /> : null}
+diff --git a/packages/app/src/screens/team-thread-screen.tsx b/packages/app/src/screens/team-thread-screen.tsx
+index e3489a0ba..2f6a0c2f7 100644
+--- a/packages/app/src/screens/team-thread-screen.tsx
++++ b/packages/app/src/screens/team-thread-screen.tsx
+@@ -271,7 +271,13 @@ export function TeamThreadScreen() {
+         : teamId || "Team thread";
+   const teamName = displayName(access.team, fallbackTeam);
+   const role = teamRoleLabel(access.role);
+-  const marker = visibilityMarker(threadVisibility(snapshot ?? {})) || (access.team ? "[team-public]" : "");
++  const teamRoute = teamId !== "" && teamId !== "yours" && teamId !== "shared";
++  const isTeamThread =
++    teamRoute ||
++    Boolean(snapshot?.team_id || snapshot?.team_name || snapshot?.thread?.team_id || snapshot?.thread?.team_name);
++  const marker = isTeamThread
++    ? visibilityMarker(threadVisibility(snapshot ?? {})) || (access.team ? "[team-public]" : "")
++    : "";
+   const title = displayName(snapshot?.thread?.title, "Team thread");
+ 
+   const sendPrompt = useCallback(async () => {
+diff --git a/packages/app/src/screens/teams-screen.tsx b/packages/app/src/screens/teams-screen.tsx
+index 0a5436148..3042812c8 100644
+--- a/packages/app/src/screens/teams-screen.tsx
++++ b/packages/app/src/screens/teams-screen.tsx
+@@ -209,7 +209,7 @@ export function TeamsScreen() {
+                               ? thread.team_id ?? thread.team_name ?? "team"
+                               : section.id;
+                           const marker =
+-                            section.id === "team" || Boolean(thread.team_id || thread.team_name || thread.visibility)
++                            section.id === "team"
+                               ? `${visibilityMarker(thread.visibility) || "[team-public]"} `
+                               : "";
+                           const teamName =
+diff --git a/packages/app/src/teams/star-teams.test.ts b/packages/app/src/teams/star-teams.test.ts
+index 7f3b4ccf5..dd7413f66 100644
+--- a/packages/app/src/teams/star-teams.test.ts
++++ b/packages/app/src/teams/star-teams.test.ts
+@@ -15,6 +15,7 @@ import {
+   type ThreadSnapshot,
+ } from "./star-teams";
+ import { teamThreadAgent, TEAM_NAME_LABEL, TEAM_THREAD_ID_LABEL } from "./use-team-sessions";
++import { ACCOUNT_BADGE_LABEL, ACCOUNT_SECTION_LABEL } from "./star-teams";
+ 
+ describe("team thread access", () => {
+   it("reads the role, permissions and team name from the snapshot", () => {
+@@ -155,7 +156,30 @@ describe("team helpers", () => {
+     });
+     expect(agent.labels[TEAM_NAME_LABEL]).toBe("Acme");
+     expect(agent.labels[TEAM_THREAD_ID_LABEL]).toBe("thread-1");
++    expect(agent.labels[ACCOUNT_SECTION_LABEL]).toBe("team");
+     expect(agent.serverId).toBe("star-teams");
+     expect(agent.title).toBe("Ship it");
+   });
++
++  it("shows an own account thread without a team tag and marks a local run read-only", () => {
++    const cloud = teamThreadAgent({
++      teamId: "yours",
++      teamName: "",
++      role: "owner",
++      section: "yours",
++      thread: { id: "thread-own", title: "Own cloud", source: "cloud", visibility: "public" },
++    });
++    expect(cloud.labels[TEAM_NAME_LABEL]).toBeUndefined();
++    expect(cloud.labels[ACCOUNT_SECTION_LABEL]).toBe("yours");
++    expect(cloud.labels[ACCOUNT_BADGE_LABEL]).toBeUndefined();
++    const local = teamThreadAgent({
++      teamId: "yours",
++      teamName: "",
++      role: "owner",
++      section: "yours",
++      thread: { id: "thread-local", title: "Local elsewhere", source: "local" },
++    });
++    expect(local.labels[ACCOUNT_BADGE_LABEL]).toBe("local, read-only");
++    expect(local.labels[TEAM_NAME_LABEL]).toBeUndefined();
++  });
+ });
+diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
+index fba018f41..059071634 100644
+--- a/packages/app/src/teams/star-teams.ts
++++ b/packages/app/src/teams/star-teams.ts
+@@ -2,6 +2,9 @@ import { plainCloudAgentText, plainCloudErrorText } from "../hosts/genlabs/cloud
+ 
+ export const READ_ONLY_TEAM_THREAD_MESSAGE = "You can only read this team thread.";
+ 
++export const ACCOUNT_SECTION_LABEL = "star.account.section";
++export const ACCOUNT_BADGE_LABEL = "star.account.badge";
++
+ export const LOCAL_RUN_READ_ONLY_MESSAGE =
+   "This run is local and was started on another device. You can read it here, but only the device that started it can prompt, answer, or stop it.";
+ 
+diff --git a/packages/app/src/teams/use-team-sessions.ts b/packages/app/src/teams/use-team-sessions.ts
+index dced994fa..230692b6f 100644
+--- a/packages/app/src/teams/use-team-sessions.ts
++++ b/packages/app/src/teams/use-team-sessions.ts
+@@ -3,9 +3,12 @@ import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
+ import { TURN_LIVENESS_IDLE } from "@/timeline/turn-liveness";
+ import "./star-teams-runtime";
+ import {
++  ACCOUNT_BADGE_LABEL,
++  ACCOUNT_SECTION_LABEL,
+   callStarTeams,
+   teamsBridgeAvailable,
+   type AccountThreadList,
++  type AccountThreadSectionId,
+   type TeamThread,
+ } from "./star-teams";
+ 
+@@ -28,17 +31,19 @@ export function teamThreadAgent(input: {
+   teamId: string;
+   teamName: string;
+   role?: string;
++  section?: AccountThreadSectionId;
+   thread: TeamThread;
+ }): AggregatedAgent {
+-  const { teamId, teamName, role, thread } = input;
++  const { teamId, teamName, role, section = "team", thread } = input;
+   const now = new Date();
+   const createdAt = timeValue(thread.created_at, now);
+   const lastActivityAt = timeValue(thread.last_event_at ?? thread.updated_at, createdAt);
++  const localReadOnly = section !== "team" && thread.source === "local";
+   return {
+     id: teamAgentId(teamId, thread.id),
+     serverId: "star-teams",
+     serverLabel: "",
+-    title: thread.title ?? "Team thread",
++    title: thread.title ?? (section === "team" ? "Team thread" : "Untitled thread"),
+     status: "closed",
+     turn: TURN_LIVENESS_IDLE,
+     lastActivityAt,
+@@ -51,10 +56,12 @@ export function teamThreadAgent(input: {
+     archivedAt: null,
+     createdAt,
+     labels: {
+-      [TEAM_NAME_LABEL]: teamName,
++      ...(section === "team" ? { [TEAM_NAME_LABEL]: teamName } : {}),
+       [TEAM_ID_LABEL]: teamId,
+       [TEAM_ROLE_LABEL]: role ?? "",
+       [TEAM_THREAD_ID_LABEL]: thread.id,
++      [ACCOUNT_SECTION_LABEL]: section,
++      ...(localReadOnly ? { [ACCOUNT_BADGE_LABEL]: "local, read-only" } : {}),
+     },
+     projectPlacement: null,
+   };
+@@ -74,21 +81,27 @@ export function useTeamSessions(): { agents: AggregatedAgent[]; refresh: () => v
+       const rows: AggregatedAgent[] = [];
+       const seenThreadIds = new Set<string>();
+       for (const section of listResult.data?.sections ?? []) {
+-        if (section.id === "yours") continue;
+         for (const thread of section.threads ?? []) {
+           if (seenThreadIds.has(thread.id)) continue;
+           seenThreadIds.add(thread.id);
+           const teamId =
+-            section.id === "team" ? thread.team_id ?? thread.team_name ?? "team" : "shared";
++            section.id === "team"
++              ? thread.team_id ?? thread.team_name ?? "team"
++              : section.id === "yours"
++                ? "yours"
++                : "shared";
+           const teamName =
+             section.id === "team"
+               ? (thread.team_name ?? "").trim() || section.title
+-              : "Shared with you";
++              : section.id === "shared"
++                ? "Shared with you"
++                : "";
+           rows.push(
+             teamThreadAgent({
+               teamId,
+               teamName,
+               role: thread.role,
++              section: section.id,
+               thread: { ...thread, team_name: teamName },
+             })
+           );
+diff --git a/packages/server/src/server/star-threads/star-teams.test.ts b/packages/server/src/server/star-threads/star-teams.test.ts
+index 6371ab11b..d76b9e8de 100644
+--- a/packages/server/src/server/star-threads/star-teams.test.ts
++++ b/packages/server/src/server/star-threads/star-teams.test.ts
+@@ -216,6 +216,7 @@ describe("runStarTeamsRequest", () => {
+               title: "Newer own thread",
+               state: "waiting",
+               role: "owner",
++              visibility: "public",
+               last_event_at: "2026-01-02T10:00:00Z",
+             },
+             {
+@@ -267,6 +268,8 @@ describe("runStarTeamsRequest", () => {
+       "waiting for you",
+       "done",
+     ]);
++    expect(yours.threads[0]).not.toHaveProperty("visibility");
++    expect(yours.threads[1]).not.toHaveProperty("visibility");
+     expect(shared.threads.map((thread) => thread.id)).toEqual(["thread-shared"]);
+     expect(shared.threads[0]).toMatchObject({
+       state_label: "archived",
+diff --git a/packages/server/src/server/star-threads/star-teams.ts b/packages/server/src/server/star-threads/star-teams.ts
+index 94783b1a6..adaab5107 100644
+--- a/packages/server/src/server/star-threads/star-teams.ts
++++ b/packages/server/src/server/star-threads/star-teams.ts
+@@ -411,11 +411,13 @@ export async function runStarTeamsRequest(
+               : {}),
+           ...(section === "team"
+             ? { visibility: meta?.visibility ?? visibilityWord(record.visibility, "team-public") }
+-            : meta
+-              ? { visibility: meta.visibility }
+-              : record.visibility !== undefined
+-                ? { visibility: visibilityWord(record.visibility, "") }
+-                : {}),
++            : section === "shared"
++              ? meta
++                ? { visibility: meta.visibility }
++                : record.visibility !== undefined
++                  ? { visibility: visibilityWord(record.visibility, "") }
++                  : {}
++              : {}),
+           ...(meta ? { team_id: meta.team_id, team_name: meta.team_name } : {}),
+         });
+       }

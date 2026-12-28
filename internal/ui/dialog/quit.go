@@ -255,13 +255,13 @@ func (q *Quit) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	q.compositor = nil
 	buttonsRect := image.Rect(buttonsX, buttonsY, buttonsX+buttonsWidth, buttonsY+1)
 	if buttonsRect.In(center) {
-		DrawCenter(scr, area, view)
+		DrawCenter(scr, area, view, q.com.Styles.Background)
 		q.compositor = drawButtons(scr, buttonsX, buttonsY, buttonViews)
 	} else {
 		// The buttons don't fit on screen as layers, so render them inline
 		// as part of the content instead: the user always sees them.
 		inline, _ := render(textWidth, buttons, shed)
-		DrawCenter(scr, area, frameStyle.Render(inline))
+		DrawCenter(scr, area, frameStyle.Render(inline), q.com.Styles.Background)
 	}
 	return nil
 }

@@ -1,5 +1,5 @@
 diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
-index 3b378e8..25c3fbb 100644
+index 3b378e845..25c3fbb85 100644
 --- a/packages/desktop/electron-builder.yml
 +++ b/packages/desktop/electron-builder.yml
 @@ -1,9 +1,9 @@
@@ -56,7 +56,7 @@ index 3b378e8..25c3fbb 100644
    extraResources:
      - from: bin/paseo.cmd
 diff --git a/packages/desktop/package.json b/packages/desktop/package.json
-index 66e12eb..e82a7e6 100644
+index 66e12eb01..e82a7e654 100644
 --- a/packages/desktop/package.json
 +++ b/packages/desktop/package.json
 @@ -2,7 +2,7 @@
@@ -85,7 +85,7 @@ index 66e12eb..e82a7e6 100644
 +  "desktopName": "star-desktop.desktop"
  }
 diff --git a/packages/desktop/scripts/after-pack.js b/packages/desktop/scripts/after-pack.js
-index 9826a6a..d9b5f87 100644
+index 9826a6a1e..d9b5f87dd 100644
 --- a/packages/desktop/scripts/after-pack.js
 +++ b/packages/desktop/scripts/after-pack.js
 @@ -5,7 +5,7 @@ const { smokePackagedDesktopApp } = require("../e2e/packaged-app-smoke.js");
@@ -98,7 +98,7 @@ index 9826a6a..d9b5f87 100644
  // electron-builder arch enum → Node.js arch string
  const ARCH_MAP = { 0: "ia32", 1: "x64", 2: "armv7l", 3: "arm64", 4: "universal" };
 diff --git a/packages/desktop/scripts/after-sign.js b/packages/desktop/scripts/after-sign.js
-index 25a0a14..7de32b8 100644
+index 25a0a141e..7de32b848 100644
 --- a/packages/desktop/scripts/after-sign.js
 +++ b/packages/desktop/scripts/after-sign.js
 @@ -2,7 +2,7 @@ const path = require("node:path");
@@ -110,8 +110,58 @@ index 25a0a14..7de32b8 100644
  
  exports.default = async function afterSign(context) {
    if (process.env.PASEO_DESKTOP_SMOKE !== "1") {
+diff --git a/packages/desktop/scripts/linux-sandbox/index.js b/packages/desktop/scripts/linux-sandbox/index.js
+index f641e721c..454f1f5c7 100644
+--- a/packages/desktop/scripts/linux-sandbox/index.js
++++ b/packages/desktop/scripts/linux-sandbox/index.js
+@@ -3,7 +3,7 @@ const path = require("node:path");
+ 
+ // Keep one pre-Chromium entrypoint for AppRun, desktop entries, updates, and tarballs.
+ exports.installLinuxLauncher = function installLinuxLauncher(appOutDir) {
+-  const launcher = path.join(appOutDir, "Paseo");
++  const launcher = path.join(appOutDir, "Star Desktop");
+   if (!fs.existsSync(`${launcher}.bin`)) {
+     fs.renameSync(launcher, `${launcher}.bin`);
+   }
+diff --git a/packages/desktop/src/daemon/linux-launcher.posix.test.ts b/packages/desktop/src/daemon/linux-launcher.posix.test.ts
+index ba7a8ec02..9fce9d703 100644
+--- a/packages/desktop/src/daemon/linux-launcher.posix.test.ts
++++ b/packages/desktop/src/daemon/linux-launcher.posix.test.ts
+@@ -29,10 +29,10 @@ async function launch(
+     mkdirSync(app);
+     mkdirSync(commands);
+     writeFileSync(
+-      join(app, "Paseo"),
++      join(app, "Star Desktop"),
+       `#!${process.execPath}\nconsole.log(JSON.stringify(process.argv.slice(2)));\n`,
+     );
+-    chmodSync(join(app, "Paseo"), 0o755);
++    chmodSync(join(app, "Star Desktop"), 0o755);
+     // The command interface represents the host's userns policy, independent of CI's host.
+     writeFileSync(join(commands, "unshare"), `#!/bin/sh\nexit ${options.namespaces ? 0 : 1}\n`);
+     chmodSync(join(commands, "unshare"), 0o755);
+@@ -47,8 +47,8 @@ async function launch(
+     chmodSync(join(app, "chrome-sandbox"), 0o755);
+     await afterPack({ appOutDir: app, electronPlatformName: "linux", arch: 1 });
+     if (options.rerun) await afterPack({ appOutDir: app, electronPlatformName: "linux", arch: 1 });
+-    const executablePath = options.symlink ? join(root, "paseo") : join(app, "Paseo");
+-    if (options.symlink) symlinkSync(join(app, "Paseo"), executablePath);
++    const executablePath = options.symlink ? join(root, "stard") : join(app, "Star Desktop");
++    if (options.symlink) symlinkSync(join(app, "Star Desktop"), executablePath);
+     const args = options.args ?? ["path with spaces", "$(touch never)", "semi;colon", "*.txt"];
+     const result = spawnSync(executablePath, args, {
+       encoding: "utf8",
+@@ -56,7 +56,7 @@ async function launch(
+         ...process.env,
+         FORCE_COLOR: undefined,
+         PATH: `${commands}:${process.env.PATH}`,
+-        APPIMAGE: "/tmp/Paseo.AppImage",
++        APPIMAGE: "/tmp/Star-Desktop.AppImage",
+         PASEO_DESKTOP_SMOKE: "0",
+         ...options.env,
+       },
 diff --git a/packages/desktop/src/main.ts b/packages/desktop/src/main.ts
-index d227ae3..fbd08ae 100644
+index d227ae36e..fbd08ae69 100644
 --- a/packages/desktop/src/main.ts
 +++ b/packages/desktop/src/main.ts
 @@ -135,7 +135,7 @@ const DEV_SERVER_URL = process.env.EXPO_DEV_URL ?? "http://localhost:8081";
@@ -124,7 +174,7 @@ index d227ae3..fbd08ae 100644
    platform: process.platform,
    override: process.env.PASEO_DESKTOP_WINDOW_CONTROLS,
 diff --git a/packages/desktop/src/window/window-manager.ts b/packages/desktop/src/window/window-manager.ts
-index aec1a85..64b1209 100644
+index aec1a8536..64b12098f 100644
 --- a/packages/desktop/src/window/window-manager.ts
 +++ b/packages/desktop/src/window/window-manager.ts
 @@ -328,7 +328,7 @@ export interface StandardContextMenuOptions {
@@ -136,15 +186,3 @@ index aec1a85..64b1209 100644
    }
    if (kind === "external-protocol") {
      return "Open Link in External App";
-diff --git a/packages/desktop/scripts/linux-sandbox/index.js b/packages/desktop/scripts/linux-sandbox/index.js
-index f641e72..454f1f5 100644
---- a/packages/desktop/scripts/linux-sandbox/index.js
-+++ b/packages/desktop/scripts/linux-sandbox/index.js
-@@ -4,6 +4,6 @@ const path = require("node:path");
- // Keep one pre-Chromium entrypoint for AppRun, desktop entries, updates, and tarballs.
- exports.installLinuxLauncher = function installLinuxLauncher(appOutDir) {
--  const launcher = path.join(appOutDir, "Paseo");
-+  const launcher = path.join(appOutDir, "Star Desktop");
-   if (!fs.existsSync(`${launcher}.bin`)) {
-     fs.renameSync(launcher, `${launcher}.bin`);
-   }

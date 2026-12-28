@@ -175,7 +175,7 @@ func (c *CloudThread) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	maxLines := max(3, height-9)
 	lines := c.renderedLines(t, textWidth)
 	if c.loaded && c.errText == "" && len(lines) == 0 {
-		lines = []string{"This cloud thread has no text to show."}
+		lines = []string{"No messages in this thread yet."}
 	}
 	if len(lines) > 0 {
 		maxOffset := max(0, len(lines)-maxLines)
@@ -191,7 +191,7 @@ func (c *CloudThread) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	rc.Help = renderDialogHelp(t, &c.help, c, innerWidth)
 	view := rc.Render()
-	DrawCenterCursor(scr, area, view, nil)
+	DrawCenterCursor(scr, area, view, nil, t.Background)
 	return nil
 }
 

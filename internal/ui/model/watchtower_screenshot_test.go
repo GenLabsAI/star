@@ -73,6 +73,7 @@ func watchtowerProofSnapshot() watchtower.Snapshot {
 				Title: "Login page copy", Prompt: "Fix the login page wording and run the frontend tests.",
 				Project: "github.com/genlabsai/star", Source: "local", Machine: "2a9e7br45r", Model: "deca-2.6-mini",
 				State: watchtower.StateDone, RunID: "run-done", StartedAt: now.Add(-12 * time.Minute), EndedAt: now.Add(-8 * time.Minute), LastActivity: now.Add(-8 * time.Minute),
+				Seen: true,
 				Recent: []watchtower.Event{
 					{At: now.Add(-8 * time.Minute), Role: "assistant", Text: "Copy updated and all 42 tests pass."},
 				},
@@ -144,6 +145,7 @@ func watchtowerManySnapshot() watchtower.Snapshot {
 			row.StartedAt = now.Add(-time.Duration(i+3) * time.Minute)
 			row.EndedAt = now.Add(-time.Duration(i+1) * time.Minute)
 			row.LastActivity = row.EndedAt
+			row.Seen = true
 		}
 		snap.Sessions = append(snap.Sessions, row)
 	}

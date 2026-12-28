@@ -1,0 +1,31 @@
+Recorded live cloud prompt proof (real headless Chromium, rebuilt Star Web, live API)
+Time: 2026-12-28 ~08:47-08:48 UTC
+Cloud thread: 052ba05e-05a0-466a-a9a9-5d4293715153 (source cloud, no runs before this attempt)
+
+Step 1: open the cloud thread in Star Web (fresh page, click workspace row then cloud tab).
+Observed browser requests after opening the thread tab:
+  GET /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153?events=200
+  GET /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/question
+  GET /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/state
+  GET /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/stream
+POSTs on open: none (no /wake, no /prompt).
+Composer shown: textarea "Message agent..." (the prompt was not sent yet).
+
+Step 2: type "Reply with one word: ok" and press Enter.
+Observed browser requests (relative to the script start):
+  15607ms REQ POST /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/wake {}
+  17751ms RES 200 POST /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/wake
+  17765ms REQ POST /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/prompt {"prompt":"Reply with one word: ok"}
+  20112ms RES 202 POST /deca/v1/threads/052ba05e-05a0-466a-a9a9-5d4293715153/prompt
+Wake was called only when the prompt was sent.
+
+Step 3: live API check after the prompt.
+  Runs for thread 052ba05e: 236d6a33-75b7-4795-8822-ca745445df35, local:false, state:done,
+  started_at 2026-12-28T08:47:25.792225+00:00.
+  Thread events after completion included the user prompt and an assistant message "ok".
+  UI screenshot after sending: 03-cloud-thread-prompted.png (shows running banner, prompt, composer).
+  Later open check (fresh page, rebuilt app, see browser-proof.txt) showed the same single run,
+  runs unchanged, no POST, composer visible; the thread now shows assistant reply "ok"
+  (02-cloud-thread-open.png).
+
+Only one live prompt was sent. The account accepted it (202); no retry was made.

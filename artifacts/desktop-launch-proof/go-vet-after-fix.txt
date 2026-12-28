@@ -1,0 +1,4 @@
+Command: go vet ./...
+Exit status: 0
+Output: (empty)
+Run: 2026-12-26 after fixing the pre-existing copy-lock warning in internal/cloud/client.go WithDeviceID.

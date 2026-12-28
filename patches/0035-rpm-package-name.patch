@@ -1,0 +1,13 @@
+diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
+index abbd572e1..a026a661e 100644
+--- a/packages/desktop/electron-builder.yml
++++ b/packages/desktop/electron-builder.yml
+@@ -82,6 +82,8 @@ linux:
+ deb:
+   afterInstall: scripts/linux-sandbox/after-install.tpl
+ rpm:
++  # The rpm metadata name must be lowercase and have no product-name space.
++  packageName: star-desktop
+   afterInstall: scripts/linux-sandbox/after-install.tpl
+   # Electron apps can bundle the same binaries under different install paths.
+   fpm:

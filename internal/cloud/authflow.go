@@ -128,21 +128,29 @@ func (f *LoginFlow) handleCallback(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case query.Get("error") != "":
-		res.err = fmt.Errorf("GenLabs sign-in failed: %s: %s", query.Get("error"), query.Get("error_description"))
+		msg := fmt.Sprintf("GenLabs sign-in failed (%s)", query.Get("error"))
+		if desc := strings.TrimSpace(query.Get("error_description")); desc != "" {
+			msg += ": " + strings.TrimSuffix(desc, ".")
+		}
+		res.err = errors.New(msg + ". Run `star login` again")
 	case query.Get("state") != f.state:
-		res.err = errors.New("GenLabs sign-in returned the wrong state")
+		res.err = errors.New("GenLabs sign-in returned the wrong state: this link is no longer valid. Run `star login` again")
 	case strings.TrimSpace(query.Get("session_id")) == "":
-		res.err = errors.New("GenLabs sign-in returned no session id")
+		res.err = errors.New("GenLabs sign-in returned no session id. Run `star login` again")
 	default:
 		res.sessionID = strings.TrimSpace(query.Get("session_id"))
 	}
 
 	page := callback.Result{Subject: "GenLabs"}
 	if res.err != nil {
-		// The error code is what puts the page in its failure state; the
-		// description carries the detail Star also reports in the terminal.
-		page.ErrorCode = "sign_in_failed"
+		// The page gets the plain sentence Star also shows in the terminal,
+		// not an internal error code. The terminal error printer adds the
+		// final period, so the page adds its own.
+		page.ErrorCode = "Sign-in failed"
 		page.ErrorDescription = res.err.Error()
+		if !strings.HasSuffix(page.ErrorDescription, ".") {
+			page.ErrorDescription += "."
+		}
 	}
 	_ = callback.Serve(w, page)
 

@@ -1,0 +1,70 @@
+{
+  "binary": "/tmp/star-core-after",
+  "rows": [
+    {
+      "at": 3.486,
+      "sessions": 112,
+      "signed_in": true,
+      "unread": 0,
+      "err": ""
+    },
+    {
+      "at": 8.624,
+      "sessions": 112,
+      "signed_in": true,
+      "unread": 0,
+      "err": ""
+    },
+    {
+      "at": 13.962,
+      "sessions": 112,
+      "signed_in": true,
+      "unread": 0,
+      "err": ""
+    },
+    {
+      "at": 17.274,
+      "sessions": 112,
+      "signed_in": true,
+      "unread": 0,
+      "err": ""
+    },
+    {
+      "at": 20.475,
+      "sessions": 112,
+      "signed_in": true,
+      "unread": 0,
+      "err": ""
+    },
+    {
+      "at": 23.827,
+      "sessions": 112,
+      "signed_in": true,
+      "unread": 0,
+      "err": ""
+    },
+    {
+      "at": 27.56,
+      "sessions": 112,
+      "signed_in": true,
+      "unread": 0,
+      "err": ""
+    },
+    {
+      "at": 30.802,
+      "sessions": 112,
+      "signed_in": true,
+      "unread": 0,
+      "err": ""
+    }
+  ],
+  "gaps": [
+    5.138,
+    5.338,
+    3.312,
+    3.201,
+    3.352,
+    3.733,
+    3.242
+  ]
+}

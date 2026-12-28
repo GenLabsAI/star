@@ -1,0 +1,19 @@
+Cloud hardening live pass, 2026-12-26, help@genlabs.dev
+binary: /tmp/star-bin/star-deadrun (branch fix/cloud-dead-run)
+
+1. Dead-run settlement (fix): hubCloudRunLooksDead + existing PATCH run sweep; unit test TestHubCloudRunLooksDead passes.
+   Live note: no lease-less dead cloud run stayed dead this pass; runner attached in seconds. Backend sweep_stale_runs still ignores lease-less runs (thread_store.py:2076).
+
+2. Cloud prompt/run live on thread 549bb00c-035f-4c1c-8cb0-d48cfde3ca0f:
+   POST /deca/v1/threads/<id>/prompt -> 202 cloud_started true, queued true reason runner_not_ready
+   Runner attached (live true) and completed with run state done, but chat shows agent error 402 Payment Required (0 credits).
+   See tui-local-stop-done.txt: [cloud agent error: HTTPError: 402 Client Error: Payment Required]
+   On team thread 7cdf4e17-5e55-4725-aa28-8531a86017d7, run 512307e6-... finished state done with message '[orb] setup FAILED: ... fatal: unable to access ...'.
+
+3. Backend 5xx still live: prompt calls returned 500 {"error":"Could not read the thread"} twice in a row after a 200.
+
+4. Old cloud session search live: session search 'Probe cloud' --source cloud -> 1 match, thread 549bb00c...; signed out says not signed in.
+
+5. Reconnect: TestHubStreamReconnectsWithCursor passes (cursor=5 last=5 on reconnect).
+
+6. Stop: TUI Esc-Esc cancel not caught live because cloud turn fails in under 1s with 402; backend cancel route marks queued/created/dead run stopped (cloud_hub.py cancel_run).

@@ -6,19 +6,16 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
 // fakeTeamAPI is a test-only copy of the team routes from GenlabsAPI
-// (GenLabsAI/star#105). It answers the team, project, invite and thread
-// reads the Star client makes, including the 403 refusals.
+// (GenLabsAI/star#105). It answers the team, project and thread reads
+// the Star client makes, including the 403 refusals.
 type fakeTeamAPI struct {
-	t                *testing.T
-	lastInviteEmail  string
-	lastInviteTeamID string
+	t *testing.T
 }
 
 func (f *fakeTeamAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -37,24 +34,11 @@ func (f *fakeTeamAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			{"id": "team-1", "name": "Acme", "role": "member"},
 			{"id": "team-2", "name": "Beta", "role": "owner"},
 		}})
-	case path == "/deca/v1/teams" && r.Method == http.MethodPost:
-		var body map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		write(http.StatusCreated, map[string]any{"team": map[string]any{
-			"id": "team-new", "name": body["name"], "role": "owner",
-		}})
 	case path == "/deca/v1/teams/team-1/projects" && r.Method == http.MethodGet:
 		write(http.StatusOK, map[string]any{"projects": []map[string]any{
 			{"project_key": "github.com/acme/app"},
 		}})
 	case path == "/deca/v1/teams/forbidden/projects" && r.Method == http.MethodGet:
-		forbidden()
-	case path == "/deca/v1/teams/team-1/members" && r.Method == http.MethodGet:
-		write(http.StatusOK, map[string]any{"members": []map[string]any{
-			{"id": "m-1", "team_id": "team-1", "email": "owner@acme.test", "role": "owner"},
-			{"id": "m-2", "team_id": "team-1", "email": "member@acme.test", "role": "member"},
-		}})
-	case path == "/deca/v1/teams/forbidden/members" && r.Method == http.MethodGet:
 		forbidden()
 	case path == "/deca/v1/teams/team-1/threads" && r.Method == http.MethodGet:
 		write(http.StatusOK, map[string]any{"threads": []map[string]any{
@@ -62,31 +46,6 @@ func (f *fakeTeamAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}})
 	case path == "/deca/v1/teams/forbidden/threads" && r.Method == http.MethodGet:
 		forbidden()
-	case path == "/deca/v1/teams/team-1/invites" && r.Method == http.MethodPost:
-		var body map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		f.lastInviteEmail, _ = body["email"].(string)
-		f.lastInviteTeamID, _ = body["team_id"].(string)
-		write(http.StatusCreated, map[string]any{
-			"invite": map[string]any{
-				"id": "inv-1", "team_id": "team-1", "email": body["email"], "role": body["role"],
-			},
-			"token":       "tok-abc",
-			"accept_path": "/teams/invite/accept?token=tok-abc",
-		})
-	case path == "/deca/v1/teams/forbidden/invites" && r.Method == http.MethodPost:
-		forbidden()
-	case path == "/deca/v1/teams/invites/tok-abc/accept" && r.Method == http.MethodPost:
-		write(http.StatusOK, map[string]any{
-			"member": map[string]any{"team_id": "team-1", "email": "member@acme.test", "role": "member"},
-			"joined": true,
-		})
-	case path == "/deca/v1/teams/invites/bad-token/accept" && r.Method == http.MethodPost:
-		forbidden()
-	case path == "/deca/v1/teams/invites/other-email/accept" && r.Method == http.MethodPost:
-		write(http.StatusForbidden, map[string]any{"error": "invite is for a different email"})
-	case path == "/deca/v1/teams/invites/unverified/accept" && r.Method == http.MethodPost:
-		write(http.StatusForbidden, map[string]any{"error": "email must be verified to accept a team invite"})
 	case path == "/deca/v1/threads/thread-team-1" && r.Method == http.MethodGet:
 		write(http.StatusOK, map[string]any{
 			"thread":        map[string]any{"id": "thread-team-1", "title": "Shared fix"},
@@ -126,21 +85,16 @@ func (f *fakeTeamAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func newTeamClient(t *testing.T) *Client {
-	client, _ := newTeamClientWithFake(t)
-	return client
-}
-
-func newTeamClientWithFake(t *testing.T) (*Client, *fakeTeamAPI) {
 	t.Helper()
 	fake := &fakeTeamAPI{t: t}
 	server := httptest.NewServer(fake)
 	t.Cleanup(server.Close)
-	return NewClient(server.URL, "sid-test", ""), fake
+	return NewClient(server.URL, "sid-test", "")
 }
 
 func TestTeamRoutes(t *testing.T) {
 	t.Parallel()
-	client, fake := newTeamClientWithFake(t)
+	client := newTeamClient(t)
 	ctx := context.Background()
 
 	teams, err := client.Teams(ctx)
@@ -148,21 +102,10 @@ func TestTeamRoutes(t *testing.T) {
 	require.Len(t, teams, 2)
 	require.Equal(t, "Acme", teams[0].Name)
 
-	team, err := client.CreateTeam(ctx, "Gamma")
-	require.NoError(t, err)
-	require.Equal(t, "team-new", team.ID)
-	require.Equal(t, "Gamma", team.Name)
-
 	projects, err := client.TeamProjects(ctx, "team-1")
 	require.NoError(t, err)
 	require.Len(t, projects, 1)
 	require.Equal(t, "github.com/acme/app", projects[0].ProjectKey)
-
-	members, err := client.TeamMembers(ctx, "team-1")
-	require.NoError(t, err)
-	require.Len(t, members, 2)
-	require.Equal(t, "owner@acme.test", members[0].Email)
-	require.Equal(t, "owner", members[0].Role)
 
 	threadList, err := client.TeamThreads(ctx, "team-1")
 	require.NoError(t, err)
@@ -175,32 +118,6 @@ func TestTeamRoutes(t *testing.T) {
 	require.Equal(t, "private", byID["thread-private-shared"].VisibilityLabel())
 	_, otherProject := byID["thread-elsewhere"]
 	require.False(t, otherProject)
-
-	invite, err := client.CreateTeamInvite(ctx, "team-1", "member@acme.test", "member")
-	require.NoError(t, err)
-	require.Equal(t, "tok-abc", invite.Token)
-	require.Equal(t, "member", invite.Role)
-	require.Equal(t, "member@acme.test", invite.Email)
-	require.Equal(t, "member@acme.test", fake.lastInviteEmail)
-	require.True(t, strings.HasSuffix(invite.URL, "/teams/invite/accept?token=tok-abc"))
-	require.Contains(t, invite.Link(client.BaseURL()), "/teams/invite/accept")
-
-	accepted, err := client.AcceptTeamInvite(ctx, invite.URL)
-	require.NoError(t, err)
-	require.Equal(t, "team-1", accepted.Team.ID)
-	require.Equal(t, "member", accepted.Role)
-
-	accepted, err = client.AcceptTeamInvite(ctx, "tok-abc")
-	require.NoError(t, err)
-	require.Equal(t, "team-1", accepted.Team.ID)
-	require.Equal(t, "member", accepted.Role)
-
-	_, err = client.AcceptTeamInvite(ctx, "other-email")
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "different email")
-	_, err = client.AcceptTeamInvite(ctx, "unverified")
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "Verify your email")
 }
 
 func TestTeamThreadReadCarriesRoleAndPermissions(t *testing.T) {
@@ -261,36 +178,12 @@ func TestTeamForbiddenIsPlain(t *testing.T) {
 			want: "You cannot see this team's threads.",
 		},
 		{
-			name: "members",
-			call: func() error {
-				_, err := client.TeamMembers(ctx, "forbidden")
-				return err
-			},
-			want: "You cannot see this team's members.",
-		},
-		{
 			name: "private thread",
 			call: func() error {
 				_, err := client.GetThread(ctx, "private-other", 0)
 				return err
 			},
 			want: "This thread is not shared with your account. It may be private.",
-		},
-		{
-			name: "invite",
-			call: func() error {
-				_, err := client.CreateTeamInvite(ctx, "forbidden", "member@acme.test", "member")
-				return err
-			},
-			want: "Only a team owner or admin can make an invite link.",
-		},
-		{
-			name: "accept",
-			call: func() error {
-				_, err := client.AcceptTeamInvite(ctx, "bad-token")
-				return err
-			},
-			want: "You cannot join with this invite link.",
 		},
 	}
 	for _, tc := range cases {
@@ -350,13 +243,6 @@ func TestTeamAccessRoles(t *testing.T) {
 	require.False(t, readOnlyViewer.CanPrompt())
 	require.False(t, readOnlyViewer.CanAnswer())
 	require.True(t, readOnlyViewer.ReadOnly())
-}
-
-func TestInviteTokenFromLink(t *testing.T) {
-	t.Parallel()
-	require.Equal(t, "tok-abc", inviteToken("https://api.genlabs.dev/teams/invite/accept?token=tok-abc"))
-	require.Equal(t, "tok-abc", inviteToken("https://api.genlabs.dev/deca/v1/teams/invites/tok-abc/accept"))
-	require.Equal(t, "tok-abc", inviteToken("tok-abc"))
 }
 
 func TestCloudWorkIncludesTeamSessions(t *testing.T) {

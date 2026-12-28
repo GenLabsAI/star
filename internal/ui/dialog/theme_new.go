@@ -115,7 +115,7 @@ func (d *ThemeNew) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	view := rc.Render()
 	cur := d.Cursor()
-	DrawCenterCursor(scr, area, view, cur)
+	DrawCenterCursor(scr, area, view, cur, t.Background)
 	return cur
 }
 

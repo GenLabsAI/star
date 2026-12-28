@@ -25,15 +25,22 @@ jobs:
       - name: Compute next version
         id: bump
         run: |
-          latest=$(git tag --list 'v0.1.*' --sort=-v:refname | head -n1)
-          if [ -z "$latest" ]; then
-            next="v0.1.0"
+          # Reuse the tag already on this commit so a full rerun of the
+          # same version does not bump it to a new version.
+          existing=$(git tag --points-at HEAD --list 'v0.1.*' --sort=-v:refname | head -n1)
+          if [ -n "$existing" ]; then
+            next="$existing"
           else
-            base=${latest#v}
-            major=$(echo "$base" | cut -d. -f1)
-            minor=$(echo "$base" | cut -d. -f2)
-            patch=$(echo "$base" | cut -d. -f3)
-            next="v${major}.${minor}.$((patch + 1))"
+            latest=$(git tag --list 'v0.1.*' --sort=-v:refname | head -n1)
+            if [ -z "$latest" ]; then
+              next="v0.1.0"
+            else
+              base=${latest#v}
+              major=$(echo "$base" | cut -d. -f1)
+              minor=$(echo "$base" | cut -d. -f2)
+              patch=$(echo "$base" | cut -d. -f3)
+              next="v${major}.${minor}.$((patch + 1))"
+            fi
           fi
           echo "version=$next" >> "$GITHUB_OUTPUT"
           echo "Next version: $next"
@@ -77,7 +84,7 @@ jobs:
       # A release with an unacknowledged splash change must not ship.
       - name: Splash contract
         run: go run ./tools/splashguard
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+      - uses: dtolnay/rust-toolchain@stable
       - name: Install cross-compilation linker
         if: matrix.goos == 'linux' && matrix.goarch == 'arm64'
         run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
@@ -136,8 +143,111 @@ jobs:
             dist/star-${{ matrix.goos }}-${{ matrix.goarch }}.bin
           if-no-files-found: error
 
+  # Star Desktop is the pinned upstream tree plus this repository's patches.
+  # Each runner builds its own OS installers with no signing secrets: the
+  # release is unsigned by decision (patches/README.md).
+  desktop:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+            arch: x64
+            build_args: --win --x64
+          - os: ubuntu-latest
+            platform: linux
+            arch: x64
+            build_args: --linux --x64
+          - os: macos-latest
+            platform: macos
+            arch: arm64
+            build_args: --mac --arm64
+          - os: macos-26-intel
+            platform: macos
+            arch: x64
+            build_args: --mac --x64
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      # Windows runners default to core.autocrlf=true, which would turn the
+      # .patch files into CRLF before git apply reads them.
+      - name: Keep LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Clone pinned upstream and apply patches
+        shell: bash
+        run: |
+          patches_dir="$PWD/patches"
+          git clone https://github.com/getpaseo/paseo.git "$RUNNER_TEMP/paseo"
+          cd "$RUNNER_TEMP/paseo"
+          git checkout 6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6
+          for p in "$patches_dir"/00*.patch; do git apply "$p"; done
+      - name: Install Linux packaging tools
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - name: Install JS dependencies
+        shell: bash
+        run: cd "$RUNNER_TEMP/paseo" && npm ci
+      - name: Set desktop package version
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/paseo"
+          node -e 'const fs=require("fs");const p="packages/desktop/package.json";const j=JSON.parse(fs.readFileSync(p,"utf8"));j.version=process.argv[1].replace(/^v/,"");fs.writeFileSync(p,JSON.stringify(j,null,2)+"\n")' "$VERSION"
+      - name: Build Star Desktop
+        shell: bash
+        env:
+          EP_GH_IGNORE_TIME: "true"
+        run: cd "$RUNNER_TEMP/paseo" && npm run build:desktop -- --publish never ${{ matrix.build_args }}
+      - name: Keep each macOS update manifest separate
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/paseo/packages/desktop/release"
+          test -f latest-mac.yml
+          # Upload only this job's per-arch manifest. The release job builds the
+          # shared latest-mac.yml from both per-arch manifests, so the two jobs
+          # never overwrite each other when artifacts merge.
+          mv latest-mac.yml "latest-mac-${{ matrix.arch }}.yml"
+      - name: Export Star web
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: cd "$RUNNER_TEMP/paseo" && npm run build:star-web
+      - name: Upload Star web export
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-dist
+          path: ${{ runner.temp }}/paseo/packages/app/dist-star-web
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload desktop installers
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.exe
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.dmg
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.zip
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.AppImage
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.deb
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.rpm
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.tar.gz
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.yml
+            ${{ runner.temp }}/paseo/packages/desktop/release/*.blockmap
+          if-no-files-found: error
+
   release:
-    needs: [version, build]
+    needs: [version, build, desktop]
+    if: always() && needs.version.result == 'success' && needs.build.result == 'success' && needs.desktop.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -145,20 +255,55 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
+          pattern: star-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.desktop.result == 'success'
+        with:
+          pattern: desktop-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web-dist
+          path: web-dist
+      - name: Package Star web export
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: tar -C web-dist -czf "dist/star-web-${VERSION}.tar.gz" .
+      # The macOS jobs upload one manifest per architecture. electron-updater
+      # requests latest-mac.yml by name, then picks the arm64 or x64 file from
+      # its files list, so publish one merged manifest built from both.
+      - name: Build merged latest-mac.yml
+        run: |
+          python3 scripts/merge_mac_manifests.py \
+            --arm64 dist/latest-mac-arm64.yml \
+            --x64 dist/latest-mac-x64.yml \
+            --archives dist \
+            --out dist/latest-mac.yml
       - name: Tag and publish release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           cd dist
-          # Checksum the release files, not the bundle directories that
-          # share the star- prefix. -type f skips any directory so a stray
-          # folder can never make sha256sum fail with "Is a directory".
-          find . -maxdepth 1 -type f -name 'star-*' -exec sha256sum {} + > checksums.txt
+          # Checksum every published file, including the Star Desktop
+          # installers and update manifests. -type f skips directories so a
+          # stray folder can never make sha256sum fail with "Is a directory".
+          find . -maxdepth 1 -type f ! -name checksums.txt -exec sha256sum {} + | sort > checksums.txt
           cd ..
-          git tag "$VERSION"
-          git push origin "$VERSION"
-          gh release create "$VERSION" dist/* --generate-notes --title "$VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then
+            echo "Tag $VERSION already exists; skipping tag creation."
+          else
+            if ! git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+              git tag "$VERSION"
+            fi
+            git push origin "refs/tags/$VERSION"
+          fi
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "Release $VERSION already exists; skipping release creation."
+          else
+            gh release create "$VERSION" dist/* --generate-notes --title "$VERSION"
+          fi
 

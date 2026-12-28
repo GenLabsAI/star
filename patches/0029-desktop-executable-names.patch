@@ -1,0 +1,129 @@
+diff --git a/packages/desktop/e2e/packaged-app-smoke.js b/packages/desktop/e2e/packaged-app-smoke.js
+index 0a6ad93d4..3efbf0abb 100644
+--- a/packages/desktop/e2e/packaged-app-smoke.js
++++ b/packages/desktop/e2e/packaged-app-smoke.js
+@@ -9,7 +9,7 @@ const { extractFile } = require("@electron/asar");
+ const { WebSocket } = require("ws");
+ const assert = require("node:assert/strict");
+ 
+-const EXECUTABLE_NAME = "Paseo";
++const EXECUTABLE_NAME = "Star Desktop";
+ const SMOKE_TIMEOUT_MS = 60_000;
+ const DAEMON_STATUS_CALL_TIMEOUT_MS = 10_000;
+ const ARTIFACT_PAGE_TIMEOUT_MS = 5_000;
+@@ -617,7 +617,7 @@ function extractPaseoElectronPids(processList) {
+ 
+   const pids = [];
+   for (const line of processList.split(/\r?\n/).slice(1)) {
+-    if (!line.includes("Paseo.app/Contents/")) {
++    if (!line.includes(`${EXECUTABLE_NAME}.app/Contents/`)) {
+       continue;
+     }
+     const match = line.trim().match(/^(\d+)\s+/);
+@@ -1307,14 +1307,14 @@ function assertLinuxDesktopIdentity(appPath) {
+     assert.deepEqual(
+       fs.readFileSync(path.join(appPath, "resources", "icon.png")),
+       fs.readFileSync(path.join(__dirname, "..", "assets", "icon.png")),
+-      "Packaged Linux windows must have the Paseo icon at their runtime lookup path",
++      "Packaged Linux windows must have the Star Desktop icon at their runtime lookup path",
+     );
+     const metadata = JSON.parse(
+       extractFile(path.join(appPath, "resources", "app.asar"), "package.json").toString(),
+     );
+-    if (metadata.desktopName !== `${EXECUTABLE_NAME}.desktop`) {
++    if (metadata.desktopName !== "star-desktop.desktop") {
+       throw new Error(
+-        `Packaged Linux desktop identity ${JSON.stringify(metadata.desktopName)} does not match ${EXECUTABLE_NAME}.desktop`,
++        `Packaged Linux desktop identity ${JSON.stringify(metadata.desktopName)} does not match star-desktop.desktop`,
+       );
+     }
+   }
+@@ -1451,7 +1451,7 @@ if (require.main === module) {
+   const appIndex = process.argv.indexOf("--app");
+   const appPath = appIndex >= 0 ? process.argv[appIndex + 1] : null;
+   if (!appPath) {
+-    process.stderr.write("Usage: node smoke-packaged-desktop-app.js --app <Paseo.app>\n");
++    process.stderr.write("Usage: node smoke-packaged-desktop-app.js --app <Star Desktop.app>\n");
+     process.exit(2);
+   }
+ 
+diff --git a/packages/desktop/src/daemon/desktop-packaging.test.ts b/packages/desktop/src/daemon/desktop-packaging.test.ts
+index 88437c851..85f8f8b7c 100644
+--- a/packages/desktop/src/daemon/desktop-packaging.test.ts
++++ b/packages/desktop/src/daemon/desktop-packaging.test.ts
+@@ -385,24 +385,24 @@ describe("desktop packaging", () => {
+ 
+     const root = mkdtempSync(join(tmpdir(), "paseo-darwin-smoke-test-"));
+     try {
+-      const appPath = join(root, "Paseo.app");
++      const appPath = join(root, "Star Desktop.app");
+       const pluginHelperExe = join(
+         appPath,
+         "Contents",
+         "Frameworks",
+-        "Paseo Helper (Plugin).app",
++        "Star Desktop Helper (Plugin).app",
+         "Contents",
+         "MacOS",
+-        "Paseo Helper (Plugin)",
++        "Star Desktop Helper (Plugin)",
+       );
+       const genericHelperExe = join(
+         appPath,
+         "Contents",
+         "Frameworks",
+-        "Paseo Helper.app",
++        "Star Desktop Helper.app",
+         "Contents",
+         "MacOS",
+-        "Paseo Helper",
++        "Star Desktop Helper",
+       );
+       const bundledAddon = join(
+         appPath,
+@@ -428,19 +428,19 @@ describe("desktop packaging", () => {
+       const entitlementsByPath = new Map<string, string>([
+         [appPath, readFileSync(join(packageRoot, "build", "entitlements.mac.plist"), "utf8")],
+         [
+-          join(appPath, "Contents", "Frameworks", "Paseo Helper.app"),
++          join(appPath, "Contents", "Frameworks", "Star Desktop Helper.app"),
+           readFileSync(join(packageRoot, "build", "entitlements.mac.inherit.plist"), "utf8"),
+         ],
+         [
+-          join(appPath, "Contents", "Frameworks", "Paseo Helper (GPU).app"),
++          join(appPath, "Contents", "Frameworks", "Star Desktop Helper (GPU).app"),
+           readFileSync(join(packageRoot, "build", "entitlements.mac.inherit.plist"), "utf8"),
+         ],
+         [
+-          join(appPath, "Contents", "Frameworks", "Paseo Helper (Renderer).app"),
++          join(appPath, "Contents", "Frameworks", "Star Desktop Helper (Renderer).app"),
+           readFileSync(join(packageRoot, "build", "entitlements.mac.inherit.plist"), "utf8"),
+         ],
+         [
+-          join(appPath, "Contents", "Frameworks", "Paseo Helper (Plugin).app"),
++          join(appPath, "Contents", "Frameworks", "Star Desktop Helper (Plugin).app"),
+           readFileSync(join(packageRoot, "build", "entitlements.mac.plugin.plist"), "utf8"),
+         ],
+       ]);
+@@ -551,10 +551,10 @@ describe("desktop packaging", () => {
+           arch: "arm64",
+           log: () => {},
+           spawnSync: createFakeSpawn({
+-            missingRuntimeFlagFor: join(appPath, "Contents", "Frameworks", "Paseo Helper.app"),
++            missingRuntimeFlagFor: join(appPath, "Contents", "Frameworks", "Star Desktop Helper.app"),
+           }),
+         }),
+-      ).toThrow(/Expected Hardened Runtime flag on Paseo Helper\.app/);
++      ).toThrow(/Expected Hardened Runtime flag on Star Desktop Helper\.app/);
+ 
+       const badEntitlements = new Map(entitlementsByPath);
+       badEntitlements.set(
+@@ -568,7 +568,7 @@ describe("desktop packaging", () => {
+           log: () => {},
+           spawnSync: createFakeSpawn({ entitlementsOverride: badEntitlements }),
+         }),
+-      ).toThrow(/Unexpected macOS entitlements on Paseo\.app/);
++      ).toThrow(/Unexpected macOS entitlements on Star Desktop\.app/);
+     } finally {
+       rmSync(root, { recursive: true, force: true });
+     }

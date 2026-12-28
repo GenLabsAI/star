@@ -1,0 +1,545 @@
+diff --git a/packages/app/src/screens/team-thread-screen.tsx b/packages/app/src/screens/team-thread-screen.tsx
+index 498eaed..daaedd7 100644
+--- a/packages/app/src/screens/team-thread-screen.tsx
++++ b/packages/app/src/screens/team-thread-screen.tsx
+@@ -1,6 +1,7 @@
+-import { useCallback, useEffect, useMemo, useState } from "react";
++import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+ import { router, useLocalSearchParams } from "expo-router";
+-import { ScrollView, Text, TextInput, View } from "react-native";
++import { useFocusEffect } from "expo-router/react-navigation";
++import { AppState, ScrollView, Text, TextInput, View } from "react-native";
+ import { StyleSheet, useUnistyles } from "react-native-unistyles";
+ import ChevronLeft from "lucide-react-native/icons/chevron-left";
+ import { MenuHeader } from "@/components/headers/menu-header";
+@@ -25,6 +26,11 @@ import {
+   type ThreadRun,
+   type ThreadSnapshot,
+ } from "@/teams/star-teams";
++import {
++  isThreadReadable,
++  seenDelay,
++  threadActivitySignature,
++} from "@/teams/thread-seen";
+ 
+ function displayName(value: string | undefined, fallback: string): string {
+   const trimmed = (value ?? "").trim();
+@@ -98,6 +104,16 @@ export function TeamThreadScreen() {
+   const [answerText, setAnswerText] = useState("");
+   const [sending, setSending] = useState<"prompt" | "answer" | null>(null);
+   const bridgeReady = teamsBridgeAvailable();
++  const snapshotRef = useRef<ThreadSnapshot | null>(null);
++  const snapshotLoadedAtRef = useRef(0);
++  const lastSeenSignatureRef = useRef("");
++  const lastSeenSentAtRef = useRef(0);
++  const seenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
++  const routeFocusedRef = useRef(true);
++  const appActiveRef = useRef(true);
++  const pageVisibleRef = useRef(true);
++  const windowFocusedRef = useRef(true);
++  const maybeMarkSeenRef = useRef<() => void>(() => {});
+ 
+   const load = useCallback(
+     async (showSpinner = true) => {
+@@ -118,7 +134,11 @@ export function TeamThreadScreen() {
+         return;
+       }
+       setError(null);
+-      setSnapshot(result.data ?? {});
++      const next = result.data ?? {};
++      snapshotRef.current = next;
++      snapshotLoadedAtRef.current = Date.now();
++      setSnapshot(next);
++      maybeMarkSeenRef.current();
+     },
+     [bridgeReady, threadId]
+   );
+@@ -135,6 +155,97 @@ export function TeamThreadScreen() {
+     return () => clearInterval(timer);
+   }, [bridgeReady, error, load, threadId]);
+ 
++  // Tell the account this device saw the thread, but only while the route is
++  // open, the app is active, and the page or window is in front. Polls change
++  // the signature; sends are throttled with one trailing call.
++  const maybeMarkSeen = useCallback(() => {
++    if (!bridgeReady || !threadId) return;
++    const snapshot = snapshotRef.current;
++    const signature = threadActivitySignature(snapshot);
++    if (!signature) return;
++    if (seenTimerRef.current) {
++      clearTimeout(seenTimerRef.current);
++      seenTimerRef.current = null;
++    }
++    if (
++      !isThreadReadable({
++        routeFocused: routeFocusedRef.current,
++        appActive: appActiveRef.current,
++        pageVisible: pageVisibleRef.current,
++        windowFocused: windowFocusedRef.current,
++      })
++    ) {
++      return;
++    }
++    if (signature === lastSeenSignatureRef.current) return;
++    const now = Date.now();
++    const delay = seenDelay(lastSeenSentAtRef.current, now);
++    if (delay > 0) {
++      seenTimerRef.current = setTimeout(() => {
++        seenTimerRef.current = null;
++        maybeMarkSeenRef.current();
++      }, delay);
++      return;
++    }
++    lastSeenSentAtRef.current = now;
++    lastSeenSignatureRef.current = signature;
++    const seenAt = new Date(snapshotLoadedAtRef.current || now).toISOString();
++    void callStarTeams({ action: "markSeen", threadId, seenAt });
++  }, [bridgeReady, threadId]);
++
++  useEffect(() => {
++    maybeMarkSeenRef.current = maybeMarkSeen;
++  }, [maybeMarkSeen]);
++
++  useEffect(() => {
++    lastSeenSignatureRef.current = "";
++    lastSeenSentAtRef.current = 0;
++    snapshotRef.current = null;
++    snapshotLoadedAtRef.current = 0;
++  }, [threadId]);
++
++  useFocusEffect(
++    useCallback(() => {
++      routeFocusedRef.current = true;
++      maybeMarkSeenRef.current();
++      return () => {
++        routeFocusedRef.current = false;
++      };
++    }, []),
++  );
++
++  useEffect(() => {
++    const subscription = AppState.addEventListener("change", (state) => {
++      appActiveRef.current = state === "active";
++      maybeMarkSeenRef.current();
++    });
++    let removeBrowserListeners = () => {};
++    if (typeof document !== "undefined" && typeof window !== "undefined") {
++      const sync = () => {
++        pageVisibleRef.current = document.visibilityState !== "hidden";
++        windowFocusedRef.current = document.hasFocus();
++        maybeMarkSeenRef.current();
++      };
++      document.addEventListener("visibilitychange", sync);
++      window.addEventListener("focus", sync);
++      window.addEventListener("blur", sync);
++      sync();
++      removeBrowserListeners = () => {
++        document.removeEventListener("visibilitychange", sync);
++        window.removeEventListener("focus", sync);
++        window.removeEventListener("blur", sync);
++      };
++    }
++    return () => {
++      subscription.remove();
++      removeBrowserListeners();
++      if (seenTimerRef.current) {
++        clearTimeout(seenTimerRef.current);
++        seenTimerRef.current = null;
++      }
++    };
++  }, []);
++
+   const access = useMemo(
+     () => accessFromSnapshot(snapshot ?? {}),
+     [snapshot]
+diff --git a/packages/app/src/screens/watchtower-screen.tsx b/packages/app/src/screens/watchtower-screen.tsx
+index 236309a..faec589 100644
+--- a/packages/app/src/screens/watchtower-screen.tsx
++++ b/packages/app/src/screens/watchtower-screen.tsx
+@@ -628,6 +628,7 @@ export function WatchtowerScreen() {
+   );
+ 
+   const counts = useMemo(() => countStates(rows), [rows]);
++  const unreadCount = snapshot?.unread_count ?? 0;
+   const accountNotice = snapshot?.account_err
+     ? `Account records unavailable: ${snapshot.account_err}`
+     : null;
+@@ -661,6 +662,22 @@ export function WatchtowerScreen() {
+         </View>
+         {rows.length > 0 ? (
+           <View style={styles.chipRow}>
++            {unreadCount > 0 ? (
++              <View
++                style={[
++                  styles.countChip,
++                  {
++                    backgroundColor: stateTone(theme, "waiting").bg,
++                    borderColor: stateTone(theme, "waiting").fg,
++                  },
++                ]}
++                testID="watchtower-unread-count"
++              >
++                <Text style={[styles.countChipText, { color: stateTone(theme, "waiting").fg }]}>
++                  {`${unreadCount} unread`}
++                </Text>
++              </View>
++            ) : null}
+             <Text style={styles.chipAll}>{`All ${rows.length}`}</Text>
+             {(["waiting", "running", "failed", "done"] as const).map((state) => {
+               const count = counts[state];
+diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
+index 09a342b..e2ce3c0 100644
+--- a/packages/app/src/teams/star-teams.ts
++++ b/packages/app/src/teams/star-teams.ts
+@@ -141,6 +141,7 @@ export type StarTeamsRequest =
+   | { action: "teamProjects"; teamId: string }
+   | { action: "teamThreads"; teamId: string }
+   | { action: "thread"; threadId: string }
++  | { action: "markSeen"; threadId: string; seenAt?: string }
+   | { action: "threads" }
+   | { action: "watchtower" }
+   | { action: "sharedThreads" }
+diff --git a/packages/app/src/teams/thread-seen.test.ts b/packages/app/src/teams/thread-seen.test.ts
+new file mode 100644
+index 0000000..e823140
+--- /dev/null
++++ b/packages/app/src/teams/thread-seen.test.ts
+@@ -0,0 +1,46 @@
++import { describe, expect, it } from "vitest";
++import type { ThreadSnapshot } from "@/teams/star-teams";
++import {
++  isThreadReadable,
++  seenDelay,
++  THREAD_SEEN_THROTTLE_MS,
++  threadActivitySignature,
++} from "./thread-seen";
++
++function snapshot(events: Array<Record<string, unknown>>, lastSequence = events.length): ThreadSnapshot {
++  return {
++    thread: { id: "thread-1", title: "Ship it" },
++    events,
++    runs: [{ id: "run-1", state: "done" }],
++    last_sequence: lastSequence,
++  } as unknown as ThreadSnapshot;
++}
++
++describe("thread seen helpers", () => {
++  it("changes the signature when a thread gets new activity", () => {
++    const first = snapshot([{ id: "e1", sequence: 1, type: "message" }]);
++    const same = snapshot([{ id: "e1", sequence: 1, type: "message" }]);
++    const next = snapshot([
++      { id: "e1", sequence: 1, type: "message" },
++      { id: "e2", sequence: 2, type: "message" },
++    ]);
++    expect(threadActivitySignature(first)).toBe(threadActivitySignature(same));
++    expect(threadActivitySignature(next)).not.toBe(threadActivitySignature(first));
++    expect(threadActivitySignature(null)).toBe("");
++  });
++
++  it("sends only when the route, app, page and window are all in front", () => {
++    const visible = { routeFocused: true, appActive: true, pageVisible: true, windowFocused: true };
++    expect(isThreadReadable(visible)).toBe(true);
++    expect(isThreadReadable({ ...visible, routeFocused: false })).toBe(false);
++    expect(isThreadReadable({ ...visible, appActive: false })).toBe(false);
++    expect(isThreadReadable({ ...visible, pageVisible: false })).toBe(false);
++    expect(isThreadReadable({ ...visible, windowFocused: false })).toBe(false);
++  });
++
++  it("throttles sends and schedules one trailing call", () => {
++    expect(seenDelay(0, 1_000)).toBe(0);
++    expect(seenDelay(10_000, 10_000 + THREAD_SEEN_THROTTLE_MS)).toBe(0);
++    expect(seenDelay(10_000, 12_000)).toBe(THREAD_SEEN_THROTTLE_MS - 2_000);
++  });
++});
+diff --git a/packages/app/src/teams/thread-seen.ts b/packages/app/src/teams/thread-seen.ts
+new file mode 100644
+index 0000000..055aaa1
+--- /dev/null
++++ b/packages/app/src/teams/thread-seen.ts
+@@ -0,0 +1,60 @@
++import type { ThreadSnapshot } from "@/teams/star-teams";
++
++// A chatty thread changes often. Send at most one mark-seen call per window,
++// then one trailing call after the last change.
++export const THREAD_SEEN_THROTTLE_MS = 10_000;
++
++export interface ThreadVisibility {
++  routeFocused: boolean;
++  appActive: boolean;
++  pageVisible: boolean;
++  windowFocused: boolean;
++}
++
++export function isThreadReadable(state: ThreadVisibility): boolean {
++  return state.routeFocused && state.appActive && state.pageVisible && state.windowFocused;
++}
++
++// The signature changes when the thread gets new activity: a new event, a new
++// sequence number, or a run that starts, waits, or ends.
++export function threadActivitySignature(snapshot: ThreadSnapshot | null): string {
++  if (!snapshot || !snapshot.thread) return "";
++  const record = snapshot as Record<string, unknown>;
++  const rawEvents = Array.isArray(record.events) ? record.events : [];
++  const events = rawEvents.filter(
++    (event): event is Record<string, unknown> => Boolean(event) && typeof event === "object",
++  );
++  const lastEvent = events.length > 0 ? events[events.length - 1] : null;
++  const lastEventKey = lastEvent
++    ? [
++        String(lastEvent.id ?? ""),
++        String(lastEvent.sequence ?? ""),
++        String(lastEvent.created_at ?? ""),
++        String(lastEvent.type ?? ""),
++      ].join(":")
++    : "";
++  const rawRuns = Array.isArray(record.runs) ? record.runs : [];
++  const runs = rawRuns
++    .filter((run): run is Record<string, unknown> => Boolean(run) && typeof run === "object")
++    .map((run) => `${String(run.id ?? "")}:${String(run.state ?? "")}:${String(run.ended_at ?? "")}`)
++    .join(",");
++  const sequence =
++    typeof record.last_sequence === "number"
++      ? String(record.last_sequence)
++      : typeof record.sequence === "number"
++        ? String(record.sequence)
++        : "";
++  const pending = snapshot.pending_question ?? snapshot.question ?? null;
++  return [sequence, String(events.length), lastEventKey, runs, pending?.id ?? ""].join("|");
++}
++
++export function seenDelay(
++  lastSentAt: number,
++  now: number,
++  throttleMs = THREAD_SEEN_THROTTLE_MS,
++): number {
++  if (lastSentAt <= 0) return 0;
++  const elapsed = now - lastSentAt;
++  if (elapsed >= throttleMs) return 0;
++  return Math.max(1, throttleMs - elapsed);
++}
+diff --git a/packages/app/src/watchtower/watchtower.test.ts b/packages/app/src/watchtower/watchtower.test.ts
+index 6f7e555..ff5eb70 100644
+--- a/packages/app/src/watchtower/watchtower.test.ts
++++ b/packages/app/src/watchtower/watchtower.test.ts
+@@ -10,6 +10,7 @@ import {
+   normalizeWatchtowerSnapshot,
+   placeLabel,
+   stateLabel,
++  WATCHTOWER_UNREAD_BADGE,
+   type WatchtowerSession,
+ } from "./watchtower";
+ 
+@@ -35,6 +36,7 @@ describe("watchtower snapshot helpers", () => {
+       signed_in: true,
+       machine: "2a9e7br45r",
+       at: "2026-12-21T10:00:00Z",
++      unread_count: 3,
+       sessions: [
+         {
+           id: "a",
+@@ -46,6 +48,8 @@ describe("watchtower snapshot helpers", () => {
+       ],
+     });
+     expect(snap.signed_in).toBe(true);
++    expect(snap.unread_count).toBe(3);
++    expect(WATCHTOWER_UNREAD_BADGE).toBe(true);
+     expect(snap.sessions).toHaveLength(1);
+     expect(snap.sessions[0]).toMatchObject({
+       id: "a",
+diff --git a/packages/app/src/watchtower/watchtower.ts b/packages/app/src/watchtower/watchtower.ts
+index 4531c8a..6aed0d9 100644
+--- a/packages/app/src/watchtower/watchtower.ts
++++ b/packages/app/src/watchtower/watchtower.ts
+@@ -1,8 +1,8 @@
+ export type WatchtowerState = "starting" | "running" | "waiting" | "done" | "failed" | "stopped";
+ 
+-// Desktop Watchtower keeps unread hidden until the desktop has a way to
+-// mark a session seen. The badge code and the snapshot field stay.
+-export const WATCHTOWER_UNREAD_BADGE = false;
++// Desktop Watchtower shows unread only for new activity. Opening a thread in
++// the app sends a mark-seen call, so the account unread list drives the badge.
++export const WATCHTOWER_UNREAD_BADGE = true;
+ 
+ // Waiting cards open the normal chat view, as in the terminal. The in-card
+ // answer form stays in the code behind this flag.
+@@ -98,6 +98,7 @@ export interface WatchtowerSnapshot {
+   signed_in: boolean;
+   machine: string;
+   at: string;
++  unread_count?: number;
+   account_err?: string;
+ }
+ 
+@@ -193,6 +194,10 @@ export function normalizeWatchtowerSnapshot(input: unknown): WatchtowerSnapshot
+     signed_in: record.signed_in === true,
+     machine: optionalString(record.machine) ?? "",
+     at: optionalString(record.at) ?? new Date().toISOString(),
++    unread_count:
++      typeof record.unread_count === "number" && Number.isFinite(record.unread_count)
++        ? Math.max(0, Math.floor(record.unread_count))
++        : 0,
+     account_err: optionalString(record.account_err) ?? "",
+   };
+ }
+diff --git a/packages/server/src/server/star-threads/star-teams.test.ts b/packages/server/src/server/star-threads/star-teams.test.ts
+index 8ee76b1..b81d7e7 100644
+--- a/packages/server/src/server/star-threads/star-teams.test.ts
++++ b/packages/server/src/server/star-threads/star-teams.test.ts
+@@ -1,4 +1,7 @@
++import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+ import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
++import { tmpdir } from "node:os";
++import path from "node:path";
+ import { afterEach, describe, expect, it } from "vitest";
+ import { runStarTeamsRequest } from "./star-teams.js";
+ 
+@@ -350,4 +353,35 @@ describe("runStarTeamsRequest", () => {
+       permissions: { can_prompt: false, can_answer: false },
+     });
+   });
++
++  it("records mark-seen with this device's shared id", async () => {
++    const dir = mkdtempSync(path.join(tmpdir(), "star-seen-"));
++    mkdirSync(path.join(dir, "threads"), { recursive: true });
++    writeFileSync(path.join(dir, "threads", "device_id"), "dev-test\n");
++    process.env.CRUSH_DATA_DIR = dir;
++    delete process.env.STAR_DEVICE_ID;
++    await startFakeApi((req, res, body) => {
++      if (req.url === "/deca/v1/threads/thread-1/seen" && req.method === "POST") {
++        expect(req.headers["x-star-device-id"]).toBe("dev-test");
++        expect(JSON.parse(body)).toEqual({
++          device_id: "dev-test",
++          seen_at: "2026-12-27T10:00:00.000Z",
++        });
++        sendJson(res, 200, { ok: true });
++      } else {
++        sendJson(res, 404, { error: "not found" });
++      }
++    });
++
++    const result = await runStarTeamsRequest({
++      action: "markSeen",
++      threadId: "thread-1",
++      seenAt: "2026-12-27T10:00:00.000Z",
++    });
++    expect(result).toEqual({ ok: true, data: { ok: true } });
++    expect(await runStarTeamsRequest({ action: "markSeen", threadId: "" })).toEqual({
++      ok: false,
++      error: "A team thread id is needed.",
++    });
++  });
+ });
+diff --git a/packages/server/src/server/star-threads/star-teams.ts b/packages/server/src/server/star-threads/star-teams.ts
+index ef1c113..00e94c5 100644
+--- a/packages/server/src/server/star-threads/star-teams.ts
++++ b/packages/server/src/server/star-threads/star-teams.ts
+@@ -1,4 +1,5 @@
+-import { existsSync, readFileSync } from "node:fs";
++import { randomBytes } from "node:crypto";
++import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+ import { homedir } from "node:os";
+ import path from "node:path";
+ import { runStarWatchtower, type StarWatchtowerContext } from "./star-watchtower.js";
+@@ -134,17 +135,58 @@ function resolveCredentials(): Credentials {
+   };
+ }
+ 
++// The watchtower and this daemon share one device id file under the Star data
++// dir, so a seen point recorded here belongs to this device only.
++function dataDirCandidates(): string[] {
++  const dirs: string[] = [];
++  const cr = process.env.CRUSH_DATA_DIR?.trim();
++  if (cr) dirs.push(cr);
++  dirs.push(path.join(process.cwd(), ".crush"));
++  return dirs;
++}
++
++function resolveDeviceID(): string {
++  const override = process.env.STAR_DEVICE_ID?.trim();
++  if (override) return override;
++  for (const dir of dataDirCandidates()) {
++    const file = path.join(dir, "threads", "device_id");
++    try {
++      const value = readFileSync(file, "utf8").trim();
++      if (value) return value;
++    } catch {
++      // Missing device id: create it below.
++    }
++  }
++  for (const dir of dataDirCandidates()) {
++    const threadsDir = path.join(dir, "threads");
++    const file = path.join(threadsDir, "device_id");
++    const value = randomBytes(16).toString("hex");
++    try {
++      mkdirSync(threadsDir, { recursive: true });
++      const tmp = `${file}.${process.pid}.tmp`;
++      writeFileSync(tmp, `${value}\n`, { mode: 0o600 });
++      renameSync(tmp, file);
++      return readFileSync(file, "utf8").trim() || value;
++    } catch {
++      // Try the next candidate data dir.
++    }
++  }
++  return "";
++}
++
+ async function requestJson(
+   method: string,
+   route: string,
+   payload?: unknown,
+-  forbiddenMessage = "You do not have access to this."
++  forbiddenMessage = "You do not have access to this.",
++  deviceID?: string
+ ): Promise<{ status: number; bodyText: string; parsed: unknown }> {
+   const creds = resolveCredentials();
+   const headers: Record<string, string> = { "User-Agent": "star-daemon-threads" };
+   if (payload !== undefined) headers["Content-Type"] = "application/json";
+   if (creds.sessionID) headers.Cookie = `sessionid=${creds.sessionID}`;
+   if (creds.apiKey) headers.Authorization = `Bearer ${creds.apiKey}`;
++  if (deviceID) headers["X-Star-Device-Id"] = deviceID;
+   void forbiddenMessage;
+   const response = await fetch(creds.baseURL + route, {
+     method,
+@@ -182,14 +224,15 @@ async function call<T>(
+   route: string,
+   forbiddenMessage: string,
+   payload?: unknown,
+-  plainOnForbidden = false
++  plainOnForbidden = false,
++  deviceID?: string
+ ): Promise<StarTeamsResult<T>> {
+   const creds = resolveCredentials();
+   if (!creds.sessionID && !creds.apiKey) {
+     return { ok: false, error: SIGNED_OUT_MESSAGE };
+   }
+   try {
+-    const { status, bodyText, parsed } = await requestJson(method, route, payload);
++    const { status, bodyText, parsed } = await requestJson(method, route, payload, forbiddenMessage, deviceID);
+     if (status === 403) {
+       if (plainOnForbidden) {
+         return { ok: false, error: errorMessageFromBody(bodyText, parsed, status), status };
+@@ -748,6 +791,24 @@ export async function runStarTeamsRequest(
+         },
+       };
+     }
++    case "markSeen": {
++      const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
++      if (!threadId) return { ok: false, error: "A team thread id is needed." };
++      const seenAt =
++        typeof request.seenAt === "string" && request.seenAt.trim()
++          ? request.seenAt.trim()
++          : new Date().toISOString();
++      const deviceID = resolveDeviceID();
++      if (!deviceID) return { ok: false, error: "This device has no device id." };
++      return call<Record<string, unknown>>(
++        "POST",
++        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}/seen`,
++        "You can only read this team thread.",
++        { device_id: deviceID, seen_at: seenAt },
++        false,
++        deviceID
++      );
++    }
+     case "prompt": {
+       const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
+       const text = typeof request.text === "string" ? request.text.trim() : "";

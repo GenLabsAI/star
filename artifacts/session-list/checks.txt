@@ -1,0 +1,23 @@
+$ go build ./...
+OK
+
+$ go vet ./...
+internal/cloud/client.go:60:11: assignment copies lock value to clone: github.com/charmbracelet/crush/internal/cloud.Client contains sync.Mutex
+exit=1
+(unchanged file from main; the packages touched by this change vet clean)
+
+$ go vet ./internal/threads ./internal/workspace ./internal/ui/dialog ./internal/ui/model
+OK
+
+$ go test ./internal/threads -count=1
+ok  	github.com/charmbracelet/crush/internal/threads	1.822s
+
+$ env -u TEST_SESSION_ID -u DECA_API_KEY -u DECA_SESSION_ID go test ./internal/workspace -count=1
+ok  	github.com/charmbracelet/crush/internal/workspace	93.607s
+(the live account env vars are unset for tests because testguard blocks real network calls; the same package test with those vars set panics in testguard on an existing test that contacts api.genlabs.dev)
+
+$ go test ./internal/ui/dialog -count=1
+ok  	github.com/charmbracelet/crush/internal/ui/dialog	3.017s
+
+$ env -u TEST_SESSION_ID -u DECA_API_KEY -u DECA_SESSION_ID go test ./internal/ui/model -count=1
+ok  	github.com/charmbracelet/crush/internal/ui/model	26.369s

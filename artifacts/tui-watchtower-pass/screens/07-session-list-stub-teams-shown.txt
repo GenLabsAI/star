@@ -1,0 +1,36 @@
+
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱ devel ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+  master /tmp/tui-pass/stub/ws
+                         ╭────────────────────────────────────────────────────────────────────╮
+  ◇ Mock via Local Mock  │ Sessions ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
+                         │                                                                    │
+  LSPs                   │ > Enter session name                                               │
+                         │                                                                    │
+  None                   │ [this device] Migrating the billing schema        11 seconds ago  ┃│
+                         │ [this device] Deploy checklist for Friday         11 seconds ago  ┃│
+                         │ [this device] Websocket timeout in the chat stre… 11 seconds ago  ┃│
+                         │ [this device] Search across sessions              11 seconds ago  ┃│
+                         │ [this device] Billing invoice rounding            11 seconds ago  ┃│
+                         │ [this device] Nightly build is red                11 seconds ago  ┃│
+                         │ [this device] Config reload crashes the TUI       11 seconds ago  ┃│
+                         │ [this device] Onboarding copy review              11 seconds ago  ┃│
+                         │ [this device] Rename the project to Star          11 seconds ago  ┃│
+                         │ [this device] Add a splash banner                 11 seconds ago  ┃│
+                         │ [team Alpha] Team cloud plan                           1 day ago  ┃│
+                         │ [cloud] Cloud from stub                               2 days ago  ┃│
+                         │ [local, read-only] Local on another machine           2 days ago  ┃│
+                         │ [team Alpha] Team local run                           2 days ago  ││
+                         │                                                                    │
+                         │ enter open • esc exit • ↑/↓ choose • ctrl+r rename …               │
+                         ╰────────────────────────────────────────────────────────────────────╯
+
+   > Ready for instructions
+ :::
+ :::
+
+ tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more
+

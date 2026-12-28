@@ -1,10 +1,11 @@
 package model
 
-// Team commands and dialogs in the Star terminal (GenLabsAI/star#105).
-// The normal chat view stays the only chat view: a team thread opens in
-// it, and the role the server returned decides whether the user can
-// prompt or answer. A viewer gets one plain sentence that they can only
-// read.
+// Team view in the Star terminal (GenLabsAI/star#105).
+// All team management happens on the website. The terminal lists the
+// account's team threads, with the team name on each, and opens the
+// chosen thread in the normal chat view. The role the server returned
+// decides whether the user can prompt or answer. A viewer gets one
+// plain sentence that they can only read.
 
 import (
 	"context"
@@ -18,16 +19,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// teamWorkspace is the optional workspace capability behind teams. The
-// AppWorkspace implements it; client/server mode does not.
+// teamWorkspace is the optional workspace capability behind the team
+// thread view. The AppWorkspace implements it; client/server mode does
+// not.
 type teamWorkspace interface {
 	Teams(ctx context.Context) ([]threads.Team, error)
-	TeamProjects(ctx context.Context, teamID string) ([]threads.TeamProject, error)
 	TeamThreads(ctx context.Context, teamID string) ([]threads.Thread, error)
-	TeamMembers(ctx context.Context, teamID string) ([]threads.TeamMember, error)
-	CreateTeam(ctx context.Context, name string) (threads.Team, error)
-	CreateTeamInvite(ctx context.Context, teamID, email, role string) (threads.Invite, error)
-	AcceptTeamInvite(ctx context.Context, tokenOrLink string) (threads.AcceptedInvite, error)
 }
 
 func (m *UI) teamFor() teamWorkspace {
@@ -115,25 +112,9 @@ func (m *UI) teamAnswerRefusal(sessionID string) string {
 	return access.RefusalMessage()
 }
 
-type teamsLoadedMsg struct {
-	teams    []threads.Team
-	projects map[string][]threads.TeamProject
-	members  map[string][]threads.TeamMember
-	err      error
-}
-
 type teamThreadsLoadedMsg struct {
-	teamName   string
-	projectKey string
-	items      []threads.Thread
-	err        error
-}
-
-type teamCommandMsg struct {
-	message  string
-	invite   *threads.Invite
-	accepted *threads.AcceptedInvite
-	err      error
+	items []dialog.TeamThreadItem
+	err   error
 }
 
 // handleTeamsSubmit intercepts /teams commands. It reports whether the
@@ -142,35 +123,19 @@ func (m *UI) handleTeamsSubmit(trimmed string) (bool, tea.Cmd) {
 	switch {
 	case trimmed == "/teams" || trimmed == "/teams list":
 		return true, m.openTeams()
-	case strings.HasPrefix(trimmed, "/teams create "):
-		name := strings.TrimSpace(strings.TrimPrefix(trimmed, "/teams create "))
-		return true, m.createTeamCmd(name)
-	case strings.HasPrefix(trimmed, "/teams invite "):
-		fields := strings.Fields(strings.TrimPrefix(trimmed, "/teams invite "))
-		if len(fields) < 2 {
-			return true, util.ReportInfo("Use /teams invite <team id> <email> [member|admin|viewer] to make an invite link for one email.")
-		}
-		role := threads.RoleMember
-		if len(fields) > 2 {
-			role = fields[2]
-		}
-		return true, m.createTeamInviteCmd(fields[0], fields[1], role)
 	case strings.HasPrefix(trimmed, "/teams open "):
 		id := strings.TrimSpace(strings.TrimPrefix(trimmed, "/teams open "))
 		if id == "" {
 			return true, util.ReportInfo("Use /teams open <thread id>.")
 		}
 		return true, m.openTeamThreadByID(id)
-	case strings.HasPrefix(trimmed, "/teams accept "):
-		link := strings.TrimSpace(strings.TrimPrefix(trimmed, "/teams accept "))
-		return true, m.acceptTeamInviteCmd(link)
 	case strings.HasPrefix(trimmed, "/teams "):
-		return true, util.ReportInfo("Use /teams to see your teams, /teams create <name>, /teams invite <team id> <email> [role], /teams open <thread id>, or /teams accept <link>.")
+		return true, util.ReportInfo("Use /teams to see your team threads, or /teams open <thread id>. Manage teams and invites on genlabs.dev/star.")
 	}
 	return false, nil
 }
 
-// openTeams reads the account's teams and projects off the UI goroutine.
+// openTeams reads the account's team threads off the UI goroutine.
 func (m *UI) openTeams() tea.Cmd {
 	ws := m.teamFor()
 	if ws == nil {
@@ -180,61 +145,23 @@ func (m *UI) openTeams() tea.Cmd {
 		ctx := context.Background()
 		teams, err := ws.Teams(ctx)
 		if err != nil {
-			return teamsLoadedMsg{err: err}
-		}
-		projects := make(map[string][]threads.TeamProject, len(teams))
-		members := make(map[string][]threads.TeamMember, len(teams))
-		for _, team := range teams {
-			items, perr := ws.TeamProjects(ctx, team.ID)
-			if perr != nil {
-				return teamsLoadedMsg{err: perr}
-			}
-			projects[team.ID] = items
-			people, merr := ws.TeamMembers(ctx, team.ID)
-			if merr != nil {
-				return teamsLoadedMsg{err: merr}
-			}
-			members[team.ID] = people
-		}
-		return teamsLoadedMsg{teams: teams, projects: projects, members: members}
-	}
-}
-
-// openTeamProject lists one team project's threads and opens the list.
-func (m *UI) openTeamProject(teamID, teamName, projectKey string) tea.Cmd {
-	ws := m.teamFor()
-	if ws == nil {
-		return util.ReportError(errors.New("Teams need a local workspace."))
-	}
-	return func() tea.Msg {
-		items, err := ws.TeamThreads(context.Background(), teamID)
-		if err != nil {
 			return teamThreadsLoadedMsg{err: err}
 		}
-		if projectKey != "" {
-			filtered := make([]threads.Thread, 0, len(items))
-			for _, item := range items {
-				if item.ProjectKey == projectKey {
-					filtered = append(filtered, item)
-				}
+		items := make([]dialog.TeamThreadItem, 0)
+		for _, team := range teams {
+			list, terr := ws.TeamThreads(ctx, team.ID)
+			if terr != nil {
+				return teamThreadsLoadedMsg{err: terr}
 			}
-			items = filtered
+			name := strings.TrimSpace(team.Name)
+			if name == "" {
+				name = team.ID
+			}
+			for _, thread := range list {
+				items = append(items, dialog.TeamThreadItem{Thread: thread, Team: name})
+			}
 		}
-		return teamThreadsLoadedMsg{teamName: teamName, projectKey: projectKey, items: items}
-	}
-}
-
-func (m *UI) createTeamCmd(name string) tea.Cmd {
-	ws := m.teamFor()
-	if ws == nil {
-		return util.ReportError(errors.New("Teams need a local workspace."))
-	}
-	return func() tea.Msg {
-		team, err := ws.CreateTeam(context.Background(), name)
-		if err != nil {
-			return teamCommandMsg{err: err}
-		}
-		return teamCommandMsg{message: "Made team " + team.Name + " (" + team.ID + ")."}
+		return teamThreadsLoadedMsg{items: items}
 	}
 }
 
@@ -252,79 +179,14 @@ func (m *UI) openTeamThreadByID(threadID string) tea.Cmd {
 	}
 }
 
-func (m *UI) createTeamInviteCmd(teamID, email, role string) tea.Cmd {
-	ws := m.teamFor()
-	if ws == nil {
-		return util.ReportError(errors.New("Teams need a local workspace."))
-	}
-	return func() tea.Msg {
-		invite, err := ws.CreateTeamInvite(context.Background(), teamID, email, role)
-		if err != nil {
-			return teamCommandMsg{err: err}
-		}
-		return teamCommandMsg{invite: &invite, message: "Invite link: " + invite.Link("")}
-	}
-}
-
-func (m *UI) acceptTeamInviteCmd(link string) tea.Cmd {
-	ws := m.teamFor()
-	if ws == nil {
-		return util.ReportError(errors.New("Teams need a local workspace."))
-	}
-	return func() tea.Msg {
-		ctx := context.Background()
-		accepted, err := ws.AcceptTeamInvite(ctx, link)
-		if err != nil {
-			return teamCommandMsg{err: err}
-		}
-		name := accepted.Team.Name
-		if name == "" && accepted.Team.ID != "" {
-			if teams, terr := ws.Teams(ctx); terr == nil {
-				for _, team := range teams {
-					if team.ID == accepted.Team.ID {
-						name = team.Name
-						break
-					}
-				}
-			}
-		}
-		if name == "" {
-			name = accepted.Team.ID
-		}
-		role := accepted.Role
-		if role == "" {
-			role = threads.RoleMember
-		}
-		return teamCommandMsg{accepted: &accepted, message: "Joined team " + name + " as " + role + "."}
-	}
-}
-
 // handleTeamsMsg applies team messages in Update.
 func (m *UI) handleTeamsMsg(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
-	case teamsLoadedMsg:
-		if msg.err != nil {
-			return util.ReportError(msg.err), true
-		}
-		m.dialog.OpenDialog(dialog.NewTeams(m.com, msg.teams, msg.projects, msg.members))
-		return nil, true
 	case teamThreadsLoadedMsg:
 		if msg.err != nil {
 			return util.ReportError(msg.err), true
 		}
-		m.dialog.OpenDialog(dialog.NewTeamThreads(m.com, msg.teamName, msg.items))
-		return nil, true
-	case teamCommandMsg:
-		if msg.err != nil {
-			return util.ReportError(msg.err), true
-		}
-		if msg.invite != nil {
-			m.dialog.OpenDialog(dialog.NewTeamInvite(m.com, msg.invite.Link(""), msg.invite.Email))
-			return nil, true
-		}
-		if msg.message != "" {
-			return util.ReportInfo(msg.message), true
-		}
+		m.dialog.OpenDialog(dialog.NewTeamThreads(m.com, msg.items))
 		return nil, true
 	}
 	return nil, false

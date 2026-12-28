@@ -396,7 +396,7 @@ func (m *Models) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		cur = adjustOnboardingInputCursor(t, cur)
 		DrawOnboardingCursor(scr, area, view, cur)
 	} else {
-		DrawCenterCursor(scr, area, view, cur)
+		DrawCenterCursor(scr, area, view, cur, t.Background)
 	}
 	return cur
 }

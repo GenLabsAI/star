@@ -39,6 +39,7 @@ import (
 	"github.com/charmbracelet/crush/internal/app"
 	"github.com/charmbracelet/crush/internal/attention"
 	"github.com/charmbracelet/crush/internal/clipboard"
+	"github.com/charmbracelet/crush/internal/cloud"
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/compaction"
 	"github.com/charmbracelet/crush/internal/config"
@@ -216,9 +217,9 @@ type (
 	}
 	// sessionsLoadedMsg carries the sessions listed for picker.
 	sessionsLoadedMsg struct {
-		picker   *dialog.Session
-		sessions []session.Session
-		err      error
+		picker  *dialog.Session
+		entries []dialog.SessionEntry
+		err     error
 	}
 	// mcpStateChangedMsg is sent when there is a change in MCP client states.
 	mcpStateChangedMsg struct {
@@ -454,6 +455,7 @@ type UI struct {
 	hubThreads        map[string]string
 	hubRoles          map[string]string
 	hubBlocked        map[string]string
+	hubLocalReadOnly  map[string]string
 	hubLastState      map[string]string
 	hubActionSeq      map[string]int64
 	hubStream         hubStreamState
@@ -882,6 +884,7 @@ func New(com *common.Common, initialSessionID string, continueLast bool) *UI {
 		hubThreads:          make(map[string]string),
 		hubRoles:            make(map[string]string),
 		hubBlocked:          make(map[string]string),
+		hubLocalReadOnly:    make(map[string]string),
 		hubLastState:        make(map[string]string),
 		hubActionSeq:        make(map[string]int64),
 	}
@@ -1491,6 +1494,9 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.hubThreads = make(map[string]string)
 				}
 				m.hubThreads[msg.sessionID] = msg.threadID
+				if msg.localReadOnly {
+					m.markHubLocalReadOnly(msg.threadID)
+				}
 			}
 			m.setCloudMode(msg.sessionID, true)
 			m.status.SetSessionPlace(PlaceCloud, m.cloudMachineFor(msg.sessionID))
@@ -1583,7 +1589,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, util.ReportError(msg.err))
 	case hubOpenedMsg:
 		if msg.err != nil {
-			cmds = append(cmds, util.ReportError(fmt.Errorf("Could not open the cloud thread: %w", msg.err)))
+			if plain := cloud.PlainError(msg.err); plain != msg.err.Error() {
+				cmds = append(cmds, util.ReportError(fmt.Errorf("%s", plain)))
+			} else {
+				cmds = append(cmds, util.ReportError(fmt.Errorf("Could not open the cloud thread: %w", msg.err)))
+			}
 			break
 		}
 		m.hubThreads[msg.sessionID] = msg.threadID
@@ -1601,7 +1611,11 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 			if msg.sessionID == m.currentSessionID() {
-				cmds = append(cmds, util.ReportError(fmt.Errorf("Could not read the cloud thread state: %w", msg.err)))
+				if plain := cloud.PlainError(msg.err); plain != msg.err.Error() {
+					cmds = append(cmds, util.ReportError(fmt.Errorf("%s", plain)))
+				} else {
+					cmds = append(cmds, util.ReportError(fmt.Errorf("Could not read the cloud thread state: %w", msg.err)))
+				}
 			}
 			break
 		}
@@ -1609,6 +1623,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.applyHubState(msg.sessionID, msg.threadID, msg.state)...)
 		} else {
 			m.noteHubRole(msg.threadID, msg.state.Role)
+			m.noteHubLocalRun(msg.threadID, msg.state)
 		}
 	case hubStreamMsg:
 		cmds = append(cmds, m.handleHubStreamMsg(msg)...)
@@ -1747,6 +1762,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if tid := m.hubThreadFor(msg.session.ID); tid != "" {
 			cmds = append(cmds, m.startHubThread(msg.session.ID, tid))
+			cmds = append(cmds, m.hubLocalReadOnlyNotice(tid))
 		}
 		// Reload prompt history for the new session.
 		m.historyReset()
@@ -1842,7 +1858,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, util.ReportError(msg.err))
 			break
 		}
-		msg.picker.Load(msg.sessions, m.currentSessionID())
+		msg.picker.LoadEntries(msg.entries, m.currentSessionID())
 	case pubsub.Event[session.Session]:
 		if msg.Type == pubsub.DeletedEvent {
 			if m.session != nil && m.session.ID == msg.Payload.ID {
@@ -3401,12 +3417,18 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 	// Session dialog messages.
 	case dialog.ActionSelectSession:
 		m.dialog.CloseDialog(dialog.SessionsID)
+		m.dialog.CloseDialog(dialog.WatchtowerID)
+		if acct := msg.AccountThread; acct != nil {
+			// A cloud or team thread that never ran on this device is read
+			// from the account and opened in the normal chat view.
+			cmds = append(cmds, m.openCloudWorkItem(acct.ThreadID, msg.Session.Title, acct.Team, acct.ReadOnly))
+			break
+		}
 		if msg.Session.ID != m.currentSessionID() {
 			if cmd := m.abandonPendingPreview(); cmd != nil {
 				cmds = append(cmds, cmd)
 			}
 		}
-		m.dialog.CloseDialog(dialog.WatchtowerID)
 		if !m.showsSession(msg.Session.ID) {
 			cmds = append(cmds, m.loadSession(msg.Session.ID))
 		}
@@ -3418,39 +3440,11 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 	case dialog.ActionOpenCloudWork:
 		m.dialog.CloseDialog(dialog.CloudWorkID)
 		m.dialog.CloseDialog(dialog.TeamThreadsID)
-		cmds = append(cmds, m.openCloudWorkItem(msg.ThreadID, msg.Title, msg.Team))
+		cmds = append(cmds, m.openCloudWorkItem(msg.ThreadID, msg.Title, msg.Team, false))
 
 	case dialog.ActionOpenTeams:
 		m.dialog.CloseDialog(dialog.CommandsID)
 		cmds = append(cmds, m.openTeams())
-
-	case dialog.ActionOpenTeamProject:
-		m.dialog.CloseDialog(dialog.TeamsID)
-		cmds = append(cmds, m.openTeamProject(msg.TeamID, msg.TeamName, msg.ProjectKey))
-
-	case dialog.ActionCreateTeamInvite:
-		if len(msg.Arguments) > 0 && msg.Args == nil {
-			m.dialog.CloseFrontDialog()
-			title := "Invite by email"
-			if name := strings.TrimSpace(msg.TeamName); name != "" {
-				title = "Invite to " + name
-			}
-			m.dialog.OpenDialog(dialog.NewArguments(
-				m.com,
-				title,
-				m.com.Styles.Dialog.Arguments.InputLabelBlurred.Render("Only the signed-in account with this verified email can join. The link works once."),
-				msg.Arguments,
-				msg,
-			))
-			break
-		}
-		email := strings.TrimSpace(msg.Args["email"])
-		role := strings.TrimSpace(msg.Args["role"])
-		if role == "" {
-			role = threads.RoleMember
-		}
-		m.dialog.CloseFrontDialog()
-		cmds = append(cmds, m.createTeamInviteCmd(msg.TeamID, email, role))
 
 	case dialog.ActionOpenTeamThread:
 		if len(msg.Arguments) > 0 && msg.Args == nil {
@@ -3467,22 +3461,6 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		threadID := strings.TrimSpace(msg.Args["thread"])
 		m.dialog.CloseFrontDialog()
 		cmds = append(cmds, m.openTeamThreadByID(threadID))
-
-	case dialog.ActionAcceptTeamInvite:
-		if len(msg.Arguments) > 0 && msg.Args == nil {
-			m.dialog.CloseFrontDialog()
-			m.dialog.OpenDialog(dialog.NewArguments(
-				m.com,
-				"Accept Team Invite",
-				m.com.Styles.Dialog.Arguments.InputLabelBlurred.Render("Join a team with an invite link or token. A link works once."),
-				msg.Arguments,
-				msg,
-			))
-			break
-		}
-		link := strings.TrimSpace(msg.Args["link"])
-		m.dialog.CloseFrontDialog()
-		cmds = append(cmds, m.acceptTeamInviteCmd(link))
 
 	case dialog.ActionSearchJumpToMessage:
 		m.dialog.CloseDialog(dialog.SearchID)
@@ -3541,6 +3519,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 
 	// Command dialog messages.
 	case dialog.ActionSetModeYeehaw:
+		m.dialog.CloseDialog(dialog.CommandsID)
 		if m.yeehawActive {
 			// Toggle off: return to normal coding mode.
 			if cmd := m.setYeehawMode(false); cmd != nil {
@@ -3549,6 +3528,20 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		} else if cmd := m.enterYeehaw(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	case dialog.ActionSetModePlan:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		if m.mode == uiInputModePlan {
+			break
+		}
+		if m.modeSwitching {
+			cmds = append(cmds, util.ReportInfo("Switching input mode, one moment..."))
+			break
+		}
+		if m.isAgentBusy() {
+			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before switching input mode..."))
+			break
+		}
+		cmds = append(cmds, m.setInputMode(uiInputModePlan))
 	case dialog.ActionToggleSysadminMode:
 		cmds = append(cmds, m.toggleModeAndReport(permission.ModeSysadmin))
 		m.dialog.CloseDialog(dialog.CommandsID)
@@ -5342,7 +5335,7 @@ func (m *UI) drawBackdrop(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 // completionsRect is where the completions popup is drawn, and whether it
 // is shown: above the cursor, kept on screen.
 func (m *UI) completionsRect() (image.Rectangle, bool) {
-	if m.state == uiOnboarding || !m.completionsOpen || !m.completions.HasItems() {
+	if m.state == uiOnboarding || m.dialog.HasDialogs() || !m.completionsOpen || !m.completions.HasItems() {
 		return image.Rectangle{}, false
 	}
 	w, h := m.completions.Size()
@@ -6490,6 +6483,14 @@ func (m *UI) openEditor(value string) tea.Cmd {
 	if err != nil {
 		return util.ReportError(err)
 	}
+	// The renderer's output is wrapped so bare line feeds become cursor-down
+	// moves. An interactive editor must keep the real terminal handles: a
+	// wrapper would make os/exec use a pipe and rewrite the editor's own
+	// newlines. Setting them here keeps Bubble Tea's SetStdout from replacing
+	// them with the renderer's output.
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
 	return tea.ExecProcess(cmd, func(err error) tea.Msg {
 		defer func() {
 			_ = os.Remove(tmpPath)
@@ -6730,7 +6731,9 @@ func (m *UI) applyModeSwitch(msg modeSwitchedMsg) []tea.Cmd {
 	// orthogonal to the input mode, but the workspace has to agree with the
 	// editor prompt the switch is about to show. Entering plan mode keeps
 	// the permission mode, so a sysadmin coder comes back to sysadmin.
-	if msg.mode == uiInputModeCode {
+	// Yeehaw is session-scoped and already armed by setYeehawMode, so do
+	// not write it workspace-wide here.
+	if msg.mode == uiInputModeCode && msg.perm != permission.ModeYeehaw {
 		m.setPermissionMode(msg.perm)
 	}
 	m.setEditorPrompt(m.permModeCached())
@@ -7365,6 +7368,16 @@ func (m *UI) sendMessageInternal(content string, hidden, queue bool, attachments
 		cmds = append(cmds, loadCmd)
 	}
 
+	// Yeehaw picked before any session existed was parked on the workspace
+	// mode so the first prompt could still be typed in the editor. The
+	// session exists now: move the mode onto it and arm the presentation
+	// before the turn starts, so autopilot takes over when it ends.
+	if m.hasSession() && m.permModeCached() == permission.ModeYeehaw && !m.yeehawActive {
+		if cmd := m.setYeehawMode(true); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	}
+
 	// A prompt sent behind a running turn steers it, so it keeps that
 	// turn's spinner and clock and is never listed as queued. A fresh turn
 	// gets its own, from now.
@@ -7741,6 +7754,7 @@ func (m *UI) openModelsDialog() tea.Cmd {
 
 // openCommandsDialog opens the commands dialog.
 func (m *UI) openCommandsDialog() tea.Cmd {
+	m.closeCompletions()
 	if m.dialog.ContainsDialog(dialog.CommandsID) {
 		// Bring to front
 		m.dialog.BringToFront(dialog.CommandsID)
@@ -7839,12 +7853,11 @@ func (m *UI) openSessionsDialog() tea.Cmd {
 // listSessionsCmd lists the sessions for picker. The timeout keeps a server
 // that never answers from leaving the picker loading.
 func (m *UI) listSessionsCmd(picker *dialog.Session) tea.Cmd {
-	ws := m.com.Workspace
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), sessionListTimeout)
 		defer cancel()
-		sessions, err := ws.ListSessions(ctx)
-		return sessionsLoadedMsg{picker: picker, sessions: sessions, err: err}
+		entries, err := m.loadSessionList(ctx)
+		return sessionsLoadedMsg{picker: picker, entries: entries, err: err}
 	}
 }
 
@@ -9240,7 +9253,7 @@ func (m *UI) disableDockerMCP() tea.Msg {
 
 // renderLogo renders the Crush logo with the given styles and dimensions.
 func renderLogo(t *styles.Styles, compact, hyper bool, width int) string {
-	displayVersion := strings.Replace(version.Version, "v", " ", 1)
+	displayVersion := logoVersionText(version.Version)
 	return logo.Render(t.Logo.GradCanvas, displayVersion, compact, logo.Opts{
 		FieldColor:   t.Logo.FieldColor,
 		TitleColorA:  t.Logo.TitleColorA,
@@ -9250,6 +9263,16 @@ func renderLogo(t *styles.Styles, compact, hyper bool, width int) string {
 		Width:        width,
 		Hyper:        hyper,
 	})
+}
+
+// logoVersionText formats the build version for the wordmark's meta row. The
+// row glues the version straight onto the closing diagonals, so the version
+// gets one leading space as a separator. Only a leading "v" is dropped from
+// the version itself: a source build reports "devel", and replacing every
+// "v" with a space printed "de el" in the middle of the STAR wordmark on
+// every frame.
+func logoVersionText(v string) string {
+	return " " + strings.TrimPrefix(v, "v")
 }
 
 // markDispatchRunning puts the dispatch item for this label back into its

@@ -160,7 +160,6 @@ func (w *Watchtower) Start() tea.Cmd {
 
 // SetSnapshot installs data directly, for tests and screenshots.
 func (w *Watchtower) SetSnapshot(snap watchtower.Snapshot) {
-	snap.Sessions = visibleSessions(snap.Sessions)
 	w.snap = snap
 	w.loaded = true
 	w.loading = false
@@ -210,7 +209,6 @@ func (w *Watchtower) HandleMsg(msg tea.Msg) Action {
 		return ActionCmd{w.tickCmd()}
 	case watchtowerSnapshotMsg:
 		snap := msg.snap
-		snap.Sessions = visibleSessions(snap.Sessions)
 		w.snap = snap
 		w.loaded = true
 		w.loading = false
@@ -316,8 +314,8 @@ func (w *Watchtower) openSelected() Action {
 	return ActionSelectSession{Session: session.Session{ID: row.LocalSessionID, Title: row.Title}}
 }
 
-// markSeen saves that the owner opened this agent and drops a finished
-// card from the canvas right away; the next refresh would drop it too.
+// markSeen saves that the owner opened this agent so the finished card
+// stops showing unread. The card stays on the canvas.
 func (w *Watchtower) markSeen(row watchtower.Session) {
 	if w.svc != nil {
 		w.svc.MarkSeen(row)
@@ -325,27 +323,13 @@ func (w *Watchtower) markSeen(row watchtower.Session) {
 	if row.Active() {
 		return
 	}
-	filtered := w.snap.Sessions[:0]
-	for _, s := range w.snap.Sessions {
-		if s.ID != row.ID {
-			filtered = append(filtered, s)
+	for i := range w.snap.Sessions {
+		if w.snap.Sessions[i].ID == row.ID {
+			w.snap.Sessions[i].Seen = true
 		}
 	}
-	w.snap.Sessions = filtered
-	w.clampSelection()
 	w.lastLayoutSig = ""
 	w.needReveal = true
-}
-
-func visibleSessions(rows []watchtower.Session) []watchtower.Session {
-	out := make([]watchtower.Session, 0, len(rows))
-	for _, row := range rows {
-		if !row.Active() && row.Seen {
-			continue
-		}
-		out = append(out, row)
-	}
-	return out
 }
 
 func (w *Watchtower) selectedRow() (watchtower.Session, bool) {
@@ -776,43 +760,6 @@ func absInt(v int) int {
 	return v
 }
 
-// panIndicator tells the owner where the viewport sits on a canvas that is
-// larger than the screen.
-func (w *Watchtower) panIndicator(layout canvasLayout, viewW, viewH int) string {
-	if viewW <= 0 || viewH <= 0 || len(layout.cards) == 0 {
-		return ""
-	}
-	pageX, pagesX := watchtowerPage(w.camX, layout.width, viewW)
-	pageY, pagesY := watchtowerPage(w.camY, layout.height, viewH)
-	if pagesX <= 1 && pagesY <= 1 {
-		return ""
-	}
-	switch {
-	case pagesX > 1 && pagesY > 1:
-		return fmt.Sprintf("canvas %d/%d ↔ · %d/%d ↕", pageX, pagesX, pageY, pagesY)
-	case pagesX > 1:
-		return fmt.Sprintf("canvas %d/%d ↔", pageX, pagesX)
-	default:
-		return fmt.Sprintf("canvas %d/%d ↕", pageY, pagesY)
-	}
-}
-
-// watchtowerPage maps the camera offset onto a 1-based page number so the
-// indicator reads the last page at the far edge of the board.
-func watchtowerPage(cam, content, view int) (page, pages int) {
-	if view <= 0 || content <= view {
-		return 1, 1
-	}
-	pages = max(1, (content+view-1)/view)
-	maxCam := max(0, content-view)
-	if maxCam == 0 {
-		return 1, 1
-	}
-	page = int(math.Round(float64(cam)/float64(maxCam)*float64(pages-1))) + 1
-	page = clampInt(page, 1, pages)
-	return page, pages
-}
-
 // Draw implements [Dialog]. It fills the whole terminal and draws the
 // Watchtower screen, not a centered dialog box.
 func (w *Watchtower) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
@@ -855,7 +802,7 @@ func (w *Watchtower) drawCanvas(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 			}
 			drawWatchtowerLine(scr, area, bodyTopY+i, width, " "+line)
 		}
-		w.drawFooter(scr, area, width, "")
+		w.drawFooter(scr, area, width)
 		return nil
 	}
 
@@ -883,18 +830,12 @@ func (w *Watchtower) drawCanvas(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		y0 := bodyTopY + p.y - w.camY
 		drawCardBlock(scr, block, x0, y0, p.w, p.h, bodyClip)
 	}
-	w.drawFooter(scr, area, width, w.panIndicator(layout, innerW, bodyH))
+	w.drawFooter(scr, area, width)
 	return nil
 }
 
-func (w *Watchtower) drawFooter(scr uv.Screen, area uv.Rectangle, width int, indicator string) {
+func (w *Watchtower) drawFooter(scr uv.Screen, area uv.Rectangle, width int) {
 	footer := renderDialogHelp(w.com.Styles, &w.help, w, width)
-	if indicator != "" {
-		ind := w.dimStyle().Render(indicator)
-		helpWidth := max(10, width-lipgloss.Width(ind)-2)
-		help := renderDialogHelp(w.com.Styles, &w.help, w, helpWidth)
-		footer = ind + "  " + help
-	}
 	drawWatchtowerLine(scr, area, area.Max.Y-1, width, footer)
 }
 
@@ -1083,8 +1024,16 @@ func (w *Watchtower) headerLine(width int, titleInfo string) string {
 
 func (w *Watchtower) summaryText(width int) string {
 	counts := map[watchtower.State]int{}
+	toRead, done := 0, 0
 	for _, row := range w.snap.Sessions {
 		counts[row.State]++
+		if row.State == watchtower.StateDone {
+			if row.Seen {
+				done++
+			} else {
+				toRead++
+			}
+		}
 	}
 	sep := w.dimStyle().Render(" · ")
 	var parts []string
@@ -1097,8 +1046,11 @@ func (w *Watchtower) summaryText(width int) string {
 	if n := counts[watchtower.StateStarting]; n > 0 {
 		parts = append(parts, w.dimStyle().Render(countText(n, "starting")))
 	}
-	if n := counts[watchtower.StateDone]; n > 0 {
-		parts = append(parts, w.stateStyle(watchtower.StateDone).Render(countText(n, "to read")))
+	if toRead > 0 {
+		parts = append(parts, w.stateStyle(watchtower.StateDone).Render(countText(toRead, "to read")))
+	}
+	if done > 0 {
+		parts = append(parts, w.dimStyle().Render(countText(done, "done")))
 	}
 	if n := counts[watchtower.StateFailed]; n > 0 {
 		parts = append(parts, w.stateStyle(watchtower.StateFailed).Render(countText(n, "failed")))
@@ -1123,7 +1075,7 @@ func (w *Watchtower) ruleLine(width int) string {
 
 func (w *Watchtower) emptyBody(width, bodyH int) []string {
 	msg := "Nothing is running right now."
-	sub := "Agents that are running, waiting on you, or finished and not yet read will appear here."
+	sub := "Sessions on this machine and in the cloud will appear here."
 	if !w.loaded {
 		msg = "Reading your agents…"
 		sub = "This screen updates by itself."

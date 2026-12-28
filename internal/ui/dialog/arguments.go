@@ -245,12 +245,6 @@ func (a *Arguments) HandleMsg(msg tea.Msg) Action {
 					action.Args = args
 					action.Instructions = args[CompactInstructionsArg]
 					return action
-				case ActionAcceptTeamInvite:
-					action.Args = args
-					return action
-				case ActionCreateTeamInvite:
-					action.Args = args
-					return action
 				case ActionOpenTeamThread:
 					action.Args = args
 					return action
@@ -437,7 +431,7 @@ func (a *Arguments) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		cur = nil
 	}
 
-	DrawCenterCursor(scr, area, dialog, cur)
+	DrawCenterCursor(scr, area, dialog, cur, s.Background)
 	return cur
 }
 

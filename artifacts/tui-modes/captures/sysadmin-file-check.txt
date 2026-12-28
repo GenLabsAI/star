@@ -1,0 +1,2 @@
+sysadmin mode: mode-proof.txt:
+hello from agent

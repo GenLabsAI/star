@@ -1,0 +1,5 @@
+{
+  "status": 400,
+  "title": "Authorization failed — Star",
+  "text": "Authorization failed\n\nStar was not granted access to GenLabs\n\nSign-in failed\nGenLabs sign-in returned the wrong state: this link is no longer valid. Run `star login` again.\n\nClose this tab and try again from Star."
+}

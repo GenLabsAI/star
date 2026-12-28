@@ -146,6 +146,7 @@ func (d ThreadDetail) Transcript() ThreadTranscript {
 		if text == "" {
 			continue
 		}
+		text = NormalizeAgentText(text)
 		out.Lines = append(out.Lines, TranscriptLine{
 			Role: transcriptRole(payload.Role),
 			Text: text,

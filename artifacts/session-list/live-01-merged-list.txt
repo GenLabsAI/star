@@ -1,0 +1,45 @@
+
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱╱de el ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+  master /workspace/chats/6293575c6cad4e85b4b216a9/.tmp/session-list-proof/project
+
+  ◇ Mock via Mock
+
+  LSPs                           MCPs                           Skills
+
+  None                           None   ╭────────────────────────────────────────────────────────────────────╮
+                                        │ Sessions ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
+                                        │                                                                    │
+                                        │ > Enter session name                                               │
+                                        │                                                                    │
+                                        │ [this device] Migrating the billing schema          1 minute ago  ┃│
+                                        │ [this device] Deploy checklist for Friday           1 minute ago  ┃│
+                                        │ [this device] Websocket timeout in the chat stream  1 minute ago  ││
+                                        │ [this device] Search across sessions                1 minute ago  ││
+                                        │ [this device] Billing invoice rounding              1 minute ago  ││
+                                        │ [this device] Nightly build is red                  1 minute ago  ││
+                                        │ [this device] Config reload crashes the TUI         1 minute ago  ││
+                                        │ [this device] Onboarding copy review                1 minute ago  ││
+                                        │ [this device] Rename the project to Star            1 minute ago  ││
+                                        │ [this device] Add a splash banner                   1 minute ago  ││
+                                        │ [cloud] Pass 5 star clone freq 1                    12 hours ago  ││
+                                        │ [cloud] Pass 5 star clone freq 2                    12 hours ago  ││
+                                        │ [cloud] Pass 5 setup line proof                     12 hours ago  ││
+                                        │ [cloud] Pass 4 cloud path                           12 hours ago  ││
+                                        │                                                                    │
+                                        │ enter open • esc exit • ↑/↓ choose • ctrl+r rename • ctrl+x delete │
+                                        ╰────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+   > Ready for instructions
+ :::
+ :::
+
+ tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more

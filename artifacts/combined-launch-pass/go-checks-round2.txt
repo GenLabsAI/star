@@ -1,0 +1,19 @@
+== round2 build
+build=0
+== round2 vet
+vet=0
+== round2 test ./internal/cloud
+ok  	github.com/charmbracelet/crush/internal/cloud	(cached)
+test_rc=0
+== round2 test ./internal/threads
+ok  	github.com/charmbracelet/crush/internal/threads	(cached)
+test_rc=0
+== round2 test ./internal/ui/dialog
+ok  	github.com/charmbracelet/crush/internal/ui/dialog	(cached)
+test_rc=0
+== round2 test ./internal/ui/model
+ok  	github.com/charmbracelet/crush/internal/ui/model	(cached)
+test_rc=0
+== round2 test ./internal/cmd
+ok  	github.com/charmbracelet/crush/internal/cmd	(cached)
+test_rc=0

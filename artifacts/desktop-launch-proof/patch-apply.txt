@@ -1,0 +1,31 @@
+Paseo base: 6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6 (tag v0.20.2)
+OK 0001-desktop-package-branding.patch
+OK 0002-brand-mark-and-app-icons.patch
+OK 0003-app-ui-strings-and-links.patch
+OK 0004-skip-first-run-setup.patch
+OK 0005-star-is-the-flagship.patch
+OK 0006-cloud-host.patch
+OK 0007-hide-tailscale-claude-theme-and-terminal-profiles.patch
+OK 0008-import-past-star-conversations.patch
+OK 0009-account-area-and-star-help-links.patch
+OK 0010-star-url-scheme.patch
+OK 0011-stard-cli-and-service.patch
+OK 0012-relay-off-by-default.patch
+OK 0013-our-feed-and-package-metadata.patch
+OK 0014-docs-links-stay-upstream.patch
+OK 0015-web-manifest-branding.patch
+OK 0016-cli-help-branding.patch
+OK 0017-empty-state-wording.patch
+OK 0018-scheme-classification.patch
+OK 0019-windows-install-identity.patch
+OK 0020-exact-fork.patch
+OK 0021-star-teams.patch
+OK 0022-unify-thread-list-daemon.patch
+/workspace/chats/19dce75047f6e8634be9a5a7/patches/0023-session-search.patch:741: space before tab in indent.
+  	const args = ["session", "search", query, "--json"];
+warning: 1 line adds whitespace errors.
+OK 0023-session-search.patch
+OK 0024-watchtower-screen.patch
+OK 0025-star-web-genlabs-host.patch
+OK 0026-star-local-run-readonly.patch
+APPLIED=26

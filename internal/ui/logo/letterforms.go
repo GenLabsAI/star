@@ -31,11 +31,14 @@ func renderWord(spacing int, stretchIndex int, letterforms ...letterform) string
 	)
 }
 
+// renderStarWordmark returns the STAR wordmark in the same three-row block
+// letterforms as the Hyperstar word. All three rows are 23 cells wide so the
+// meta row, fields and every letter stay aligned.
 func renderStarWordmark() string {
 	return strings.Join([]string{
-		"╭──╮╶─┬─╴╭──╮ ╭──╮",
-		"╰──╮  │  ├──┤ ├─┬╯",
-		"╰──╯  ╵  ╵  ╵ ╵ ╰╴",
+		"▄▀▀▀▀ ▀▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄",
+		"▀▀▀▀█   █   █▀▀▀█ █▀▀▀▄",
+		"▀▀▀▀▀   ▀   ▀   ▀ ▀   ▀",
 	}, "\n")
 }
 

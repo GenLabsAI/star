@@ -1,0 +1,10 @@
+APP_SPAWNED pid=22248
+CDP_CONNECTED Chrome/152.0.7977.76
+START_URL star://app/open-project
+START_BODY New workspace History Search Schedules Teams Watchtower Add a project Open a folder on your machine Import session Open a Star session you started in a terminal Setup Star Configure the Star provider Star Sponsor Community
+TEAMS_URL star://app/teams
+TEAMS_BODY New workspace History Search Schedules Teams Watchtower No projects yet Add a project to get started Add project Import session Teams Your threads No threads yet. Shared with you No threads yet. Team threads No threads yet. Your teams No teams yet. Manage teams on genlabs.dev/star. Open a team thread Paste a thread id to open a thread that was shared with you. Open thread
+TEAMS_ERROR_COUNT 0
+APP_PROCESS_EXIT code=0 signal=null
+QUIT_MODE window-close
+QUIT_EXITED true

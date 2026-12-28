@@ -11,9 +11,9 @@ import (
 )
 
 // Teams let several accounts share Star threads (GenLabsAI/star#105).
-// These methods are the workspace side of the team dialog and the team
-// commands: read teams, projects and threads, make or accept invite
-// links, and open a team thread in the normal chat view.
+// All team management happens on the website. These methods are the
+// workspace side of the team view: read the account's teams and team
+// threads, and open a team thread in the normal chat view.
 
 func (w *AppWorkspace) teamRecorder() (*threads.Recorder, error) {
 	if w.app == nil || w.app.Threads == nil {
@@ -34,15 +34,6 @@ func (w *AppWorkspace) Teams(ctx context.Context) ([]threads.Team, error) {
 	return recorder.Teams(ctx)
 }
 
-// TeamProjects lists a team's projects.
-func (w *AppWorkspace) TeamProjects(ctx context.Context, teamID string) ([]threads.TeamProject, error) {
-	recorder, err := w.teamRecorder()
-	if err != nil {
-		return nil, err
-	}
-	return recorder.TeamProjects(ctx, teamID)
-}
-
 // TeamThreads lists a team's threads.
 func (w *AppWorkspace) TeamThreads(ctx context.Context, teamID string) ([]threads.Thread, error) {
 	recorder, err := w.teamRecorder()
@@ -50,42 +41,6 @@ func (w *AppWorkspace) TeamThreads(ctx context.Context, teamID string) ([]thread
 		return nil, err
 	}
 	return recorder.TeamThreads(ctx, teamID)
-}
-
-// CreateTeam makes a new team.
-func (w *AppWorkspace) CreateTeam(ctx context.Context, name string) (threads.Team, error) {
-	recorder, err := w.teamRecorder()
-	if err != nil {
-		return threads.Team{}, err
-	}
-	return recorder.CreateTeam(ctx, name)
-}
-
-// TeamMembers lists every account on a team.
-func (w *AppWorkspace) TeamMembers(ctx context.Context, teamID string) ([]threads.TeamMember, error) {
-	recorder, err := w.teamRecorder()
-	if err != nil {
-		return nil, err
-	}
-	return recorder.TeamMembers(ctx, teamID)
-}
-
-// CreateTeamInvite makes an invite link for one email on a team.
-func (w *AppWorkspace) CreateTeamInvite(ctx context.Context, teamID, email, role string) (threads.Invite, error) {
-	recorder, err := w.teamRecorder()
-	if err != nil {
-		return threads.Invite{}, err
-	}
-	return recorder.CreateTeamInvite(ctx, teamID, email, role)
-}
-
-// AcceptTeamInvite joins a team with an invite link or token.
-func (w *AppWorkspace) AcceptTeamInvite(ctx context.Context, tokenOrLink string) (threads.AcceptedInvite, error) {
-	recorder, err := w.teamRecorder()
-	if err != nil {
-		return threads.AcceptedInvite{}, err
-	}
-	return recorder.AcceptTeamInvite(ctx, tokenOrLink)
 }
 
 // OpenTeamThread returns the local session that shows a team thread in

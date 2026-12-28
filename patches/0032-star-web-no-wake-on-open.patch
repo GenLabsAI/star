@@ -1,0 +1,521 @@
+diff --git a/packages/app/src/hosts/genlabs/api.test.ts b/packages/app/src/hosts/genlabs/api.test.ts
+index 086b2c667..056111c4e 100644
+--- a/packages/app/src/hosts/genlabs/api.test.ts
++++ b/packages/app/src/hosts/genlabs/api.test.ts
+@@ -1,6 +1,8 @@
+ import { describe, expect, it } from "vitest";
++import { currentRun, isLocalRunReadOnly, LOCAL_RUN_READ_ONLY_MESSAGE } from "./local-run";
+ import {
+   buildGenLabsSignInUrl,
++  normalizeRun,
+   parseIdleFields,
+   parseSseBlock,
+ } from "./api";
+@@ -87,6 +89,25 @@ describe("GenLabs API helpers", () => {
+     expect(idleFieldsFromLabels({})).toBeNull();
+   });
+ 
++  it("keeps run local and device fields and marks a local run read-only here", () => {
++    const local = normalizeRun({
++      id: "r1",
++      thread_id: "t1",
++      state: "done",
++      local: true,
++      device_id: "other-device",
++    });
++    const cloud = normalizeRun({ id: "r2", state: "running", local: false });
++    expect(local?.local).toBe(true);
++    expect(local?.device_id).toBe("other-device");
++    expect(cloud?.local).toBe(false);
++    expect(isLocalRunReadOnly(local)).toBe(true);
++    expect(isLocalRunReadOnly(cloud)).toBe(false);
++    expect(LOCAL_RUN_READ_ONLY_MESSAGE).toContain("Read-only here");
++    expect(currentRun([local!, cloud!])?.id).toBe("r2");
++    expect(currentRun([local!, cloud!], "r1")?.id).toBe("r1");
++  });
++
+   it("parses SSE blocks with id, event and JSON data", () => {
+     expect(parseSseBlock("id: 4\nevent: state\ndata: {\"live\":true}")).toEqual({
+       id: "4",
+diff --git a/packages/app/src/hosts/genlabs/api.ts b/packages/app/src/hosts/genlabs/api.ts
+index fa1521e54..5965eedb4 100644
+--- a/packages/app/src/hosts/genlabs/api.ts
++++ b/packages/app/src/hosts/genlabs/api.ts
+@@ -43,6 +43,8 @@ export interface GenLabsRun {
+   state?: string;
+   started_at?: string;
+   ended_at?: string;
++  local?: boolean;
++  device_id?: string;
+ }
+ 
+ export interface GenLabsQuestionOption {
+@@ -286,6 +288,8 @@ export function normalizeRun(raw: unknown): GenLabsRun | null {
+     ...(stringOrNull(record.state) ? { state: String(record.state) } : {}),
+     ...(stringOrNull(record.started_at) ? { started_at: String(record.started_at) } : {}),
+     ...(stringOrNull(record.ended_at) ? { ended_at: String(record.ended_at) } : {}),
++    ...(typeof record.local === "boolean" ? { local: record.local } : {}),
++    ...(stringOrNull(record.device_id) ? { device_id: String(record.device_id) } : {}),
+   };
+ }
+ 
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.test.ts b/packages/app/src/hosts/genlabs/daemon-transport.test.ts
+index a48a6c7a1..6a321613f 100644
+--- a/packages/app/src/hosts/genlabs/daemon-transport.test.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.test.ts
+@@ -20,6 +20,7 @@ interface RecordedCall {
+ 
+ interface StandInState {
+   threads: GenLabsThread[];
++  runs: Record<string, unknown>[];
+   running: boolean;
+   pendingQuestion: Record<string, unknown> | null;
+   events: Record<string, unknown>[];
+@@ -71,6 +72,7 @@ async function createStandIn(options: {
+   running?: boolean;
+   pendingQuestion?: Record<string, unknown> | null;
+   threads?: GenLabsThread[];
++  runs?: Record<string, unknown>[];
+ } = {}): Promise<StandIn> {
+   const stopAt = new Date(Date.now() + 19 * 60 * 1000 + 10_000).toISOString();
+   const state: StandInState = {
+@@ -93,6 +95,7 @@ async function createStandIn(options: {
+         updated_at: "2026-12-23T09:00:00.000Z",
+       },
+     ],
++    runs: options.runs ?? [],
+     running: options.running ?? false,
+     pendingQuestion: options.pendingQuestion ?? null,
+     events: [
+@@ -239,9 +242,12 @@ async function createStandIn(options: {
+       res.end(
+         JSON.stringify({
+           thread,
+-          runs: state.running
+-            ? [{ id: state.runnerId, thread_id: threadId, state: "running" }]
+-            : [],
++          runs:
++            state.runs.length > 0
++              ? state.runs
++              : state.running
++                ? [{ id: state.runnerId, thread_id: threadId, state: "running" }]
++                : [],
+           events: state.events,
+           last_sequence: state.events.length,
+           pending_question: state.pendingQuestion,
+@@ -421,7 +427,7 @@ describe("GenLabs daemon transport", () => {
+     expect(listCall?.cookie).toBe("sessionid=sess-abc");
+   });
+ 
+-  it("wakes on thread open, loads history, and builds a Paseo timeline", async () => {
++  it("opens a thread without waking or prompting, loads history, and builds a Paseo timeline", async () => {
+     const stand = await createStandIn();
+     const harness = await createHarness(stand);
+     const timeline = await harness.client.fetchAgentTimeline("thread-1", {
+@@ -430,7 +436,8 @@ describe("GenLabs daemon transport", () => {
+       projection: "projected",
+       wholeTurns: true,
+     });
+-    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(1);
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(0);
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/prompt"))).toHaveLength(0);
+     expect(stand.state.calls.some((call) => call.path.startsWith("/deca/v1/threads/thread-1?"))).toBe(
+       true,
+     );
+@@ -446,15 +453,18 @@ describe("GenLabs daemon transport", () => {
+         messageId: "m-assistant-1",
+       },
+     ]);
+-    // Opening the same thread again in the same page does not wake it twice.
++    // Opening the same thread again in the same page still never wakes it.
+     await harness.client.fetchAgentTimeline("thread-1", { direction: "tail" });
+-    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(1);
++    await harness.client.fetchAgent("thread-1");
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(0);
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/prompt"))).toHaveLength(0);
+   });
+ 
+-  it("shows idle state and stop time from the wake idle fields", async () => {
++  it("shows idle state and stop time from the state route without waking", async () => {
+     const stand = await createStandIn();
+     const harness = await createHarness(stand);
+     const opened = await harness.client.fetchAgent("thread-1");
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(0);
+     const labels = opened?.agent.labels ?? {};
+     expect(labels["star.genlabs.idle"]).toBe("true");
+     expect(labels["star.genlabs.stops_at"]).toBe(stand.state.stopAt);
+@@ -512,15 +522,15 @@ describe("GenLabs daemon transport", () => {
+     await observation.release();
+   });
+ 
+-  it("wakes before a prompt and streams the reply", async () => {
++  it("wakes only when a prompt is sent and streams the reply", async () => {
+     const stand = await createStandIn();
+     const harness = await createHarness(stand);
+     await harness.client.fetchAgentTimeline("thread-1", { direction: "tail" });
+-    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(1);
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(0);
+ 
+     const receipt = await harness.client.sendAgentMessage("thread-1", "Fix the login test");
+     expect(receipt.messageId).toBeTruthy();
+-    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(2);
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(1);
+     const promptCall = stand.state.calls.find((call) => call.path.endsWith("/prompt"));
+     expect(promptCall?.body).toEqual({ prompt: "Fix the login test" });
+ 
+@@ -543,7 +553,7 @@ describe("GenLabs daemon transport", () => {
+     await harness.client.sendAgentMessage("thread-1", "First prompt");
+     await harness.client.sendAgentMessage("thread-1", "Second prompt");
+     const wakes = stand.state.calls.filter((call) => call.path.endsWith("/wake"));
+-    expect(wakes).toHaveLength(3);
++    expect(wakes).toHaveLength(2);
+     expect(stand.state.calls.filter((call) => call.path.endsWith("/prompt"))).toHaveLength(2);
+     const agent = await harness.client.fetchAgent("thread-1");
+     expect(agent?.agent.status).toBe("running");
+@@ -552,6 +562,35 @@ describe("GenLabs daemon transport", () => {
+     expect(stand.state.runnerId).toBe("run-1");
+   });
+ 
++  it("marks a local-started thread read-only here and refuses a prompt without waking", async () => {
++    const stand = await createStandIn({
++      runs: [
++        {
++          id: "run-local",
++          thread_id: "thread-1",
++          state: "done",
++          local: true,
++          device_id: "other-device",
++          started_at: "2026-12-26T01:00:00.000Z",
++        },
++      ],
++    });
++    const harness = await createHarness(stand);
++    const timeline = await harness.client.fetchAgentTimeline("thread-1", { direction: "tail" });
++    expect(timeline.entries.length).toBeGreaterThan(0);
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(0);
++
++    const opened = await harness.client.fetchAgent("thread-1");
++    expect(opened?.agent.labels["star.genlabs.local_readonly"]).toBe("true");
++    expect(opened?.agent.pendingPermissions).toEqual([]);
++
++    await expect(harness.client.sendAgentMessage("thread-1", "Hello from the browser")).rejects.toThrow(
++      /Read-only here/,
++    );
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/prompt"))).toHaveLength(0);
++    expect(stand.state.calls.filter((call) => call.path.endsWith("/wake"))).toHaveLength(0);
++  });
++
+   it("shows a pending question and answers it through the answer route", async () => {
+     const stand = await createStandIn({
+       pendingQuestion: {
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.ts b/packages/app/src/hosts/genlabs/daemon-transport.ts
+index fcd6ee258..89b702211 100644
+--- a/packages/app/src/hosts/genlabs/daemon-transport.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
+@@ -35,6 +35,12 @@ import {
+   idleFieldsFromLabels,
+   idleLabels,
+ } from "./idle";
++import {
++  GENLABS_LOCAL_READ_ONLY_LABEL,
++  LOCAL_RUN_READ_ONLY_MESSAGE,
++  currentRun,
++  isLocalRunReadOnly,
++} from "./local-run";
+ import {
+   GENLABS_AGENT_PROVIDER,
+   acpChunk,
+@@ -423,7 +429,8 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     const thread = this.threadFor(threadId);
+     const idle = this.idles.get(threadId) ?? defaultIdle();
+     const status = this.agentStatus(threadId);
+-    const pending = this.permissionFor(threadId);
++    const localReadOnly = this.localRunReadOnly(threadId);
++    const pending = localReadOnly ? null : this.permissionFor(threadId);
+     const run = this.runs.get(threadId);
+     const createdAt = thread.created_at ?? thread.updated_at ?? new Date().toISOString();
+     const updatedAt = thread.updated_at ?? thread.last_event_at ?? createdAt;
+@@ -433,6 +440,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+       ...idleLabels(idle),
+       [GENLABS_THREAD_LABEL]: threadId,
+       ...(thread.role ? { [GENLABS_ROLE_LABEL]: thread.role } : {}),
++      ...(localReadOnly ? { [GENLABS_LOCAL_READ_ONLY_LABEL]: "true" } : {}),
+     };
+     return {
+       id: threadId,
+@@ -617,16 +625,26 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     this.errors.delete(threadId);
+   }
+ 
+-  /** Wake when a thread is opened. One wake per open; prompt always wakes. */
+-  private wakeOnOpen(threadId: string): Promise<void> {
++  private localRunReadOnly(threadId: string): boolean {
++    return isLocalRunReadOnly(this.runs.get(threadId));
++  }
++
++  /**
++   * Open a thread with read-only reads only. A page open never wakes the
++   * cloud runner and never starts a run or a machine; only a prompt wakes.
++   */
++  private openThread(threadId: string): Promise<void> {
+     if (this.closed) return Promise.resolve();
+     if (this.openedThreads.has(threadId)) return Promise.resolve();
+     const existing = this.openingThreads.get(threadId);
+     if (existing) return existing;
+     const promise = (async () => {
+       try {
+-        const wake = await wakeGenLabsThread(this.config, threadId);
+-        this.applyWake(threadId, wake);
++        if (!this.loadedSnapshots.has(threadId)) {
++          await this.loadThreadSnapshot(threadId);
++        }
++        const state = await getGenLabsThreadState(this.config, threadId);
++        this.handleStateFrame(threadId, asRecord(state));
+         this.openedThreads.add(threadId);
+         this.broadcastAgent(threadId);
+         this.broadcastWorkspace(threadId);
+@@ -662,8 +680,8 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     const timeline = this.timelineFor(threadId);
+     populateTimelineFromSnapshot(timeline, snapshot);
+     this.loadedSnapshots.add(threadId);
+-    const latestRun = snapshot.runs[snapshot.runs.length - 1];
+-    if (latestRun) this.runs.set(threadId, latestRun);
++    const activeRun = currentRun(snapshot.runs, snapshot.run_id);
++    if (activeRun) this.runs.set(threadId, activeRun);
+     if (snapshot.pending_question) {
+       this.questions.set(threadId, snapshot.pending_question);
+     } else if (snapshot.last_question && !this.questions.get(threadId)) {
+@@ -769,6 +787,10 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     if (Object.keys(run).length > 0) {
+       const runId = asString(run.id);
+       if (runId) {
++        const existingRun = this.runs.get(threadId);
++        const sameRun = existingRun?.id === runId ? existingRun : undefined;
++        const local = typeof run.local === "boolean" ? run.local : sameRun?.local;
++        const deviceId = asString(run.device_id) ?? sameRun?.device_id;
+         this.runs.set(threadId, {
+           id: runId,
+           ...(asString(run.thread_id) ? { thread_id: asString(run.thread_id) ?? undefined } : {}),
+@@ -777,6 +799,8 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+           ...(asString(run.state) ? { state: asString(run.state) ?? undefined } : {}),
+           ...(asString(run.started_at) ? { started_at: asString(run.started_at) ?? undefined } : {}),
+           ...(asString(run.ended_at) ? { ended_at: asString(run.ended_at) ?? undefined } : {}),
++          ...(typeof local === "boolean" ? { local } : {}),
++          ...(deviceId ? { device_id: deviceId } : {}),
+         });
+       }
+     }
+@@ -1358,11 +1382,8 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+   private async handleFetchAgent(requestId: string, message: JsonRecord): Promise<void> {
+     const agentId = asString(message.agentId) ?? "";
+     try {
+-      await this.wakeOnOpen(agentId);
+-      if (!this.loadedSnapshots.has(agentId)) {
+-        await this.loadThreadSnapshot(agentId);
+-        this.ensureStream(agentId);
+-      }
++      await this.openThread(agentId);
++      this.ensureStream(agentId);
+     } catch (error) {
+       const text = error instanceof Error ? error.message : "Could not open the thread.";
+       this.emitMessage({
+@@ -1444,10 +1465,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+   private async handleFetchAgentTimeline(requestId: string, message: JsonRecord): Promise<void> {
+     const agentId = asString(message.agentId) ?? "";
+     try {
+-      await this.wakeOnOpen(agentId);
+-      if (!this.loadedSnapshots.has(agentId)) {
+-        await this.loadThreadSnapshot(agentId);
+-      }
++      await this.openThread(agentId);
+       this.ensureStream(agentId);
+     } catch (error) {
+       const text = error instanceof Error ? error.message : "Could not open the thread.";
+@@ -1505,13 +1523,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+       },
+     });
+     for (const agentId of agentIds) {
+-      void this.wakeOnOpen(agentId)
+-        .then(() => {
+-          if (!this.loadedSnapshots.has(agentId)) {
+-            return this.loadThreadSnapshot(agentId);
+-          }
+-          return undefined;
+-        })
++      void this.openThread(agentId)
+         .then(() => {
+           if (!this.closed) this.ensureStream(agentId);
+         })
+@@ -1525,6 +1537,13 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     const agentId = asString(message.agentId) ?? "";
+     const text = asString(message.text) ?? "";
+     const messageId = asString(message.messageId) ?? undefined;
++    if (this.localRunReadOnly(agentId)) {
++      this.emitMessage({
++        type: "send_agent_message_response",
++        payload: { requestId, agentId, accepted: false, error: LOCAL_RUN_READ_ONLY_MESSAGE },
++      });
++      return;
++    }
+     try {
+       await this.wakeForPrompt(agentId);
+       await promptGenLabsThread(this.config, agentId, text);
+@@ -1567,6 +1586,18 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+ 
+   private async handleCancel(requestId: string, message: JsonRecord): Promise<void> {
+     const agentId = asString(message.agentId) ?? "";
++    if (this.localRunReadOnly(agentId)) {
++      this.emitMessage({
++        type: "cancel_agent_response",
++        payload: {
++          requestId: asString(message.requestId) ?? requestId,
++          agentId,
++          agent: this.agentDescriptor(agentId),
++          error: LOCAL_RUN_READ_ONLY_MESSAGE,
++        },
++      });
++      return;
++    }
+     let errorText: string | null = null;
+     try {
+       await cancelGenLabsThread(this.config, agentId);
+@@ -1596,6 +1627,10 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+ 
+   private async handlePermissionResponse(message: JsonRecord): Promise<void> {
+     const agentId = asString(message.agentId) ?? "";
++    if (this.localRunReadOnly(agentId)) {
++      this.broadcastAgent(agentId);
++      return;
++    }
+     const requestId = asString(message.requestId) ?? "";
+     const response = asRecord(message.response);
+     const behavior = response.behavior === "deny" ? "deny" : "allow";
+diff --git a/packages/app/src/hosts/genlabs/local-run.ts b/packages/app/src/hosts/genlabs/local-run.ts
+new file mode 100644
+index 000000000..3fdbe31ff
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/local-run.ts
+@@ -0,0 +1,34 @@
++import type { GenLabsRun } from "./api";
++
++export const GENLABS_LOCAL_READ_ONLY_LABEL = "star.genlabs.local_readonly";
++
++export const LOCAL_RUN_READ_ONLY_MESSAGE =
++  "Read-only here. This run is local and was started on another device. Only the device that started it can prompt, answer, or stop it.";
++
++// A browser page is never the machine that started a local run, so a run
++// marked local is read-only here.
++export function isLocalRunReadOnly(run: Pick<GenLabsRun, "local"> | null | undefined): boolean {
++  return run?.local === true;
++}
++
++// The run a thread shows is its active run, or the most recent one.
++export function currentRun(
++  runs: readonly GenLabsRun[],
++  runId?: string | null,
++): GenLabsRun | null {
++  if (runs.length === 0) return null;
++  if (runId) {
++    const active = runs.find((run) => run.id === runId);
++    if (active) return active;
++  }
++  let latest = runs[runs.length - 1]!;
++  let latestTime = Date.parse(latest.started_at ?? "") || 0;
++  for (const run of runs) {
++    const started = Date.parse(run.started_at ?? "") || 0;
++    if (started >= latestTime) {
++      latest = run;
++      latestTime = started;
++    }
++  }
++  return latest ?? null;
++}
+diff --git a/packages/app/src/panels/agent-panel.tsx b/packages/app/src/panels/agent-panel.tsx
+index 8ca59b191..40a85d2f7 100644
+--- a/packages/app/src/panels/agent-panel.tsx
++++ b/packages/app/src/panels/agent-panel.tsx
+@@ -79,6 +79,10 @@ import { usePaneContext, usePaneFocus } from "@/panels/pane-context";
+ import type { PaneHost } from "@/panels/panel-manifest";
+ import { useAgentFactsLine } from "@/panels/agent-facts-line";
+ import { PaneSubtitle } from "@/panels/pane-subtitle";
++import {
++  GENLABS_LOCAL_READ_ONLY_LABEL,
++  LOCAL_RUN_READ_ONLY_MESSAGE,
++} from "@/hosts/genlabs/local-run";
+ import { definePanel } from "@/panels/panel-registry";
+ import { RenderProfile } from "@/utils/render-profiler";
+ import { buildDraftPanelDescriptor } from "@/panels/draft-panel-descriptor";
+@@ -1303,6 +1307,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
+   const agentLabels = useSessionStore(
+     (state) => resolveChatAgentFromSession(state, serverId, agentId)?.labels ?? EMPTY_AGENT_LABELS
+   );
++  const isLocalRunReadOnly = agentLabels[GENLABS_LOCAL_READ_ONLY_LABEL] === "true";
+   const parentCallout = parentAgentId ? (
+     <ParentAgentCallout serverId={serverId} parentAgentId={parentAgentId} />
+   ) : null;
+@@ -1371,6 +1376,7 @@ const ChatAgentReadyContent = memo(function ChatAgentReadyContent({
+           isInitialHistoryLoading={isInitialHistoryLoading}
+           revealInitialHistory={hasCachedHistory || showHistorySyncError}
+           reservesTrack={showsTrack}
++          readOnly={isLocalRunReadOnly}
+           onInitialHistoryVisibilityChange={handleInitialHistoryVisibilityChange}
+           toast={toastApi}
+           onOpenWorkspaceFile={onOpenWorkspaceFile}
+@@ -1608,6 +1614,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
+   isInitialHistoryLoading,
+   revealInitialHistory,
+   reservesTrack,
++  readOnly,
+   onInitialHistoryVisibilityChange,
+   toast,
+   onOpenWorkspaceFile,
+@@ -1623,6 +1630,8 @@ const AgentStreamSection = memo(function AgentStreamSection({
+   revealInitialHistory: boolean;
+   /** Whether the composer's track bar sits over the bottom of the stream. */
+   reservesTrack: boolean;
++  /** A local-started run on another device is read-only here. */
++  readOnly?: boolean;
+   onInitialHistoryVisibilityChange?: (visible: boolean) => void;
+   toast: ReturnType<typeof useToastHost>["api"];
+   onOpenWorkspaceFile?: (request: WorkspaceFileOpenRequest) => void;
+@@ -1722,6 +1731,7 @@ const AgentStreamSection = memo(function AgentStreamSection({
+       pendingMessageSubmissions={pendingMessageSubmissions}
+       turnPresentation={turnPresentation}
+       onOpenWorkspaceFile={onOpenWorkspaceFile}
++      readOnly={readOnly}
+     />
+   );
+ });
+@@ -1802,6 +1812,13 @@ const AgentComposerSection = memo(function AgentComposerSection({
+   if (!agentId) {
+     return null;
+   }
++  if (labels[GENLABS_LOCAL_READ_ONLY_LABEL] === "true") {
++    return (
++      <View style={styles.localReadOnlyNotice} testID="genlabs-local-read-only">
++        <Text style={styles.localReadOnlyText}>{LOCAL_RUN_READ_ONLY_MESSAGE}</Text>
++      </View>
++    );
++  }
+   if (archivedAt) {
+     return (
+       <ArchivedAgentCallout
+@@ -2279,4 +2296,18 @@ const styles = StyleSheet.create((theme) => ({
+     color: theme.colors.foregroundMuted,
+     textAlign: "center",
+   },
++  localReadOnlyNotice: {
++    marginHorizontal: theme.spacing[4],
++    marginBottom: theme.spacing[3],
++    paddingVertical: theme.spacing[3],
++    paddingHorizontal: theme.spacing[4],
++    borderRadius: theme.borderRadius["2xl"],
++    borderWidth: theme.borderWidth[1],
++    borderColor: theme.colors.border,
++    backgroundColor: theme.colors.surface1,
++  },
++  localReadOnlyText: {
++    color: theme.colors.foregroundMuted,
++    fontSize: theme.fontSize.sm,
++  },
+ }));

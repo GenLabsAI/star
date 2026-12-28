@@ -1,0 +1,6 @@
+Live signed-in run, 2026-12-26, help@genlabs.dev
+binary: /tmp/star-bin/star-105 (branch fix/issue-105-teams-web-only)
+team: Star Live Test 105 (dafee2f1-f982-4cca-9e78-a2d8588ab0d8)
+row opened: 14
+thread: ec852140-9120-4abe-a59f-e978c52a21c4 (Team live test thread, cloud, role member)
+team list at run: 31 threads, newest first

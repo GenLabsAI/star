@@ -1,0 +1,36 @@
+
+   Hello from the stub.                                                                 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                        ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+   ◇ deca-2.6-mini via deca in 0s • 10:32 ───────────────────────────────────────────    devel ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+                                                                                        ▄▀▀▀▀ ▀▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄ ╱╱╱╱╱
+   Local: This run is local and was started on another device. You can read it here, b  ▀▀▀▀█   █   █▀▀▀█ █▀▀▀▄ ╱╱╱╱╱
+                                                                                        ▀▀▀▀▀   ▀   ▀   ▀ ▀   ▀ ╱╱╱╱╱
+   Cloud: Cloud live stream stopped: The API has no such cloud thread or run (HTTP 404  ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+                                                                                        Local on another machine
+
+                                                                                        master
+                                                                                        /tmp/tui-followup/ro-
+                                                                                        project2/ws
+
+                                                                                        ◇ Mock via Mock
+                                                                                          0% (0) $0.00
+
+                                                                                        Modified Files ──────────────
+
+                                                                                        None
+
+                                                                                        LSPs ────────────────────────
+
+                                                                                        None
+
+                                                                                        MCPs ────────────────────────
+
+                                                                                        None
+
+   > Ready...                                                                           Skills ──────────────────────
+ :::
+ :::                                                                                    ● crush-config
+                                                                                        ● crush-hooks
+  CLOUD   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models …      ● jq
+

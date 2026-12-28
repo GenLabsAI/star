@@ -49,22 +49,24 @@ func TestSelectMode(t *testing.T) {
 		noSwitch, coder, planner = "", config.AgentCoder, config.AgentPlan
 	)
 	for _, tc := range []struct {
-		name      string
-		fromMode  uiInputMode
-		fromPerm  permission.Mode
-		target    dialog.Mode
-		wantMode  uiInputMode
-		wantPerm  permission.Mode
-		wantAgent string
-		banner    util.InfoType
+		name        string
+		fromMode    uiInputMode
+		fromPerm    permission.Mode
+		target      dialog.Mode
+		wantMode    uiInputMode
+		wantPerm    permission.Mode
+		wantSession permission.Mode
+		wantYeehaw  bool
+		wantAgent   string
+		banner      util.InfoType
 	}{
-		{"code to sysadmin", code, plain, dialog.ModeSysadmin, code, sysadmin, noSwitch, util.InfoTypeSysadmin},
-		{"code to yeehaw", code, plain, dialog.ModeYeehaw, code, yeehaw, noSwitch, util.InfoTypeInfo},
-		{"picking sysadmin again turns it off", code, sysadmin, dialog.ModeSysadmin, code, plain, noSwitch, util.InfoTypeCode},
-		{"sysadmin to plan keeps the permission mode", code, sysadmin, dialog.ModePlan, plan, sysadmin, planner, util.InfoTypePlan},
-		{"yeehaw to sysadmin", code, yeehaw, dialog.ModeSysadmin, code, sysadmin, noSwitch, util.InfoTypeSysadmin},
-		{"plan to yeehaw", plan, plain, dialog.ModeYeehaw, code, yeehaw, coder, util.InfoTypeInfo},
-		{"picking plan again returns to code", plan, sysadmin, dialog.ModePlan, code, sysadmin, coder, util.InfoTypeSysadmin},
+		{"code to sysadmin", code, plain, dialog.ModeSysadmin, code, sysadmin, sysadmin, false, noSwitch, util.InfoTypeSysadmin},
+		{"code to yeehaw", code, plain, dialog.ModeYeehaw, code, plain, yeehaw, true, noSwitch, util.InfoTypeInfo},
+		{"picking sysadmin again turns it off", code, sysadmin, dialog.ModeSysadmin, code, plain, plain, false, noSwitch, util.InfoTypeCode},
+		{"sysadmin to plan keeps the permission mode", code, sysadmin, dialog.ModePlan, plan, sysadmin, sysadmin, false, planner, util.InfoTypePlan},
+		{"yeehaw to sysadmin", code, yeehaw, dialog.ModeSysadmin, code, sysadmin, sysadmin, false, noSwitch, util.InfoTypeSysadmin},
+		{"plan to yeehaw", plan, plain, dialog.ModeYeehaw, code, plain, yeehaw, true, coder, util.InfoTypeInfo},
+		{"picking plan again returns to code", plan, sysadmin, dialog.ModePlan, code, sysadmin, sysadmin, false, coder, util.InfoTypeSysadmin},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -72,20 +74,43 @@ func TestSelectMode(t *testing.T) {
 			u.mode = tc.fromMode
 			u.setPermissionMode(tc.fromPerm)
 
-			banner := u.selectMode(tc.target)
-			require.NotNil(t, banner)
-			if tc.wantAgent != noSwitch {
-				cmds := applyModeSwitchMsg(u, banner)
-				banner = cmds[len(cmds)-1]
-			}
+			info := runSelectMode(t, u, u.selectMode(tc.target))
 			require.Equal(t, tc.wantMode, u.mode)
 			require.Equal(t, tc.wantPerm, ws.permMode)
+			require.Equal(t, tc.wantSession, ws.PermissionSessionMode("sess-1"))
+			require.Equal(t, tc.wantYeehaw, u.yeehawActive)
 			require.Equal(t, tc.wantAgent, ws.setMainCalledWith)
-			info, ok := banner().(util.InfoMsg)
-			require.True(t, ok, "a mode switch announces itself")
 			require.Equal(t, tc.banner, info.Type)
 		})
 	}
+}
+
+// runSelectMode executes the command tree returned by selectMode and returns
+// the InfoMsg banner it announces.
+func runSelectMode(t *testing.T, u *UI, cmd tea.Cmd) util.InfoMsg {
+	t.Helper()
+	var got util.InfoMsg
+	var walk func(tea.Cmd)
+	walk = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		switch msg := c().(type) {
+		case tea.BatchMsg:
+			for _, sub := range msg {
+				walk(sub)
+			}
+		case modeSwitchedMsg:
+			u.modeSwitching = false
+			for _, out := range u.applyModeSwitch(msg) {
+				walk(out)
+			}
+		case util.InfoMsg:
+			got = msg
+		}
+	}
+	walk(cmd)
+	return got
 }
 
 func TestSelectModeTurnsTheActiveModeOff(t *testing.T) {
@@ -184,12 +209,44 @@ func TestModeMenuOpensWithTheKey(t *testing.T) {
 func TestModeMenuClickToPick(t *testing.T) {
 	t.Parallel()
 	u, ws := newModeMenuTestUI(t)
+	u.focus = uiFocusEditor
 	u.Update(tea.KeyPressMsg{Code: 'm', Mod: tea.ModAlt})
 	x, y := screenPos(t, u.View(), "YEEHAW MODE")
 	u.Update(tea.MouseClickMsg(tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}))
 
 	require.False(t, u.dialog.ContainsDialog(dialog.ModeMenuID))
 	require.Equal(t, permission.ModeYeehaw, ws.permMode)
+	require.False(t, u.yeehawActive, "with no session yet the horse waits for the first prompt")
+	require.Equal(t, uiFocusEditor, u.focus, "the editor stays usable to type the first prompt")
+}
+
+// Choosing Plan and Yeehaw from the commands palette must change the mode and
+// close the palette, just like sysadmin does.
+func TestCommandPaletteModeActions(t *testing.T) {
+	t.Parallel()
+
+	u, ws := newModeMenuTestUI(t)
+	ws.cfg.Options = &config.Options{TUI: &config.TUIOptions{}}
+	cmdDialog, err := dialog.NewCommands(u.com, "", false, false, false, false, nil, nil)
+	require.NoError(t, err)
+	u.dialog.OpenDialog(cmdDialog)
+	runSelectMode(t, u, u.handleDialogAction(dialog.ActionSetModePlan{}))
+	require.False(t, u.dialog.ContainsDialog(dialog.CommandsID), "picking plan closes the palette")
+	require.Equal(t, uiInputModePlan, u.mode)
+	require.Equal(t, config.AgentPlan, ws.setMainCalledWith)
+
+	y, yws := newModeMenuTestUI(t)
+	y.focus = uiFocusEditor
+	yws.cfg.Options = &config.Options{TUI: &config.TUIOptions{}}
+	yDialog, err := dialog.NewCommands(y.com, "", false, false, false, false, nil, nil)
+	require.NoError(t, err)
+	y.dialog.OpenDialog(yDialog)
+	y.handleDialogAction(dialog.ActionSetModeYeehaw{})
+	require.False(t, y.dialog.ContainsDialog(dialog.CommandsID), "picking yeehaw closes the palette")
+	require.False(t, y.yeehawActive, "with no session yet the horse waits for the first prompt")
+	require.Equal(t, permission.ModeYeehaw, yws.permMode,
+		"with no session yet, the first session inherits workspace yeehaw")
+	require.Equal(t, uiFocusEditor, y.focus)
 }
 
 // The menu's key toggles it, and the mode keys keep working while it is

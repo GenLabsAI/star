@@ -22,9 +22,9 @@ pub type Rgb = (u8, u8, u8);
 /// `renderStarWordmark` in `internal/ui/logo`, so the splash and the in-app
 /// logo stay the same mark.
 pub const WORDMARK: [&str; 3] = [
-    "╭──╮╶─┬─╴╭──╮ ╭──╮",
-    "╰──╮  │  ├──┤ ├─┬╯",
-    "╰──╯  ╵  ╵  ╵ ╵ ╰╴",
+    "▄▀▀▀▀ ▀▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄",
+    "▀▀▀▀█   █   █▀▀▀█ █▀▀▀▄",
+    "▀▀▀▀▀   ▀   ▀   ▀ ▀   ▀",
 ];
 
 const MARK: char = '✦';
@@ -181,9 +181,11 @@ impl Splash {
         // Sweep position in wordmark-local columns. Runs from just off the left
         // edge to just past the right edge, eased so it accelerates in and
         // decelerates out instead of sliding at a constant, mechanical rate.
+        // The 23-cell mark has its centre on a cell, so travel across `w - 1`
+        // cells lands the midpoint on that centre cell.
         let p = (t / IGNITE_MS).clamp(0.0, 1.0);
         let eased = p * p * (3.0 - 2.0 * p);
-        let sweep = -9.0 + eased * (w as f64 + 18.0);
+        let sweep = -9.0 + eased * ((w.saturating_sub(1)) as f64 + 18.0);
         // Fade the light itself in and out so it never pops into or out of
         // existence at the edges of the banner.
         let env = (std::f64::consts::PI * p).sin().powf(0.7);
@@ -793,9 +795,9 @@ mod tests {
     fn wordmark_matches_the_app_logo() {
         // The splash and `internal/ui/logo.renderStarWordmark` must stay in step;
         // if one changes, both should.
-        assert_eq!(WORDMARK[0], "╭──╮╶─┬─╴╭──╮ ╭──╮");
-        assert_eq!(WORDMARK[1], "╰──╮  │  ├──┤ ├─┬╯");
-        assert_eq!(WORDMARK[2], "╰──╯  ╵  ╵  ╵ ╵ ╰╴");
-        assert_eq!(wordmark_width(), 18);
+        assert_eq!(WORDMARK[0], "▄▀▀▀▀ ▀▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄");
+        assert_eq!(WORDMARK[1], "▀▀▀▀█   █   █▀▀▀█ █▀▀▀▄");
+        assert_eq!(WORDMARK[2], "▀▀▀▀▀   ▀   ▀   ▀ ▀   ▀");
+        assert_eq!(wordmark_width(), 23);
     }
 }

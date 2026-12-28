@@ -1,5 +1,5 @@
 diff --git a/packages/app/src/desktop/updates/desktop-updates.test.ts b/packages/app/src/desktop/updates/desktop-updates.test.ts
-index c8db260..5eaa386 100644
+index c8db260c6..5eaa38640 100644
 --- a/packages/app/src/desktop/updates/desktop-updates.test.ts
 +++ b/packages/app/src/desktop/updates/desktop-updates.test.ts
 @@ -115,7 +115,7 @@ describe("desktop-updates helpers", () => {
@@ -12,7 +12,7 @@ index c8db260..5eaa386 100644
      expect(buildMacAppleSiliconDownloadUrl(null)).toBeNull();
    });
 diff --git a/packages/app/src/desktop/updates/desktop-updates.ts b/packages/app/src/desktop/updates/desktop-updates.ts
-index 526cda7..6f62ec1 100644
+index 526cda764..6f62ec177 100644
 --- a/packages/app/src/desktop/updates/desktop-updates.ts
 +++ b/packages/app/src/desktop/updates/desktop-updates.ts
 @@ -49,7 +49,7 @@ export interface LocalDaemonVersionResult {
@@ -34,7 +34,7 @@ index 526cda7..6f62ec1 100644
  
  export function buildDaemonUpdateDiagnostics(result: LocalDaemonUpdateResult): string {
 diff --git a/packages/desktop/electron-builder.yml b/packages/desktop/electron-builder.yml
-index 472361d..27cbd51 100644
+index 472361d9b..27cbd519d 100644
 --- a/packages/desktop/electron-builder.yml
 +++ b/packages/desktop/electron-builder.yml
 @@ -5,7 +5,7 @@ executableName: Star Desktop
@@ -67,7 +67,7 @@ index 472361d..27cbd51 100644
    extraResources:
      - from: bin/stard
 diff --git a/packages/desktop/package.json b/packages/desktop/package.json
-index e82a7e6..2e994cd 100644
+index e82a7e654..2e994cda8 100644
 --- a/packages/desktop/package.json
 +++ b/packages/desktop/package.json
 @@ -3,11 +3,11 @@
@@ -85,3 +85,22 @@ index e82a7e6..2e994cd 100644
    },
    "repository": {
      "type": "git",
+diff --git a/packages/desktop/src/daemon/desktop-packaging.test.ts b/packages/desktop/src/daemon/desktop-packaging.test.ts
+index 264dbee06..88437c851 100644
+--- a/packages/desktop/src/daemon/desktop-packaging.test.ts
++++ b/packages/desktop/src/daemon/desktop-packaging.test.ts
+@@ -149,11 +149,11 @@ describe("desktop packaging", () => {
+     expect(runtimeTrace).toContain('"packages/server/dist/server/skills/**"');
+   });
+ 
+-  it("registers Paseo agent links with the operating system", () => {
++  it("registers Star Desktop agent links with the operating system", () => {
+     const config = readFileSync(join(packageRoot, "electron-builder.yml"), "utf8");
+ 
+-    expect(config).toContain("name: Paseo agent link");
+-    expect(config).toContain("- paseo");
++    expect(config).toContain("name: Star Desktop agent link");
++    expect(config).toContain("- star");
+   });
+ 
+   // electron-builder packs production dependencies declared in package.json into

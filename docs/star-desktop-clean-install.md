@@ -59,40 +59,44 @@ Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Paseo" -Recurse 
 Remove-Item $old -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\sh.paseo.desktop" -Recurse -Force -ErrorAction SilentlyContinue
 
-# 4. Install the latest star (launcher + core) and let it install the desktop app.
-$star = Join-Path $env:USERPROFILE "bin"
-New-Item -ItemType Directory -Force -Path $star | Out-Null
-$tag = (Invoke-RestMethod "https://api.github.com/repos/GenLabsAI/star/releases/latest").tag_name
-Invoke-WebRequest "https://github.com/GenLabsAI/star/releases/download/$tag/star-windows-amd64.zip" -OutFile "$star\star.zip"
-Expand-Archive "$star\star.zip" -DestinationPath $star -Force
-Remove-Item "$star\star.zip"
-if (($env:Path -split ';') -notcontains $star) { $env:Path += ";$star" }
-star
+# 4. Install the latest star (launcher + core) into %USERPROFILE%\bin and
+#    add that folder to the user PATH.
+Invoke-WebRequest "https://raw.githubusercontent.com/GenLabsAI/star/main/star-install.ps1" -OutFile "$env:TEMP\star-install.ps1"
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\star-install.ps1"
 ```
 
+Open a **new** terminal so it picks up the PATH entry, then run `star`.
+
 `star` removes the old app on its own too, and writes a `Star Desktop.lnk`
-entry. It will say one line telling you what it did, or why it could not:
+entry. It will say one line telling you what it did, or why it could not. If
+the background install fails, finish it by hand in one step:
+
+```powershell
+star desktop --install
+```
+
+It installs or updates Star Desktop from the latest release and prints one
+line with the result. Read `%USERPROFILE%\bin\desktop.log` for the details.
+If the release has no Star Desktop installer yet, the command says:
 
 ```text
   Star Desktop setup failed: the latest Star release has no Star Desktop installer yet, so Star Desktop cannot be installed
 ```
 
-Read `%USERPROFILE%\bin\desktop.log` for the same details.
+## Windows installer status
 
-## No Windows installer is published yet
+## Windows installer status
 
-There is no signed Windows installer for Star Desktop yet. The releases publish
-`star-windows-amd64.zip`, which holds `star.exe` and `star-core.exe` only. So
-`star` currently cannot fetch Star Desktop; it can only install an installer
-you already have.
+Releases up to `v0.1.253` publish `star-windows-amd64.zip`, which holds
+`star.exe` and `star-core.exe` only. The release workflow now builds the
+patched Electron app on Windows and uploads `Star-Desktop-Setup-<version>-x64.exe`
+and `latest.yml`, so both the launcher and the app's own updater can install an
+update. That asset first appears in the release after this workflow change.
+The build is unsigned by decision, so Windows SmartScreen can warn on first run.
 
-What is missing before a normal download exists:
-
-1. A release job that builds the patched Electron app on Windows and uploads
-   `Star-Desktop-Setup-<version>-x64.exe`. The app is the pinned upstream tree
-   plus `patches/`, so that job clones upstream, applies the patches and runs
-   `npm run build`.
-2. Code signing for that installer and the app. Today the build is unsigned.
+If the release has no Star Desktop installer, `star` reports that the latest
+release has no installer and keeps any app already installed. Run
+`star desktop --install` to finish the install by hand in one step.
 
 ## Use Star Desktop today (build it once)
 
@@ -108,21 +112,18 @@ git checkout 6d9c2f71d92937a95bd2309d6f8e924eb20ef4e6
 Get-ChildItem "$starRepo\patches\00*.patch" | Sort-Object Name |
   ForEach-Object { git apply $_.FullName }
 npm ci
-npm run build:server
-npm run build:daemon-web-ui
-Set-Location packages\desktop
-npm run build
+npm run build:desktop -- --publish never --win --x64
 ```
 
 The installer lands in `packages\desktop\release`. Install it through `star`,
 which is the same path a normal download takes — it runs the installer with
-`/S`, records the version, writes the Start Menu entry and opens the app:
+`/S`, records the version and writes the Start Menu entry:
 
 ```powershell
 $setup = Get-ChildItem "$work\packages\desktop\release" -Filter "Star-Desktop-Setup-*.exe" |
   Sort-Object LastWriteTime -Descending | Select-Object -First 1
 $env:STAR_DESKTOP_INSTALLER = $setup.FullName
-star
+star desktop --install
 ```
 
 Then start it from the Start Menu: the entry says **Star Desktop**, the window

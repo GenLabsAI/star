@@ -133,3 +133,66 @@ fn the_install_names_the_app_star_desktop() {
         "installer is named {installer:?}"
     );
 }
+
+/// electron-builder 26 rejects win.companyName and a top-level win.publisherName.
+/// The publisher goes under win.signtoolOptions (0019), and company comes from
+/// author.name in the desktop package.json (0013).
+#[test]
+fn publisher_and_company_use_supported_fields() {
+    let names = effective_names();
+    assert!(
+        !names.contains_key("companyName"),
+        "win.companyName is not an electron-builder 26 option; company comes from package.json author"
+    );
+    assert_eq!(
+        names.get("publisherName").map(String::as_str),
+        Some("GenLabs")
+    );
+    let metadata = fs::read_to_string(
+        patches_dir().join("0013-our-feed-and-package-metadata.patch"),
+    )
+    .expect("read the package metadata patch");
+    assert!(
+        metadata.contains("+    \"name\": \"GenLabs\""),
+        "desktop package.json author.name must be GenLabs for the CompanyName and Publisher values"
+    );
+}
+
+/// Patch numbers must be unique: two patches with the same number apply in
+/// filename order, and a branch that adds a number main already uses breaks
+/// the patch set.
+#[test]
+fn patch_numbers_are_unique() {
+    let mut numbers: Vec<String> = patch_files()
+        .iter()
+        .map(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.split('-').next())
+                .unwrap_or_default()
+                .to_string()
+        })
+        .collect();
+    let before = numbers.len();
+    numbers.sort();
+    numbers.dedup();
+    assert_eq!(before, numbers.len(), "two patches share a number");
+}
+
+/// The installer itself must remove an old `Paseo.lnk` left in the Start Menu
+/// by a previous install or updater, on install and on uninstall.
+#[test]
+fn installer_removes_a_stale_paseo_start_menu_link() {
+    let patch = fs::read_to_string(patches_dir().join("0019-windows-install-identity.patch"))
+        .expect("read the install identity patch");
+    assert!(
+        patch.contains("include: scripts/installer.nsh"),
+        "the installer must include the cleanup script"
+    );
+    assert!(
+        patch.contains("Delete \"$SMPROGRAMS\\Paseo.lnk\""),
+        "the installer must delete a stale Paseo.lnk file"
+    );
+    assert!(patch.contains("!macro customInstall"));
+    assert!(patch.contains("!macro customUnInstall"));
+}

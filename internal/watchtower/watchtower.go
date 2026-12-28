@@ -129,6 +129,9 @@ type Snapshot struct {
 	SignedIn bool      `json:"signed_in"`
 	Machine  string    `json:"machine"`
 	At       time.Time `json:"at"`
+	// UnreadCount is the account's unread thread count for this device. It
+	// is zero when the account has no unread route yet.
+	UnreadCount int `json:"unread_count"`
 	// AccountErr says why account records could not be read. Sessions then
 	// holds what this machine knows.
 	AccountErr string `json:"account_err"`
@@ -140,6 +143,14 @@ type Account interface {
 	ListThreads(ctx context.Context, projectKey, state string) ([]threads.Thread, error)
 	ListRuns(ctx context.Context, state, machine string) ([]threads.Run, error)
 	GetThread(ctx context.Context, threadID string, events int) (threads.Snapshot, error)
+}
+
+// UnreadAccount is the optional account slice for seen points and unread
+// counts. *threads.Client implements it. Older test doubles that only
+// implement Account keep working with no unread badges.
+type UnreadAccount interface {
+	UnreadThreads(ctx context.Context, deviceID string) (threads.Unread, error)
+	MarkThreadSeen(ctx context.Context, deviceID, threadID, seenAt string) error
 }
 
 // Local is what this machine knows about its own sessions.
@@ -155,15 +166,19 @@ type Service struct {
 	// races its event cache.
 	mu sync.Mutex
 
-	account Account
-	local   Local
-	machine string
+	account  Account
+	local    Local
+	machine  string
+	deviceID string
 	// cursors is the recorder's folder of session-to-thread cursors.
 	cursors string
-	// seenPath is the file that keeps which finished runs the owner
-	// already looked at, so a finished card stays gone after a restart.
+	// seenPath is the file that keeps which runs the owner already
+	// looked at, so unread means new activity since that look.
 	seenPath string
 	seen     map[string]string
+	// firstLook is true until the first successful refresh has saved a
+	// baseline, so a first-ever look never marks every session unread.
+	firstLook bool
 
 	events   map[string]cachedEvents
 	eventsMu sync.Mutex
@@ -231,10 +246,15 @@ func New(account Account, local Local, machine, cursors, seenPath string) *Servi
 	if strings.TrimSpace(machine) == "" {
 		machine, _ = os.Hostname()
 	}
+	deviceID := ""
+	if strings.TrimSpace(cursors) != "" {
+		deviceID = threads.EnsureDeviceID(cursors)
+	}
 	s := &Service{
 		account:   account,
 		local:     local,
 		machine:   machine,
+		deviceID:  deviceID,
 		cursors:   cursors,
 		seenPath:  seenPath,
 		seen:      map[string]string{},
@@ -269,9 +289,10 @@ func (s *Service) SetPendingProvider(fn func() []question.Request) {
 	s.pending = fn
 }
 
-// loadSeen reads the saved seen state. A missing or broken file means no
-// run was opened yet, which only shows finished cards a little longer.
+// loadSeen reads the saved seen state. A missing or broken file means
+// this is the first-ever look, so the first refresh saves a baseline.
 func (s *Service) loadSeen() {
+	s.firstLook = true
 	if s.seenPath == "" {
 		return
 	}
@@ -284,18 +305,11 @@ func (s *Service) loadSeen() {
 		return
 	}
 	s.seen = seen
+	s.firstLook = false
 }
 
-// MarkSeen records that the owner opened this agent. A finished card then
-// leaves the screen, and stays gone after a restart, until the agent runs
-// again and finishes a new run.
-func (s *Service) MarkSeen(sess Session) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.seen == nil {
-		s.seen = map[string]string{}
-	}
-	s.seen[sess.ID] = seenSig(sess)
+// saveSeenLocked writes the seen state to disk. The caller holds s.mu.
+func (s *Service) saveSeenLocked() {
 	if s.seenPath == "" {
 		return
 	}
@@ -313,6 +327,34 @@ func (s *Service) MarkSeen(sess Session) {
 	_ = os.Rename(tmp, s.seenPath)
 }
 
+// MarkSeen records that the owner opened this agent, so its finished run
+// is no longer unread until something new happens on it. Account threads
+// record the seen point on the account for this device; local-only
+// sessions keep the local seen file.
+func (s *Service) MarkSeen(sess Session) {
+	if sess.ThreadID != "" {
+		ua, ok := s.account.(UnreadAccount)
+		deviceID := s.deviceID
+		threadID := sess.ThreadID
+		if ok && deviceID != "" {
+			seenAt := time.Now().UTC().Format(time.RFC3339Nano)
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				_ = ua.MarkThreadSeen(ctx, deviceID, threadID, seenAt)
+			}()
+		}
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seen == nil {
+		s.seen = map[string]string{}
+	}
+	s.seen[sess.ID] = seenSig(sess)
+	s.saveSeenLocked()
+}
+
 // seenSig names one finished run. A new run or a new finish time is a new
 // run the owner has not looked at yet.
 func seenSig(sess Session) string {
@@ -323,9 +365,9 @@ func seenSig(sess Session) string {
 }
 
 // AccountFromEnv builds the account client from the same credential the
-// recorder and the cloud client use. It returns nil when signed out, so
-// the screen quietly shows this machine alone.
-func AccountFromEnv() *threads.Client {
+// recorder and the cloud client use. It returns a nil interface when signed
+// out, so the screen quietly shows this machine alone.
+func AccountFromEnv() Account {
 	sessionID := cloud.SessionCredential()
 	apiKey := strings.TrimSpace(os.Getenv("DECA_API_KEY"))
 	if sessionID == "" && apiKey == "" {
@@ -365,14 +407,57 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 	var accountThreads []threads.Thread
 	var runsByThread map[string][]threads.Run
 
+	var unreadReady bool
+	var unread threads.Unread
+	var unreadErr error
 	if s.account != nil {
 		out.SignedIn = true
-		accountThreads, out.AccountErr = s.listThreads(ctx)
+		// The thread list, the run list and the unread count do not
+		// depend on each other, so start all three together. Each read
+		// keeps its own timeout and retry rules.
+		type threadsRes struct {
+			list []threads.Thread
+			err  string
+		}
+		type runsRes struct {
+			list []threads.Run
+			err  error
+		}
+		type unreadRes struct {
+			unread threads.Unread
+			err    error
+		}
+		threadsCh := make(chan threadsRes, 1)
+		runsCh := make(chan runsRes, 1)
+		go func() {
+			list, errMsg := s.listThreads(ctx)
+			threadsCh <- threadsRes{list: list, err: errMsg}
+		}()
+		go func() {
+			list, err := s.listRuns(ctx)
+			runsCh <- runsRes{list: list, err: err}
+		}()
+		unreadCh := make(chan unreadRes, 1)
+		ua, hasUnread := s.account.(UnreadAccount)
+		wantUnread := hasUnread && s.deviceID != ""
+		if wantUnread {
+			go func() {
+				callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+				defer cancel()
+				result, err := ua.UnreadThreads(callCtx, s.deviceID)
+				unreadCh <- unreadRes{unread: result, err: err}
+			}()
+		}
+
+		tr := <-threadsCh
+		accountThreads, out.AccountErr = tr.list, tr.err
+		rr := <-runsCh
 		if out.AccountErr == "" {
-			runsByThread = s.listRuns(ctx, &out)
-			if runsByThread == nil {
+			if rr.err != nil {
+				out.AccountErr = rr.err.Error()
 				runsByThread = s.lastRuns
 			} else {
+				runsByThread = groupRuns(rr.list)
 				s.lastRuns = runsByThread
 			}
 			s.refreshEvents(ctx, accountThreads, runsByThread)
@@ -386,6 +471,11 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 			s.lastAccount = append([]Session(nil), accountRows...)
 		} else {
 			accountRows = append([]Session(nil), s.lastAccount...)
+		}
+		if wantUnread {
+			ur := <-unreadCh
+			unread, unreadErr = ur.unread, ur.err
+			unreadReady = true
 		}
 	}
 	for _, row := range accountRows {
@@ -438,10 +528,37 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 		}
 	}
 
+	// Account threads read their unread state from the account's seen
+	// points for this device. Local-only sessions keep the local baseline.
+	unreadSet := map[string]bool{}
+	if out.AccountErr == "" && unreadReady && unreadErr == nil {
+		for _, item := range unread.Threads {
+			if item.ThreadID != "" {
+				unreadSet[item.ThreadID] = true
+			}
+		}
+		out.UnreadCount = unread.Count
+		if out.UnreadCount == 0 {
+			out.UnreadCount = len(unreadSet)
+		}
+	}
+
+	// The first-ever look saves what already exists as the baseline for
+	// local-only sessions. Account threads get that baseline on the account.
+	if s.firstLook && out.AccountErr == "" {
+		for id, row := range byThread {
+			if row.ThreadID == "" {
+				s.seen[id] = seenSig(row)
+			}
+		}
+		s.firstLook = false
+		s.saveSeenLocked()
+	}
 	for _, row := range byThread {
-		row.Seen = !row.Active() && s.seen[row.ID] == seenSig(row)
-		if !row.Active() && row.Seen {
-			continue
+		if row.ThreadID != "" {
+			row.Seen = !unreadSet[row.ThreadID]
+		} else {
+			row.Seen = !row.Active() && s.seen[row.ID] == seenSig(row)
 		}
 		out.Sessions = append(out.Sessions, row)
 	}
@@ -463,7 +580,21 @@ func (s *Service) refreshHub(ctx context.Context, rows []Session) {
 			continue
 		}
 		cached, ok := s.hubStates[row.ThreadID]
-		if ok && time.Since(cached.at) < 1500*time.Millisecond {
+		cacheAge := 1500 * time.Millisecond
+		if ok && !activeState(normalizeState(cached.state.State)) &&
+			len(cached.state.QueuedPrompts) == 0 && cloud.ParseHubQuestion(cached.state.PendingQuestion) == nil {
+			// A failed thread is read for its failure reason, which does not
+			// change once the run is over. A thread with no run and no live
+			// state has nothing to watch either; a new run shows up in the
+			// run list on its own. Keep both answers for the idle window.
+			if row.State == StateFailed {
+				cacheAge = idleEventsAge
+			}
+			if row.State == StateStarting && !cached.state.Live && cached.state.RunID == "" {
+				cacheAge = idleEventsAge
+			}
+		}
+		if ok && time.Since(cached.at) < cacheAge {
 			applyHubState(row, cached.state)
 			continue
 		}
@@ -666,7 +797,7 @@ func (s *Service) listThreads(ctx context.Context) ([]threads.Thread, string) {
 	return list, ""
 }
 
-func (s *Service) listRuns(ctx context.Context, out *Snapshot) map[string][]threads.Run {
+func (s *Service) listRuns(ctx context.Context) ([]threads.Run, error) {
 	var runs []threads.Run
 	var err error
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -681,11 +812,13 @@ func (s *Service) listRuns(ctx context.Context, out *Snapshot) map[string][]thre
 		}
 	}
 	if err != nil {
-		if out.AccountErr == "" {
-			out.AccountErr = err.Error()
-		}
-		return nil
+		return nil, err
 	}
+	return runs, nil
+}
+
+// groupRuns buckets runs by thread with the newest run first.
+func groupRuns(runs []threads.Run) map[string][]threads.Run {
 	byThread := make(map[string][]threads.Run, len(runs))
 	for _, run := range runs {
 		byThread[run.ThreadID] = append(byThread[run.ThreadID], run)

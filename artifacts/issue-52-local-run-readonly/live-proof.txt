@@ -1,0 +1,12 @@
+Live signed-in run, 2026-12-26, help@genlabs.dev
+binary: /tmp/star-bin/star-local-fix (branch fix/transient-5xx-retry + fix/issue-52-local-run-readonly)
+B target row index: 1
+
+THREAD={"created_at": "2026-12-26T01:08:15.181588+00:00", "id": "c56bec54-6227-4cec-bd12-587ad43e53c5", "last_event_at": "2026-12-26T01:08:18.884358+00:00", "permissions": {"can_answer": true, "can_cancel": true, "can_comment": true, "can_prompt": true, "can_steer": true, "can_view": true}, "project_key": "github.com/genlabsai/star", "role": "owner", "source": "local", "state": "active", "title": "", "updated_at": "2026-12-26T01:08:18.884358+00:00", "visibility": "public"}
+DEVICE_A=d216d2b387c6daffd7cd24e85f051db0
+RUN={"device_id": "d216d2b387c6daffd7cd24e85f051db0", "ended_at": null, "id": "0031106f-a10f-4c24-b998-2cd705f43a23", "last_heartbeat_at": "2026-12-26T01:08:16.883717+00:00", "lease_expires_at": "2026-12-26T01:09:16.883717+00:00", "lease_seconds": 60, "local": true, "machine": "vyaq6whkll", "model": "", "started_at": "2026-12-26T01:08:16.883717+00:00", "state": "running", "thread_id": "c56bec54-6227-4cec-bd12-587ad43e53c5"}
+OTHER_DEVICE_PROMPT_HTTP=403 {"code": "local_run_read_only", "error": "This run is local and only the device that started it can control it"}
+FINAL_STATE_HTTP=200 {"state": "done", "run_state": "done", "run_id": "0031106f-a10f-4c24-b998-2cd705f43a23", "live": false, "run": {"device_id": "d216d2b387c6daffd7cd24e85f051db0", "ended_at": "2026-12-26T01:09:16.917355+00:00", "id": "0031106f-a10f-4c24-b998-2cd705f43a23", "last_heartbeat_at": "2026-12-26T01:09:04.475715+00:00", "lease_expires_at": "2026-12-26T01:10:04.475715+00:00", "lease_seconds": 60, "local": true, "machine": "vyaq6whkll", "model": "", "started_at": "2026-12-26T01:08:16.883717+00:00", "state": "done", "thread_id": "c56bec54-6227-4cec-bd12-587ad43e53c5"}}
+
+Runs on thread after B refusal:
+[('0031106f-a10f-4c24-b998-2cd705f43a23', 'done', True, 'd216d2b387c6daffd7cd24e85f051db0')]

@@ -38,30 +38,42 @@ func (r *Recorder) DeviceID() string {
 		return r.deviceID
 	}
 	if r.dataDir != "" {
-		path := filepath.Join(r.dataDir, indexDirName, deviceIDFileName)
-		if data, err := os.ReadFile(path); err == nil {
-			if id := strings.TrimSpace(string(data)); id != "" {
-				r.deviceID = id
-				return id
-			}
-		}
-		id := newDeviceID()
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			slog.Warn("Failed to create the device id folder", "error", err)
-		} else {
-			tmp := path + ".tmp"
-			if err := os.WriteFile(tmp, []byte(id+"\n"), 0o644); err != nil {
-				slog.Warn("Failed to save the device id", "error", err)
-			} else if err := os.Rename(tmp, path); err != nil {
-				_ = os.Remove(tmp)
-				slog.Warn("Failed to save the device id", "error", err)
-			}
-		}
-		r.deviceID = id
-		return id
+		r.deviceID = EnsureDeviceID(filepath.Join(r.dataDir, indexDirName))
+		return r.deviceID
 	}
 	r.deviceID = newDeviceID()
 	return r.deviceID
+}
+
+// EnsureDeviceID returns the stable device id kept in the threads data
+// folder, creating the file when it is missing. The Watchtower command and
+// Star Desktop's daemon read the same file, so seen points and unread
+// counts use one device id per machine.
+func EnsureDeviceID(threadsDir string) string {
+	if strings.TrimSpace(threadsDir) == "" {
+		return newDeviceID()
+	}
+	path := filepath.Join(threadsDir, deviceIDFileName)
+	if data, err := os.ReadFile(path); err == nil {
+		if id := strings.TrimSpace(string(data)); id != "" {
+			return id
+		}
+	}
+	id := newDeviceID()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		slog.Warn("Failed to create the device id folder", "error", err)
+		return id
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(id+"\n"), 0o644); err != nil {
+		slog.Warn("Failed to save the device id", "error", err)
+		return id
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		slog.Warn("Failed to save the device id", "error", err)
+	}
+	return id
 }
 
 // LocalThreadDeviceID returns this machine's device id when threadID is a

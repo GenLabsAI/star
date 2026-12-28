@@ -1,0 +1,178 @@
+diff --git a/packages/app/src/screens/team-thread-screen.tsx b/packages/app/src/screens/team-thread-screen.tsx
+index 45b26e7..17b859a 100644
+--- a/packages/app/src/screens/team-thread-screen.tsx
++++ b/packages/app/src/screens/team-thread-screen.tsx
+@@ -12,7 +12,9 @@ import {
+   callStarTeams,
+   canAnswer,
+   canPrompt,
++  isLocalRunReadOnly,
+   isReadOnly,
++  LOCAL_RUN_READ_ONLY_MESSAGE,
+   READ_ONLY_TEAM_THREAD_MESSAGE,
+   teamsBridgeAvailable,
+   teamRoleLabel,
+@@ -145,9 +147,11 @@ export function TeamThreadScreen() {
+   const pendingOptions: QuestionOption[] = Array.isArray(pending?.options) ? pending.options : [];
+   const showFreeTextAnswer = pendingOptions.length === 0 || pending?.allow_free_text === true;
+   const hasSnapshot = snapshot !== null;
+-  const mayPrompt = canPrompt(access);
+-  const mayAnswer = canAnswer(access);
+-  const readOnly = isReadOnly(access);
++  const localRunReadOnly = useMemo(() => isLocalRunReadOnly(snapshot ?? {}), [snapshot]);
++  const mayPrompt = canPrompt(access) && !localRunReadOnly;
++  const mayAnswer = canAnswer(access) && !localRunReadOnly;
++  const readOnly = isReadOnly(access) || localRunReadOnly;
++  const readOnlyMessage = localRunReadOnly ? LOCAL_RUN_READ_ONLY_MESSAGE : READ_ONLY_TEAM_THREAD_MESSAGE;
+   const fallbackTeam =
+     teamId === "shared"
+       ? "Shared with you"
+@@ -166,7 +170,7 @@ export function TeamThreadScreen() {
+       return;
+     }
+     if (readOnly || !mayPrompt) {
+-      setError(READ_ONLY_TEAM_THREAD_MESSAGE);
++      setError(readOnlyMessage);
+       return;
+     }
+     setSending("prompt");
+@@ -179,7 +183,7 @@ export function TeamThreadScreen() {
+     }
+     setPromptText("");
+     await load(false);
+-  }, [load, mayPrompt, promptText, readOnly, threadId]);
++  }, [load, mayPrompt, promptText, readOnly, readOnlyMessage, threadId]);
+ 
+   const sendAnswer = useCallback(
+     async (option?: QuestionOption) => {
+@@ -190,7 +194,7 @@ export function TeamThreadScreen() {
+         return;
+       }
+       if (readOnly || !mayAnswer) {
+-        setError(READ_ONLY_TEAM_THREAD_MESSAGE);
++        setError(readOnlyMessage);
+         return;
+       }
+       setSending("answer");
+@@ -211,7 +215,7 @@ export function TeamThreadScreen() {
+       setAnswerText("");
+       await load(false);
+     },
+-    [answerText, load, mayAnswer, pending?.id, readOnly, threadId]
++    [answerText, load, mayAnswer, pending?.id, readOnly, readOnlyMessage, threadId]
+   );
+ 
+   if (!bridgeReady) {
+@@ -266,7 +270,7 @@ export function TeamThreadScreen() {
+ 
+       {hasSnapshot && readOnly ? (
+         <View style={styles.readOnlyBox} testID="team-thread-read-only">
+-          <Text style={styles.readOnlyText}>{READ_ONLY_TEAM_THREAD_MESSAGE}</Text>
++          <Text style={styles.readOnlyText}>{readOnlyMessage}</Text>
+         </View>
+       ) : null}
+ 
+@@ -373,7 +377,7 @@ export function TeamThreadScreen() {
+               style={styles.input}
+               value={promptText}
+               onChangeText={setPromptText}
+-              placeholder={mayPrompt ? "Write a prompt" : READ_ONLY_TEAM_THREAD_MESSAGE}
++              placeholder={mayPrompt ? "Write a prompt" : readOnlyMessage}
+               placeholderTextColor={theme.colors.foregroundMuted}
+               editable={mayPrompt}
+               multiline
+diff --git a/packages/app/src/teams/star-teams.test.ts b/packages/app/src/teams/star-teams.test.ts
+index 65f4668..7f3b4cc 100644
+--- a/packages/app/src/teams/star-teams.test.ts
++++ b/packages/app/src/teams/star-teams.test.ts
+@@ -3,7 +3,9 @@ import {
+   accessFromSnapshot,
+   canAnswer,
+   canPrompt,
++  isLocalRunReadOnly,
+   isReadOnly,
++  LOCAL_RUN_READ_ONLY_MESSAGE,
+   READ_ONLY_TEAM_THREAD_MESSAGE,
+   threadMessages,
+   threadStateLabel,
+@@ -71,6 +73,29 @@ describe("team thread access", () => {
+     expect(canAnswer(access)).toBe(true);
+     expect(isReadOnly(access)).toBe(false);
+   });
++
++  it("marks a thread whose newest run started on another device as read-only", () => {
++    expect(
++      isLocalRunReadOnly({
++        runs: [{ id: "r1", state: "running", local: true, device_id: "other-device" }],
++      }),
++    ).toBe(true);
++    expect(
++      isLocalRunReadOnly({
++        runs: [{ id: "r1", state: "running", local: false }],
++      }),
++    ).toBe(false);
++    expect(
++      isLocalRunReadOnly({
++        runs: [
++          { id: "r1", started_at: "2026-12-26T00:00:00Z", local: true },
++          { id: "r2", started_at: "2026-12-26T01:00:00Z", local: false },
++        ],
++      }),
++    ).toBe(false);
++    expect(LOCAL_RUN_READ_ONLY_MESSAGE).toContain("another device");
++    expect(LOCAL_RUN_READ_ONLY_MESSAGE).toContain("only the device that started it");
++  });
+ });
+ 
+ describe("team thread transcript", () => {
+diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
+index e6bd343..0b69d7c 100644
+--- a/packages/app/src/teams/star-teams.ts
++++ b/packages/app/src/teams/star-teams.ts
+@@ -1,5 +1,8 @@
+ export const READ_ONLY_TEAM_THREAD_MESSAGE = "You can only read this team thread.";
+ 
++export const LOCAL_RUN_READ_ONLY_MESSAGE =
++  "This run is local and was started on another device. You can read it here, but only the device that started it can prompt, answer, or stop it.";
++
+ export interface Team {
+   id: string;
+   name: string;
+@@ -77,6 +80,8 @@ export interface ThreadRun {
+   state?: string;
+   started_at?: string;
+   ended_at?: string;
++  local?: boolean;
++  device_id?: string;
+ }
+ 
+ export interface ThreadEvent {
+@@ -271,6 +276,28 @@ export function isReadOnly(access: TeamAccess): boolean {
+   return !canPrompt(access) && !canAnswer(access);
+ }
+ 
++// isLocalRunReadOnly reports whether the newest run in the thread was
++// started by a local Star client. Desktop cannot be the device that
++// started a terminal run, so it may read the thread but not control it.
++export function isLocalRunReadOnly(snapshot: ThreadSnapshot): boolean {
++  const runs = Array.isArray(snapshot?.runs) ? snapshot.runs : [];
++  if (runs.length === 0) return false;
++  if (snapshot.run_id) {
++    const active = runs.find((run) => run.id === snapshot.run_id);
++    if (active) return active.local === true;
++  }
++  let latest = runs[runs.length - 1];
++  let latestTime = Date.parse(latest.started_at ?? "") || 0;
++  for (const run of runs) {
++    const started = Date.parse(run.started_at ?? "") || 0;
++    if (started >= latestTime) {
++      latest = run;
++      latestTime = started;
++    }
++  }
++  return latest.local === true;
++}
++
+ export function teamRoleLabel(role: string | undefined): string {
+   const trimmed = (role ?? "").trim();
+   return trimmed || "member";

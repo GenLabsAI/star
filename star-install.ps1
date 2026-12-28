@@ -7,18 +7,19 @@ param(
   Install or upgrade Star to the latest GitHub release on Windows.
 
   Always installs into %USERPROFILE%\bin (creating it if needed), because
-  that is the only folder the star launcher loads its core from. Installing
-  anywhere else is silently ignored by the launcher, so this script does not
-  offer another target. %USERPROFILE%\bin is added to the user PATH when
-  missing, so `star` works in new terminals.
+  that is where the launcher keeps its versioned cores and update state.
+  %USERPROFILE%\bin is added to the user PATH when missing, so `star`
+  works in new terminals.
 
   The latest release is resolved from the GitHub Releases API at runtime so
   this script does not hardcode a version.
 
   Idempotent: rerun safely. If the release is unreachable or the download is
   corrupt it aborts without replacing the current install. After installing
-  the binaries, the first `star` run uses the new core immediately, and Star
-  Desktop installs itself in the background (Start Menu entry included).
+  the binaries, the first `star` run uses the new core immediately and tries
+  to install or update Star Desktop in the background (Start Menu entry
+  included). If no Star Desktop installer is published yet, it prints one
+  line saying so.
 
   Optional switches:
     -SkipUpgrade
@@ -321,6 +322,7 @@ Get-ChildItem -Path $InstallDir -Filter "*.exe" | ForEach-Object {
 Write-Host ""
 Write-Host "Next steps:"
 Write-Host "  1. Open a NEW terminal (so it picks up PATH) and run: star"
-Write-Host "  2. The first run uses the new core immediately; the Star Desktop"
-Write-Host "     app installs itself in the background, with Star wired in and a"
-Write-Host "     Start Menu entry."
+Write-Host "  2. The first run uses the new core immediately. It also wires Star"
+Write-Host "     into Star Desktop and tries to install or update Star Desktop in"
+Write-Host "     the background; if no installer is published yet, it prints one"
+Write-Host "     line saying so (details in %USERPROFILE%\bin\desktop.log)."

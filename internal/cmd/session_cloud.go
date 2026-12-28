@@ -86,7 +86,7 @@ func outputCloudSessionHuman(w io.Writer, transcript cloud.ThreadTranscript) err
 	}
 	fmt.Fprintln(w)
 	if len(transcript.Lines) == 0 {
-		fmt.Fprintln(w, "This cloud thread has no text to show.")
+		fmt.Fprintln(w, "No messages in this thread yet.")
 		return nil
 	}
 	for _, line := range transcript.Lines {

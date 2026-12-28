@@ -1,0 +1,36 @@
+
+  ╱╱╱╱╱╱ ╱╱╱╱╱╱╱╱╱╱╱╱ devel ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╭──╮╶─┬─╴╭──╮ ╭──╮ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╮  │  ├──┤ ├─┬╯ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+  ╱╱╱╱╱╱ ╰──╯  ╵  ╵  ╵ ╵ ╰╴ ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱
+
+  master /tmp/tui-pass/app/ws
+                         ╭────────────────────────────────────────────────────────────────────╮
+  ◇ Mock via Local Mock  │ Commands ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ │
+                         │                                                                    │
+  LSPs                   │ > Type to filter                                                   │
+                         │                                                                    │
+  None                   │ New Session                                               ctrl+n  ┃│
+                         │ Sessions                                                  ctrl+s  ┃│
+                         │ Search                                              ctrl+shift+f  ┃│
+                         │ Memory                                                            ┃│
+                         │ What the agent remembers about this project                       ┃│
+                         │ Switch Model                                              ctrl+l  ┃│
+                         │ Move to Cloud                                                     ┃│
+                         │ Move this thread and its working tree to a cloud machine, one way ┃│
+                         │ Watchtower                                                        ││
+                         │ Open from chat with /watchtower: see every agent and answer it... ││
+                         │ Toggle Skills                                                     ││
+                         │ Terminals                                                         ││
+                         │ Notification Style                                                ││
+                         │ Set Mode: Yeehaw                                                  ││
+                         │                                                                    │
+                         │ enter confirm • esc exit • ↑/↓ choose                              │
+                         ╰────────────────────────────────────────────────────────────────────╯
+
+   > Ready!
+ :::
+ :::
+
+ tab change focus • / or ctrl+p commands • shift+tab mode • ctrl+l models • ctrl+j newline • ctrl+c quit • ctrl+g more
+

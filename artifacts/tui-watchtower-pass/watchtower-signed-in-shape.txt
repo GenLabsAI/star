@@ -1,0 +1,7 @@
+true
+"myy4svi8lm"
+"2026-12-28T10:04:00.490347486Z"
+0
+""
+112
+["access","attached","ended_at","failure_reason","helpers","hub_question","id","last_activity","live","local_session_id","machine","model","project","prompt","question","queued","recent","run_id","seen","source","started_at","state","steering_supported","thread_id","title"]

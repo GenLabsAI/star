@@ -1,0 +1,45 @@
+Watchtower  8 starting · 52 done · 14 failed · 38 stopped                                                          ● live · updated just now
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                   ╭──────────────────────────────────╮                     
+                                                                                   │• STARTING                252h 52m│                     
+                                                                                   │share url probe                   │                     
+                                                                                   │                                  │                     
+                                                                                   │machine local                     │                     
+                                                                                   ╰──────────────────────────────────╯                     
+                                                                                                                                            
+                                                                                                                                            
+                                                                                              ╭──────────────────────────────────╮          
+                                                                                              │• STARTING                250h 12m│          
+                                                                                              │Share link live proof (star#44)   │          
+                                                                                              │                                  │          
+                                                                                              │machine local                     │          
+                                                                                              ╰──────────────────────────────────╯          
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                       ╔══════════════════════════════════╗ 
+                                                                                                       ║• STARTING                196h 37m║ 
+                                                                                                       ║Untitled Session                  ║ 
+                                                                                                       ║                                  ║ 
+                                                                                                       ║machine local                     ║ 
+                                                                                                       ╚══════════════════════════════════╝ 
+                                                                                                                                            
+                                                                                                                                            
+                                                                                               ╭──────────────────────────────────╮         
+                                                                                               │• STARTING                252h 51m│         
+                                                                                               │share deploy wait                 │         
+                                                                                               │                                  │         
+                                                                                               │machine local                     │         
+                                                                                               ╰──────────────────────────────────╯         
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+ enter answer or open • ←↑↓→/hjkl pick a card • shift+←↑↓→/HJKL pan • esc exit • q close

@@ -1,0 +1,7 @@
+Signing in to GenLabs...
+Open this URL if your browser does not open it:
+  https://deca.genlabs.dev/deca/v1/auth/cli?redirect_uri=http%3A%2F%2F127.0.0.1%3A33741%2Fcallback&state=REDACTED
+Waiting for the browser to finish sign-in...
+
+You're now signed in to GenLabs. Local runs stay on this laptop. Cloud runs, team threads, and their transcripts go to your GenLabs account, so other signed-in devices can read them.
+EXIT=0

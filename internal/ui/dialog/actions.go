@@ -51,8 +51,11 @@ type ActionOpenDialog struct {
 }
 
 // ActionSelectSession is a message indicating a session has been selected.
+// AccountThread is set when the row is an account cloud or team thread that
+// is not in the local store yet and must be opened from the account.
 type ActionSelectSession struct {
-	Session session.Session
+	Session       session.Session
+	AccountThread *AccountThreadRef
 }
 
 // ActionOpenCloudThread opens an account thread in the normal chat view,
@@ -73,37 +76,13 @@ type ActionOpenCloudWork struct {
 	Team     string
 }
 
-// ActionOpenTeams asks the UI to read the account's teams.
+// ActionOpenTeams asks the UI to read the account's team threads.
 type ActionOpenTeams struct{}
-
-// ActionOpenTeamProject asks the UI to list a team project's threads.
-type ActionOpenTeamProject struct {
-	TeamID     string
-	TeamName   string
-	ProjectKey string
-}
-
-// ActionCreateTeamInvite collects the invite email and role in the
-// arguments dialog and then asks the UI to make an invite for that
-// email. Args is nil on the first pass.
-type ActionCreateTeamInvite struct {
-	TeamID    string
-	TeamName  string
-	Arguments []commands.Argument
-	Args      map[string]string
-}
 
 // ActionOpenTeamThread collects a thread id in the arguments dialog and
 // then asks the UI to open that thread in the normal chat view. Args is
 // nil on the first pass.
 type ActionOpenTeamThread struct {
-	Arguments []commands.Argument
-	Args      map[string]string
-}
-
-// ActionAcceptTeamInvite collects an invite link in the arguments dialog
-// and then asks the UI to accept it. Args is nil on the first pass.
-type ActionAcceptTeamInvite struct {
 	Arguments []commands.Argument
 	Args      map[string]string
 }
