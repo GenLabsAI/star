@@ -45,6 +45,26 @@ func TestGetThreadRetries503WithRetryAfter(t *testing.T) {
 	require.Greater(t, time.Since(start), 900*time.Millisecond)
 }
 
+func TestGetThreadDoesNotRetryNonRetryable500(t *testing.T) {
+	withFastThreadRetries(t)
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"code":"internal_error","error":"Could not read the thread","retryable":false}`))
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "", "key")
+	start := time.Now()
+	_, err := client.UnreadThreads(context.Background(), "device-1")
+	require.Error(t, err)
+	require.ErrorContains(t, err, "HTTP 500")
+	require.EqualValues(t, 1, attempts.Load(), "a non-retryable 500 must not be retried")
+	require.Less(t, time.Since(start), 500*time.Millisecond)
+}
+
 func TestCreateThreadDoesNotRetryWrite(t *testing.T) {
 	withFastThreadRetries(t)
 	var attempts atomic.Int32

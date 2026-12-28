@@ -407,14 +407,57 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 	var accountThreads []threads.Thread
 	var runsByThread map[string][]threads.Run
 
+	var unreadReady bool
+	var unread threads.Unread
+	var unreadErr error
 	if s.account != nil {
 		out.SignedIn = true
-		accountThreads, out.AccountErr = s.listThreads(ctx)
+		// The thread list, the run list and the unread count do not
+		// depend on each other, so start all three together. Each read
+		// keeps its own timeout and retry rules.
+		type threadsRes struct {
+			list []threads.Thread
+			err  string
+		}
+		type runsRes struct {
+			list []threads.Run
+			err  error
+		}
+		type unreadRes struct {
+			unread threads.Unread
+			err    error
+		}
+		threadsCh := make(chan threadsRes, 1)
+		runsCh := make(chan runsRes, 1)
+		go func() {
+			list, errMsg := s.listThreads(ctx)
+			threadsCh <- threadsRes{list: list, err: errMsg}
+		}()
+		go func() {
+			list, err := s.listRuns(ctx)
+			runsCh <- runsRes{list: list, err: err}
+		}()
+		unreadCh := make(chan unreadRes, 1)
+		ua, hasUnread := s.account.(UnreadAccount)
+		wantUnread := hasUnread && s.deviceID != ""
+		if wantUnread {
+			go func() {
+				callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+				defer cancel()
+				result, err := ua.UnreadThreads(callCtx, s.deviceID)
+				unreadCh <- unreadRes{unread: result, err: err}
+			}()
+		}
+
+		tr := <-threadsCh
+		accountThreads, out.AccountErr = tr.list, tr.err
+		rr := <-runsCh
 		if out.AccountErr == "" {
-			runsByThread = s.listRuns(ctx, &out)
-			if runsByThread == nil {
+			if rr.err != nil {
+				out.AccountErr = rr.err.Error()
 				runsByThread = s.lastRuns
 			} else {
+				runsByThread = groupRuns(rr.list)
 				s.lastRuns = runsByThread
 			}
 			s.refreshEvents(ctx, accountThreads, runsByThread)
@@ -428,6 +471,11 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 			s.lastAccount = append([]Session(nil), accountRows...)
 		} else {
 			accountRows = append([]Session(nil), s.lastAccount...)
+		}
+		if wantUnread {
+			ur := <-unreadCh
+			unread, unreadErr = ur.unread, ur.err
+			unreadReady = true
 		}
 	}
 	for _, row := range accountRows {
@@ -483,22 +531,15 @@ func (s *Service) Refresh(ctx context.Context) Snapshot {
 	// Account threads read their unread state from the account's seen
 	// points for this device. Local-only sessions keep the local baseline.
 	unreadSet := map[string]bool{}
-	if out.AccountErr == "" {
-		if ua, ok := s.account.(UnreadAccount); ok && s.deviceID != "" {
-			callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			unread, err := ua.UnreadThreads(callCtx, s.deviceID)
-			cancel()
-			if err == nil {
-				for _, item := range unread.Threads {
-					if item.ThreadID != "" {
-						unreadSet[item.ThreadID] = true
-					}
-				}
-				out.UnreadCount = unread.Count
-				if out.UnreadCount == 0 {
-					out.UnreadCount = len(unreadSet)
-				}
+	if out.AccountErr == "" && unreadReady && unreadErr == nil {
+		for _, item := range unread.Threads {
+			if item.ThreadID != "" {
+				unreadSet[item.ThreadID] = true
 			}
+		}
+		out.UnreadCount = unread.Count
+		if out.UnreadCount == 0 {
+			out.UnreadCount = len(unreadSet)
 		}
 	}
 
@@ -539,7 +580,21 @@ func (s *Service) refreshHub(ctx context.Context, rows []Session) {
 			continue
 		}
 		cached, ok := s.hubStates[row.ThreadID]
-		if ok && time.Since(cached.at) < 1500*time.Millisecond {
+		cacheAge := 1500 * time.Millisecond
+		if ok && !activeState(normalizeState(cached.state.State)) &&
+			len(cached.state.QueuedPrompts) == 0 && cloud.ParseHubQuestion(cached.state.PendingQuestion) == nil {
+			// A failed thread is read for its failure reason, which does not
+			// change once the run is over. A thread with no run and no live
+			// state has nothing to watch either; a new run shows up in the
+			// run list on its own. Keep both answers for the idle window.
+			if row.State == StateFailed {
+				cacheAge = idleEventsAge
+			}
+			if row.State == StateStarting && !cached.state.Live && cached.state.RunID == "" {
+				cacheAge = idleEventsAge
+			}
+		}
+		if ok && time.Since(cached.at) < cacheAge {
 			applyHubState(row, cached.state)
 			continue
 		}
@@ -742,7 +797,7 @@ func (s *Service) listThreads(ctx context.Context) ([]threads.Thread, string) {
 	return list, ""
 }
 
-func (s *Service) listRuns(ctx context.Context, out *Snapshot) map[string][]threads.Run {
+func (s *Service) listRuns(ctx context.Context) ([]threads.Run, error) {
 	var runs []threads.Run
 	var err error
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -757,11 +812,13 @@ func (s *Service) listRuns(ctx context.Context, out *Snapshot) map[string][]thre
 		}
 	}
 	if err != nil {
-		if out.AccountErr == "" {
-			out.AccountErr = err.Error()
-		}
-		return nil
+		return nil, err
 	}
+	return runs, nil
+}
+
+// groupRuns buckets runs by thread with the newest run first.
+func groupRuns(runs []threads.Run) map[string][]threads.Run {
 	byThread := make(map[string][]threads.Run, len(runs))
 	for _, run := range runs {
 		byThread[run.ThreadID] = append(byThread[run.ThreadID], run)
