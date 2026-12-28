@@ -28,8 +28,9 @@ func (m *UI) loadSessionList(ctx context.Context) ([]dialog.SessionEntry, error)
 		out := make([]dialog.SessionEntry, len(entries))
 		for i, entry := range entries {
 			out[i] = dialog.SessionEntry{
-				Session:  entry.Session,
-				Location: entry.Location,
+				Session:    entry.Session,
+				Location:   entry.Location,
+				TeamThread: entry.Section == "team",
 			}
 			if entry.FromAccount {
 				out[i].AccountThread = &dialog.AccountThreadRef{

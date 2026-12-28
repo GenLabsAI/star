@@ -44,12 +44,13 @@ const (
 
 // Session is a session selector dialog.
 type Session struct {
-	com     *common.Common
-	help    help.Model
-	list    *list.FilterableList
-	input   textinput.Model
-	entries []SessionEntry
-	loading bool
+	com      *common.Common
+	help     help.Model
+	list     *list.FilterableList
+	input    textinput.Model
+	entries  []SessionEntry
+	showTeam bool
+	loading  bool
 
 	// busySpinner animates the braille indicator drawn left of the title for
 	// sessions with a run in flight, including a yeehaw session still
@@ -76,6 +77,7 @@ type Session struct {
 		CancelRename  key.Binding
 		ConfirmDelete key.Binding
 		CancelDelete  key.Binding
+		ToggleTeam    key.Binding
 		Close         key.Binding
 	}
 }
@@ -137,6 +139,10 @@ func NewSessionsLoading(com *common.Common) *Session {
 	s.keyMap.CancelDelete = key.NewBinding(
 		key.WithKeys("n", "esc"),
 		key.WithHelp("n", "cancel"),
+	)
+	s.keyMap.ToggleTeam = key.NewBinding(
+		key.WithKeys("ctrl+t"),
+		key.WithHelp("ctrl+t", "team threads"),
 	)
 	s.keyMap.Close = CloseKey
 
@@ -220,6 +226,14 @@ func (s *Session) HandleMsg(msg tea.Msg) Action {
 			switch {
 			case key.Matches(msg, s.keyMap.Close):
 				return ActionClose{}
+			case key.Matches(msg, s.keyMap.ToggleTeam):
+				s.showTeam = !s.showTeam
+				s.setListItems(s.sessionsMode)
+				if query := s.input.Value(); query != "" {
+					s.list.SetFilter(query)
+				}
+				s.list.ScrollToSelected()
+				return nil
 			case key.Matches(msg, s.keyMap.Rename):
 				// Nothing to rename when the filter matches no session, and a
 				// cloud or team thread not on this device has no local row.
@@ -403,6 +417,8 @@ func (s *Session) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 		msg = "Loading sessions…"
 	case len(s.entries) == 0:
 		msg = "No sessions yet."
+	case len(s.visibleEntries()) == 0:
+		msg = "Team threads are hidden. Press ctrl+t to show them."
 	}
 	f.addList(s.list, len(s.list.FilteredItems()) == 0, msg, func(listWidth int) {
 		applyInfoColumnVisibility(s.list.FilteredItems(), listWidth, sessionInfoMaxPercent)
@@ -535,7 +551,7 @@ func (s *Session) ShortHelp() []key.Binding {
 			s.keyMap.CancelRename,
 		}
 	default:
-		return dialogHelp(s.keyMap.Select, s.keyMap.Close, s.keyMap.UpDown, s.keyMap.Rename, s.keyMap.Delete)
+		return dialogHelp(s.keyMap.Select, s.keyMap.Close, s.keyMap.UpDown, s.keyMap.Rename, s.keyMap.Delete, s.keyMap.ToggleTeam)
 	}
 }
 
@@ -546,6 +562,7 @@ func (s *Session) FullHelp() [][]key.Binding {
 		s.keyMap.UpDown,
 		s.keyMap.Rename,
 		s.keyMap.Delete,
+		s.keyMap.ToggleTeam,
 		s.keyMap.Select,
 		s.keyMap.Close,
 	}
@@ -572,8 +589,24 @@ func (s *Session) FullHelp() [][]key.Binding {
 // setListItems rebuilds the list for the given mode, then re-applies the
 // current busy frame so freshly built items do not flash a stale glyph.
 func (s *Session) setListItems(mode sessionsMode) {
-	s.list.SetItems(sessionEntryItems(s.com.Styles, mode, s.isSessionBusy, s.entries)...)
+	s.list.SetItems(sessionEntryItems(s.com.Styles, mode, s.isSessionBusy, s.visibleEntries())...)
 	s.applyBusyGlyph()
+}
+
+// visibleEntries returns the rows the picker shows now. Team threads stay
+// hidden until the user asks for them.
+func (s *Session) visibleEntries() []SessionEntry {
+	if s.showTeam {
+		return s.entries
+	}
+	out := make([]SessionEntry, 0, len(s.entries))
+	for _, entry := range s.entries {
+		if entry.TeamThread {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 // anyBusySession reports whether any listed session currently has a run in

@@ -14,6 +14,7 @@ import (
 
 var (
 	ctrlR = tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}
+	ctrlT = tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}
 	ctrlX = tea.KeyPressMsg{Code: 'x', Mod: tea.ModCtrl}
 )
 
