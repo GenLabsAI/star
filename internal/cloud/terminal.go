@@ -74,6 +74,7 @@ func (c *Client) CreateThread(ctx context.Context, projectKey, title string) (Th
 		"project_key": projectKey,
 		"source":      "cloud",
 		"title":       title,
+		"visibility":  "private",
 	})
 	if err != nil {
 		return Thread{}, err

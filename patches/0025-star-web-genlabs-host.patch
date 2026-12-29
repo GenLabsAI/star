@@ -207,7 +207,7 @@ new file mode 100644
 index 000000000..7c3a81a76
 --- /dev/null
 +++ b/packages/app/src/hosts/genlabs/api.ts
-@@ -0,0 +1,700 @@
+@@ -0,0 +1,701 @@
 +/**
 + * GenLabs API client for the Star web host.
 + *
@@ -576,6 +576,7 @@ index 000000000..7c3a81a76
 +  const raw = await requestJson<Record<string, unknown>>(config, "POST", "/deca/v1/threads", {
 +    project_key: projectKey,
 +    source: "cloud",
++    visibility: "private",
 +  });
 +  const body = recordOf(raw) ?? {};
 +  const thread = recordOf(body.thread) ?? body;
