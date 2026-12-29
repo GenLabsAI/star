@@ -131,6 +131,7 @@ jobs:
         shell: bash
         env:
           EP_GH_IGNORE_TIME: "true"
+          NODE_OPTIONS: --max-old-space-size=8192
         run: cd "$RUNNER_TEMP/paseo" && npm run build:desktop -- --publish never ${{ matrix.build_args }}
       # Start the built unpacked app, wait for "[desktop] app startup" in the
       # log, then close it. Linux runs under Xvfb; macOS and Windows launch the
