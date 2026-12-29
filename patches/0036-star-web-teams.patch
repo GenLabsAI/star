@@ -1,0 +1,893 @@
+diff --git a/packages/app/src/hosts/genlabs/api.ts b/packages/app/src/hosts/genlabs/api.ts
+index a95383be3..84fb66fb5 100644
+--- a/packages/app/src/hosts/genlabs/api.ts
++++ b/packages/app/src/hosts/genlabs/api.ts
+@@ -221,18 +221,22 @@ function handleGenLabsUnauthorized(): void {
+   notifyGenLabsSessionExpired();
+ }
+ 
+-async function requestJson<T>(
++export async function requestJson<T>(
+   config: GenLabsClientConfig,
+   method: string,
+   route: string,
+   payload?: unknown,
++  extraHeaders?: Record<string, string>,
+ ): Promise<T> {
+   const fetchImpl = config.fetchImpl ?? fetch;
+   let response: Response;
+   try {
+     response = await fetchWithOneRetry(fetchImpl, trimBase(config.baseUrl) + route, {
+       method,
+-      headers: headersFor(config, payload !== undefined, "application/json"),
++      headers: {
++        ...headersFor(config, payload !== undefined, "application/json"),
++        ...(extraHeaders ?? {}),
++      },
+       body: payload !== undefined ? JSON.stringify(payload) : undefined,
+       credentials: isBrowser() ? "include" : "same-origin",
+     });
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.ts b/packages/app/src/hosts/genlabs/daemon-transport.ts
+index 82586abb5..d7a48c2a7 100644
+--- a/packages/app/src/hosts/genlabs/daemon-transport.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
+@@ -10,6 +10,7 @@
+ 
+ import type { DaemonTransport } from "@getpaseo/client/internal/daemon-client";
+ import { onGenLabsSessionExpired } from "./auth";
++import { runGenLabsStarTeamsRequest } from "./star-teams";
+ import {
+   GenLabsApiError,
+   answerGenLabsThread,
+@@ -1042,6 +1043,9 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+   private async handleSessionMessage(type: string, message: JsonRecord): Promise<void> {
+     const requestId = asString(message.requestId) ?? "";
+     switch (type) {
++      case "star_threads.request":
++        await this.handleStarThreads(requestId, message);
++        return;
+       case "fetch_agents_request":
+         await this.handleFetchAgents(requestId, message);
+         return;
+@@ -1334,6 +1338,14 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     return threads;
+   }
+ 
++  private async handleStarThreads(requestId: string, message: JsonRecord): Promise<void> {
++    const result = await runGenLabsStarTeamsRequest(this.config, message.request);
++    this.emitMessage({
++      type: "star_threads.response",
++      payload: { requestId, result },
++    });
++  }
++
+   private async handleFetchAgents(requestId: string, message: JsonRecord): Promise<void> {
+     const subscribe = asRecord(message.subscribe);
+     const wantsSubscription = "subscribe" in message && message.subscribe !== undefined;
+diff --git a/packages/app/src/hosts/genlabs/star-teams.test.ts b/packages/app/src/hosts/genlabs/star-teams.test.ts
+new file mode 100644
+index 000000000..4f880533c
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/star-teams.test.ts
+@@ -0,0 +1,225 @@
++import { describe, expect, it } from "vitest";
++import type { GenLabsClientConfig } from "./api";
++import { runGenLabsStarTeamsRequest, threadStateLabel } from "./star-teams";
++
++interface Call {
++  method: string;
++  url: string;
++  headers: Record<string, string>;
++  body: unknown;
++}
++
++function fakeConfig(
++  routes: (call: Call) => { status?: number; body?: unknown },
++  calls: Call[] = [],
++): GenLabsClientConfig {
++  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
++    const call: Call = {
++      method: init?.method ?? "GET",
++      url: String(input),
++      headers: Object.fromEntries(
++        Object.entries((init?.headers ?? {}) as Record<string, string>).map(([k, v]) => [
++          k.toLowerCase(),
++          v,
++        ]),
++      ),
++      body: init?.body ? JSON.parse(String(init.body)) : undefined,
++    };
++    calls.push(call);
++    const reply = routes(call);
++    const status = reply.status ?? 200;
++    return new Response(JSON.stringify(reply.body ?? {}), {
++      status,
++      headers: { "content-type": "application/json" },
++    });
++  }) as typeof fetch;
++  return { baseUrl: "https://api.test", sessionId: "sess-1", fetchImpl };
++}
++
++describe("Star Web team requests", () => {
++  it("builds the one account thread list from the team routes", async () => {
++    const calls: Call[] = [];
++    const config = fakeConfig((call) => {
++      if (call.url === "https://api.test/deca/v1/teams") {
++        return { body: { teams: [{ id: "team-1", name: "TeamGrid 1228", role: "member" }] } };
++      }
++      if (call.url === "https://api.test/deca/v1/teams/team-1/threads") {
++        return {
++          body: {
++            threads: [
++              {
++                id: "thread-team",
++                title: "Grid public cloud",
++                team_id: "team-1",
++                team_name: "TeamGrid 1228",
++                team_role: "member",
++                visibility: "public",
++                state: "active",
++                last_event_at: "2026-12-29T00:13:20Z",
++                permissions: { can_prompt: true, can_answer: true },
++              },
++            ],
++          },
++        };
++      }
++      if (call.url === "https://api.test/deca/v1/threads?limit=100") {
++        return {
++          body: {
++            threads: [
++              {
++                id: "thread-own",
++                title: "Owner thread",
++                role: "owner",
++                state: "waiting",
++                visibility: "private",
++                last_event_at: "2026-12-29T00:14:00Z",
++              },
++              {
++                id: "thread-team",
++                title: "Grid public cloud",
++                state: "active",
++                last_event_at: "2026-12-29T00:13:20Z",
++              },
++              {
++                id: "thread-shared",
++                title: "Shared note",
++                role: "prompt",
++                state: "archived",
++                visibility: "private",
++                last_event_at: "2026-12-29T00:12:00Z",
++              },
++            ],
++          },
++        };
++      }
++      return { status: 404, body: { error: "not found" } };
++    }, calls);
++
++    const result = await runGenLabsStarTeamsRequest(config, { action: "threads" });
++    expect(result.ok).toBe(true);
++    if (!result.ok) return;
++    const list = result.data as {
++      sections: Array<{ id: string; title: string; threads: Array<Record<string, unknown>> }>;
++    };
++    expect(list.sections.map((section) => section.title)).toEqual([
++      "Your threads",
++      "Shared with you",
++      "Team threads",
++    ]);
++    const [yours, shared, team] = list.sections;
++    expect(yours.threads.map((thread) => thread.id)).toEqual(["thread-own"]);
++    expect(yours.threads[0]).not.toHaveProperty("visibility");
++    expect(shared.threads.map((thread) => thread.id)).toEqual(["thread-shared"]);
++    expect(team.threads.map((thread) => thread.id)).toEqual(["thread-team"]);
++    expect(team.threads[0]).toMatchObject({
++      team_id: "team-1",
++      team_name: "TeamGrid 1228",
++      role: "member",
++      visibility: "team-public",
++      state_label: "active",
++    });
++    expect(calls[0].headers.cookie).toBe("sessionid=sess-1");
++    expect(threadStateLabel("waiting")).toBe("waiting for you");
++  });
++
++  it("opens a team thread with its team name and maps private 404", async () => {
++    const config = fakeConfig((call) => {
++      if (call.url.startsWith("https://api.test/deca/v1/threads/thread-team?")) {
++        return {
++          body: {
++            thread: {
++              id: "thread-team",
++              title: "Grid public cloud",
++              project_key: "github.com/genlabsai/teamgrid-1228",
++              visibility: "public",
++              team_id: "team-1",
++              team_name: "TeamGrid 1228",
++            },
++            runs: [],
++            events: [],
++            last_sequence: 0,
++            role: "member",
++            permissions: { can_view: true, can_prompt: true, can_answer: true },
++          },
++        };
++      }
++      if (call.url.endsWith("/thread-team/question")) {
++        return { body: { pending_question: { id: "q1", text: "Ship it?" }, run_id: "run-1" } };
++      }
++      if (call.url.startsWith("https://api.test/deca/v1/threads/thread-private?")) {
++        return { status: 404, body: { error: "not found" } };
++      }
++      return { status: 404, body: { error: "not found" } };
++    });
++
++    const opened = await runGenLabsStarTeamsRequest(config, {
++      action: "thread",
++      threadId: "thread-team",
++    });
++    expect(opened.ok).toBe(true);
++    if (!opened.ok) return;
++    expect(opened.data).toMatchObject({
++      team_id: "team-1",
++      team_name: "TeamGrid 1228",
++      pending_question: { id: "q1", text: "Ship it?" },
++      run_id: "run-1",
++    });
++
++    const refused = await runGenLabsStarTeamsRequest(config, {
++      action: "thread",
++      threadId: "thread-private",
++    });
++    expect(refused).toEqual({
++      ok: false,
++      error: "This thread is not shared with your account. It may be private.",
++      status: 404,
++    });
++  });
++
++  it("sends prompts and answers to the account routes and keeps refusals plain", async () => {
++    const calls: Call[] = [];
++    const config = fakeConfig((call) => {
++      if (call.url.endsWith("/prompt")) return { status: 403, body: { error: "read only" } };
++      return { body: { ok: true } };
++    }, calls);
++
++    const prompt = await runGenLabsStarTeamsRequest(config, {
++      action: "prompt",
++      threadId: "thread-team",
++      text: "Run the tests",
++    });
++    expect(prompt).toEqual({
++      ok: false,
++      error: "You can only read this team thread.",
++      status: 403,
++    });
++    expect(calls[0].body).toEqual({ prompt: "Run the tests" });
++
++    await runGenLabsStarTeamsRequest(config, {
++      action: "answer",
++      threadId: "thread-team",
++      text: "Yes",
++      questionId: "q1",
++      optionId: "yes",
++    });
++    expect(calls[1].url).toBe("https://api.test/deca/v1/threads/thread-team/answer");
++    expect(calls[1].body).toEqual({ question_id: "q1", answer: "Yes", option_id: "yes" });
++  });
++
++  it("records a seen point with this browser's device id and header", async () => {
++    const calls: Call[] = [];
++    const config = fakeConfig(() => ({ body: { ok: true } }), calls);
++    const result = await runGenLabsStarTeamsRequest(config, {
++      action: "markSeen",
++      threadId: "thread-team",
++      seenAt: "2026-12-29T00:20:00.000Z",
++    });
++    expect(result.ok).toBe(true);
++    expect(calls[0].url).toBe("https://api.test/deca/v1/threads/thread-team/seen");
++    expect(calls[0].headers["x-star-device-id"]).toBeTruthy();
++    expect(calls[0].body).toEqual({
++      device_id: calls[0].headers["x-star-device-id"],
++      seen_at: "2026-12-29T00:20:00.000Z",
++    });
++  });
++});
+diff --git a/packages/app/src/hosts/genlabs/star-teams.ts b/packages/app/src/hosts/genlabs/star-teams.ts
+new file mode 100644
+index 000000000..206619d52
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/star-teams.ts
+@@ -0,0 +1,590 @@
++/**
++ * Star Web team requests.
++ *
++ * The browser host has no local daemon, so the daemon protocol's
++ * `star_threads.request` action runs here against the same `/deca/v1`
++ * account routes the desktop daemon and the terminal client use. The
++ * server owns every visibility and permission rule: a private team
++ * thread is visible only to its owner (and people directly added), a
++ * public team thread is visible to the whole team, and read-only
++ * callers get a plain refusal. Team management stays on the website.
++ */
++
++import {
++  GenLabsApiError,
++  requestJson,
++  type GenLabsClientConfig,
++} from "./api";
++
++export type StarTeamsResult<T = unknown> =
++  | { ok: true; data: T }
++  | { ok: false; error: string; status?: number };
++
++const TEAMS_ROUTE = "/deca/v1/teams";
++const THREADS_ROUTE = "/deca/v1/threads";
++
++type AccountThreadSectionId = "yours" | "shared" | "team";
++
++interface AccountThread {
++  id: string;
++  section: AccountThreadSectionId;
++  title: string;
++  project_key: string;
++  source: string;
++  state: string;
++  state_label: string;
++  created_at?: string;
++  updated_at?: string;
++  last_event_at?: string;
++  last_activity_at: string;
++  role?: string;
++  permissions?: unknown;
++  visibility?: string;
++  team_id?: string;
++  team_name?: string;
++}
++
++interface AccountThreadSection {
++  id: AccountThreadSectionId;
++  title: string;
++  threads: AccountThread[];
++}
++
++// One set of words for every client. The API's thread states stay stable
++// while the words a person reads stay plain and identical in every app.
++export function threadStateLabel(state: string | undefined): string {
++  switch ((state ?? "").trim().toLowerCase()) {
++    case "active":
++      return "active";
++    case "waiting":
++      return "waiting for you";
++    case "done":
++      return "done";
++    case "archived":
++      return "archived";
++    case "":
++      return "unknown";
++    default:
++      return (state ?? "").trim();
++  }
++}
++
++function visibilityWord(value: unknown, fallback: string): string {
++  const text = typeof value === "string" ? value.trim().toLowerCase() : "";
++  if (text === "private") return "private";
++  if (text === "public" || text === "team-public") return "team-public";
++  return fallback;
++}
++
++function activityTime(row: AccountThread): number {
++  const parsed = Date.parse(row.last_activity_at);
++  return Number.isNaN(parsed) ? 0 : parsed;
++}
++
++function sortAccountThreads(rows: AccountThread[]): AccountThread[] {
++  return [...rows].sort((left, right) => {
++    const delta = activityTime(right) - activityTime(left);
++    if (delta !== 0) return delta;
++    if (left.id === right.id) return 0;
++    return left.id < right.id ? -1 : 1;
++  });
++}
++
++async function call<T>(
++  config: GenLabsClientConfig,
++  method: string,
++  route: string,
++  forbiddenMessage: string,
++  payload?: unknown,
++  plainOnForbidden = false,
++  extraHeaders?: Record<string, string>,
++): Promise<StarTeamsResult<T>> {
++  try {
++    const data = await requestJson<T>(config, method, route, payload, extraHeaders);
++    return { ok: true, data: (data ?? {}) as T };
++  } catch (error) {
++    if (error instanceof GenLabsApiError) {
++      if (error.status === 403) {
++        if (plainOnForbidden) {
++          return { ok: false, error: error.message, status: error.status };
++        }
++        return { ok: false, error: forbiddenMessage, status: error.status };
++      }
++      if (error.status === 0) {
++        return { ok: false, error: error.message };
++      }
++      return { ok: false, error: error.message, status: error.status };
++    }
++    const message = error instanceof Error ? error.message : String(error);
++    return { ok: false, error: `Thread request failed: ${message}` };
++  }
++}
++
++async function listTeamThreadIds(
++  config: GenLabsClientConfig,
++  teamId: string,
++): Promise<Set<string> | null> {
++  const result = await call<Record<string, unknown>>(
++    config,
++    "GET",
++    `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/threads`,
++    "You cannot see this team's threads.",
++  );
++  if (!result.ok) return null;
++  const list = Array.isArray(result.data.threads) ? result.data.threads : [];
++  const ids = new Set<string>();
++  for (const item of list) {
++    if (item && typeof item === "object") {
++      const id = String((item as Record<string, unknown>).id ?? "");
++      if (id) ids.add(id);
++    }
++  }
++  return ids;
++}
++
++/** This browser's device id, used only for the per-device seen point. */
++export function genLabsWebDeviceId(): string {
++  const key = "star.device_id";
++  try {
++    const stored = typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
++    if (stored && stored.trim()) return stored.trim();
++  } catch {
++    // Storage can be disabled; fall back to a per-page id.
++  }
++  const random =
++    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
++      ? crypto.randomUUID().replace(/-/g, "")
++      : Math.random().toString(36).slice(2);
++  const id = `star-web-${random}`;
++  try {
++    if (typeof localStorage !== "undefined") localStorage.setItem(key, id);
++  } catch {
++    // Storage can be disabled; the seen call still sends the id in its body.
++  }
++  return id;
++}
++
++export async function runGenLabsStarTeamsRequest(
++  config: GenLabsClientConfig,
++  raw: unknown,
++): Promise<StarTeamsResult<unknown>> {
++  if (!raw || typeof raw !== "object") {
++    return { ok: false, error: "Invalid team request." };
++  }
++  const request = raw as Record<string, unknown>;
++  const action = typeof request.action === "string" ? request.action : "";
++  switch (action) {
++    case "watchtower":
++      return { ok: false, error: "Watchtower needs a local Star host." };
++    case "teams": {
++      const result = await call<Record<string, unknown>>(
++        config,
++        "GET",
++        TEAMS_ROUTE,
++        "You cannot see this account's teams.",
++      );
++      if (!result.ok) return result;
++      const parsed = result.data;
++      const teams = Array.isArray(parsed)
++        ? parsed
++        : Array.isArray(parsed.teams)
++          ? parsed.teams
++          : [];
++      return { ok: true, data: teams };
++    }
++    case "teamProjects": {
++      const teamId = typeof request.teamId === "string" ? request.teamId.trim() : "";
++      if (!teamId) return { ok: false, error: "A team id is needed." };
++      const result = await call<Record<string, unknown>>(
++        config,
++        "GET",
++        `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/projects`,
++        "You cannot see this team's projects.",
++      );
++      if (!result.ok) return result;
++      const parsed = result.data;
++      return {
++        ok: true,
++        data: Array.isArray(parsed.projects) ? parsed.projects : [],
++      };
++    }
++    case "threads": {
++      const [teamsResult, threadsResult] = await Promise.all([
++        call<Record<string, unknown>>(
++          config,
++          "GET",
++          TEAMS_ROUTE,
++          "You cannot see this account's teams.",
++        ),
++        call<Record<string, unknown>>(
++          config,
++          "GET",
++          `${THREADS_ROUTE}?limit=100`,
++          "You cannot see these threads.",
++        ),
++      ]);
++      if (!threadsResult.ok) return threadsResult;
++      const teams = teamsResult.ok
++        ? Array.isArray(teamsResult.data)
++          ? teamsResult.data
++          : Array.isArray(teamsResult.data.teams)
++            ? teamsResult.data.teams
++            : []
++        : [];
++      const teamMeta = new Map<
++        string,
++        {
++          team_id: string;
++          team_name: string;
++          visibility: string;
++          role?: string;
++          permissions?: unknown;
++        }
++      >();
++      await Promise.all(
++        teams.map(async (item) => {
++          if (!item || typeof item !== "object") return;
++          const team = item as Record<string, unknown>;
++          const teamId = String(team.id ?? "").trim();
++          if (!teamId) return;
++          const teamName = String(team.name ?? "").trim() || teamId;
++          const teamRole = typeof team.role === "string" ? team.role.trim() : undefined;
++          const result = await call<Record<string, unknown>>(
++            config,
++            "GET",
++            `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/threads`,
++            "You cannot see this team's threads.",
++          );
++          if (!result.ok) return;
++          const rows = Array.isArray(result.data.threads) ? result.data.threads : [];
++          for (const row of rows) {
++            if (!row || typeof row !== "object") continue;
++            const record = row as Record<string, unknown>;
++            const id = String(record.id ?? "").trim();
++            if (!id) continue;
++            const rowRole =
++              typeof record.team_role === "string"
++                ? record.team_role
++                : typeof record.role === "string"
++                  ? record.role
++                  : teamRole;
++            teamMeta.set(id, {
++              team_id: String(record.team_id ?? teamId),
++              team_name: String(record.team_name ?? "").trim() || teamName,
++              visibility: visibilityWord(record.visibility, "team-public"),
++              role: rowRole,
++              permissions: record.permissions,
++            });
++          }
++        }),
++      );
++
++      const list = Array.isArray(threadsResult.data.threads) ? threadsResult.data.threads : [];
++      const rows: AccountThread[] = [];
++      for (const item of list) {
++        if (!item || typeof item !== "object") continue;
++        const record = item as Record<string, unknown>;
++        const id = String(record.id ?? "").trim();
++        if (!id) continue;
++        const role = typeof record.role === "string" ? record.role.trim() : "";
++        const meta = teamMeta.get(id);
++        const section: AccountThreadSectionId =
++          role.toLowerCase() === "owner" ? "yours" : meta ? "team" : "shared";
++        const state = String(record.state ?? "").trim();
++        const createdAt = typeof record.created_at === "string" ? record.created_at : undefined;
++        const updatedAt = typeof record.updated_at === "string" ? record.updated_at : undefined;
++        const lastEventAt =
++          typeof record.last_event_at === "string" ? record.last_event_at : undefined;
++        const title = String(record.title ?? "").trim();
++        rows.push({
++          id,
++          section,
++          title: title || "Untitled thread",
++          project_key: String(record.project_key ?? ""),
++          source: String(record.source ?? ""),
++          state,
++          state_label: threadStateLabel(state),
++          ...(createdAt ? { created_at: createdAt } : {}),
++          ...(updatedAt ? { updated_at: updatedAt } : {}),
++          ...(lastEventAt ? { last_event_at: lastEventAt } : {}),
++          last_activity_at: lastEventAt ?? updatedAt ?? createdAt ?? "",
++          ...(role ? { role: meta?.role ?? role } : meta?.role ? { role: meta.role } : {}),
++          ...(meta?.permissions !== undefined
++            ? { permissions: meta.permissions }
++            : record.permissions !== undefined
++              ? { permissions: record.permissions }
++              : {}),
++          ...(section === "team"
++            ? { visibility: meta?.visibility ?? visibilityWord(record.visibility, "team-public") }
++            : section === "shared"
++              ? meta
++                ? { visibility: meta.visibility }
++                : record.visibility !== undefined
++                  ? { visibility: visibilityWord(record.visibility, "") }
++                  : {}
++              : {}),
++          ...(meta ? { team_id: meta.team_id, team_name: meta.team_name } : {}),
++        });
++      }
++      const sections: AccountThreadSection[] = [
++        { id: "yours", title: "Your threads" },
++        { id: "shared", title: "Shared with you" },
++        { id: "team", title: "Team threads" },
++      ].map((definition) => ({
++        ...definition,
++        id: definition.id as AccountThreadSectionId,
++        threads: sortAccountThreads(rows.filter((row) => row.section === definition.id)),
++      }));
++      return { ok: true, data: { sections } };
++    }
++    case "teamThreads": {
++      const teamId = typeof request.teamId === "string" ? request.teamId.trim() : "";
++      if (!teamId) return { ok: false, error: "A team id is needed." };
++      const [teamResult, listResult, projectResult] = await Promise.all([
++        call<Record<string, unknown>>(
++          config,
++          "GET",
++          `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/threads`,
++          "You cannot see this team's threads.",
++        ),
++        call<Record<string, unknown>>(
++          config,
++          "GET",
++          `${THREADS_ROUTE}?limit=100`,
++          "You cannot see these threads.",
++        ),
++        call<Record<string, unknown>>(
++          config,
++          "GET",
++          `${TEAMS_ROUTE}/${encodeURIComponent(teamId)}/projects`,
++          "You cannot see this team's projects.",
++        ),
++      ]);
++      if (!teamResult.ok) return teamResult;
++      const teamThreads = Array.isArray(teamResult.data.threads) ? teamResult.data.threads : [];
++      const projectKeys = new Set<string>();
++      if (projectResult.ok && Array.isArray(projectResult.data.projects)) {
++        for (const item of projectResult.data.projects) {
++          const key =
++            typeof (item as Record<string, unknown>).project_key === "string"
++              ? String((item as Record<string, unknown>).project_key)
++              : "";
++          if (key) projectKeys.add(key);
++        }
++      }
++      const merged = new Map<string, Record<string, unknown>>();
++      for (const item of teamThreads) {
++        if (item && typeof item === "object") {
++          const record = item as Record<string, unknown>;
++          const id = String(record.id ?? "");
++          if (id) merged.set(id, { visibility: "public", ...record });
++        }
++      }
++      if (listResult.ok && Array.isArray(listResult.data.threads)) {
++        for (const item of listResult.data.threads) {
++          if (!item || typeof item !== "object") continue;
++          const record = item as Record<string, unknown>;
++          const id = String(record.id ?? "");
++          if (!id) continue;
++          const project = String(record.project_key ?? "");
++          if (projectKeys.size > 0 && !projectKeys.has(project)) continue;
++          const existing = merged.get(id);
++          merged.set(id, {
++            ...record,
++            ...existing,
++            visibility: existing?.visibility ?? record.visibility ?? "public",
++          });
++        }
++      }
++      return { ok: true, data: Array.from(merged.values()) };
++    }
++    case "sharedThreads": {
++      const [teamsResult, threadsResult] = await Promise.all([
++        call<Record<string, unknown>>(
++          config,
++          "GET",
++          TEAMS_ROUTE,
++          "You cannot see this account's teams.",
++        ),
++        call<Record<string, unknown>>(
++          config,
++          "GET",
++          `${THREADS_ROUTE}?limit=100`,
++          "You cannot see these threads.",
++        ),
++      ]);
++      if (!teamsResult.ok) return teamsResult;
++      if (!threadsResult.ok) return threadsResult;
++      const teams = Array.isArray(teamsResult.data)
++        ? teamsResult.data
++        : Array.isArray(teamsResult.data.teams)
++          ? teamsResult.data.teams
++          : [];
++      const teamThreadIds = new Set<string>();
++      for (const team of teams) {
++        if (!team || typeof team !== "object") continue;
++        const teamId = String((team as Record<string, unknown>).id ?? "");
++        if (!teamId) continue;
++        const ids = await listTeamThreadIds(config, teamId);
++        if (ids) for (const id of ids) teamThreadIds.add(id);
++      }
++      const all = Array.isArray(threadsResult.data.threads) ? threadsResult.data.threads : [];
++      const shared = all.filter((item) => {
++        if (!item || typeof item !== "object") return false;
++        const record = item as Record<string, unknown>;
++        const id = String(record.id ?? "");
++        const role = String(record.role ?? "").trim().toLowerCase();
++        if (role === "owner") return false;
++        return Boolean(id) && !teamThreadIds.has(id);
++      });
++      return { ok: true, data: shared };
++    }
++    case "thread": {
++      const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
++      if (!threadId) return { ok: false, error: "A team thread id is needed." };
++      const result = await call<Record<string, unknown>>(
++        config,
++        "GET",
++        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}?events=200`,
++        "You do not have access to this team thread.",
++        undefined,
++        true,
++      );
++      if (!result.ok && result.status === 404) {
++        return {
++          ok: false,
++          error: "This thread is not shared with your account. It may be private.",
++          status: 404,
++        };
++      }
++      if (!result.ok) return result;
++      const threadRecord =
++        result.data.thread && typeof result.data.thread === "object"
++          ? (result.data.thread as Record<string, unknown>)
++          : {};
++      let teamId = typeof threadRecord.team_id === "string" ? threadRecord.team_id : "";
++      let teamName = typeof threadRecord.team_name === "string" ? threadRecord.team_name : "";
++      if (!teamName) {
++        const teamsResult = await call<Record<string, unknown>>(
++          config,
++          "GET",
++          TEAMS_ROUTE,
++          "You cannot see this account's teams.",
++        );
++        if (teamsResult.ok) {
++          const teams = Array.isArray(teamsResult.data)
++            ? teamsResult.data
++            : Array.isArray(teamsResult.data.teams)
++              ? teamsResult.data.teams
++              : [];
++          const projectKey = String(threadRecord.project_key ?? "");
++          for (const team of teams) {
++            if (!team || typeof team !== "object") continue;
++            const record = team as Record<string, unknown>;
++            const candidateId = String(record.id ?? "");
++            if (!candidateId) continue;
++            const ids = await listTeamThreadIds(config, candidateId);
++            let matched = Boolean(ids?.has(threadId));
++            if (!matched && projectKey) {
++              const projectsResult = await call<Record<string, unknown>>(
++                config,
++                "GET",
++                `${TEAMS_ROUTE}/${encodeURIComponent(candidateId)}/projects`,
++                "You cannot see this team's projects.",
++              );
++              if (projectsResult.ok && Array.isArray(projectsResult.data.projects)) {
++                matched = projectsResult.data.projects.some(
++                  (item) =>
++                    item &&
++                    typeof item === "object" &&
++                    String((item as Record<string, unknown>).project_key ?? "") === projectKey,
++                );
++              }
++            }
++            if (matched) {
++              teamId = candidateId;
++              teamName = String(record.name ?? "").trim() || candidateId;
++              break;
++            }
++          }
++        }
++      }
++      const questionResult = await call<Record<string, unknown>>(
++        config,
++        "GET",
++        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}/question`,
++        "You do not have access to this team thread.",
++      );
++      return {
++        ok: true,
++        data: {
++          ...result.data,
++          team_id: teamId || result.data.team_id,
++          team_name: teamName || result.data.team_name,
++          pending_question: questionResult.ok ? (questionResult.data.pending_question ?? null) : null,
++          question: questionResult.ok ? (questionResult.data.question ?? null) : null,
++          last_question: questionResult.ok ? (questionResult.data.last_question ?? null) : null,
++          run_id: questionResult.ok
++            ? (questionResult.data.run_id ?? result.data.run_id ?? null)
++            : (result.data.run_id ?? null),
++        },
++      };
++    }
++    case "markSeen": {
++      const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
++      if (!threadId) return { ok: false, error: "A team thread id is needed." };
++      const seenAt =
++        typeof request.seenAt === "string" && request.seenAt.trim()
++          ? request.seenAt.trim()
++          : new Date().toISOString();
++      const deviceId = genLabsWebDeviceId();
++      return call<Record<string, unknown>>(
++        config,
++        "POST",
++        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}/seen`,
++        "You can only read this team thread.",
++        { device_id: deviceId, seen_at: seenAt },
++        false,
++        { "X-Star-Device-Id": deviceId },
++      );
++    }
++    case "prompt": {
++      const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
++      const text = typeof request.text === "string" ? request.text.trim() : "";
++      if (!threadId) return { ok: false, error: "A team thread id is needed." };
++      if (!text) return { ok: false, error: "Write a message first." };
++      return call<Record<string, unknown>>(
++        config,
++        "POST",
++        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}/prompt`,
++        "You can only read this team thread.",
++        { prompt: text },
++      );
++    }
++    case "answer": {
++      const threadId = typeof request.threadId === "string" ? request.threadId.trim() : "";
++      const text = typeof request.text === "string" ? request.text.trim() : "";
++      const questionId = typeof request.questionId === "string" ? request.questionId.trim() : "";
++      const optionId = typeof request.optionId === "string" ? request.optionId.trim() : "";
++      const choiceAction = typeof request.choiceAction === "string" ? request.choiceAction.trim() : "";
++      if (!threadId) return { ok: false, error: "A team thread id is needed." };
++      if (!text && !optionId && !choiceAction) {
++        return { ok: false, error: "Write an answer first." };
++      }
++      const payload: Record<string, unknown> = {};
++      if (questionId) payload.question_id = questionId;
++      if (text) payload.answer = text;
++      if (optionId) payload.option_id = optionId;
++      if (choiceAction) payload.action = choiceAction;
++      return call<Record<string, unknown>>(
++        config,
++        "POST",
++        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}/answer`,
++        "You can only read this team thread.",
++        payload,
++      );
++    }
++    default:
++      return { ok: false, error: `Unknown team action: ${action || "(none)"}` };
++  }
++}

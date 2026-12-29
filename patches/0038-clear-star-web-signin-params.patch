@@ -1,0 +1,351 @@
+diff --git a/packages/app/src/hosts/genlabs/api.ts b/packages/app/src/hosts/genlabs/api.ts
+index 0468abb53..51f0e99f8 100644
+--- a/packages/app/src/hosts/genlabs/api.ts
++++ b/packages/app/src/hosts/genlabs/api.ts
+@@ -9,6 +9,8 @@
+ import {
+   GENLABS_SESSION_EXPIRED_MESSAGE,
+   clearGenLabsSessionExpired,
++  clearGenLabsSignInFailed,
++  markGenLabsSignInFailed,
+   notifyGenLabsSessionExpired,
+ } from "./auth";
+ import { NETWORK_ERROR_MESSAGE, NO_CREDITS_MESSAGE, hasNoCreditsText } from "./cloud-text";
+@@ -891,29 +893,81 @@ export function buildGenLabsSignInUrl(redirectUri: string, state: string): strin
+   return url.toString();
+ }
+ 
++const GENLABS_SIGN_IN_URL_PARAMS = ["session_id", "state", "error", "error_description"] as const;
++
++/**
++ * Remove the sign-in query parameters from the address bar with a history
++ * replace. The path, other query parameters and the hash stay in place, and
++ * the page does not reload.
++ */
++export function stripGenLabsSignInParamsFromAddress(): boolean {
++  if (typeof window === "undefined" || typeof location === "undefined") return false;
++  const url = new URL(location.href);
++  let changed = false;
++  for (const key of GENLABS_SIGN_IN_URL_PARAMS) {
++    if (url.searchParams.has(key)) {
++      url.searchParams.delete(key);
++      changed = true;
++    }
++  }
++  if (!changed) return false;
++  window.history.replaceState(
++    typeof window.history.state === "undefined" ? null : window.history.state,
++    "",
++    `${url.pathname}${url.search}${url.hash}`,
++  );
++  return true;
++}
++
++/** Strip again after Expo Router commits the initial route to the address bar. */
++function stripGenLabsSignInParamsAfterCommit(): void {
++  if (typeof window === "undefined" || typeof window.setTimeout !== "function") return;
++  window.setTimeout(stripGenLabsSignInParamsFromAddress, 0);
++}
++
+ /** Read the `session_id` handed back to the page and store it. */
+ export function consumeGenLabsSignInRedirect(): boolean {
+   if (typeof window === "undefined" || typeof location === "undefined") return false;
+   const url = new URL(location.href);
+-  const sessionId = url.searchParams.get("session_id")?.trim();
+-  if (!sessionId) return false;
++  const hasSignInParams = GENLABS_SIGN_IN_URL_PARAMS.some((key) => url.searchParams.has(key));
++  if (!hasSignInParams) return false;
++  const sessionId = url.searchParams.get("session_id")?.trim() ?? "";
+   const expected =
+     typeof localStorage !== "undefined" ? localStorage.getItem(GENLABS_SIGNIN_STATE_KEY) : null;
+   const actual = url.searchParams.get("state");
+-  if (expected && actual && expected !== actual) {
+-    return false;
++  const handoffFailed = !sessionId || (expected ? expected !== actual : false);
++  let storedSession = "";
++  try {
++    storedSession =
++      typeof localStorage !== "undefined"
++        ? (localStorage.getItem(GENLABS_SESSION_KEY)?.trim() ?? "")
++        : "";
++  } catch {
++    // Ignore unavailable storage.
+   }
+-  saveGenLabsSessionId(sessionId);
+-  url.searchParams.delete("session_id");
+-  url.searchParams.delete("state");
+-  url.searchParams.delete("error");
+-  url.searchParams.delete("error_description");
+-  window.history.replaceState(null, "", url.toString());
+-  return true;
++  const signedIn = Boolean(storedSession || storedGenLabsSessionId() || storedGenLabsApiKey());
++  let consumed = false;
++  if (storedSession) {
++    // The stored session is already in place: drop the stale URL id and keep it.
++    consumed = true;
++    clearGenLabsSignInFailed();
++  } else if (!handoffFailed) {
++    saveGenLabsSessionId(sessionId);
++    consumed = true;
++    clearGenLabsSignInFailed();
++  } else if (signedIn) {
++    clearGenLabsSignInFailed();
++  } else {
++    markGenLabsSignInFailed();
++  }
++  stripGenLabsSignInParamsFromAddress();
++  stripGenLabsSignInParamsAfterCommit();
++  return consumed;
+ }
+ 
+ export function beginGenLabsSignIn(redirectUri?: string): void {
+   if (typeof window === "undefined" || typeof location === "undefined") return;
++  clearGenLabsSignInFailed();
+   const state =
+     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+       ? crypto.randomUUID()
+diff --git a/packages/app/src/hosts/genlabs/auth.ts b/packages/app/src/hosts/genlabs/auth.ts
+index f9642a91c..7783fc106 100644
+--- a/packages/app/src/hosts/genlabs/auth.ts
++++ b/packages/app/src/hosts/genlabs/auth.ts
+@@ -10,9 +10,12 @@
+ export const GENLABS_SESSION_EXPIRED_MESSAGE =
+   "Your session expired. Sign in again to open your cloud threads.";
+ 
++export const GENLABS_SIGN_IN_FAILED_MESSAGE = "Sign-in did not finish. Sign in again.";
++
+ type Listener = () => void;
+ 
+ let expired = false;
++let signInFailed = false;
+ const listeners = new Set<Listener>();
+ const resetHandlers = new Set<Listener>();
+ 
+@@ -33,6 +36,18 @@ export function isGenLabsSessionExpired(): boolean {
+   return expired;
+ }
+ 
++export function isGenLabsSignInFailed(): boolean {
++  return signInFailed;
++}
++
++export function markGenLabsSignInFailed(): void {
++  signInFailed = true;
++}
++
++export function clearGenLabsSignInFailed(): void {
++  signInFailed = false;
++}
++
+ /** Register the cache clear that runs when an account request returns 401. */
+ export function onGenLabsSessionExpired(handler: Listener): () => void {
+   resetHandlers.add(handler);
+@@ -62,6 +77,7 @@ export function clearGenLabsSessionExpired(): void {
+ /** Test hook: forget the expired state and every registered handler. */
+ export function resetGenLabsAuthForTests(): void {
+   expired = false;
++  signInFailed = false;
+   listeners.clear();
+   resetHandlers.clear();
+ }
+diff --git a/packages/app/src/hosts/genlabs/environment.ts b/packages/app/src/hosts/genlabs/environment.ts
+index 38e12b5f6..d0521a1ff 100644
+--- a/packages/app/src/hosts/genlabs/environment.ts
++++ b/packages/app/src/hosts/genlabs/environment.ts
+@@ -66,3 +66,8 @@ export function prepareGenLabsSignIn(): boolean {
+   consumedRedirect = true;
+   return consumeGenLabsSignInRedirect();
+ }
++
++/** Test hook: let the sign-in handoff run again in the same test process. */
++export function resetGenLabsSignInForTests(): void {
++  consumedRedirect = false;
++}
+diff --git a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
+index 21829a7d7..7315331c9 100644
+--- a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
++++ b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
+@@ -1,9 +1,11 @@
+ import { useEffect, useSyncExternalStore } from "react";
+ import { Pressable, StyleSheet, Text, View } from "react-native";
+-import { beginGenLabsSignIn, GENLABS_SESSION_KEY } from "./api";
++import { beginGenLabsSignIn, GENLABS_SESSION_KEY, stripGenLabsSignInParamsFromAddress } from "./api";
+ import {
+   GENLABS_SESSION_EXPIRED_MESSAGE,
++  GENLABS_SIGN_IN_FAILED_MESSAGE,
+   isGenLabsSessionExpired,
++  isGenLabsSignInFailed,
+   notifyGenLabsSignedOut,
+   subscribeGenLabsSessionExpired,
+ } from "./auth";
+@@ -52,23 +54,43 @@ export function StarWebSignInGate({ children }: { children: React.ReactNode }) {
+   useEffect(() => {
+     if (web && !signedIn) notifyGenLabsSignedOut();
+   }, [web, signedIn]);
++  useEffect(() => {
++    if (!web) return;
++    stripGenLabsSignInParamsFromAddress();
++    if (typeof window === "undefined") return;
++    const timer = window.setTimeout(stripGenLabsSignInParamsFromAddress, 0);
++    return () => window.clearTimeout(timer);
++  }, [web, signedIn, expired]);
+   if (!web) return <>{children}</>;
+   if (signedIn && !expired) return <>{children}</>;
+-  return <StarWebSignInScreen expired={expired} hasUnsentDraft={hasUnsentDraft} />;
++  return (
++    <StarWebSignInScreen
++      expired={expired}
++      hasUnsentDraft={hasUnsentDraft}
++      signInFailed={isGenLabsSignInFailed()}
++    />
++  );
+ }
+ 
+ export function StarWebSignInScreen({
+   expired = false,
+   hasUnsentDraft = false,
++  signInFailed = false,
+ }: {
+   expired?: boolean;
+   hasUnsentDraft?: boolean;
++  signInFailed?: boolean;
+ }) {
+   return (
+     <View style={styles.root} testID="star-web-sign-in">
+       <View style={styles.card}>
+         <Text style={styles.brand}>Star</Text>
+         <Text style={styles.title}>Sign in to open your cloud threads</Text>
++        {signInFailed ? (
++          <Text style={styles.notice} testID="star-web-sign-in-failed">
++            {GENLABS_SIGN_IN_FAILED_MESSAGE}
++          </Text>
++        ) : null}
+         {expired ? (
+           <Text style={styles.notice} testID="star-web-session-expired">
+             {GENLABS_SESSION_EXPIRED_MESSAGE}
+diff --git a/packages/app/src/hosts/genlabs/star-web-ui.test.tsx b/packages/app/src/hosts/genlabs/star-web-ui.test.tsx
+index bd69c066f..51d3240c0 100644
+--- a/packages/app/src/hosts/genlabs/star-web-ui.test.tsx
++++ b/packages/app/src/hosts/genlabs/star-web-ui.test.tsx
+@@ -9,7 +9,11 @@ import type { AddressInfo } from "node:net";
+ import { StarWebSignInGate, StarWebSignInScreen } from "./star-web-sign-in";
+ import { GenLabsIdleBanner } from "./genlabs-idle-banner";
+ import { GENLABS_THREAD_LABEL, idleLabels } from "./idle";
+-import { GENLABS_HOST_SERVER_ID, GENLABS_HOST_LABEL } from "./environment";
++import {
++  GENLABS_HOST_SERVER_ID,
++  GENLABS_HOST_LABEL,
++  resetGenLabsSignInForTests,
++} from "./environment";
+ import { isGenLabsSessionExpired, notifyGenLabsSessionExpired, resetGenLabsAuthForTests } from "./auth";
+ import { HostRuntimeStore } from "@/runtime/host-runtime";
+ import { useSessionStore } from "@/stores/session-store";
+@@ -139,10 +143,12 @@ const globals = globalThis as Record<string, unknown>;
+ afterEach(() => {
+   cleanup();
+   resetGenLabsAuthForTests();
++  resetGenLabsSignInForTests();
+   delete globals.__STAR_WEB_MODE__;
+   delete globals.__STAR_GENLABS_API_URL__;
+   delete globals.__STAR_GENLABS_SESSION_ID__;
+   localStorage.clear();
++  window.history.replaceState(null, "", "/");
+   useSessionStore.getState().clearSession(GENLABS_HOST_SERVER_ID);
+   useDraftStore.setState({ drafts: {} });
+ });
+@@ -186,6 +192,95 @@ describe("Star web sign-in screen", () => {
+     expect(screen.getByText("Sign in to open your cloud threads")).toBeTruthy();
+   });
+ 
++  it("stores the handed-back session, removes the sign-in params and keeps a reload signed in", () => {
++    globals.__STAR_WEB_MODE__ = "true";
++    localStorage.setItem("star.genlabs.signin_state", "state-ok");
++    window.history.replaceState(
++      null,
++      "",
++      "/star/teams?session_id=sess-secret&state=state-ok&tab=mine#top",
++    );
++
++    const first = render(
++      <StarWebSignInGate>
++        <div data-testid="app-content">app</div>
++      </StarWebSignInGate>,
++    );
++    expect(localStorage.getItem("star.genlabs.session_id")).toBe("sess-secret");
++    expect(window.location.pathname).toBe("/star/teams");
++    expect(window.location.search).toBe("?tab=mine");
++    expect(window.location.hash).toBe("#top");
++    expect(screen.getByTestId("app-content")).toBeTruthy();
++    first.unmount();
++
++    // A reload of the cleaned address signs in from the stored session.
++    render(
++      <StarWebSignInGate>
++        <div data-testid="app-content">app</div>
++      </StarWebSignInGate>,
++    );
++    expect(screen.getByTestId("app-content")).toBeTruthy();
++    expect(screen.queryByTestId("star-web-sign-in")).toBeNull();
++    expect(window.location.search).toBe("?tab=mine");
++  });
++
++  it("keeps the stored session and strips stale sign-in params on load", () => {
++    globals.__STAR_WEB_MODE__ = "true";
++    localStorage.setItem("star.genlabs.session_id", "stored-session");
++    window.history.replaceState(null, "", "/star/teams?session_id=stale-id&state=stale-state");
++
++    render(
++      <StarWebSignInGate>
++        <div data-testid="app-content">app</div>
++      </StarWebSignInGate>,
++    );
++    expect(window.location.pathname).toBe("/star/teams");
++    expect(window.location.search).toBe("");
++    expect(localStorage.getItem("star.genlabs.session_id")).toBe("stored-session");
++    expect(screen.getByTestId("app-content")).toBeTruthy();
++    expect(screen.queryByTestId("star-web-sign-in-failed")).toBeNull();
++  });
++
++  it("removes both params on a failed handoff and offers sign-in again", () => {
++    globals.__STAR_WEB_MODE__ = "true";
++    localStorage.setItem("star.genlabs.signin_state", "expected-state");
++    window.history.replaceState(
++      null,
++      "",
++      "/star/teams?session_id=fresh-id&state=wrong-state&tab=mine",
++    );
++
++    render(
++      <StarWebSignInGate>
++        <div data-testid="app-content">app</div>
++      </StarWebSignInGate>,
++    );
++    expect(window.location.pathname).toBe("/star/teams");
++    expect(window.location.search).toBe("?tab=mine");
++    expect(localStorage.getItem("star.genlabs.session_id")).toBeNull();
++    expect(screen.getByTestId("star-web-sign-in")).toBeTruthy();
++    expect(screen.getByTestId("star-web-sign-in-failed").textContent).toBe(
++      "Sign-in did not finish. Sign in again.",
++    );
++    expect(screen.getByText("Sign in with Deca")).toBeTruthy();
++    expect(screen.queryByTestId("app-content")).toBeNull();
++  });
++
++  it("removes stale sign-in params when the URL has no session id", () => {
++    globals.__STAR_WEB_MODE__ = "true";
++    localStorage.setItem("star.genlabs.session_id", "stored-session");
++    window.history.replaceState(null, "", "/star/teams?state=stale-state&tab=mine");
++
++    render(
++      <StarWebSignInGate>
++        <div data-testid="app-content">app</div>
++      </StarWebSignInGate>,
++    );
++    expect(window.location.pathname).toBe("/star/teams");
++    expect(window.location.search).toBe("?tab=mine");
++    expect(screen.getByTestId("app-content")).toBeTruthy();
++  });
++
+   it("shows the session-expired wording and keeps unsent text after a 401", () => {
+     globals.__STAR_WEB_MODE__ = "true";
+     localStorage.setItem("star.genlabs.session_id", "stale-session");
