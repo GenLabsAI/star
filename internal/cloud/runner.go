@@ -70,7 +70,69 @@ func (o RunOptions) acpInitFrame(sessionID string) map[string]any {
 	if o.RunToken != "" {
 		frame["run_token"] = o.RunToken
 	}
+	harness, antModel, antBaseURL, antKey, oauth := o.claudeHarnessFields()
+	if harness != "" {
+		frame["harness"] = harness
+	}
+	if antKey != "" {
+		frame["anthropic_api_key"] = antKey
+	}
+	if oauth != "" {
+		frame["claude_code_oauth_token"] = oauth
+	}
+	if antBaseURL != "" {
+		frame["anthropic_base_url"] = antBaseURL
+	}
+	if antModel != "" {
+		frame["anthropic_model"] = antModel
+	}
 	return frame
+}
+
+// isClaudeCloudSelection reports whether the selected session model is an
+// Anthropic/Claude pick. The built-in Anthropic provider, any provider
+// named Claude, and any model whose id starts with "claude" count.
+func isClaudeCloudSelection(provider, model string) bool {
+	p := strings.ToLower(strings.TrimSpace(provider))
+	m := strings.ToLower(strings.TrimSpace(model))
+	if p == "anthropic" || strings.Contains(p, "claude") {
+		return true
+	}
+	return strings.HasPrefix(m, "claude")
+}
+
+// claudeHarnessFields resolves what a Claude turn sends in acp_init and in
+// the cloud ACP session request. Explicit fields win; otherwise a Claude
+// model/provider selection turns on the claude-code harness and reuses the
+// model, base URL, and API key already resolved from that provider.
+func (o RunOptions) claudeHarnessFields() (harness, model, baseURL, apiKey, oauth string) {
+	harness = strings.TrimSpace(o.Harness)
+	model = o.AnthropicModel
+	baseURL = o.AnthropicBaseURL
+	apiKey = o.AnthropicAPIKey
+	oauth = o.ClaudeCodeOAuthToken
+	if harness == "" && isClaudeCloudSelection(o.DisplayProvider, o.DisplayModel) {
+		harness = "claude-code"
+	}
+	if harness != "claude-code" {
+		return harness, model, baseURL, apiKey, oauth
+	}
+	if model == "" {
+		model = o.DisplayModel
+		if model == "" {
+			model = o.Model
+		}
+	}
+	if baseURL == "" {
+		baseURL = o.ModelBaseURL
+		if baseURL == "" {
+			baseURL = "https://api.anthropic.com"
+		}
+	}
+	if apiKey == "" {
+		apiKey = o.ModelAPIKey
+	}
+	return harness, model, baseURL, apiKey, oauth
 }
 
 // relayReadLimit caps one relay frame. The websocket library defaults to 32
@@ -116,6 +178,14 @@ type RunOptions struct {
 	Model        string
 	ModelBaseURL string
 	ModelAPIKey  string
+	// Harness selects the cloud worker. Empty uses the sealed bridge;
+	// "claude-code" runs the Claude Code harness. The Anthropic fields
+	// travel in acp_init and configure the Claude Code process.
+	Harness              string
+	AnthropicAPIKey      string
+	ClaudeCodeOAuthToken string
+	AnthropicBaseURL     string
+	AnthropicModel       string
 	// GitToken is the push credential for the cloud runner, so the cloud
 	// agent reaches the same repositories this machine does. It comes from
 	// DECA_GIT_TOKEN when set, otherwise from the token local git already
@@ -210,6 +280,11 @@ func RunOptionsFromEnv(displayModel, displayProvider string) (RunOptions, error)
 // must fill it (e.g. from the selected session model) before starting
 // a cloud turn.
 func (o RunOptions) NeedsModel() bool {
+	if o.Harness == "claude-code" || (o.Harness == "" && isClaudeCloudSelection(o.DisplayProvider, o.DisplayModel)) {
+		// The Claude worker can read the credential from the API host
+		// when the client does not hold one. It only needs the model name.
+		return o.DisplayModel == "" && o.AnthropicModel == ""
+	}
 	return o.Model == "" || o.ModelBaseURL == "" || o.ModelAPIKey == ""
 }
 

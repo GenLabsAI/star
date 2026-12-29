@@ -6,47 +6,59 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
 
-// A transient 5xx from one bad API instance must not lose a thread or a read.
-func TestThreadClientRetriesTransient500(t *testing.T) {
-	t.Parallel()
-	var reads, creates atomic.Int32
-	mux := http.NewServeMux()
-	mux.HandleFunc("/deca/v1/threads/t1", func(w http.ResponseWriter, r *http.Request) {
-		if reads.Add(1) == 1 {
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = w.Write([]byte(`{"error":"Could not read the thread"}`))
-			return
-		}
-		_, _ = w.Write([]byte(`{"thread":{"id":"t1","project_key":"github.com/genlabsai/star","source":"local","title":""},"runs":[],"events":[]}`))
+func withFastThreadRetries(t *testing.T) {
+	t.Helper()
+	oldBase, oldMax := retryBaseDelay, retryMaxDelay
+	retryBaseDelay = time.Millisecond
+	retryMaxDelay = 2 * time.Second
+	t.Cleanup(func() {
+		retryBaseDelay, retryMaxDelay = oldBase, oldMax
 	})
-	mux.HandleFunc("/deca/v1/threads", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
-		if creates.Add(1) == 1 {
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = w.Write([]byte(`{"error":"Could not create the thread"}`))
-			return
-		}
-		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"thread":{"id":"t-new","project_key":"github.com/genlabsai/star","source":"local","title":""}}`))
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	client := NewClient(srv.URL, "session", "")
+}
 
-	snapshot, err := client.GetThread(context.Background(), "t1", 0)
+func TestGetThreadRetries503WithRetryAfter(t *testing.T) {
+	withFastThreadRetries(t)
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":"Could not read the thread","code":"database_busy","retryable":true}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"thread":{"id":"t1","state":"active"},"events":[]}`))
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "", "key")
+	start := time.Now()
+	snapshot, err := client.GetThread(context.Background(), "t1", 10)
 	require.NoError(t, err)
 	require.Equal(t, "t1", snapshot.Thread.ID)
-	require.EqualValues(t, 2, reads.Load(), "the read retried once after the 500")
+	require.EqualValues(t, 2, attempts.Load())
+	require.Greater(t, time.Since(start), 900*time.Millisecond)
+}
 
-	thread, err := client.CreateThread(context.Background(), "github.com/genlabsai/star", "local", "")
-	require.NoError(t, err)
-	require.Equal(t, "t-new", thread.ID)
-	require.EqualValues(t, 2, creates.Load(), "the create retried once after the 500")
+func TestCreateThreadDoesNotRetryWrite(t *testing.T) {
+	withFastThreadRetries(t)
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
+		w.Header().Set("Retry-After", "1")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":"Could not create the thread","code":"database_busy","retryable":true}`))
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "", "key")
+	_, err := client.CreateThread(context.Background(), "github.com/genlabsai/star", "cloud", "hello")
+	require.Error(t, err)
+	require.EqualValues(t, 1, attempts.Load(), "a write must not be retried")
+	require.ErrorContains(t, err, "HTTP 503")
 }

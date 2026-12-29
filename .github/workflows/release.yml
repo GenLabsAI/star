@@ -84,7 +84,7 @@ jobs:
       # A release with an unacknowledged splash change must not ship.
       - name: Splash contract
         run: go run ./tools/splashguard
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+      - uses: dtolnay/rust-toolchain@stable
       - name: Install cross-compilation linker
         if: matrix.goos == 'linux' && matrix.goarch == 'arm64'
         run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
@@ -206,7 +206,6 @@ jobs:
         shell: bash
         env:
           EP_GH_IGNORE_TIME: "true"
-          GH_TOKEN: ${{ github.token }}
         run: cd "$RUNNER_TEMP/paseo" && npm run build:desktop -- --publish never ${{ matrix.build_args }}
       - name: Keep each macOS update manifest separate
         if: matrix.platform == 'macos'
@@ -214,6 +213,9 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/paseo/packages/desktop/release"
           test -f latest-mac.yml
+          # Upload only this job's per-arch manifest. The release job builds the
+          # shared latest-mac.yml from both per-arch manifests, so the two jobs
+          # never overwrite each other when artifacts merge.
           mv latest-mac.yml "latest-mac-${{ matrix.arch }}.yml"
       - name: Export Star web
         if: matrix.platform == 'linux'
