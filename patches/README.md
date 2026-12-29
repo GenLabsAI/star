@@ -61,6 +61,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0033-star-web-session-expired.patch` | Star web ends a stale session: one 401 handler in the GenLabs API layer clears the stored session, workspaces, thread list, open transcript, replica cache and query cache, closes the account streams and shows the sign-in gate with `Your session expired. Sign in again to open your cloud threads.`; a gone sign-in state clears the same caches on boot or when another tab removes it; unsent draft text stays and the gate says it was kept; a transient network failure retries once and a 401 never retries |
 | `0034-session-list-own-threads.patch` | Session list shows the user's own threads, and team threads stay hidden until the user asks for them: the terminal shows own threads in the session picker, Star Desktop hides team threads in History by default and adds a toggle to show them, and a local-run thread stays read-only |
 | `0035-rpm-package-name.patch` | The rpm package metadata name is `star-desktop`, not the product name with a space, so the rpm package name is valid and stable |
+| `0036-own-model-providers.patch` | Star Desktop and Star Web get an "Add your own model" panel and model picker entry. A signed-in user can save, edit and delete their own provider name, base URL and API key on their GenLabs account, and the account's available models appear in the picker without a restart. Keys stay in the form only for the submit call |
 
 ## Kept on purpose
 
@@ -79,6 +80,10 @@ Still needed before a release:
 - Icon binaries (`icon.icns`, `icon.ico`, the PNGs): regenerate with
   `node assets/brand/build-app-icons.mjs`. The desktop build script runs it.
 - The placeholder star mark: our designers must approve or replace it.
+- Live-account check of the own model provider screens: `patches/0036` calls
+  `/deca/v1/model-providers` and `/deca/v1/models/available` and needs a real
+  Deca sign-in to confirm the response shapes and the decrypted-key path. Local
+  stand-in tests and a headless browser run cover the request/response flow.
 - Live-account check of the Star web host transport: `patches/0025` talks to
   `api.genlabs.dev` and needs a real Deca sign-in to confirm the wake response
   envelope, the `sessionid` cookie behavior on `genlabs.dev/star`, and the Deca

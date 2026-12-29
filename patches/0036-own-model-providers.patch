@@ -1,0 +1,2091 @@
+diff --git a/packages/app/src/app/_layout.tsx b/packages/app/src/app/_layout.tsx
+index 13d6dfc..d3613af 100644
+--- a/packages/app/src/app/_layout.tsx
++++ b/packages/app/src/app/_layout.tsx
+@@ -106,6 +106,7 @@ import { shouldUseDesktopDaemon } from "@/desktop/daemon/desktop-daemon";
+ import { AgentNavigationListener } from "@/desktop/agent-navigation";
+ import { LegacyAgentSkillsMigration } from "@/agent-skills/legacy-migration";
+ import { StarWebSignInGate } from "@/hosts/genlabs/star-web-sign-in";
++import { OwnModelsPanel } from "@/components/own-models-panel";
+ import { legacyFavoriteProfileMigration } from "@/agent-profiles/migration";
+ import { listenToDesktopEvent } from "@/desktop/electron/events";
+ import { desktopWindowChromeHost } from "@/desktop/window-chrome-host";
+@@ -1007,6 +1008,7 @@ function RootOverlayProviders({ children }: { children: ReactNode }) {
+           {children}
+           <WindowLayoutActionsHost />
+           <WorkspaceTabCloseErrorToasts />
++          <OwnModelsPanel />
+         </BottomSheetModalProvider>
+       </PortalProvider>
+     </ToastProvider>
+diff --git a/packages/app/src/components/combined-model-selector.tsx b/packages/app/src/components/combined-model-selector.tsx
+index 03843d7..9213f14 100644
+--- a/packages/app/src/components/combined-model-selector.tsx
++++ b/packages/app/src/components/combined-model-selector.tsx
+@@ -332,6 +332,7 @@ function CompactCombinedModelSelector({
+           serverId={serverId}
+           profiles={profiles?.rows ?? null}
+           actions={pickerActions}
++          onBeforeOpenOwnModels={handleClose}
+         />
+       </AdaptiveModalSheet>
+     </>
+diff --git a/packages/app/src/components/mobile-model-page.tsx b/packages/app/src/components/mobile-model-page.tsx
+index ba609dd..7e6c395 100644
+--- a/packages/app/src/components/mobile-model-page.tsx
++++ b/packages/app/src/components/mobile-model-page.tsx
+@@ -50,6 +50,7 @@ import type { ProviderSelectorProvider } from "@/provider-selection/provider-sel
+ import { ICON_SIZE, type Theme } from "@/styles/theme";
+ import { settingsStyles } from "@/styles/settings";
+ import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
++import { OwnModelsEntry } from "@/components/own-models-entry";
+ 
+ /**
+  * The open accordion section lists its rows in a box capped at about five rows that scrolls on its
+@@ -178,6 +179,8 @@ export interface MobileModelPageViewProps {
+   serverId: string | null;
+   /** Profiles whose model a row names, for the row's profile action. */
+   profiles?: readonly AgentProfilePickerRow[] | null;
++  /** Closes the sheet before the own-model panel opens. */
++  onBeforeOpenOwnModels?: () => void;
+ }
+ 
+ type SearchEntry =
+@@ -192,6 +195,7 @@ export function MobileModelPageView({
+   serverId,
+   profiles,
+   actions,
++  onBeforeOpenOwnModels,
+ }: MobileModelPageViewProps) {
+   const { t } = useTranslation();
+   const { projection, dispatch } = page;
+@@ -287,6 +291,7 @@ export function MobileModelPageView({
+     return (
+       <View style={styles.page}>
+         <ModelBrowserNoProviders />
++        <OwnModelsEntry onBeforeOpen={onBeforeOpenOwnModels} />
+       </View>
+     );
+   }
+@@ -294,40 +299,47 @@ export function MobileModelPageView({
+     return (
+       <View style={styles.page}>
+         <ModelSearchNoMatches query={projection.query} />
++        <OwnModelsEntry onBeforeOpen={onBeforeOpenOwnModels} />
+       </View>
+     );
+   }
+   if (projection.kind === "search") {
+     return (
+-      <SheetListCard>
+-        <SheetFlatList
+-          data={searchEntries}
+-          renderItem={renderSearchEntry}
+-          keyExtractor={getSearchEntryKey}
+-          style={SHEET_LIST_CARD_LIST}
+-          contentContainerStyle={LIST_CONTENT}
+-          keyboardShouldPersistTaps="handled"
+-          keyboardDismissMode={KEYBOARD_DISMISS_MODE}
+-          showsVerticalScrollIndicator={false}
+-          testID="mobile-model-search-results"
+-        />
+-      </SheetListCard>
++      <View style={styles.page}>
++        <SheetListCard>
++          <SheetFlatList
++            data={searchEntries}
++            renderItem={renderSearchEntry}
++            keyExtractor={getSearchEntryKey}
++            style={SHEET_LIST_CARD_LIST}
++            contentContainerStyle={LIST_CONTENT}
++            keyboardShouldPersistTaps="handled"
++            keyboardDismissMode={KEYBOARD_DISMISS_MODE}
++            showsVerticalScrollIndicator={false}
++            testID="mobile-model-search-results"
++          />
++        </SheetListCard>
++        <OwnModelsEntry onBeforeOpen={onBeforeOpenOwnModels} />
++      </View>
+     );
+   }
+   if (!projection.showSectionHeaders) {
+     return (
+-      <SheetListCard header={singleProviderHeader} testID="mobile-model-page">
+-        {projection.body ? (
+-          <SectionBody
+-            body={projection.body}
+-            selectedIndex={projection.selectedIndex}
+-            renderItem={renderItem}
+-            fill
+-            onRetryProvider={actions.onRetryProvider}
+-            isRetryingProvider={actions.isRetryingProvider}
+-          />
+-        ) : null}
+-      </SheetListCard>
++      <View style={styles.page}>
++        <SheetListCard header={singleProviderHeader} testID="mobile-model-page">
++          {projection.body ? (
++            <SectionBody
++              body={projection.body}
++              selectedIndex={projection.selectedIndex}
++              renderItem={renderItem}
++              fill
++              onRetryProvider={actions.onRetryProvider}
++              isRetryingProvider={actions.isRetryingProvider}
++            />
++          ) : null}
++        </SheetListCard>
++        <OwnModelsEntry onBeforeOpen={onBeforeOpenOwnModels} />
++      </View>
+     );
+   }
+   return (
+@@ -352,6 +364,7 @@ export function MobileModelPageView({
+             onToggle={dispatch}
+           />
+         ))}
++        <OwnModelsEntry onBeforeOpen={onBeforeOpenOwnModels} />
+       </View>
+     </SheetScrollView>
+   );
+diff --git a/packages/app/src/components/model-browser-panes.tsx b/packages/app/src/components/model-browser-panes.tsx
+index 98f0783..c278a23 100644
+--- a/packages/app/src/components/model-browser-panes.tsx
++++ b/packages/app/src/components/model-browser-panes.tsx
+@@ -73,6 +73,7 @@ import { useCurrentOverlayLayer } from "@/lib/overlay-root";
+ import type { ModelFoldKind } from "@/provider-selection/model-curation";
+ import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
+ import { useProviderSettingsStore } from "@/stores/provider-settings-store";
++import { OwnModelsEntry } from "@/components/own-models-entry";
+ import { ICON_SIZE, type Theme } from "@/styles/theme";
+ 
+ const TWO_PANE_WIDTH = 560;
+@@ -179,6 +180,7 @@ export function DesktopModelPicker({
+         pickerHeight={height}
+         serverId={serverId}
+         keyboardHandlerRef={keyboardHandlerRef}
++        onDismiss={close}
+         {...actions}
+       />
+     </Combobox>
+@@ -191,12 +193,14 @@ function ModelPickerBody({
+   pickerHeight,
+   serverId,
+   keyboardHandlerRef,
++  onDismiss,
+   ...actions
+ }: ModelPickerActions & {
+   input: ModelPickerInput<AgentProfilePickerRow>;
+   pickerHeight: number;
+   serverId: string | null;
+   keyboardHandlerRef: RefObject<KeyboardHandler | null>;
++  onDismiss: () => void;
+ }) {
+   const { t } = useTranslation();
+   const { onSelect, onApplyProfile, onEditProfiles, onCreateProfile, onEditProfile } = actions;
+@@ -328,6 +332,7 @@ function ModelPickerBody({
+         input={input}
+         onToggleFold={handleToggleFold}
+         onActivate={handleActivate}
++        onOpenOwnModels={onDismiss}
+         actions={stableActions}
+       />
+     );
+@@ -343,6 +348,7 @@ function ModelPickerBody({
+           input={input}
+           onToggleFold={handleToggleFold}
+           onActivate={handleActivate}
++          onOpenOwnModels={onDismiss}
+           actions={stableActions}
+         />
+       </View>
+@@ -595,6 +601,7 @@ function ListPane({
+   serverId,
+   onToggleFold,
+   onActivate,
++  onOpenOwnModels,
+   actions,
+ }: {
+   projection: ModelPickerProjection<AgentProfilePickerRow>;
+@@ -605,6 +612,7 @@ function ListPane({
+   serverId: string | null;
+   onToggleFold: (item: Extract<ModelPickerListItem, { kind: "fold" }>) => void;
+   onActivate: (key: string) => void;
++  onOpenOwnModels?: () => void;
+   actions: ModelPickerActions;
+ }) {
+   const { pane, activeKey } = projection;
+@@ -697,6 +705,7 @@ function ListPane({
+       ) : (
+         <PaneState pane={pane} actions={actions} />
+       )}
++      <OwnModelsEntry onBeforeOpen={onOpenOwnModels} />
+     </View>
+   );
+ }
+diff --git a/packages/app/src/components/model-browser.tsx b/packages/app/src/components/model-browser.tsx
+index db51d77..169b0ba 100644
+--- a/packages/app/src/components/model-browser.tsx
++++ b/packages/app/src/components/model-browser.tsx
+@@ -83,6 +83,7 @@ import {
+   focusCameFromKeyboard,
+   focusedModelBrowserControlOwnsEnter,
+ } from "@/components/model-browser-focus";
++import { OwnModelsEntry } from "@/components/own-models-entry";
+ import {
+   MODEL_BROWSER_CREATE_PROFILE_KEY,
+   MODEL_BROWSER_KEYBOARD_KEYS,
+@@ -284,6 +285,7 @@ interface ModelBrowserProps {
+   onEditProfile?: (profileId: string) => void;
+   onRetryProvider?: (provider: AgentProvider) => void;
+   isRetryingProvider?: boolean;
++  onBeforeOpenOwnModels?: () => void;
+ }
+ 
+ interface ModelBrowserContentProps extends Omit<ModelBrowserProps, "state"> {
+@@ -1828,6 +1830,7 @@ function ModelBrowserContent({
+   onDrillDown,
+   onRetryProvider,
+   isRetryingProvider = false,
++  onBeforeOpenOwnModels,
+ }: ModelBrowserContentProps) {
+   const hasHardwareKeyboard = useHardwareKeyboardPresent();
+   const normalizedQuery = useMemo(() => normalizeSearchQuery(searchQuery), [searchQuery]);
+@@ -1969,7 +1972,12 @@ function ModelBrowserContent({
+   }
+ 
+   return (
+-    <ModelBrowserNavContext.Provider value={navContext}>{content}</ModelBrowserNavContext.Provider>
++    <ModelBrowserNavContext.Provider value={navContext}>
++      <View style={styles.root}>
++        {content}
++        <OwnModelsEntry onBeforeOpen={onBeforeOpenOwnModels} />
++      </View>
++    </ModelBrowserNavContext.Provider>
+   );
+ }
+ 
+@@ -1982,6 +1990,7 @@ export function ModelBrowser({
+   onEditProfile,
+   onRetryProvider,
+   isRetryingProvider = false,
++  onBeforeOpenOwnModels,
+ }: ModelBrowserProps) {
+   return (
+     <ModelBrowserContent
+@@ -2006,11 +2015,16 @@ export function ModelBrowser({
+       onDrillDown={state.drillDown}
+       onRetryProvider={onRetryProvider}
+       isRetryingProvider={isRetryingProvider}
++      onBeforeOpenOwnModels={onBeforeOpenOwnModels}
+     />
+   );
+ }
+ 
+ const styles = StyleSheet.create((theme) => ({
++  root: {
++    flex: 1,
++    minHeight: 0,
++  },
+   profilesContainer: {
+     backgroundColor: theme.colors.surface1,
+     borderBottomWidth: 1,
+diff --git a/packages/app/src/components/own-models-entry.tsx b/packages/app/src/components/own-models-entry.tsx
+new file mode 100644
+index 0000000..d4e2d12
+--- /dev/null
++++ b/packages/app/src/components/own-models-entry.tsx
+@@ -0,0 +1,84 @@
++import { useCallback } from "react";
++import { Pressable, Text, View } from "react-native";
++import { StyleSheet } from "react-native-unistyles";
++import Plus from "lucide-react-native/icons/plus";
++import { useOwnModels, useOwnModelsStore } from "@/model-providers/own-models-store";
++
++const OLIVE_GOLD = "#A3A552";
++const CHARCOAL = "#1E2120";
++const CHARCOAL_DEEP = "#171918";
++const TEXT_LIGHT = "#F2F3EC";
++
++/**
++ * The model picker entry that opens the own-model panel. It is always
++ * reachable, and when the account has no available models or no credits it is
++ * the clear next step.
++ */
++export function OwnModelsEntry({ onBeforeOpen }: { onBeforeOpen?: () => void }) {
++  const state = useOwnModels();
++  const open = useCallback(() => {
++    onBeforeOpen?.();
++    useOwnModelsStore.getState().openPanel();
++  }, [onBeforeOpen]);
++  const hint = state.needsOwnModel
++    ? "Use your own API key and base URL to run Star in the cloud."
++    : "Add or edit your own API key and base URL.";
++
++  return (
++    <Pressable
++      onPress={open}
++      accessibilityRole="button"
++      accessibilityLabel="Add your own model"
++      testID="add-own-model-entry"
++      style={styles.entry}
++    >
++      <View style={styles.entryIcon}>
++        <Plus size={14} color={OLIVE_GOLD} />
++      </View>
++      <View style={styles.entryBody}>
++        <Text style={styles.entryTitle}>Add your own model</Text>
++        <Text style={styles.entryHint} testID="add-own-model-hint">
++          {hint}
++        </Text>
++      </View>
++    </Pressable>
++  );
++}
++
++const styles = StyleSheet.create(() => ({
++  entry: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 10,
++    paddingHorizontal: 12,
++    paddingVertical: 10,
++    backgroundColor: CHARCOAL,
++    borderTopWidth: 1,
++    borderTopColor: "#2E322F",
++  },
++  entryIcon: {
++    width: 24,
++    height: 24,
++    borderRadius: 12,
++    alignItems: "center",
++    justifyContent: "center",
++    borderWidth: 1,
++    borderColor: OLIVE_GOLD,
++    backgroundColor: CHARCOAL_DEEP,
++  },
++  entryBody: {
++    flex: 1,
++    minWidth: 0,
++  },
++  entryTitle: {
++    color: OLIVE_GOLD,
++    fontSize: 13,
++    fontWeight: "600",
++  },
++  entryHint: {
++    color: TEXT_LIGHT,
++    opacity: 0.75,
++    fontSize: 12,
++    marginTop: 2,
++  },
++}));
+diff --git a/packages/app/src/components/own-models-panel.test.tsx b/packages/app/src/components/own-models-panel.test.tsx
+new file mode 100644
+index 0000000..de5f4f9
+--- /dev/null
++++ b/packages/app/src/components/own-models-panel.test.tsx
+@@ -0,0 +1,137 @@
++/**
++ * @vitest-environment jsdom
++ */
++import React from "react";
++import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { OwnModelsPanel } from "./own-models-panel";
++import { OwnModelsEntry } from "./own-models-entry";
++import { resetOwnModelsStoreForTests, useOwnModelsStore } from "@/model-providers/own-models-store";
++
++const globals = globalThis as Record<string, unknown>;
++
++afterEach(() => {
++  cleanup();
++  vi.unstubAllGlobals();
++  delete globals.__STAR_WEB_MODE__;
++  delete globals.__STAR_GENLABS_API_URL__;
++  delete globals.__STAR_GENLABS_SESSION_ID__;
++  localStorage.clear();
++  resetOwnModelsStoreForTests();
++});
++
++function jsonResponse(payload: unknown, status = 200): Response {
++  return new Response(JSON.stringify(payload), {
++    status,
++    headers: { "Content-Type": "application/json" },
++  });
++}
++
++describe("own model panel", () => {
++  it("opens from the picker entry and saves, edits and deletes a provider", async () => {
++    globals.__STAR_WEB_MODE__ = "true";
++    globals.__STAR_GENLABS_API_URL__ = "https://api.example.test";
++    globals.__STAR_GENLABS_SESSION_ID__ = "sess-test";
++
++    let providers: Array<{ id: string; name: string; base_url: string }> = [];
++    let models: Array<{ id: string; name: string }> = [];
++    const saveBodies: unknown[] = [];
++
++    vi.stubGlobal(
++      "fetch",
++      vi.fn(async (url: string | URL, init: RequestInit = {}) => {
++        const method = init.method ?? "GET";
++        const path = new URL(String(url)).pathname;
++        if (method === "GET" && path === "/deca/v1/model-providers") {
++          return jsonResponse({ providers });
++        }
++        if (method === "POST" && path === "/deca/v1/model-providers") {
++          const body = JSON.parse(String(init.body));
++          saveBodies.push(body);
++          providers = [{ id: "p-1", name: body.name, base_url: body.base_url }];
++          models = [{ id: "own-model", name: "Own model" }];
++          return jsonResponse(providers[0], 201);
++        }
++        if (method === "PUT" && path === "/deca/v1/model-providers/p-1") {
++          const body = JSON.parse(String(init.body));
++          saveBodies.push(body);
++          providers = [{ id: "p-1", name: body.name, base_url: body.base_url }];
++          return jsonResponse(providers[0]);
++        }
++        if (method === "DELETE" && path === "/deca/v1/model-providers/p-1") {
++          providers = [];
++          models = [];
++          return jsonResponse({ ok: true });
++        }
++        if (method === "GET" && path === "/deca/v1/models/available") {
++          return jsonResponse({ models });
++        }
++        return jsonResponse({}, 404);
++      }),
++    );
++
++    render(
++      <>
++        <OwnModelsEntry />
++        <OwnModelsPanel />
++      </>,
++    );
++
++    await act(async () => {
++      fireEvent.click(screen.getByTestId("add-own-model-entry"));
++    });
++    await waitFor(() => expect(screen.getByTestId("own-models-panel")).toBeTruthy());
++    await waitFor(() => expect(screen.getByTestId("own-model-empty")).toBeTruthy());
++
++    fireEvent.change(screen.getByTestId("own-model-provider-name"), {
++      target: { value: "My provider" },
++    });
++    fireEvent.change(screen.getByTestId("own-model-base-url"), {
++      target: { value: "https://api.example.com/v1" },
++    });
++    fireEvent.change(screen.getByTestId("own-model-api-key"), {
++      target: { value: "sk-only-in-submit" },
++    });
++    await act(async () => {
++      fireEvent.click(screen.getByTestId("own-model-save"));
++    });
++
++    await waitFor(() => expect(screen.getByTestId("own-model-row-p-1")).toBeTruthy());
++    expect(screen.getByTestId("own-model-status").textContent).toContain("Saved");
++    expect((screen.getByTestId("own-model-api-key") as HTMLInputElement).value).toBe("");
++    expect(saveBodies[0]).toEqual({
++      name: "My provider",
++      base_url: "https://api.example.com/v1",
++      api_key: "sk-only-in-submit",
++    });
++    expect(useOwnModelsStore.getState().needsOwnModel).toBe(false);
++
++    fireEvent.click(screen.getByTestId("own-model-edit-p-1"));
++    fireEvent.change(screen.getByTestId("own-model-provider-name"), {
++      target: { value: "Renamed provider" },
++    });
++    await act(async () => {
++      fireEvent.click(screen.getByTestId("own-model-save"));
++    });
++    await waitFor(() =>
++      expect(screen.getByTestId("own-model-row-p-1").textContent).toContain("Renamed provider"),
++    );
++    expect(saveBodies[1]).toEqual({
++      name: "Renamed provider",
++      base_url: "https://api.example.com/v1",
++    });
++
++    fireEvent.click(screen.getByTestId("own-model-delete-p-1"));
++    await act(async () => {
++      fireEvent.click(screen.getByTestId("own-model-confirm-delete-p-1"));
++    });
++    await waitFor(() => expect(screen.getByTestId("own-model-empty")).toBeTruthy());
++    expect(useOwnModelsStore.getState().providers).toEqual([]);
++  });
++
++  it("says what the entry does under its label", () => {
++    render(<OwnModelsEntry />);
++    expect(screen.getByText("Add your own model")).toBeTruthy();
++    expect(screen.getByTestId("add-own-model-hint").textContent).toContain("API key");
++  });
++});
+diff --git a/packages/app/src/components/own-models-panel.tsx b/packages/app/src/components/own-models-panel.tsx
+new file mode 100644
+index 0000000..b9fa839
+--- /dev/null
++++ b/packages/app/src/components/own-models-panel.tsx
+@@ -0,0 +1,521 @@
++import { useCallback, useEffect, useState } from "react";
++import { createPortal } from "react-dom";
++import { Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
++import { StyleSheet } from "react-native-unistyles";
++import { isWeb } from "@/constants/platform";
++import { getOverlayRoot, OVERLAY_Z } from "@/lib/overlay-root";
++import { useOwnModels, useOwnModelsStore } from "@/model-providers/own-models-store";
++import type { OwnModelProvider } from "@/model-providers/model-providers";
++
++const OLIVE_GOLD = "#A3A552";
++const CHARCOAL = "#1E2120";
++const CHARCOAL_DEEP = "#171918";
++const CHARCOAL_PANEL = "#232624";
++const TEXT_LIGHT = "#F2F3EC";
++const TEXT_MUTED = "#B9BDB4";
++const BORDER = "#343834";
++const DANGER = "#E0847C";
++
++function validBaseUrl(value: string): boolean {
++  const trimmed = value.trim();
++  return /^https?:\/\/\S+$/i.test(trimmed);
++}
++
++/**
++ * The "Add your own model" panel for Star Desktop and Star web.
++ *
++ * It saves a provider name, base URL and API key on the GenLabs account, lists
++ * the saved providers, and lets the user edit or delete them. The key lives in
++ * this component only while the form is open and is cleared on submit, cancel
++ * and close. It is never stored in app state or shown again.
++ */
++export function OwnModelsPanel() {
++  const state = useOwnModels();
++  const [name, setName] = useState("");
++  const [baseUrl, setBaseUrl] = useState("");
++  const [apiKey, setApiKey] = useState("");
++  const [editingId, setEditingId] = useState<string | null>(null);
++  const [message, setMessage] = useState<string | null>(null);
++  const [formError, setFormError] = useState<string | null>(null);
++  const [confirmingId, setConfirmingId] = useState<string | null>(null);
++
++  const resetForm = useCallback(() => {
++    setName("");
++    setBaseUrl("");
++    setApiKey("");
++    setEditingId(null);
++    setFormError(null);
++  }, []);
++
++  useEffect(() => {
++    if (!state.panelOpen) {
++      resetForm();
++      setMessage(null);
++      setConfirmingId(null);
++      return;
++    }
++    void useOwnModelsStore.getState().refreshAll({ waitMs: 0 });
++  }, [state.panelOpen, resetForm]);
++
++  const close = useCallback(() => {
++    resetForm();
++    setMessage(null);
++    setConfirmingId(null);
++    useOwnModelsStore.getState().closePanel();
++  }, [resetForm]);
++
++  const startEdit = useCallback(
++    (provider: OwnModelProvider) => {
++      setEditingId(provider.id);
++      setName(provider.name);
++      setBaseUrl(provider.baseUrl);
++      setApiKey("");
++      setFormError(null);
++      setMessage(null);
++    },
++    [],
++  );
++
++  const cancelEdit = useCallback(() => {
++    resetForm();
++    setMessage(null);
++  }, [resetForm]);
++
++  const submit = useCallback(async () => {
++    const trimmedName = name.trim();
++    const trimmedBaseUrl = baseUrl.trim();
++    if (!trimmedName) {
++      setFormError("Enter a provider name.");
++      return;
++    }
++    if (!validBaseUrl(trimmedBaseUrl)) {
++      setFormError("Enter a base URL that starts with https:// or http://.");
++      return;
++    }
++    if (!editingId && !apiKey.trim()) {
++      setFormError("Enter your API key.");
++      return;
++    }
++    setFormError(null);
++    setMessage(null);
++    const keyForSubmit = apiKey;
++    setApiKey("");
++    const result = await useOwnModelsStore.getState().save(
++      {
++        ...(editingId ? { id: editingId } : {}),
++        name: trimmedName,
++        baseUrl: trimmedBaseUrl,
++        ...(keyForSubmit.trim() ? { apiKey: keyForSubmit } : {}),
++      },
++      { waitMs: 0 },
++    );
++    if (!result.ok) {
++      setFormError(result.error);
++      return;
++    }
++    resetForm();
++    setMessage(
++      editingId
++        ? "Saved. Your models are up to date."
++        : "Saved. Your models are ready to pick.",
++    );
++  }, [apiKey, baseUrl, editingId, name, resetForm]);
++
++  const remove = useCallback(async (provider: OwnModelProvider) => {
++    setMessage(null);
++    setConfirmingId(null);
++    const result = await useOwnModelsStore.getState().remove(provider.id, { waitMs: 0 });
++    if (!result.ok) {
++      setMessage(result.error);
++      return;
++    }
++    if (editingId === provider.id) resetForm();
++    setMessage("Removed.");
++  }, [editingId, resetForm]);
++
++  const saving = state.saving;
++  const busy = state.loading || saving;
++
++  if (!state.panelOpen) return null;
++
++  const panel = (
++    <View style={[styles.backdrop, isWeb && styles.backdropWeb]}>
++      <View style={styles.panel} testID="own-models-panel">
++          <View style={styles.header}>
++            <View style={styles.headerBody}>
++              <Text style={styles.title}>Add your own model</Text>
++              <Text style={styles.subtitle}>
++                Run cloud threads with your own API key and base URL. Star stores the key
++                encrypted on your GenLabs account.
++              </Text>
++            </View>
++            <Pressable
++              onPress={close}
++              accessibilityRole="button"
++              accessibilityLabel="Close"
++              testID="own-model-close"
++              style={styles.closeButton}
++            >
++              <Text style={styles.closeText}>Close</Text>
++            </Pressable>
++          </View>
++
++          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
++            <View style={styles.card}>
++              <Text style={styles.sectionTitle}>
++                {editingId ? "Edit saved model" : "New model"}
++              </Text>
++              <Text style={styles.label}>Provider name</Text>
++              <TextInput
++                value={name}
++                onChangeText={setName}
++                placeholder="Example: My provider"
++                placeholderTextColor="#7C8178"
++                style={styles.input}
++                autoCapitalize="none"
++                autoCorrect={false}
++                testID="own-model-provider-name"
++              />
++              <Text style={styles.label}>Base URL</Text>
++              <TextInput
++                value={baseUrl}
++                onChangeText={setBaseUrl}
++                placeholder="https://api.example.com/v1"
++                placeholderTextColor="#7C8178"
++                style={styles.input}
++                autoCapitalize="none"
++                autoCorrect={false}
++                keyboardType="url"
++                testID="own-model-base-url"
++              />
++              <Text style={styles.label}>API key</Text>
++              <TextInput
++                value={apiKey}
++                onChangeText={setApiKey}
++                placeholder={editingId ? "Leave blank to keep the saved key" : "Paste your key"}
++                placeholderTextColor="#7C8178"
++                style={styles.input}
++                autoCapitalize="none"
++                autoCorrect={false}
++                secureTextEntry
++                testID="own-model-api-key"
++              />
++              {formError ? (
++                <Text style={styles.errorText} testID="own-model-form-error">
++                  {formError}
++                </Text>
++              ) : null}
++              <View style={styles.formActions}>
++                <Pressable
++                  onPress={() => void submit()}
++                  disabled={busy}
++                  accessibilityRole="button"
++                  testID="own-model-save"
++                  style={[styles.primaryButton, busy && styles.buttonDisabled]}
++                >
++                  <Text style={styles.primaryButtonText}>
++                    {saving ? "Saving..." : editingId ? "Save changes" : "Save model"}
++                  </Text>
++                </Pressable>
++                {editingId ? (
++                  <Pressable
++                    onPress={cancelEdit}
++                    disabled={busy}
++                    accessibilityRole="button"
++                    testID="own-model-cancel-edit"
++                    style={styles.secondaryButton}
++                  >
++                    <Text style={styles.secondaryButtonText}>Cancel</Text>
++                  </Pressable>
++                ) : null}
++              </View>
++            </View>
++
++            {message || state.error ? (
++              <Text style={styles.statusText} testID="own-model-status">
++                {message ?? state.error}
++              </Text>
++            ) : null}
++
++            <Text style={styles.sectionTitle}>Saved models</Text>
++            {state.providers.length === 0 ? (
++              <Text style={styles.emptyText} testID="own-model-empty">
++                No saved models yet.
++              </Text>
++            ) : (
++              <View style={styles.list}>
++                {state.providers.map((provider) => (
++                  <View
++                    key={provider.id}
++                    style={styles.providerRow}
++                    testID={`own-model-row-${provider.id}`}
++                  >
++                    <View style={styles.providerBody}>
++                      <Text style={styles.providerName}>{provider.name}</Text>
++                      <Text style={styles.providerUrl} numberOfLines={1}>
++                        {provider.baseUrl}
++                      </Text>
++                    </View>
++                    {confirmingId === provider.id ? (
++                      <View style={styles.rowActions}>
++                        <Text style={styles.confirmText}>Remove this model?</Text>
++                        <Pressable
++                          onPress={() => void remove(provider)}
++                          disabled={busy}
++                          accessibilityRole="button"
++                          testID={`own-model-confirm-delete-${provider.id}`}
++                          style={styles.dangerButton}
++                        >
++                          <Text style={styles.dangerButtonText}>Remove</Text>
++                        </Pressable>
++                        <Pressable
++                          onPress={() => setConfirmingId(null)}
++                          accessibilityRole="button"
++                          testID={`own-model-cancel-delete-${provider.id}`}
++                          style={styles.secondaryButton}
++                        >
++                          <Text style={styles.secondaryButtonText}>Keep</Text>
++                        </Pressable>
++                      </View>
++                    ) : (
++                      <View style={styles.rowActions}>
++                        <Pressable
++                          onPress={() => startEdit(provider)}
++                          disabled={busy}
++                          accessibilityRole="button"
++                          testID={`own-model-edit-${provider.id}`}
++                          style={styles.secondaryButton}
++                        >
++                          <Text style={styles.secondaryButtonText}>Edit</Text>
++                        </Pressable>
++                        <Pressable
++                          onPress={() => setConfirmingId(provider.id)}
++                          disabled={busy}
++                          accessibilityRole="button"
++                          testID={`own-model-delete-${provider.id}`}
++                          style={styles.secondaryButton}
++                        >
++                          <Text style={styles.dangerButtonText}>Delete</Text>
++                        </Pressable>
++                      </View>
++                    )}
++                  </View>
++                ))}
++              </View>
++            )}
++          </ScrollView>
++      </View>
++    </View>
++  );
++
++  // On web, avoid React Native's <Modal/> implementation (it uses <dialog> and
++  // can freeze focus handling). Render into the shared overlay root instead.
++  if (isWeb && typeof document !== "undefined") {
++    return createPortal(panel, getOverlayRoot());
++  }
++
++  return (
++    <Modal
++      visible
++      transparent
++      animationType="none"
++      onRequestClose={close}
++    >
++      {panel}
++    </Modal>
++  );
++}
++
++const styles = StyleSheet.create(() => ({
++  backdrop: {
++    flex: 1,
++    backgroundColor: "rgba(0, 0, 0, 0.62)",
++    alignItems: "center",
++    justifyContent: "center",
++    padding: 24,
++  },
++  backdropWeb: {
++    position: "absolute",
++    top: 0,
++    right: 0,
++    bottom: 0,
++    left: 0,
++    zIndex: OVERLAY_Z.modal,
++    pointerEvents: "auto",
++  },
++  panel: {
++    width: "100%",
++    maxWidth: 560,
++    maxHeight: "86%",
++    backgroundColor: CHARCOAL,
++    borderRadius: 14,
++    borderWidth: 1,
++    borderColor: OLIVE_GOLD,
++    overflow: "hidden",
++  },
++  header: {
++    flexDirection: "row",
++    alignItems: "flex-start",
++    gap: 12,
++    padding: 20,
++    borderBottomWidth: 1,
++    borderBottomColor: BORDER,
++    backgroundColor: CHARCOAL_DEEP,
++  },
++  headerBody: {
++    flex: 1,
++    minWidth: 0,
++  },
++  title: {
++    color: OLIVE_GOLD,
++    fontSize: 19,
++    fontWeight: "700",
++  },
++  subtitle: {
++    color: TEXT_MUTED,
++    fontSize: 13,
++    lineHeight: 19,
++    marginTop: 6,
++  },
++  closeButton: {
++    paddingHorizontal: 10,
++    paddingVertical: 6,
++    borderRadius: 8,
++    borderWidth: 1,
++    borderColor: BORDER,
++  },
++  closeText: {
++    color: TEXT_LIGHT,
++    fontSize: 13,
++  },
++  scroll: {
++    flexGrow: 0,
++  },
++  scrollContent: {
++    padding: 20,
++    gap: 16,
++  },
++  card: {
++    backgroundColor: CHARCOAL_PANEL,
++    borderRadius: 12,
++    borderWidth: 1,
++    borderColor: BORDER,
++    padding: 16,
++    gap: 8,
++  },
++  sectionTitle: {
++    color: TEXT_LIGHT,
++    fontSize: 15,
++    fontWeight: "600",
++    marginBottom: 2,
++  },
++  label: {
++    color: TEXT_MUTED,
++    fontSize: 12,
++    marginTop: 6,
++  },
++  input: {
++    color: TEXT_LIGHT,
++    backgroundColor: CHARCOAL_DEEP,
++    borderWidth: 1,
++    borderColor: BORDER,
++    borderRadius: 8,
++    paddingHorizontal: 12,
++    paddingVertical: 10,
++    fontSize: 14,
++  },
++  formActions: {
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 10,
++    marginTop: 12,
++  },
++  primaryButton: {
++    backgroundColor: OLIVE_GOLD,
++    borderRadius: 8,
++    paddingHorizontal: 16,
++    paddingVertical: 10,
++  },
++  primaryButtonText: {
++    color: CHARCOAL_DEEP,
++    fontSize: 14,
++    fontWeight: "700",
++  },
++  secondaryButton: {
++    borderRadius: 8,
++    borderWidth: 1,
++    borderColor: BORDER,
++    paddingHorizontal: 12,
++    paddingVertical: 8,
++    backgroundColor: CHARCOAL_DEEP,
++  },
++  secondaryButtonText: {
++    color: TEXT_LIGHT,
++    fontSize: 13,
++  },
++  dangerButton: {
++    borderRadius: 8,
++    borderWidth: 1,
++    borderColor: DANGER,
++    paddingHorizontal: 12,
++    paddingVertical: 8,
++    backgroundColor: CHARCOAL_DEEP,
++  },
++  dangerButtonText: {
++    color: DANGER,
++    fontSize: 13,
++  },
++  buttonDisabled: {
++    opacity: 0.55,
++  },
++  statusText: {
++    color: TEXT_LIGHT,
++    fontSize: 13,
++    lineHeight: 19,
++  },
++  errorText: {
++    color: DANGER,
++    fontSize: 13,
++    lineHeight: 19,
++    marginTop: 4,
++  },
++  emptyText: {
++    color: TEXT_MUTED,
++    fontSize: 13,
++  },
++  list: {
++    gap: 10,
++  },
++  providerRow: {
++    backgroundColor: CHARCOAL_PANEL,
++    borderRadius: 10,
++    borderWidth: 1,
++    borderColor: BORDER,
++    padding: 12,
++    gap: 10,
++  },
++  providerBody: {
++    minWidth: 0,
++  },
++  providerName: {
++    color: TEXT_LIGHT,
++    fontSize: 14,
++    fontWeight: "600",
++  },
++  providerUrl: {
++    color: TEXT_MUTED,
++    fontSize: 12,
++    marginTop: 2,
++  },
++  rowActions: {
++    flexDirection: "row",
++    alignItems: "center",
++    flexWrap: "wrap",
++    gap: 8,
++  },
++  confirmText: {
++    color: TEXT_LIGHT,
++    fontSize: 12,
++    marginRight: 4,
++  },
++}));
+diff --git a/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx b/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
+index ddec8d8..6e9a836 100644
+--- a/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
++++ b/packages/app/src/composer/agent-controls/agent-settings-drawer.tsx
+@@ -337,6 +337,7 @@ export function AgentSettingsDrawer({
+           serverId={serverId}
+           profiles={profiles?.rows ?? null}
+           actions={pickerActions}
++          onBeforeOpenOwnModels={close}
+         />
+       );
+       break;
+diff --git a/packages/app/src/composer/agent-controls/model-sheet.tsx b/packages/app/src/composer/agent-controls/model-sheet.tsx
+index d4b57f3..d463cd0 100644
+--- a/packages/app/src/composer/agent-controls/model-sheet.tsx
++++ b/packages/app/src/composer/agent-controls/model-sheet.tsx
+@@ -394,6 +394,7 @@ function NarrowPaneModelDialog({
+           onEditProfile={profileActions.edit}
+           onRetryProvider={onRetryProvider}
+           isRetryingProvider={isRetryingProvider}
++          onBeforeOpenOwnModels={onClose}
+         />
+       </View>
+       <View style={styles.modelViewportDivider} />
+diff --git a/packages/app/src/data/providers-snapshot.ts b/packages/app/src/data/providers-snapshot.ts
+index b2fe4be..df8c622 100644
+--- a/packages/app/src/data/providers-snapshot.ts
++++ b/packages/app/src/data/providers-snapshot.ts
+@@ -11,6 +11,12 @@ import { replaceProviderSnapshotIcons } from "@/data/provider-icons";
+ import { agentCommandsQueryRoot } from "@/agent-commands/cache";
+ import type { AgentProvider } from "@getpaseo/protocol/agent-types";
+ import { normalizeWorkspacePath } from "@/utils/workspace-identity";
++import {
++  applyAvailableModelsToEntries,
++  loadStarAvailableModels,
++  snapshotHasStarProvider,
++} from "@/model-providers/available-models";
++import { useOwnModelsStore } from "@/model-providers/own-models-store";
+ 
+ export const PROVIDERS_SNAPSHOT_QUERY_ROOT = "providersSnapshot";
+ 
+@@ -116,6 +122,16 @@ export async function fetchProvidersSnapshot(input: {
+   }
+   if (input.signal?.aborted) throw new CancelledError();
+   replaceProviderSnapshotIcons(input.serverId, snapshot.entries);
++  if (snapshotHasStarProvider(snapshot.entries)) {
++    // Use the account's available models so the picker shows the user's own
++    // models, and asks for one when the list is empty or out of credits.
++    const own = await loadStarAvailableModels();
++    useOwnModelsStore.getState().setAvailableResult(own);
++    snapshot = {
++      ...snapshot,
++      entries: applyAvailableModelsToEntries(snapshot.entries, own),
++    };
++  }
+   return snapshot;
+ }
+ 
+diff --git a/packages/app/src/hosts/genlabs/api.ts b/packages/app/src/hosts/genlabs/api.ts
+index a95383b..a8235db 100644
+--- a/packages/app/src/hosts/genlabs/api.ts
++++ b/packages/app/src/hosts/genlabs/api.ts
+@@ -134,6 +134,26 @@ export interface GenLabsStreamFrame {
+   data: unknown;
+ }
+ 
++export interface GenLabsModelProvider {
++  id: string;
++  name: string;
++  baseUrl: string;
++}
++
++export interface GenLabsModelProviderInput {
++  id?: string;
++  name: string;
++  baseUrl: string;
++  apiKey?: string;
++}
++
++export interface GenLabsAvailableModel {
++  id: string;
++  label: string;
++  provider?: string;
++  isDefault?: boolean;
++}
++
+ export class GenLabsApiError extends Error {
+   status: number;
+   code: string | undefined;
+@@ -296,6 +316,139 @@ export function parseIdleFields(raw: unknown): GenLabsIdleFields {
+   };
+ }
+ 
++function listFromResponse(raw: unknown, keys: string[]): unknown[] {
++  if (Array.isArray(raw)) return raw;
++  const record = recordOf(raw);
++  if (!record) return [];
++  for (const key of keys) {
++    if (Array.isArray(record[key])) return record[key] as unknown[];
++  }
++  for (const key of ["data", "result"]) {
++    const nested = record[key];
++    if (Array.isArray(nested)) return nested;
++    const nestedRecord = recordOf(nested);
++    if (nestedRecord) {
++      for (const inner of keys) {
++        if (Array.isArray(nestedRecord[inner])) return nestedRecord[inner] as unknown[];
++      }
++    }
++  }
++  return [];
++}
++
++/** Parse the saved provider list. The API never returns the key, and it is stripped here too. */
++export function normalizeModelProviders(raw: unknown): GenLabsModelProvider[] {
++  const rows = listFromResponse(raw, ["providers", "model_providers", "modelProviders", "items"]);
++  const seen = new Set<string>();
++  const providers: GenLabsModelProvider[] = [];
++  for (const item of rows) {
++    const record = recordOf(item);
++    if (!record) continue;
++    const id = stringOrNull(record.id) ?? stringOrNull(record.provider_id) ?? stringOrNull(record.providerId);
++    const name = stringOrNull(record.name) ?? stringOrNull(record.label) ?? id;
++    const baseUrl =
++      stringOrNull(record.base_url) ?? stringOrNull(record.baseUrl) ?? stringOrNull(record.url) ?? "";
++    if (!id || !name || seen.has(id)) continue;
++    seen.add(id);
++    providers.push({ id, name, baseUrl });
++  }
++  return providers;
++}
++
++/** Parse the models the signed-in user can run, including models from their own providers. */
++export function normalizeAvailableModels(raw: unknown): GenLabsAvailableModel[] {
++  const rows = listFromResponse(raw, ["models", "available_models", "availableModels", "items"]);
++  const seen = new Set<string>();
++  const models: GenLabsAvailableModel[] = [];
++  for (const item of rows) {
++    const record = recordOf(item);
++    const rawId =
++      typeof item === "string"
++        ? item
++        : (stringOrNull(record?.id) ??
++          stringOrNull(record?.model) ??
++          stringOrNull(record?.model_id) ??
++          stringOrNull(record?.slug));
++    const id = rawId?.trim();
++    if (!id || seen.has(id)) continue;
++    seen.add(id);
++    const label =
++      stringOrNull(record?.label) ??
++      stringOrNull(record?.name) ??
++      stringOrNull(record?.display_name) ??
++      stringOrNull(record?.displayName) ??
++      id;
++    const provider = stringOrNull(record?.provider) ?? stringOrNull(record?.provider_name) ?? undefined;
++    models.push({
++      id,
++      label,
++      ...(provider ? { provider } : {}),
++      ...(record?.is_default === true || record?.isDefault === true ? { isDefault: true } : {}),
++    });
++  }
++  return models;
++}
++
++export function normalizeSavedModelProvider(
++  raw: unknown,
++  input: Pick<GenLabsModelProviderInput, "id" | "name" | "baseUrl">,
++): GenLabsModelProvider {
++  const record = recordOf(raw);
++  const inner = recordOf(record?.data) ?? record;
++  const source: Record<string, unknown> =
++    recordOf(inner?.provider) ?? recordOf(record?.provider) ?? inner ?? {};
++  const id =
++    stringOrNull(source.id) ??
++    stringOrNull(source.provider_id) ??
++    stringOrNull(record?.id) ??
++    input.id ??
++    "";
++  const name = stringOrNull(source.name) ?? input.name;
++  const baseUrl = stringOrNull(source.base_url) ?? stringOrNull(source.baseUrl) ?? input.baseUrl;
++  return { id, name, baseUrl };
++}
++
++export async function listGenLabsModelProviders(
++  config: GenLabsClientConfig,
++): Promise<GenLabsModelProvider[]> {
++  const raw = await requestJson<unknown>(config, "GET", "/deca/v1/model-providers");
++  return normalizeModelProviders(raw);
++}
++
++export async function saveGenLabsModelProvider(
++  config: GenLabsClientConfig,
++  input: GenLabsModelProviderInput,
++): Promise<GenLabsModelProvider> {
++  const payload: Record<string, unknown> = {
++    name: input.name.trim(),
++    base_url: input.baseUrl.trim(),
++  };
++  if (input.apiKey) payload.api_key = input.apiKey;
++  const route = input.id
++    ? `/deca/v1/model-providers/${encodeURIComponent(input.id)}`
++    : "/deca/v1/model-providers";
++  const raw = await requestJson<unknown>(config, input.id ? "PUT" : "POST", route, payload);
++  return normalizeSavedModelProvider(raw, input);
++}
++
++export async function deleteGenLabsModelProvider(
++  config: GenLabsClientConfig,
++  providerId: string,
++): Promise<void> {
++  await requestJson<unknown>(
++    config,
++    "DELETE",
++    `/deca/v1/model-providers/${encodeURIComponent(providerId)}`,
++  );
++}
++
++export async function listGenLabsAvailableModels(
++  config: GenLabsClientConfig,
++): Promise<GenLabsAvailableModel[]> {
++  const raw = await requestJson<unknown>(config, "GET", "/deca/v1/models/available");
++  return normalizeAvailableModels(raw);
++}
++
+ export function normalizeThread(raw: unknown): GenLabsThread {
+   const record = recordOf(raw) ?? {};
+   const id = String(record.id ?? record.thread_id ?? "").trim();
+diff --git a/packages/app/src/model-providers/available-models.ts b/packages/app/src/model-providers/available-models.ts
+new file mode 100644
+index 0000000..d7807ed
+--- /dev/null
++++ b/packages/app/src/model-providers/available-models.ts
+@@ -0,0 +1,78 @@
++/**
++ * Merge the account's available models into the Star provider snapshot so the
++ * model picker shows the user's own models, and asks for one when the list is
++ * empty or the account has no credits.
++ */
++
++import type { AgentModelDefinition, ProviderSnapshotEntry } from "@getpaseo/protocol/agent-types";
++import { listOwnAvailableModels, type OwnAvailableModel } from "./model-providers";
++
++export interface StarAvailableModelsResult {
++  ok: boolean;
++  applied: boolean;
++  models: AgentModelDefinition[];
++  needsOwnModel: boolean;
++  available: OwnAvailableModel[];
++  error?: string;
++}
++
++export function toAgentModelDefinitions(models: OwnAvailableModel[]): AgentModelDefinition[] {
++  return models.map((model) => ({
++    provider: "star",
++    id: model.id,
++    label: model.label || model.id,
++    isSelectable: true,
++    ...(model.isDefault ? { isDefault: true } : {}),
++  }));
++}
++
++export async function loadStarAvailableModels(
++  options: { waitMs?: number } = {},
++): Promise<StarAvailableModelsResult> {
++  try {
++    const result = await listOwnAvailableModels(options);
++    if (!result.ok) {
++      const needsOwnModel = Boolean(result.noCredits);
++      return {
++        ok: false,
++        applied: needsOwnModel,
++        models: [],
++        needsOwnModel,
++        available: [],
++        ...(result.error ? { error: result.error } : {}),
++      };
++    }
++    const available = result.data;
++    const models = toAgentModelDefinitions(available);
++    return {
++      ok: true,
++      applied: true,
++      models,
++      needsOwnModel: available.length === 0,
++      available,
++    };
++  } catch (error) {
++    return {
++      ok: false,
++      applied: false,
++      models: [],
++      needsOwnModel: false,
++      available: [],
++      error: error instanceof Error ? error.message : String(error),
++    };
++  }
++}
++
++export function applyAvailableModelsToEntries(
++  entries: ProviderSnapshotEntry[],
++  result: StarAvailableModelsResult,
++): ProviderSnapshotEntry[] {
++  if (!result.applied) return entries;
++  return entries.map((entry) =>
++    entry.provider === "star" ? { ...entry, models: result.models } : entry,
++  );
++}
++
++export function snapshotHasStarProvider(entries: ProviderSnapshotEntry[]): boolean {
++  return entries.some((entry) => entry.provider === "star");
++}
+diff --git a/packages/app/src/model-providers/model-providers.ts b/packages/app/src/model-providers/model-providers.ts
+new file mode 100644
+index 0000000..967035f
+--- /dev/null
++++ b/packages/app/src/model-providers/model-providers.ts
+@@ -0,0 +1,144 @@
++/**
++ * Account model providers: the user's own API key and base URL, saved on
++ * the GenLabs account. Star Desktop reaches the daemon's account bridge;
++ * Star web calls the GenLabs API directly.
++ *
++ * The API key is only ever passed to the save call. It is never stored,
++ * logged or returned by these helpers.
++ */
++
++import {
++  GenLabsApiError,
++  deleteGenLabsModelProvider,
++  listGenLabsAvailableModels,
++  listGenLabsModelProviders,
++  normalizeAvailableModels,
++  normalizeModelProviders,
++  normalizeSavedModelProvider,
++  saveGenLabsModelProvider,
++  type GenLabsAvailableModel,
++  type GenLabsClientConfig,
++  type GenLabsModelProvider,
++} from "@/hosts/genlabs/api";
++import { NO_CREDITS_MESSAGE, hasNoCreditsText } from "@/hosts/genlabs/cloud-text";
++import { genLabsClientConfig, isStarWebMode } from "@/hosts/genlabs/environment";
++import { callStarTeams } from "@/teams/star-teams";
++
++export type OwnModelProvider = GenLabsModelProvider;
++export type OwnAvailableModel = GenLabsAvailableModel;
++
++export interface OwnModelProviderInput {
++  id?: string;
++  name: string;
++  baseUrl: string;
++  apiKey?: string;
++}
++
++export type OwnModelsResult<T> =
++  | { ok: true; data: T }
++  | { ok: false; error: string; status?: number; noCredits?: boolean };
++
++function errorResult(error: unknown, status?: number): OwnModelsResult<never> {
++  const message = error instanceof Error ? error.message : String(error);
++  const code = status ?? (error instanceof GenLabsApiError ? error.status : undefined);
++  const noCredits = code === 402 || hasNoCreditsText(message);
++  if (noCredits) return { ok: false, error: NO_CREDITS_MESSAGE, status: code ?? 402, noCredits: true };
++  return { ok: false, error: message || "The request failed.", ...(code ? { status: code } : {}) };
++}
++
++function directConfig(): GenLabsClientConfig {
++  return genLabsClientConfig();
++}
++
++async function viaDaemon<T>(
++  request: Parameters<typeof callStarTeams>[0],
++  waitMs: number,
++): Promise<OwnModelsResult<T>> {
++  const result = await callStarTeams<T>(request, { waitMs });
++  if (!result.ok) {
++    const noCredits = result.status === 402 || hasNoCreditsText(result.error);
++    return {
++      ok: false,
++      error: noCredits ? NO_CREDITS_MESSAGE : result.error,
++      ...(result.status !== undefined ? { status: result.status } : {}),
++      ...(noCredits ? { noCredits: true } : {}),
++    };
++  }
++  return { ok: true, data: result.data };
++}
++
++export async function listOwnModelProviders(
++  options: { waitMs?: number } = {},
++): Promise<OwnModelsResult<OwnModelProvider[]>> {
++  if (isStarWebMode()) {
++    try {
++      return { ok: true, data: await listGenLabsModelProviders(directConfig()) };
++    } catch (error) {
++      return errorResult(error);
++    }
++  }
++  const result = await viaDaemon<unknown>({ action: "modelProviders" }, options.waitMs ?? 0);
++  if (!result.ok) return result;
++  return { ok: true, data: normalizeModelProviders(result.data) };
++}
++
++export async function saveOwnModelProvider(
++  input: OwnModelProviderInput,
++  options: { waitMs?: number } = {},
++): Promise<OwnModelsResult<OwnModelProvider | null>> {
++  if (isStarWebMode()) {
++    try {
++      return { ok: true, data: await saveGenLabsModelProvider(directConfig(), input) };
++    } catch (error) {
++      return errorResult(error);
++    }
++  }
++  const result = await viaDaemon<unknown>(
++    {
++      action: "saveModelProvider",
++      ...(input.id ? { id: input.id } : {}),
++      name: input.name,
++      baseUrl: input.baseUrl,
++      ...(input.apiKey ? { apiKey: input.apiKey } : {}),
++    },
++    options.waitMs ?? 0,
++  );
++  if (!result.ok) return result;
++  const provider = normalizeSavedModelProvider(result.data, input);
++  return { ok: true, data: provider.id ? provider : null };
++}
++
++export async function removeOwnModelProvider(
++  id: string,
++  options: { waitMs?: number } = {},
++): Promise<OwnModelsResult<true>> {
++  if (isStarWebMode()) {
++    try {
++      await deleteGenLabsModelProvider(directConfig(), id);
++      return { ok: true, data: true };
++    } catch (error) {
++      return errorResult(error);
++    }
++  }
++  const result = await viaDaemon<unknown>(
++    { action: "deleteModelProvider", id },
++    options.waitMs ?? 0,
++  );
++  if (!result.ok) return result;
++  return { ok: true, data: true };
++}
++
++export async function listOwnAvailableModels(
++  options: { waitMs?: number } = {},
++): Promise<OwnModelsResult<OwnAvailableModel[]>> {
++  if (isStarWebMode()) {
++    try {
++      return { ok: true, data: await listGenLabsAvailableModels(directConfig()) };
++    } catch (error) {
++      return errorResult(error);
++    }
++  }
++  const result = await viaDaemon<unknown>({ action: "availableModels" }, options.waitMs ?? 0);
++  if (!result.ok) return result;
++  return { ok: true, data: normalizeAvailableModels(result.data) };
++}
+diff --git a/packages/app/src/model-providers/own-models-store.ts b/packages/app/src/model-providers/own-models-store.ts
+new file mode 100644
+index 0000000..7a470a1
+--- /dev/null
++++ b/packages/app/src/model-providers/own-models-store.ts
+@@ -0,0 +1,139 @@
++import { useSyncExternalStore } from "react";
++import { create } from "zustand";
++import { queryClient } from "@/data/query-client";
++import {
++  loadStarAvailableModels,
++  type StarAvailableModelsResult,
++} from "./available-models";
++import {
++  listOwnModelProviders,
++  removeOwnModelProvider,
++  saveOwnModelProvider,
++  type OwnAvailableModel,
++  type OwnModelProvider,
++  type OwnModelProviderInput,
++  type OwnModelsResult,
++} from "./model-providers";
++
++interface OwnModelsStore {
++  providers: OwnModelProvider[];
++  availableModels: OwnAvailableModel[];
++  needsOwnModel: boolean;
++  providersLoaded: boolean;
++  availableChecked: boolean;
++  loading: boolean;
++  saving: boolean;
++  error: string | null;
++  panelOpen: boolean;
++  setAvailableResult: (result: StarAvailableModelsResult) => void;
++  refreshProviders: (options?: { waitMs?: number }) => Promise<void>;
++  refreshAvailable: (options?: { waitMs?: number }) => Promise<void>;
++  refreshAll: (options?: { waitMs?: number }) => Promise<void>;
++  save: (
++    input: OwnModelProviderInput,
++    options?: { waitMs?: number },
++  ) => Promise<OwnModelsResult<OwnModelProvider | null>>;
++  remove: (id: string, options?: { waitMs?: number }) => Promise<OwnModelsResult<true>>;
++  openPanel: () => void;
++  closePanel: () => void;
++}
++
++function invalidateProviderSnapshots(): void {
++  void queryClient.invalidateQueries({ queryKey: ["providersSnapshot"], exact: false });
++}
++
++export const useOwnModelsStore = create<OwnModelsStore>((set, get) => ({
++  providers: [],
++  availableModels: [],
++  needsOwnModel: false,
++  providersLoaded: false,
++  availableChecked: false,
++  loading: false,
++  saving: false,
++  error: null,
++  panelOpen: false,
++
++  setAvailableResult(result) {
++    set({
++      availableModels: result.available,
++      needsOwnModel: result.needsOwnModel,
++      availableChecked: true,
++      error: result.ok || result.needsOwnModel ? null : (result.error ?? null),
++    });
++  },
++
++  async refreshProviders(options = {}) {
++    set({ loading: true, error: null });
++    const result = await listOwnModelProviders(options);
++    if (!result.ok) {
++      set({ loading: false, providersLoaded: true, error: result.error });
++      return;
++    }
++    set({ loading: false, providersLoaded: true, providers: result.data });
++  },
++
++  async refreshAvailable(options = {}) {
++    const result = await loadStarAvailableModels(options);
++    get().setAvailableResult(result);
++  },
++
++  async refreshAll(options = {}) {
++    await Promise.all([get().refreshProviders(options), get().refreshAvailable(options)]);
++  },
++
++  async save(input, options = {}) {
++    set({ saving: true, error: null });
++    const result = await saveOwnModelProvider(input, options);
++    if (!result.ok) {
++      set({ saving: false, error: result.error });
++      return result;
++    }
++    await get().refreshAll(options);
++    invalidateProviderSnapshots();
++    set({ saving: false });
++    return result;
++  },
++
++  async remove(id, options = {}) {
++    set({ saving: true, error: null });
++    const result = await removeOwnModelProvider(id, options);
++    if (!result.ok) {
++      set({ saving: false, error: result.error });
++      return result;
++    }
++    await get().refreshAll(options);
++    invalidateProviderSnapshots();
++    set({ saving: false });
++    return result;
++  },
++
++  openPanel() {
++    set({ panelOpen: true, error: null });
++  },
++
++  closePanel() {
++    set({ panelOpen: false });
++  },
++}));
++
++export function useOwnModels(): OwnModelsStore {
++  return useSyncExternalStore(
++    useOwnModelsStore.subscribe,
++    useOwnModelsStore.getState,
++    useOwnModelsStore.getState,
++  );
++}
++
++export function resetOwnModelsStoreForTests(): void {
++  useOwnModelsStore.setState({
++    providers: [],
++    availableModels: [],
++    needsOwnModel: false,
++    providersLoaded: false,
++    availableChecked: false,
++    loading: false,
++    saving: false,
++    error: null,
++    panelOpen: false,
++  });
++}
+diff --git a/packages/app/src/model-providers/own-models.test.ts b/packages/app/src/model-providers/own-models.test.ts
+new file mode 100644
+index 0000000..5059d32
+--- /dev/null
++++ b/packages/app/src/model-providers/own-models.test.ts
+@@ -0,0 +1,217 @@
++/**
++ * @vitest-environment jsdom
++ */
++import { afterEach, describe, expect, it, vi } from "vitest";
++import {
++  GenLabsApiError,
++  normalizeAvailableModels,
++  normalizeModelProviders,
++} from "@/hosts/genlabs/api";
++import { NO_CREDITS_MESSAGE } from "@/hosts/genlabs/cloud-text";
++import {
++  listOwnAvailableModels,
++  listOwnModelProviders,
++  removeOwnModelProvider,
++  saveOwnModelProvider,
++} from "./model-providers";
++import { loadStarAvailableModels } from "./available-models";
++import { resetOwnModelsStoreForTests, useOwnModelsStore } from "./own-models-store";
++
++const globals = globalThis as Record<string, unknown>;
++
++afterEach(() => {
++  vi.unstubAllGlobals();
++  delete globals.__STAR_WEB_MODE__;
++  delete globals.__STAR_GENLABS_API_URL__;
++  delete globals.__STAR_GENLABS_SESSION_ID__;
++  localStorage.clear();
++  resetOwnModelsStoreForTests();
++});
++
++function webMode(baseUrl = "https://api.genlabs.dev") {
++  globals.__STAR_WEB_MODE__ = "true";
++  globals.__STAR_GENLABS_API_URL__ = baseUrl;
++  globals.__STAR_GENLABS_SESSION_ID__ = "sess-test";
++}
++
++function jsonResponse(payload: unknown, status = 200): Response {
++  return new Response(JSON.stringify(payload), {
++    status,
++    headers: { "Content-Type": "application/json" },
++  });
++}
++
++describe("own model provider parsing", () => {
++  it("lists providers without any key field", () => {
++    const providers = normalizeModelProviders({
++      providers: [
++        {
++          id: "p-1",
++          name: "My provider",
++          base_url: "https://api.example.com/v1",
++          api_key: "sk-secret",
++          key: "sk-secret",
++        },
++      ],
++    });
++    expect(providers).toEqual([
++      { id: "p-1", name: "My provider", baseUrl: "https://api.example.com/v1" },
++    ]);
++    expect(JSON.stringify(providers)).not.toContain("sk-secret");
++  });
++
++  it("reads available models from an array or an envelope", () => {
++    expect(normalizeAvailableModels([{ id: "m-1", name: "Model one" }])).toEqual([
++      { id: "m-1", label: "Model one" },
++    ]);
++    expect(normalizeAvailableModels({ data: [{ id: "m-2" }] })).toEqual([
++      { id: "m-2", label: "m-2" },
++    ]);
++  });
++});
++
++describe("own model provider calls in Star web mode", () => {
++  it("sends the key only in the save body and lists saved providers", async () => {
++    webMode("https://api.example.test");
++    const calls: Array<{ url: string; init: RequestInit }> = [];
++    vi.stubGlobal(
++      "fetch",
++      vi.fn(async (url: string | URL, init: RequestInit = {}) => {
++        calls.push({ url: String(url), init });
++        const method = init.method ?? "GET";
++        if (method === "GET" && String(url).endsWith("/deca/v1/model-providers")) {
++          return jsonResponse({
++            providers: [
++              {
++                id: "p-1",
++                name: "My provider",
++                base_url: "https://api.example.com/v1",
++                api_key: "sk-should-not-return",
++              },
++            ],
++          });
++        }
++        if (method === "POST" && String(url).endsWith("/deca/v1/model-providers")) {
++          return jsonResponse(
++            { id: "p-2", name: "New", base_url: "https://new.example.com/v1" },
++            201,
++          );
++        }
++        if (method === "PUT") {
++          return jsonResponse({ id: "p-1", name: "Renamed", base_url: "https://api.example.com/v1" });
++        }
++        if (method === "DELETE") return jsonResponse({ ok: true });
++        if (method === "GET" && String(url).endsWith("/deca/v1/models/available")) {
++          return jsonResponse({ models: [{ id: "own-model", name: "Own model" }] });
++        }
++        return jsonResponse({ error: "unhandled" }, 404);
++      }),
++    );
++
++    const listed = await listOwnModelProviders();
++    expect(listed.ok).toBe(true);
++    if (listed.ok) {
++      expect(listed.data).toEqual([
++        { id: "p-1", name: "My provider", baseUrl: "https://api.example.com/v1" },
++      ]);
++      expect(JSON.stringify(listed)).not.toContain("sk-should-not-return");
++    }
++
++    const saved = await saveOwnModelProvider({
++      name: "New",
++      baseUrl: "https://new.example.com/v1",
++      apiKey: "sk-user-key",
++    });
++    expect(saved.ok).toBe(true);
++    const post = calls.find((call) => call.init.method === "POST");
++    expect(post?.url).toBe("https://api.example.test/deca/v1/model-providers");
++    expect(JSON.parse(String(post?.init.body))).toEqual({
++      name: "New",
++      base_url: "https://new.example.com/v1",
++      api_key: "sk-user-key",
++    });
++
++    const updated = await saveOwnModelProvider({
++      id: "p-1",
++      name: "Renamed",
++      baseUrl: "https://api.example.com/v1",
++    });
++    expect(updated.ok).toBe(true);
++    const put = calls.find((call) => call.init.method === "PUT");
++    expect(put?.url).toBe("https://api.example.test/deca/v1/model-providers/p-1");
++    expect(JSON.parse(String(put?.init.body))).toEqual({
++      name: "Renamed",
++      base_url: "https://api.example.com/v1",
++    });
++
++    const removed = await removeOwnModelProvider("p-1");
++    expect(removed).toEqual({ ok: true, data: true });
++    expect(calls.some((call) => call.init.method === "DELETE")).toBe(true);
++
++    const models = await listOwnAvailableModels();
++    expect(models).toEqual({ ok: true, data: [{ id: "own-model", label: "Own model" }] });
++  });
++
++  it("marks a 402 from available models as no credits", async () => {
++    webMode("https://api.example.test");
++    vi.stubGlobal(
++      "fetch",
++      vi.fn(async () => jsonResponse({ error: "insufficient_credits" }, 402)),
++    );
++    const models = await listOwnAvailableModels();
++    expect(models.ok).toBe(false);
++    if (!models.ok) {
++      expect(models.noCredits).toBe(true);
++      expect(models.error).toBe(NO_CREDITS_MESSAGE);
++    }
++    const loaded = await loadStarAvailableModels();
++    expect(loaded.ok).toBe(false);
++    expect(loaded.needsOwnModel).toBe(true);
++    expect(loaded.applied).toBe(true);
++  });
++
++  it("saves through the store, refreshes models and keeps the key out of state", async () => {
++    webMode("https://api.example.test");
++    let saved = false;
++    vi.stubGlobal(
++      "fetch",
++      vi.fn(async (url: string | URL, init: RequestInit = {}) => {
++        const method = init.method ?? "GET";
++        const path = new URL(String(url)).pathname;
++        if (method === "GET" && path === "/deca/v1/model-providers") {
++          return jsonResponse({
++            providers: saved
++              ? [{ id: "p-1", name: "Mine", base_url: "https://api.example.com/v1" }]
++              : [],
++          });
++        }
++        if (method === "POST" && path === "/deca/v1/model-providers") {
++          saved = true;
++          return jsonResponse({ id: "p-1", name: "Mine", base_url: "https://api.example.com/v1" }, 201);
++        }
++        if (method === "GET" && path === "/deca/v1/models/available") {
++          return jsonResponse({
++            models: saved ? [{ id: "own-model", name: "Own model" }] : [],
++          });
++        }
++        return jsonResponse({}, 404);
++      }),
++    );
++
++    await useOwnModelsStore.getState().refreshAll({ waitMs: 0 });
++    expect(useOwnModelsStore.getState().needsOwnModel).toBe(true);
++
++    const result = await useOwnModelsStore.getState().save(
++      { name: "Mine", baseUrl: "https://api.example.com/v1", apiKey: "sk-only-in-submit" },
++      { waitMs: 0 },
++    );
++    expect(result.ok).toBe(true);
++    const state = useOwnModelsStore.getState();
++    expect(state.providers).toEqual([
++      { id: "p-1", name: "Mine", baseUrl: "https://api.example.com/v1" },
++    ]);
++    expect(state.availableModels).toEqual([{ id: "own-model", label: "Own model" }]);
++    expect(state.needsOwnModel).toBe(false);
++    expect(JSON.stringify(state)).not.toContain("sk-only-in-submit");
++  });
++});
+diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
+index 0590716..20f822c 100644
+--- a/packages/app/src/teams/star-teams.ts
++++ b/packages/app/src/teams/star-teams.ts
+@@ -148,6 +148,10 @@ export type StarTeamsRequest =
+   | { action: "threads" }
+   | { action: "watchtower" }
+   | { action: "sharedThreads" }
++  | { action: "modelProviders" }
++  | { action: "saveModelProvider"; id?: string; name: string; baseUrl: string; apiKey?: string }
++  | { action: "deleteModelProvider"; id: string }
++  | { action: "availableModels" }
+   | { action: "prompt"; threadId: string; text: string }
+   | {
+       action: "answer";
+@@ -191,9 +195,14 @@ export function teamsBridgeAvailable(): boolean {
+  * GenlabsAPI-backed list. Neither client builds its own copy from
+  * separate calls.
+  */
+-export async function callStarTeams<T>(request: StarTeamsRequest): Promise<StarTeamsResult<T>> {
++export async function callStarTeams<T>(
++  request: StarTeamsRequest,
++  options: { waitMs?: number } = {},
++): Promise<StarTeamsResult<T>> {
+   let client = connectedStarClient();
+-  for (let attempt = 0; !client && clientResolver && attempt < 25; attempt += 1) {
++  const waitMs = options.waitMs ?? 5000;
++  const attempts = waitMs > 0 ? Math.ceil(waitMs / 200) : 0;
++  for (let attempt = 0; !client && clientResolver && attempt < attempts; attempt += 1) {
+     await wait(200);
+     client = connectedStarClient();
+   }
+diff --git a/packages/server/src/server/star-threads/star-teams.test.ts b/packages/server/src/server/star-threads/star-teams.test.ts
+index d76b9e8..657e766 100644
+--- a/packages/server/src/server/star-threads/star-teams.test.ts
++++ b/packages/server/src/server/star-threads/star-teams.test.ts
+@@ -62,6 +62,86 @@ describe("runStarTeamsRequest", () => {
+     expect(threads.ok).toBe(true);
+   });
+ 
++  it("lists, saves and deletes own model providers and reads available models", async () => {
++    const seen: Array<{ method: string; url: string; body: unknown }> = [];
++    await startFakeApi((req, res, body) => {
++      seen.push({
++        method: req.method ?? "",
++        url: req.url ?? "",
++        body: body ? JSON.parse(body) : undefined,
++      });
++      if (req.method === "GET" && req.url === "/deca/v1/model-providers") {
++        sendJson(res, 200, {
++          providers: [
++            {
++              id: "p-1",
++              name: "My provider",
++              base_url: "https://api.example.com/v1",
++              api_key: "sk-should-not-leave",
++            },
++          ],
++        });
++      } else if (req.method === "POST" && req.url === "/deca/v1/model-providers") {
++        sendJson(res, 201, {
++          id: "p-2",
++          name: "Second",
++          base_url: "https://two.example.com/v1",
++          api_key: "sk-new-key",
++        });
++      } else if (req.method === "PUT" && req.url === "/deca/v1/model-providers/p-1") {
++        sendJson(res, 200, { id: "p-1", name: "Renamed", base_url: "https://api.example.com/v1" });
++      } else if (req.method === "DELETE" && req.url === "/deca/v1/model-providers/p-1") {
++        sendJson(res, 200, { ok: true });
++      } else if (req.method === "GET" && req.url === "/deca/v1/models/available") {
++        sendJson(res, 200, { models: [{ id: "my-model", name: "My model" }] });
++      } else {
++        sendJson(res, 404, { error: "not found" });
++      }
++    });
++
++    const listed = await runStarTeamsRequest({ action: "modelProviders" });
++    expect(listed.ok).toBe(true);
++    if (listed.ok) expect(JSON.stringify(listed.data)).not.toContain("sk-should-not-leave");
++
++    const created = await runStarTeamsRequest({
++      action: "saveModelProvider",
++      name: "Second",
++      baseUrl: "https://two.example.com/v1",
++      apiKey: "sk-new-key",
++    });
++    expect(created.ok).toBe(true);
++    if (created.ok) expect(JSON.stringify(created.data)).not.toContain("sk-new-key");
++    expect(seen[1]).toEqual({
++      method: "POST",
++      url: "/deca/v1/model-providers",
++      body: {
++        name: "Second",
++        base_url: "https://two.example.com/v1",
++        api_key: "sk-new-key",
++      },
++    });
++
++    const updated = await runStarTeamsRequest({
++      action: "saveModelProvider",
++      id: "p-1",
++      name: "Renamed",
++      baseUrl: "https://api.example.com/v1",
++    });
++    expect(updated.ok).toBe(true);
++    expect(seen[2]).toEqual({
++      method: "PUT",
++      url: "/deca/v1/model-providers/p-1",
++      body: { name: "Renamed", base_url: "https://api.example.com/v1" },
++    });
++
++    const removed = await runStarTeamsRequest({ action: "deleteModelProvider", id: "p-1" });
++    expect(removed).toEqual({ ok: true, data: true });
++    expect(seen[3].method).toBe("DELETE");
++
++    const models = await runStarTeamsRequest({ action: "availableModels" });
++    expect(models).toEqual({ ok: true, data: { models: [{ id: "my-model", name: "My model" }] } });
++  });
++
+   it("turns a 403 into a plain message", async () => {
+     await startFakeApi((_req, res) => sendJson(res, 403, { error: "Forbidden" }));
+     const result = await runStarTeamsRequest({ action: "teams" });
+diff --git a/packages/server/src/server/star-threads/star-teams.ts b/packages/server/src/server/star-threads/star-teams.ts
+index adaab51..e180eed 100644
+--- a/packages/server/src/server/star-threads/star-teams.ts
++++ b/packages/server/src/server/star-threads/star-teams.ts
+@@ -267,6 +267,19 @@ async function listTeamThreadIds(teamId: string): Promise<Set<string> | null> {
+   return ids;
+ }
+ 
++/** Drop key material from any provider object before it leaves the daemon. */
++function stripProviderSecrets(value: unknown): unknown {
++  if (Array.isArray(value)) return value.map(stripProviderSecrets);
++  if (!value || typeof value !== "object") return value;
++  const out: Record<string, unknown> = {};
++  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
++    const low = key.toLowerCase();
++    if (low === "api_key" || low === "apikey" || low === "key" || low === "secret") continue;
++    out[key] = stripProviderSecrets(item);
++  }
++  return out;
++}
++
+ export async function runStarTeamsRequest(
+   raw: unknown,
+   context?: StarWatchtowerContext
+@@ -277,6 +290,60 @@ export async function runStarTeamsRequest(
+   const request = raw as Record<string, unknown>;
+   const action = typeof request.action === "string" ? request.action : "";
+   switch (action) {
++    case "modelProviders": {
++      const result = await call<unknown>(
++        "GET",
++        "/deca/v1/model-providers",
++        "You cannot see this account's model providers."
++      );
++      if (!result.ok) return result;
++      return { ok: true, data: stripProviderSecrets(result.data) };
++    }
++    case "saveModelProvider": {
++      const name = typeof request.name === "string" ? request.name.trim() : "";
++      const baseUrl = typeof request.baseUrl === "string" ? request.baseUrl.trim() : "";
++      const id = typeof request.id === "string" ? request.id.trim() : "";
++      const apiKey = typeof request.apiKey === "string" ? request.apiKey : "";
++      if (!name || !baseUrl) {
++        return { ok: false, error: "Provider name and base URL are needed." };
++      }
++      if (!id && !apiKey.trim()) {
++        return { ok: false, error: "An API key is needed for a new provider." };
++      }
++      const payload: Record<string, unknown> = { name, base_url: baseUrl };
++      if (apiKey.trim()) payload.api_key = apiKey;
++      const route = id
++        ? `/deca/v1/model-providers/${encodeURIComponent(id)}`
++        : "/deca/v1/model-providers";
++      const result = await call<unknown>(
++        id ? "PUT" : "POST",
++        route,
++        "You cannot save this model provider.",
++        payload
++      );
++      if (!result.ok) return result;
++      return { ok: true, data: stripProviderSecrets(result.data) };
++    }
++    case "deleteModelProvider": {
++      const id = typeof request.id === "string" ? request.id.trim() : "";
++      if (!id) return { ok: false, error: "A model provider id is needed." };
++      const result = await call<unknown>(
++        "DELETE",
++        `/deca/v1/model-providers/${encodeURIComponent(id)}`,
++        "You cannot delete this model provider."
++      );
++      if (!result.ok) return result;
++      return { ok: true, data: true };
++    }
++    case "availableModels": {
++      const result = await call<unknown>(
++        "GET",
++        "/deca/v1/models/available",
++        "You cannot see the models for this account."
++      );
++      if (!result.ok) return result;
++      return { ok: true, data: result.data };
++    }
+     case "watchtower": {
+       return runStarWatchtower(context);
+     }
