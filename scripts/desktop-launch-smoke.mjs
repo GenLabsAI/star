@@ -136,13 +136,14 @@ async function waitForExit(timeoutMs) {
 }
 
 function killTree(force) {
-  if (exited && process.platform !== "win32") return;
   if (process.platform === "win32") {
-    const args = ["/PID", String(child.pid), "/T"];
-    if (force) args.push("/F");
-    spawnSync("taskkill", args, { stdio: "ignore" });
+    // taskkill without /F only posts WM_CLOSE, which does not stop a GUI
+    // Electron process running in the runner session. Always force-close
+    // the whole process tree.
+    spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
     return;
   }
+  if (exited) return;
   try {
     process.kill(-child.pid, force ? "SIGKILL" : "SIGTERM");
   } catch {

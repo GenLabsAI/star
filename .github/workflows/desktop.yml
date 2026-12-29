@@ -61,10 +61,12 @@ jobs:
             arch: x64
             build_args: --linux --x64
             installers: "*.AppImage *.deb *.rpm"
-          - os: macos-latest
+          # macos-latest is arm64 with only 7 GB RAM; the Expo web bundle
+          # runs Metro out of memory there. Intel macOS runners have 14 GB.
+          - os: macos-26-intel
             platform: macos
-            arch: arm64
-            build_args: --mac --arm64
+            arch: x64
+            build_args: --mac --x64
             installers: "*.dmg *.zip"
           - os: windows-latest
             platform: windows
@@ -144,7 +146,7 @@ jobs:
         env:
           SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/desktop-smoke
         shell: bash
-        run: node scripts/desktop-launch-smoke.mjs --app "$RUNNER_TEMP/paseo/packages/desktop/release/mac-arm64/Star Desktop.app/Contents/MacOS/Star Desktop"
+        run: node scripts/desktop-launch-smoke.mjs --app "$RUNNER_TEMP/paseo/packages/desktop/release/mac/Star Desktop.app/Contents/MacOS/Star Desktop"
       - name: Launch smoke (Windows)
         if: matrix.platform == 'windows'
         env:
