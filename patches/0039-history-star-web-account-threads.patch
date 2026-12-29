@@ -1,5 +1,5 @@
 diff --git a/packages/app/src/hosts/genlabs/daemon-transport.test.ts b/packages/app/src/hosts/genlabs/daemon-transport.test.ts
-index e8aa5a0cb..3497560ec 100644
+index e8aa5a0..3497560 100644
 --- a/packages/app/src/hosts/genlabs/daemon-transport.test.ts
 +++ b/packages/app/src/hosts/genlabs/daemon-transport.test.ts
 @@ -438,6 +438,47 @@ describe("GenLabs daemon transport", () => {
@@ -51,7 +51,7 @@ index e8aa5a0cb..3497560ec 100644
      const stand = await createStandIn();
      const harness = await createHarness(stand);
 diff --git a/packages/app/src/hosts/genlabs/daemon-transport.ts b/packages/app/src/hosts/genlabs/daemon-transport.ts
-index d7a48c2a7..be1b96127 100644
+index d7a48c2..be1b961 100644
 --- a/packages/app/src/hosts/genlabs/daemon-transport.ts
 +++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
 @@ -1100,14 +1100,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
@@ -102,11 +102,127 @@ index d7a48c2a7..be1b96127 100644
    private async handleStarThreads(requestId: string, message: JsonRecord): Promise<void> {
      const result = await runGenLabsStarTeamsRequest(this.config, message.request);
      this.emitMessage({
+diff --git a/packages/app/src/screens/sessions-screen.test.ts b/packages/app/src/screens/sessions-screen.test.ts
+new file mode 100644
+index 0000000..b8ff9ad
+--- /dev/null
++++ b/packages/app/src/screens/sessions-screen.test.ts
+@@ -0,0 +1,110 @@
++/**
++ * @vitest-environment jsdom
++ */
++import { describe, expect, it, vi } from "vitest";
++import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
++import { TURN_LIVENESS_IDLE } from "@/timeline/turn-liveness";
++import { ACCOUNT_SECTION_LABEL } from "@/teams/star-teams";
++import { teamThreadAgent, TEAM_THREAD_ID_LABEL } from "@/teams/use-team-sessions";
++
++vi.mock("expo-router", () => ({ router: { navigate: vi.fn() } }));
++vi.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
++vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
++vi.mock("@/components/headers/menu-header", () => ({ MenuHeader: () => null }));
++vi.mock("@/components/ui/button", () => ({ Button: () => null }));
++vi.mock("@/components/ui/loading-spinner", () => ({ LoadingSpinner: () => null }));
++vi.mock("@/components/agent-list", () => ({ AgentList: () => null }));
++vi.mock("@/components/ui/search-field", () => ({ SearchField: () => null }));
++vi.mock("@/components/hosts/host-filter", () => ({ HostFilter: () => null }));
++vi.mock("@/components/hosts/host-picker", () => ({ ALL_HOSTS_OPTION_ID: "all" }));
++vi.mock("@/hooks/use-agent-history", () => ({ useAgentHistory: () => ({}) }));
++vi.mock("@/features/star-session-search", () => ({ StarSessionResults: () => null }));
++vi.mock("@/hooks/use-debounced-value", () => ({ useDebouncedValue: (value: string) => value }));
++vi.mock("@/hooks/use-import-session", () => ({
++  useImportSession: () => ({ open: vi.fn(), sheet: null }),
++}));
++vi.mock("@/runtime/host-runtime", () => ({ useHosts: () => [] }));
++vi.mock("@/utils/host-routes", () => ({ buildOpenProjectRoute: () => "/" }));
++
++import { mergeHistoryAgents } from "./sessions-screen";
++
++const date = new Date("2026-12-20T08:00:00.000Z");
++
++function historyAgent(input: {
++  id: string;
++  title: string;
++  threadId?: string;
++  teamThreadId?: string;
++}): AggregatedAgent {
++  return {
++    id: input.id,
++    serverId: "server-1",
++    serverLabel: "Local",
++    title: input.title,
++    status: "closed",
++    turn: TURN_LIVENESS_IDLE,
++    lastActivityAt: date,
++    cwd: "/repo",
++    workspaceId: "",
++    provider: "star",
++    requiresAttention: false,
++    attentionReason: null,
++    attentionTimestamp: null,
++    archivedAt: null,
++    createdAt: date,
++    labels: {
++      ...(input.threadId ? { "star.genlabs.thread": input.threadId } : {}),
++      ...(input.teamThreadId ? { [TEAM_THREAD_ID_LABEL]: input.teamThreadId } : {}),
++    },
++    projectPlacement: null,
++  };
++}
++
++describe("mergeHistoryAgents team thread toggle", () => {
++  const teamThread = teamThreadAgent({
++    teamId: "team-1",
++    teamName: "Acme",
++    section: "team",
++    thread: { id: "thread-team-1", title: "Public team thread" },
++  });
++  const ownThread = teamThreadAgent({
++    teamId: "yours",
++    teamName: "",
++    section: "yours",
++    thread: { id: "thread-own-1", title: "My cloud thread" },
++  });
++  const history = [
++    historyAgent({ id: "thread-local-1", title: "Local session" }),
++    historyAgent({
++      id: "thread-team-1",
++      title: "Public team thread",
++      threadId: "thread-team-1",
++    }),
++    historyAgent({
++      id: "thread-team-2",
++      title: "Public team thread by label",
++      teamThreadId: "thread-team-1",
++    }),
++    historyAgent({ id: "thread-own-1", title: "My cloud thread", threadId: "thread-own-1" }),
++  ];
++
++  it("hides team threads from history when the toggle is off", () => {
++    const result = mergeHistoryAgents(history, [teamThread, ownThread], "", false);
++    const ids = result.map((agent) => agent.id);
++    expect(ids).not.toContain(teamThread.id);
++    expect(ids).not.toContain("thread-team-1");
++    expect(ids).not.toContain("thread-team-2");
++    expect(ids).toContain(ownThread.id);
++    expect(ids).toContain("thread-local-1");
++    expect(result.some((agent) => agent.labels?.[ACCOUNT_SECTION_LABEL] === "team")).toBe(false);
++  });
++
++  it("shows team threads once when the toggle is on", () => {
++    const result = mergeHistoryAgents(history, [teamThread, ownThread], "", true);
++    expect(result.map((agent) => agent.id)).toEqual([
++      teamThread.id,
++      ownThread.id,
++      "thread-local-1",
++    ]);
++  });
++});
 diff --git a/packages/app/src/screens/sessions-screen.tsx b/packages/app/src/screens/sessions-screen.tsx
-index 64f61d3ab..fcdf1f3ac 100644
+index 64f61d3..99d5709 100644
 --- a/packages/app/src/screens/sessions-screen.tsx
 +++ b/packages/app/src/screens/sessions-screen.tsx
-@@ -20,8 +20,44 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
+@@ -20,8 +20,67 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
  import { useImportSession } from "@/hooks/use-import-session";
  import { useHosts } from "@/runtime/host-runtime";
  import { buildOpenProjectRoute } from "@/utils/host-routes";
@@ -123,16 +239,29 @@ index 64f61d3ab..fcdf1f3ac 100644
 +  agents: AggregatedAgent[],
 +  teamAgents: AggregatedAgent[],
 +  search: string,
++  showTeamThreads = true,
 +): AggregatedAgent[] {
++  const visibleTeamAgents = showTeamThreads
++    ? teamAgents
++    : teamAgents.filter((agent) => agent.labels?.[ACCOUNT_SECTION_LABEL] !== "team");
++  const hiddenTeamThreadIds = new Set<string>();
++  if (!showTeamThreads) {
++    for (const agent of teamAgents) {
++      if (agent.labels?.[ACCOUNT_SECTION_LABEL] !== "team") continue;
++      hiddenTeamThreadIds.add(agent.id);
++      const threadId = agent.labels?.[TEAM_THREAD_ID_LABEL];
++      if (threadId) hiddenTeamThreadIds.add(threadId);
++    }
++  }
 +  const query = search.trim().toLowerCase();
 +  const matchingTeamAgents = query
-+    ? teamAgents.filter((agent) =>
++    ? visibleTeamAgents.filter((agent) =>
 +        [agent.title ?? "", agent.labels["star.team.name"] ?? "", agent.cwd]
 +          .join(" ")
 +          .toLowerCase()
-+          .includes(query)
++          .includes(query),
 +      )
-+    : teamAgents;
++    : visibleTeamAgents;
 +  const accountThreadIds = new Set<string>();
 +  for (const agent of matchingTeamAgents) {
 +    accountThreadIds.add(agent.id);
@@ -140,21 +269,41 @@ index 64f61d3ab..fcdf1f3ac 100644
 +    if (threadId) accountThreadIds.add(threadId);
 +  }
 +  const dedupedAgents = agents.filter((agent) => {
++    if (hiddenTeamThreadIds.size > 0) {
++      const labelThreadId =
++        agent.labels?.[TEAM_THREAD_ID_LABEL] ?? agent.labels?.["star.genlabs.thread"];
++      if (
++        hiddenTeamThreadIds.has(agent.id) ||
++        (labelThreadId && hiddenTeamThreadIds.has(labelThreadId))
++      ) {
++        return false;
++      }
++    }
 +    if (accountThreadIds.has(agent.id)) return false;
-+    const threadId = agent.labels?.["star.genlabs.thread"];
++    const threadId = agent.labels?.[TEAM_THREAD_ID_LABEL] ?? agent.labels?.["star.genlabs.thread"];
 +    return !threadId || !accountThreadIds.has(threadId);
 +  });
 +  if (matchingTeamAgents.length === 0) return dedupedAgents;
 +  return [...matchingTeamAgents, ...dedupedAgents].sort(
-+    (left, right) => right.lastActivityAt.getTime() - left.lastActivityAt.getTime()
++    (left, right) => right.lastActivityAt.getTime() - left.lastActivityAt.getTime(),
 +  );
 +}
  
  /** Long enough that a typed word is one request, short enough to feel live. */
  const SEARCH_DEBOUNCE_MS = 200;
-@@ -111,21 +147,10 @@ function SessionsScreenContent() {
-         : teamAgents.filter((agent) => agent.labels?.[ACCOUNT_SECTION_LABEL] !== "team"),
-     [teamAgents, showTeamThreads],
+@@ -104,28 +163,10 @@ function SessionsScreenContent() {
+     () => teamAgents.some((agent) => agent.labels?.[ACCOUNT_SECTION_LABEL] === "team"),
+     [teamAgents],
+   );
+-  const visibleTeamAgents = useMemo(
+-    () =>
+-      showTeamThreads
+-        ? teamAgents
+-        : teamAgents.filter((agent) => agent.labels?.[ACCOUNT_SECTION_LABEL] !== "team"),
+-    [teamAgents, showTeamThreads],
++  const allAgents = useMemo(
++    () => mergeHistoryAgents(agents, teamAgents, search, showTeamThreads),
++    [agents, search, teamAgents, showTeamThreads],
    );
 -  const allAgents = useMemo(() => {
 -    const query = search.trim().toLowerCase();
@@ -171,10 +320,6 @@ index 64f61d3ab..fcdf1f3ac 100644
 -      (left, right) => right.lastActivityAt.getTime() - left.lastActivityAt.getTime()
 -    );
 -  }, [agents, search, visibleTeamAgents]);
-+  const allAgents = useMemo(
-+    () => mergeHistoryAgents(agents, visibleTeamAgents, search),
-+    [agents, search, visibleTeamAgents],
-+  );
    const isSearching = isSearchSupported && search.length > 0;
  
    useEffect(() => {

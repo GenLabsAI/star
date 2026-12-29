@@ -382,10 +382,10 @@ index 0000000..d4e2d12
 +}));
 diff --git a/packages/app/src/components/own-models-panel.test.tsx b/packages/app/src/components/own-models-panel.test.tsx
 new file mode 100644
-index 0000000..de5f4f9
+index 0000000..a8d88ad
 --- /dev/null
 +++ b/packages/app/src/components/own-models-panel.test.tsx
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,139 @@
 +/**
 + * @vitest-environment jsdom
 + */
@@ -394,6 +394,7 @@ index 0000000..de5f4f9
 +import { afterEach, describe, expect, it, vi } from "vitest";
 +import { OwnModelsPanel } from "./own-models-panel";
 +import { OwnModelsEntry } from "./own-models-entry";
++import { queryClient } from "@/data/query-client";
 +import { resetOwnModelsStoreForTests, useOwnModelsStore } from "@/model-providers/own-models-store";
 +
 +const globals = globalThis as Record<string, unknown>;
@@ -405,6 +406,7 @@ index 0000000..de5f4f9
 +  delete globals.__STAR_GENLABS_API_URL__;
 +  delete globals.__STAR_GENLABS_SESSION_ID__;
 +  localStorage.clear();
++  queryClient.clear();
 +  resetOwnModelsStoreForTests();
 +});
 +
@@ -1109,7 +1111,7 @@ index b2fe4be..df8c622 100644
  }
  
 diff --git a/packages/app/src/hosts/genlabs/api.ts b/packages/app/src/hosts/genlabs/api.ts
-index a95383b..a8235db 100644
+index 84fb66f..0468abb 100644
 --- a/packages/app/src/hosts/genlabs/api.ts
 +++ b/packages/app/src/hosts/genlabs/api.ts
 @@ -134,6 +134,26 @@ export interface GenLabsStreamFrame {
@@ -1139,7 +1141,7 @@ index a95383b..a8235db 100644
  export class GenLabsApiError extends Error {
    status: number;
    code: string | undefined;
-@@ -296,6 +316,139 @@ export function parseIdleFields(raw: unknown): GenLabsIdleFields {
+@@ -300,6 +320,139 @@ export function parseIdleFields(raw: unknown): GenLabsIdleFields {
    };
  }
  
@@ -1281,10 +1283,10 @@ index a95383b..a8235db 100644
    const id = String(record.id ?? record.thread_id ?? "").trim();
 diff --git a/packages/app/src/model-providers/available-models.ts b/packages/app/src/model-providers/available-models.ts
 new file mode 100644
-index 0000000..d7807ed
+index 0000000..893230e
 --- /dev/null
 +++ b/packages/app/src/model-providers/available-models.ts
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,90 @@
 +/**
 + * Merge the account's available models into the Star provider snapshot so the
 + * model picker shows the user's own models, and asks for one when the list is
@@ -1292,7 +1294,10 @@ index 0000000..d7807ed
 + */
 +
 +import type { AgentModelDefinition, ProviderSnapshotEntry } from "@getpaseo/protocol/agent-types";
++import { queryClient } from "@/data/query-client";
 +import { listOwnAvailableModels, type OwnAvailableModel } from "./model-providers";
++
++export const STAR_AVAILABLE_MODELS_QUERY_KEY = ["starAvailableModels"] as const;
 +
 +export interface StarAvailableModelsResult {
 +  ok: boolean;
@@ -1313,7 +1318,7 @@ index 0000000..d7807ed
 +  }));
 +}
 +
-+export async function loadStarAvailableModels(
++async function fetchStarAvailableModels(
 +  options: { waitMs?: number } = {},
 +): Promise<StarAvailableModelsResult> {
 +  try {
@@ -1348,6 +1353,15 @@ index 0000000..d7807ed
 +      error: error instanceof Error ? error.message : String(error),
 +    };
 +  }
++}
++
++export function loadStarAvailableModels(
++  options: { waitMs?: number } = {},
++): Promise<StarAvailableModelsResult> {
++  return queryClient.fetchQuery({
++    queryKey: STAR_AVAILABLE_MODELS_QUERY_KEY,
++    queryFn: () => fetchStarAvailableModels(options),
++  });
 +}
 +
 +export function applyAvailableModelsToEntries(
@@ -1515,15 +1529,16 @@ index 0000000..967035f
 +}
 diff --git a/packages/app/src/model-providers/own-models-store.ts b/packages/app/src/model-providers/own-models-store.ts
 new file mode 100644
-index 0000000..7a470a1
+index 0000000..9a980c2
 --- /dev/null
 +++ b/packages/app/src/model-providers/own-models-store.ts
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,144 @@
 +import { useSyncExternalStore } from "react";
 +import { create } from "zustand";
 +import { queryClient } from "@/data/query-client";
 +import {
 +  loadStarAvailableModels,
++  STAR_AVAILABLE_MODELS_QUERY_KEY,
 +  type StarAvailableModelsResult,
 +} from "./available-models";
 +import {
@@ -1561,6 +1576,10 @@ index 0000000..7a470a1
 +
 +function invalidateProviderSnapshots(): void {
 +  void queryClient.invalidateQueries({ queryKey: ["providersSnapshot"], exact: false });
++  void queryClient.invalidateQueries({
++    queryKey: STAR_AVAILABLE_MODELS_QUERY_KEY,
++    exact: true,
++  });
 +}
 +
 +export const useOwnModelsStore = create<OwnModelsStore>((set, get) => ({
@@ -1609,8 +1628,8 @@ index 0000000..7a470a1
 +      set({ saving: false, error: result.error });
 +      return result;
 +    }
-+    await get().refreshAll(options);
 +    invalidateProviderSnapshots();
++    await get().refreshAll(options);
 +    set({ saving: false });
 +    return result;
 +  },
@@ -1622,8 +1641,8 @@ index 0000000..7a470a1
 +      set({ saving: false, error: result.error });
 +      return result;
 +    }
-+    await get().refreshAll(options);
 +    invalidateProviderSnapshots();
++    await get().refreshAll(options);
 +    set({ saving: false });
 +    return result;
 +  },
@@ -1660,10 +1679,10 @@ index 0000000..7a470a1
 +}
 diff --git a/packages/app/src/model-providers/own-models.test.ts b/packages/app/src/model-providers/own-models.test.ts
 new file mode 100644
-index 0000000..5059d32
+index 0000000..1b235b9
 --- /dev/null
 +++ b/packages/app/src/model-providers/own-models.test.ts
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,334 @@
 +/**
 + * @vitest-environment jsdom
 + */
@@ -1680,6 +1699,11 @@ index 0000000..5059d32
 +  removeOwnModelProvider,
 +  saveOwnModelProvider,
 +} from "./model-providers";
++import { compactProviderSnapshot } from "@getpaseo/protocol/provider-snapshot-codec";
++import type { ProviderSnapshotEntry } from "@getpaseo/protocol/agent-types";
++import { queryClient } from "@/data/query-client";
++import { createProviderSnapshotCache } from "@/data/provider-snapshot-cache";
++import { fetchProvidersSnapshot } from "@/data/providers-snapshot";
 +import { loadStarAvailableModels } from "./available-models";
 +import { resetOwnModelsStoreForTests, useOwnModelsStore } from "./own-models-store";
 +
@@ -1691,6 +1715,7 @@ index 0000000..5059d32
 +  delete globals.__STAR_GENLABS_API_URL__;
 +  delete globals.__STAR_GENLABS_SESSION_ID__;
 +  localStorage.clear();
++  queryClient.clear();
 +  resetOwnModelsStoreForTests();
 +});
 +
@@ -1764,7 +1789,11 @@ index 0000000..5059d32
 +          );
 +        }
 +        if (method === "PUT") {
-+          return jsonResponse({ id: "p-1", name: "Renamed", base_url: "https://api.example.com/v1" });
++          return jsonResponse({
++            id: "p-1",
++            name: "Renamed",
++            base_url: "https://api.example.com/v1",
++          });
 +        }
 +        if (method === "DELETE") return jsonResponse({ ok: true });
 +        if (method === "GET" && String(url).endsWith("/deca/v1/models/available")) {
@@ -1853,7 +1882,10 @@ index 0000000..5059d32
 +        }
 +        if (method === "POST" && path === "/deca/v1/model-providers") {
 +          saved = true;
-+          return jsonResponse({ id: "p-1", name: "Mine", base_url: "https://api.example.com/v1" }, 201);
++          return jsonResponse(
++            { id: "p-1", name: "Mine", base_url: "https://api.example.com/v1" },
++            201,
++          );
 +        }
 +        if (method === "GET" && path === "/deca/v1/models/available") {
 +          return jsonResponse({
@@ -1867,10 +1899,12 @@ index 0000000..5059d32
 +    await useOwnModelsStore.getState().refreshAll({ waitMs: 0 });
 +    expect(useOwnModelsStore.getState().needsOwnModel).toBe(true);
 +
-+    const result = await useOwnModelsStore.getState().save(
-+      { name: "Mine", baseUrl: "https://api.example.com/v1", apiKey: "sk-only-in-submit" },
-+      { waitMs: 0 },
-+    );
++    const result = await useOwnModelsStore
++      .getState()
++      .save(
++        { name: "Mine", baseUrl: "https://api.example.com/v1", apiKey: "sk-only-in-submit" },
++        { waitMs: 0 },
++      );
 +    expect(result.ok).toBe(true);
 +    const state = useOwnModelsStore.getState();
 +    expect(state.providers).toEqual([
@@ -1879,6 +1913,108 @@ index 0000000..5059d32
 +    expect(state.availableModels).toEqual([{ id: "own-model", label: "Own model" }]);
 +    expect(state.needsOwnModel).toBe(false);
 +    expect(JSON.stringify(state)).not.toContain("sk-only-in-submit");
++  });
++
++  it("makes one available-models request per load across scopes and one refetch after a save", async () => {
++    webMode("https://api.example.test");
++    let availableCalls = 0;
++    let saved = false;
++    vi.stubGlobal(
++      "fetch",
++      vi.fn(async (url: string | URL, init: RequestInit = {}) => {
++        const method = init.method ?? "GET";
++        const path = new URL(String(url)).pathname;
++        if (method === "GET" && path === "/deca/v1/models/available") {
++          availableCalls += 1;
++          return jsonResponse({
++            models: saved ? [{ id: "own-model", name: "Own model" }] : [],
++          });
++        }
++        if (method === "GET" && path === "/deca/v1/model-providers") {
++          return jsonResponse({
++            providers: saved
++              ? [{ id: "p-1", name: "Mine", base_url: "https://api.example.com/v1" }]
++              : [],
++          });
++        }
++        if (method === "POST" && path === "/deca/v1/model-providers") {
++          saved = true;
++          return jsonResponse(
++            { id: "p-1", name: "Mine", base_url: "https://api.example.com/v1" },
++            201,
++          );
++        }
++        return jsonResponse({}, 404);
++      }),
++    );
++
++    const entries: ProviderSnapshotEntry[] = [
++      {
++        provider: "star",
++        status: "ready",
++        enabled: true,
++        iconSvg: "",
++        models: [],
++      },
++    ];
++    const snapshot = {
++      requestId: "request-1",
++      entries: [],
++      cwd: "/repo",
++      generatedAt: "2026-12-20T08:00:00.000Z",
++      snapshotHash: "hash-1",
++      compactSnapshot: compactProviderSnapshot(entries),
++    };
++    const values = new Map<string, string>();
++    const cache = createProviderSnapshotCache({
++      async getItem(key: string) {
++        return values.get(key) ?? null;
++      },
++      async setItem(key: string, value: string) {
++        values.set(key, value);
++      },
++      async removeItem(key: string) {
++        values.delete(key);
++      },
++      async getAllKeys() {
++        return [...values.keys()];
++      },
++      async multiGet(keys: readonly string[]) {
++        return keys.map((key) => [key, values.get(key) ?? null] as const);
++      },
++      async multiRemove(keys: readonly string[]) {
++        for (const key of keys) values.delete(key);
++      },
++    });
++    const client = {
++      getProvidersSnapshot: async () => snapshot,
++    };
++
++    await Promise.all([
++      fetchProvidersSnapshot({ client, serverId: "server-1", cwd: null, queryClient, cache }),
++      fetchProvidersSnapshot({ client, serverId: "server-1", cwd: "/a", queryClient, cache }),
++      fetchProvidersSnapshot({ client, serverId: "server-1", cwd: "/b", queryClient, cache }),
++    ]);
++    expect(availableCalls).toBe(1);
++    expect(queryClient.getQueryData(["starAvailableModels"])).toMatchObject({
++      ok: true,
++      needsOwnModel: true,
++    });
++
++    const result = await useOwnModelsStore
++      .getState()
++      .save(
++        { name: "Mine", baseUrl: "https://api.example.com/v1", apiKey: "sk-only-in-submit" },
++        { waitMs: 0 },
++      );
++    expect(result.ok).toBe(true);
++    expect(availableCalls).toBe(2);
++    expect(useOwnModelsStore.getState().availableModels).toEqual([
++      { id: "own-model", label: "Own model" },
++    ]);
++
++    await fetchProvidersSnapshot({ client, serverId: "server-1", cwd: "/c", queryClient, cache });
++    expect(availableCalls).toBe(2);
 +  });
 +});
 diff --git a/packages/app/src/teams/star-teams.ts b/packages/app/src/teams/star-teams.ts
