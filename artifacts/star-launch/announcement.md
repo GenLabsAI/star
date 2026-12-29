@@ -2,14 +2,14 @@
 
 Star is an agent that lives in your terminal. You type what you want, it reads your repo, edits files, runs commands, and tells you what it did. It is a fork of Crush by Charm.
 
-It also comes with Star Desktop, a desktop app for the same agent, and Star Web, a browser view of your threads. The Star Web address is [STAR WEB LINK] (ccocks has not yet chosen where the new Star Web page lives).
+It also comes with Star Desktop, a desktop app for the same agent, and Star Web, a browser view of your threads. The Star Web address is https://deca.genlabs.dev/star.
 
 What you can do on day one:
 
 - Run `star` in any project folder with the model of your choice.
 - Watch, open, or read your cloud and local threads in Star Web.
 - See what is running on this machine and in the cloud in Watchtower.
-- Sign in once with `star login`. Your threads follow your account. Sign in to Star Web at [STAR WEB LINK].
+- Sign in once with `star login`. Your threads follow your account. Sign in to Star Web at https://deca.genlabs.dev/star.
 
 Install:
 

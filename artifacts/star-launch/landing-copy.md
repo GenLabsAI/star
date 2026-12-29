@@ -1,6 +1,6 @@
 # Star landing page copy
 
-> **Note:** The URL for this page is still ccocks's decision. Use [LANDING PAGE URL] in links and the FAQ until he picks one. The Star Web address is written as [STAR WEB LINK] because ccocks has not yet chosen where the new Star Web page lives. The version and file sizes below are from the v0.1.255 downloads list. Do not round or edit them without re-checking the release.
+> **Note:** This page lives at https://deca.genlabs.dev/star. The Star Web address is the same: https://deca.genlabs.dev/star. [RELEASE LINK] is still open. Use the latest GitHub release page if that is where the downloads live. The version and file sizes below are from the v0.1.255 downloads list. Do not round or edit them without re-checking the release.
 
 ## Headline
 
@@ -70,7 +70,7 @@ For a machine that already has Star installed and needs the launcher binary repl
 | `star-darwin-arm64.bin` | 1,331,536 |
 | `star-windows-amd64.exe` | 1,618,432 |
 
-Sign in at [STAR WEB LINK], or run `star login` in the terminal.
+Sign in at https://deca.genlabs.dev/star, or run `star login` in the terminal.
 
 ## FAQ
 
@@ -81,7 +81,7 @@ Star is open source under MIT and runs on your machine with the model provider y
 Bring your own: Anthropic, OpenAI, Gemini, OpenRouter, Hyper, and others, plus local and custom OpenAI- or Anthropic-compatible endpoints. Keys already in your environment are picked up automatically.
 
 **Do I need an account?**
-For the terminal alone, no. For cloud threads, teams, and Star Web, yes: run `star login` or sign in at [STAR WEB LINK].
+For the terminal alone, no. For cloud threads, teams, and Star Web, yes: run `star login` or sign in at https://deca.genlabs.dev/star.
 
 **Why does macOS or Windows warn me when I run it?**
 The macOS CLI builds are not signed yet, and the macOS and Windows desktop builds are unsigned by decision. Allow the file in your OS security settings. The checksums are published on the release.

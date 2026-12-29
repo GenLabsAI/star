@@ -5,8 +5,8 @@ Star is new. If something breaks, tell us and we will look at it.
 ## Where to ask
 
 - **Bugs and broken installs:** open an issue at [https://github.com/GenLabsAI/star/issues/new](https://github.com/GenLabsAI/star/issues/new). This is the tracked channel and the one that gets fixed.
-- **Email:** [SUPPORT EMAIL]. The repo uses `GenLabs <help@genlabs.dev>` in the Linux package metadata. Use this address only if you cannot open a GitHub issue, or if the issue contains something private.
-- **Security problems:** do not post details in a public issue. Email [SECURITY EMAIL] instead. (Placeholder until the repo names one.)
+- **Email:** help@genlabs.dev. Use this address only if you cannot open a GitHub issue, or if the issue contains something private.
+- **Security problems:** do not post details in a public issue. Email [SECURITY EMAIL] instead. Still open: ccocks has not chosen a security address yet. Do not invent one.
 - **Chat:** [SUPPORT CHAT LINK]. The repo does not name a Star community channel yet. Do not use the upstream Charm Discord for Star problems.
 
 ## What to include
