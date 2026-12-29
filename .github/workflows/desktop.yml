@@ -74,7 +74,7 @@ jobs:
             build_args: --win --x64
             installers: "*.exe"
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       VERSION: ${{ needs.version.outputs.version }}
       EP_GH_IGNORE_TIME: "true"
