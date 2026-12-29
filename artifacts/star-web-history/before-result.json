@@ -1,0 +1,30 @@
+{
+  "tag": "before",
+  "threads": [
+    {
+      "id": "thread-cloud-1",
+      "title": "Cloud run: fix the login test"
+    },
+    {
+      "id": "thread-project-2",
+      "title": "Project thread: deploy notes"
+    }
+  ],
+  "sidebarText": "New workspace\nHistory\nSearch\nSchedules\nTeams\nWatchtower\nWorkspaces\nS\nstar\nstar\nDec 19\nS\nstar-docs\nstar-docs\nDec 13\nAdd a project\nOpen a folder on your machine\nImport session\nOpen a Star session you started in a terminal\nSetup Star\nConfigure the Star provider\nStar\nSponsor\nCommunity",
+  "historyText": "New workspace\nHistory\nSearch\nSchedules\nTeams\nWatchtower\nWorkspaces\nS\nstar\nstar\nDec 19\nS\nstar-docs\nstar-docs\nDec 13\nHistory\nNo sessions yet\nBack\nImport session",
+  "emptyShown": true,
+  "rows": 0,
+  "apiCalls": [
+    {
+      "method": "GET",
+      "path": "/deca/v1/threads?limit=100",
+      "cookie": null
+    },
+    {
+      "method": "GET",
+      "path": "/deca/v1/threads?limit=100",
+      "cookie": null
+    }
+  ],
+  "consoleErrors": []
+}

@@ -61,6 +61,7 @@ for p in ../star/patches/00*.patch; do git apply "$p"; done
 | `0033-star-web-session-expired.patch` | Star web ends a stale session: one 401 handler in the GenLabs API layer clears the stored session, workspaces, thread list, open transcript, replica cache and query cache, closes the account streams and shows the sign-in gate with `Your session expired. Sign in again to open your cloud threads.`; a gone sign-in state clears the same caches on boot or when another tab removes it; unsent draft text stays and the gate says it was kept; a transient network failure retries once and a 401 never retries |
 | `0034-session-list-own-threads.patch` | Session list shows the user's own threads, and team threads stay hidden until the user asks for them: the terminal shows own threads in the session picker, Star Desktop hides team threads in History by default and adds a toggle to show them, and a local-run thread stays read-only |
 | `0035-rpm-package-name.patch` | The rpm package metadata name is `star-desktop`, not the product name with a space, so the rpm package name is valid and stable |
+| `0039-history-star-web-account-threads.patch` | Star Web History lists the account's cloud and project threads, newest first, with title and last activity, and opens one when clicked the same as the sidebar: the GenLabs web host answers `fetch_agent_history_request` with the account thread list instead of an empty list; History shows a thread that is both a local session and an account thread once |
 
 ## Kept on purpose
 

@@ -1,0 +1,180 @@
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.test.ts b/packages/app/src/hosts/genlabs/daemon-transport.test.ts
+index e8aa5a0cb..3497560ec 100644
+--- a/packages/app/src/hosts/genlabs/daemon-transport.test.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.test.ts
+@@ -438,6 +438,47 @@ describe("GenLabs daemon transport", () => {
+     expect(listCall?.cookie).toBe("sessionid=sess-abc");
+   });
+ 
++  it("lists the account's threads in history, newest first, with title and last activity", async () => {
++    const stand = await createStandIn({
++      threads: [
++        {
++          id: "thread-cloud",
++          title: "Cloud run from last week",
++          project_key: "star",
++          source: "cloud",
++          state: "done",
++          role: "owner",
++          created_at: "2026-12-10T08:00:00.000Z",
++          updated_at: "2026-12-11T09:00:00.000Z",
++        },
++        {
++          id: "thread-project",
++          title: "Project thread from today",
++          project_key: "star-docs",
++          source: "local",
++          state: "done",
++          role: "owner",
++          created_at: "2026-12-20T08:00:00.000Z",
++          updated_at: "2026-12-24T09:00:00.000Z",
++        },
++      ],
++    });
++    const harness = await createHarness(stand);
++    const history = await harness.client.fetchAgentHistory({
++      sort: [{ key: "updated_at", direction: "desc" }],
++      page: { limit: 200 },
++    });
++    expect(history.entries.map((entry) => entry.agent.id)).toEqual([
++      "thread-project",
++      "thread-cloud",
++    ]);
++    expect(history.entries[0]!.agent.title).toBe("Project thread from today");
++    expect(history.entries[0]!.agent.updatedAt).toBe("2026-12-24T09:00:00.000Z");
++    expect(history.entries[1]!.agent.title).toBe("Cloud run from last week");
++    expect(history.entries[1]!.agent.updatedAt).toBe("2026-12-11T09:00:00.000Z");
++    expect(history.pageInfo).toEqual({ nextCursor: null, prevCursor: null, hasMore: false });
++  });
++
+   it("opens a thread without waking or prompting, loads history, and builds a Paseo timeline", async () => {
+     const stand = await createStandIn();
+     const harness = await createHarness(stand);
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.ts b/packages/app/src/hosts/genlabs/daemon-transport.ts
+index 82586abb5..b05e40f1e 100644
+--- a/packages/app/src/hosts/genlabs/daemon-transport.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
+@@ -1096,14 +1096,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+         return;
+       }
+       case "fetch_agent_history_request":
+-        this.emitMessage({
+-          type: "fetch_agent_history_response",
+-          payload: {
+-            requestId,
+-            entries: [],
+-            pageInfo: { nextCursor: null, prevCursor: null, hasMore: false },
+-          },
+-        });
++        await this.handleFetchAgentHistory(requestId);
+         return;
+       case "get_daemon_config_request":
+         this.emitMessage({
+@@ -1334,6 +1327,31 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     return threads;
+   }
+ 
++  private async handleFetchAgentHistory(requestId: string): Promise<void> {
++    let threads: GenLabsThread[];
++    try {
++      threads = await this.refreshThreadList();
++    } catch {
++      threads = Array.from(this.threads.values());
++    }
++    const entries = threads
++      .slice()
++      .sort((a, b) => {
++        const aTime = Date.parse(a.updated_at ?? a.last_event_at ?? a.created_at ?? "") || 0;
++        const bTime = Date.parse(b.updated_at ?? b.last_event_at ?? b.created_at ?? "") || 0;
++        return bTime - aTime;
++      })
++      .map((thread) => this.agentEntry(thread));
++    this.emitMessage({
++      type: "fetch_agent_history_response",
++      payload: {
++        requestId,
++        entries,
++        pageInfo: { nextCursor: null, prevCursor: null, hasMore: false },
++      },
++    });
++  }
++
+   private async handleFetchAgents(requestId: string, message: JsonRecord): Promise<void> {
+     const subscribe = asRecord(message.subscribe);
+     const wantsSubscription = "subscribe" in message && message.subscribe !== undefined;
+diff --git a/packages/app/src/screens/sessions-screen.tsx b/packages/app/src/screens/sessions-screen.tsx
+index 64f61d3ab..fcdf1f3ac 100644
+--- a/packages/app/src/screens/sessions-screen.tsx
++++ b/packages/app/src/screens/sessions-screen.tsx
+@@ -20,8 +20,44 @@ import { useDebouncedValue } from "@/hooks/use-debounced-value";
+ import { useImportSession } from "@/hooks/use-import-session";
+ import { useHosts } from "@/runtime/host-runtime";
+ import { buildOpenProjectRoute } from "@/utils/host-routes";
+-import { useTeamSessions } from "@/teams/use-team-sessions";
++import { TEAM_THREAD_ID_LABEL, useTeamSessions } from "@/teams/use-team-sessions";
+ import { ACCOUNT_SECTION_LABEL } from "@/teams/star-teams";
++import type { AggregatedAgent } from "@/hooks/use-aggregated-agents";
++
++/**
++ * Merge local sessions with the account thread list. A thread that is both a
++ * local session and an account thread shows once, as the account row.
++ */
++export function mergeHistoryAgents(
++  agents: AggregatedAgent[],
++  teamAgents: AggregatedAgent[],
++  search: string,
++): AggregatedAgent[] {
++  const query = search.trim().toLowerCase();
++  const matchingTeamAgents = query
++    ? teamAgents.filter((agent) =>
++        [agent.title ?? "", agent.labels["star.team.name"] ?? "", agent.cwd]
++          .join(" ")
++          .toLowerCase()
++          .includes(query)
++      )
++    : teamAgents;
++  const accountThreadIds = new Set<string>();
++  for (const agent of matchingTeamAgents) {
++    accountThreadIds.add(agent.id);
++    const threadId = agent.labels?.[TEAM_THREAD_ID_LABEL] ?? agent.labels?.["star.genlabs.thread"];
++    if (threadId) accountThreadIds.add(threadId);
++  }
++  const dedupedAgents = agents.filter((agent) => {
++    if (accountThreadIds.has(agent.id)) return false;
++    const threadId = agent.labels?.["star.genlabs.thread"];
++    return !threadId || !accountThreadIds.has(threadId);
++  });
++  if (matchingTeamAgents.length === 0) return dedupedAgents;
++  return [...matchingTeamAgents, ...dedupedAgents].sort(
++    (left, right) => right.lastActivityAt.getTime() - left.lastActivityAt.getTime()
++  );
++}
+ 
+ /** Long enough that a typed word is one request, short enough to feel live. */
+ const SEARCH_DEBOUNCE_MS = 200;
+@@ -111,21 +147,10 @@ function SessionsScreenContent() {
+         : teamAgents.filter((agent) => agent.labels?.[ACCOUNT_SECTION_LABEL] !== "team"),
+     [teamAgents, showTeamThreads],
+   );
+-  const allAgents = useMemo(() => {
+-    const query = search.trim().toLowerCase();
+-    const matchingTeamAgents = query
+-      ? visibleTeamAgents.filter((agent) =>
+-          [agent.title ?? "", agent.labels["star.team.name"] ?? "", agent.cwd]
+-            .join(" ")
+-            .toLowerCase()
+-            .includes(query)
+-        )
+-      : visibleTeamAgents;
+-    if (matchingTeamAgents.length === 0) return agents;
+-    return [...matchingTeamAgents, ...agents].sort(
+-      (left, right) => right.lastActivityAt.getTime() - left.lastActivityAt.getTime()
+-    );
+-  }, [agents, search, visibleTeamAgents]);
++  const allAgents = useMemo(
++    () => mergeHistoryAgents(agents, visibleTeamAgents, search),
++    [agents, search, visibleTeamAgents],
++  );
+   const isSearching = isSearchSupported && search.length > 0;
+ 
+   useEffect(() => {

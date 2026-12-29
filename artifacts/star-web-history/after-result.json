@@ -1,0 +1,57 @@
+{
+  "tag": "after",
+  "threads": [
+    {
+      "id": "thread-cloud-1",
+      "title": "Cloud run: fix the login test"
+    },
+    {
+      "id": "thread-project-2",
+      "title": "Project thread: deploy notes"
+    }
+  ],
+  "sidebarText": "New workspace\nHistory\nSearch\nSchedules\nTeams\nWatchtower\nWorkspaces\nS\nstar\nstar\nDec 19\nS\nstar-docs\nstar-docs\nDec 13\nAdd a project\nOpen a folder on your machine\nImport session\nOpen a Star session you started in a terminal\nSetup Star\nConfigure the Star provider\nStar\nSponsor\nCommunity",
+  "historyText": "New workspace\nHistory\nSearch\nSchedules\nTeams\nWatchtower\nWorkspaces\nS\nstar\nstar\nDec 19\nS\nstar-docs\nstar-docs\nDec 13\nHistory\nThis month\nstar\nCloud run: fix the login test\nstar\nGenLabs\nDec 19\nstar-docs\nProject thread: deploy notes\nstar-docs\nGenLabs\nDec 13",
+  "emptyShown": false,
+  "rows": 2,
+  "openedUrl": "http://127.0.0.1:46737/h/genlabs-star/workspace/b64_d29ya3NwYWNlOnN0YXI",
+  "openedText": "New workspace\nHistory\nSearch\nSchedules\nTeams\nWatchtower\nWorkspaces\nS\nstar\nstar\nDec 19\nS\nstar-docs\nstar-docs\nDec 13\nIdle · stops now (10:15 UTC)\nstar\nCloud run: fix the login test\nCloud run: fix the login test\nOpened Cloud run: fix the login test\nDec 19, 2026, 9:15 AM\nGPT-5.2\nDrop files here",
+  "apiCalls": [
+    {
+      "method": "GET",
+      "path": "/deca/v1/threads?limit=100",
+      "cookie": null
+    },
+    {
+      "method": "GET",
+      "path": "/deca/v1/threads?limit=100",
+      "cookie": null
+    },
+    {
+      "method": "GET",
+      "path": "/deca/v1/threads?limit=100",
+      "cookie": null
+    },
+    {
+      "method": "GET",
+      "path": "/deca/v1/threads/thread-cloud-1?events=200",
+      "cookie": null
+    },
+    {
+      "method": "GET",
+      "path": "/deca/v1/threads/thread-cloud-1/question",
+      "cookie": null
+    },
+    {
+      "method": "GET",
+      "path": "/deca/v1/threads/thread-cloud-1/state",
+      "cookie": null
+    },
+    {
+      "method": "GET",
+      "path": "/deca/v1/threads/thread-cloud-1/stream",
+      "cookie": null
+    }
+  ],
+  "consoleErrors": []
+}
