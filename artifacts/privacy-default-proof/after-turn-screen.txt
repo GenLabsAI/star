@@ -1,0 +1,44 @@
+                                                                                                                                            
+ │ Privacy default proof prompt 2026-12-29.                                                                 ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+   READY                                                                                                     0.1.255+dirty ╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                            ▄▀▀▀▀ ▀▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄ ╱╱╱╱╱   
+   ◇ Mock via Mock in 3s • 02:24 ────────────────────────────────────────────────────────────────────────   ▀▀▀▀█   █   █▀▀▀█ █▀▀▀▄ ╱╱╱╱╱   
+                                                                                                            ▀▀▀▀▀   ▀   ▀   ▀ ▀   ▀ ╱╱╱╱╱   
+                                                                                                            ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱   
+                                                                                                                                            
+                                                                                                            Privacy default proof           
+                                                                                                                                            
+                                                                                                            master                          
+                                                                                                            ~/work                          
+                                                                                                                                            
+                                                                                                            ◇ Mock via Mock                 
+                                                                                                              ~1% (2.2K) $0.00              
+                                                                                                                                            
+                                                                                                            Modified Files ──────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            LSPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            MCPs ────────────────────────   
+                                                                                                                                            
+                                                                                                            None                            
+                                                                                                                                            
+                                                                                                            Skills ──────────────────────   
+                                                                                                                                            
+                                                                                                            ● crush-config                  
+                                                                                                            ● crush-hooks                   
+                                                                                                            ● jq                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+                                                                                                                                            
+   > Ready?                                                                                                                                 
+ :::                                                                                                                                        
+ :::                                                                                                                                        
+                                                                                                                                            
+  LOCAL   tab focus chat • shift+tab mode • / or ctrl+p commands • ctrl+l models • ctrl+b toggle sidebar •
