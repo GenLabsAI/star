@@ -206,6 +206,7 @@ jobs:
         shell: bash
         env:
           EP_GH_IGNORE_TIME: "true"
+          NODE_OPTIONS: --max-old-space-size=8192
         run: cd "$RUNNER_TEMP/paseo" && npm run build:desktop -- --publish never ${{ matrix.build_args }}
       - name: Keep each macOS update manifest separate
         if: matrix.platform == 'macos'
