@@ -1,0 +1,7 @@
+URL https://deca.genlabs.dev/star/teams
+BODY: New workspace | History | Search | Schedules | Teams | Watchtower | Workspaces | T | github.com/genlabsai/teamgrid-1228 | github.com/genlabsai/teamgrid-1228 | 22m | Teams | Your teams | Open a team thread | Paste a thread id to open a thread that was shared with you. | Open thread
+API REQUESTS:
+GET https://api.genlabs.dev/deca/v1/threads?limit=100
+GET https://api.genlabs.dev/deca/v1/threads?limit=100
+  -> 200 https://api.genlabs.dev/deca/v1/threads?limit=100
+  -> 200 https://api.genlabs.dev/deca/v1/threads?limit=100
