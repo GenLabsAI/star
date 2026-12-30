@@ -40,7 +40,7 @@ import (
 	"github.com/charmbracelet/crush/internal/server"
 	"github.com/charmbracelet/crush/internal/session"
 	"github.com/charmbracelet/crush/internal/skills"
-
+	"github.com/charmbracelet/crush/internal/stringext"
 	"github.com/charmbracelet/crush/internal/ui/exitbanner"
 	ui "github.com/charmbracelet/crush/internal/ui/model"
 	"github.com/charmbracelet/crush/internal/ui/styles"
@@ -397,7 +397,7 @@ func Execute() {
 		fang.WithNotifySignal(os.Interrupt),
 		fang.WithErrorHandler(func(w io.Writer, styles fang.Styles, err error) {
 			if ctx.Err() == nil {
-				fang.DefaultErrorHandler(w, styles, err)
+				fang.DefaultErrorHandler(w, styles, stringext.PrintableError(err))
 			}
 		}),
 	)
@@ -780,7 +780,7 @@ func connectToServer(cmd *cobra.Command) (*client.Client, *proto.Workspace, func
 	}
 
 	if server.IsTCP(hostURL) {
-		fmt.Fprintf(os.Stderr, "Warning: the server at %s cannot be verified over TCP, and it will be sent your environment.\n", hostURL.Host)
+		fmt.Fprintf(os.Stderr, "Warning: the server at %s cannot be verified over TCP, and it will be sent your environment.\n", stringext.Printable(hostURL.Host))
 	}
 
 	// When the command line names no mode it is left unset, so the server
@@ -870,7 +870,7 @@ func warnPermissionMode(w io.Writer, requested, actual proto.WorkspacePermission
 		actual = requested
 	}
 	if requested != "" && actual != requested {
-		fmt.Fprintf(w, "Warning: this project is already open on the server in %s mode, and it stays in that mode.\n", actual)
+		fmt.Fprintf(w, "Warning: this project is already open on the server in %s mode, and it stays in that mode.\n", stringext.Printable(string(actual)))
 	}
 	if actual == proto.WorkspacePermissionModeSysadmin {
 		fmt.Fprintln(w, sysadminModeWarning)

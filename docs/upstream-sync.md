@@ -7,7 +7,7 @@ If a rule is missing, the run stops and changes nothing.
 
 ## State
 
-last-synced-upstream: 815e0190c71da066da4161a827114d9486cd13cf
+last-synced-upstream: dbcde3ff08a5330163f7a89835d9259c94514ce6
 
 The script rewrites the line above after a merge that builds and passes the
 tests. Do not edit it by hand.
@@ -146,7 +146,31 @@ A path with no rule stops the run.
 - why: Star reads the permission mode per session; upstream reads it from the
   permission service.
 - how: keep Star's `permissions.SessionMode(sessionID)` and upstream's
-  `shell.Approve` block handling.
+  `shell.Approve` block handling. Pass `Blocked: check.Matched` from upstream.
+
+### internal/agent/summarize.go
+
+- rule: merge
+- why: Star keeps its memory appendix and checkpoint flow; upstream adds
+  `CutShort` to the checkpoint footer.
+- how: keep Star's checkpoint and appendix code, and set
+  `CutShort: finishReason == message.FinishReasonMaxTokens` in the footer.
+
+### internal/agent/tools/mcp/limits_test.go
+
+- rule: take-upstream
+- why: Upstream revised the stuck-server test for its new health-check
+  behavior; Star has no local changes to this test.
+
+### internal/permission/permission.go
+
+- rule: merge
+- why: Star keeps its never-prompt model with named modes, permission hooks
+  and hook denial reasons. Upstream adds `Blocked` to permission requests,
+  a `turns` semaphore queue and prompt-path helpers.
+- how: keep Star's `Mode` type, session modes, plan denial, hook handling and
+  never-prompt `Request`. Add upstream's `Blocked` field. Drop upstream's
+  `PermissionMode` type and prompt-queue path.
 
 ### internal/agent/tools/job_kill.go
 
@@ -504,6 +528,19 @@ A path with no rule stops the run.
 - rule: drop
 - why: Same as `internal/cmd/projects.go`.
 
+### internal/cmd/stats.go
+
+- rule: drop
+- why: Star removed the `stats` command with its CLI cut on purpose.
+
+### internal/cmd/usage.go
+
+- rule: merge
+- why: Star uses `commandContext(cmd)` to detach command work from the root
+  context; upstream sanitizes printed values with `stringext.Printable`.
+- how: keep Star's `commandContext(cmd)` calls and take upstream's
+  `stringext.Printable` / `stringext.PrintableError` wrapping.
+
 ### internal/cmd/run_test.go
 
 - rule: merge
@@ -527,3 +564,5 @@ A path with no rule stops the run.
 - `internal/config/plugins_test.go` tested Star's local plugin manifest. The
   manifest is gone, so the test went with it. Upstream's plugin tests cover
   the replacement.
+- `internal/permission/queue_test.go` tested upstream's blocking prompt queue.
+  Star never prompts, so those tests do not apply. The rule is `drop`.

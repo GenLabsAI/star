@@ -149,7 +149,7 @@ star run --json-events --max-turns 8 --max-cost 0.25 "Review this diff"
 			defer cleanup()
 
 			if warn := workspace.ServerVersionWarning(ws.Version, ws.ProtocolVersion); warn != "" {
-				fmt.Fprintf(os.Stderr, "warn: %s\n", warn)
+				fmt.Fprintf(os.Stderr, "warn: %s\n", stringext.Printable(warn))
 			}
 
 			event.AppInitialized()
@@ -186,7 +186,7 @@ star run --json-events --max-turns 8 --max-cost 0.25 "Review this diff"
 			}
 
 			if verbose {
-				slog.SetDefault(slog.New(log.New(os.Stderr)))
+				slog.SetDefault(slog.New(verboseLogger(os.Stderr)))
 			}
 
 			return runNonInteractive(ctx, c, ws, prompt, largeModel, smallModel, reasoningEffort, quiet || verbose || w.JSON(), sessionID, useLast, w)
@@ -205,7 +205,7 @@ star run --json-events --max-turns 8 --max-cost 0.25 "Review this diff"
 		}
 
 		if verbose {
-			slog.SetDefault(slog.New(log.New(os.Stderr)))
+			slog.SetDefault(slog.New(verboseLogger(os.Stderr)))
 		}
 
 		appWs := ws.(*workspace.AppWorkspace)
@@ -1031,4 +1031,13 @@ func resolveSessionByID(ctx context.Context, c *client.Client, wsID, id string) 
 	default:
 		return nil, fmt.Errorf("session ID %q is ambiguous (%d matches)", id, len(matches))
 	}
+}
+
+// verboseLogger returns a logger to w that keeps terminal commands out of it.
+// Messages and keys are logged as they are, and can come from a model or a
+// tool.
+func verboseLogger(w io.Writer) *log.Logger {
+	logger := log.New(w) // It detects the colors that w supports.
+	logger.SetOutput(stringext.PrintableStyledWriter(w))
+	return logger
 }

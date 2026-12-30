@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/crush/internal/permission"
 	"github.com/charmbracelet/crush/internal/ui/attachments"
 	"github.com/charmbracelet/crush/internal/ui/util"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -37,7 +38,6 @@ func TestStatusMessageKeepsPlaceBadgeVisible(t *testing.T) {
 	u.attachments = attachments.New(nil, attachments.Keymap{})
 	st := u.status
 	st.helpKm = u
-	st.SetWidth(100)
 	st.SetSessionPlace(PlaceCloud, "3f2a1b9c")
 	st.Show(util.InfoMsg{
 		Type: util.InfoTypeInfo,
@@ -58,7 +58,6 @@ func TestStatusDrawExpandedHelpRowsAlignWithBadge(t *testing.T) {
 	u.attachments = attachments.New(nil, attachments.Keymap{})
 	st := u.status
 	st.helpKm = u
-	st.SetWidth(100)
 	st.ToggleHelp()
 	st.SetMode(uiInputModePlan, "")
 
@@ -86,7 +85,6 @@ func TestStatusDrawExpandedHelpRowsAlignWithoutBadge(t *testing.T) {
 	u.attachments = attachments.New(nil, attachments.Keymap{})
 	st := u.status
 	st.helpKm = u
-	st.SetWidth(100)
 	st.ToggleHelp()
 	st.SetMode(uiInputModeCode, "")
 
@@ -98,5 +96,25 @@ func TestStatusDrawExpandedHelpRowsAlignWithoutBadge(t *testing.T) {
 		}
 		require.Equal(t, wantCol, leadingSpaces(line),
 			"expanded help row %d must align with the first row", i)
+	}
+}
+
+func TestStatusNarrowHints(t *testing.T) {
+	t.Parallel()
+
+	u := newPrismTestUI()
+	u.attachments = attachments.New(nil, attachments.Keymap{})
+	st := u.status
+	st.helpKm = u
+	st.SetMode(uiInputModeCode, permission.ModeSysadmin)
+
+	for range 2 {
+		for w := 1; w <= 100; w++ {
+			line := strings.TrimSpace(drawStatusLines(t, st, w, 1)[0])
+			if hints, ok := strings.CutPrefix(line, "SYSADMIN"); ok {
+				require.NotEqual(t, "…", strings.TrimSpace(hints), "width %d, expanded %t", w, st.ShowingAll())
+			}
+		}
+		st.ToggleHelp()
 	}
 }
