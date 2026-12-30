@@ -1,0 +1,98 @@
+{
+  "checks": {
+    "open-project hides local-only tiles": {
+      "pass": true,
+      "detail": "{\"openTiles\":{\"submit\":false,\"importSession\":false,\"sidebarAdd\":false},\"url\":\"http://127.0.0.1:3040/star/open-project\"}"
+    },
+    "modern mobile web app meta tag": {
+      "pass": true,
+      "detail": "{\"modern\":true,\"deprecated\":false}"
+    },
+    "deprecated apple meta warning absent": {
+      "pass": true,
+      "detail": ""
+    },
+    "schedules loads at desktop": {
+      "pass": true,
+      "detail": "l/none/probe-dd | Dec 11 | W | local/none/workspace | local/none/workspace | Dec 18 | Schedules | No active schedules | Schedules run agents on a cadence. | See docs | New schedule"
+    },
+    "watchtower shows cloud threads": {
+      "pass": true,
+      "detail": "cards=252"
+    },
+    "teams hides personal Your threads section": {
+      "pass": true,
+      "detail": " | Team threads | No threads yet. | Your teams | No teams yet. Manage teams on genlabs.dev/star. | Open a team thread | Paste a thread id to open a thread that was shared with you. | Open thread"
+    },
+    "create sends POST and returns thread id": {
+      "pass": true,
+      "detail": "id=d35cfc82-b5d4-4a5f-ba0d-fec98eb736e5"
+    },
+    "create navigates into new thread": {
+      "pass": true,
+      "detail": "http://127.0.0.1:3040/star/h/genlabs-star/workspace/b64_d29ya3NwYWNlOmdpdGh1Yi5jb20vY2NvY2tzL3N0YXI"
+    },
+    "create shows prompt once in new thread": {
+      "pass": true,
+      "detail": "count=1"
+    },
+    "direct thread URL shows thread": {
+      "pass": true,
+      "detail": "http://127.0.0.1:3040/star/h/genlabs-star/workspace/b64_d29ya3NwYWNlOmdpdGh1Yi5jb20vY2NvY2tzL3N0YXI"
+    },
+    "reloaded thread URL shows thread": {
+      "pass": true,
+      "detail": "http://127.0.0.1:3040/star/h/genlabs-star/workspace/b64_d29ya3NwYWNlOmdpdGh1Yi5jb20vY2NvY2tzL3N0YXI"
+    },
+    "sign out clears session and lands at /star": {
+      "pass": true,
+      "detail": "{\"apiKey\":null,\"sessionId\":null,\"path\":\"/star/\"}"
+    },
+    "no-credits prompt failure navigates to thread": {
+      "pass": true,
+      "detail": "http://127.0.0.1:3040/star/h/genlabs-star/workspace/b64_d29ya3NwYWNlOmdpdGh1Yi5jb20vY2NvY2tzL3N0YXI"
+    },
+    "no-credits error is intercepted and shown once": {
+      "pass": true,
+      "detail": "count=1"
+    },
+    "no-credits prompt appears once": {
+      "pass": true,
+      "detail": "count=1"
+    },
+    "no-credits error is not glued to setup text": {
+      "pass": true,
+      "detail": "no glued setup/error, no running stops label"
+    },
+    "failed-run check starts with Running stops in": {
+      "pass": true,
+      "detail": "a | Thread 35a57102 | Thread 29aa433b | Thread d0674b40 | Thread ece23ee6 | Thread 69283182 | Thread ed602db2 | Pass 5 star clone freq 2 | Thread 02bbcd5c | Thread 052ba05e | Thread ce1865ea |  | Cloud setup done. |  | 0s | Loading... | Drop files here"
+    },
+    "failed run clears stops label without reload": {
+      "pass": true,
+      "detail": " | Thread 29aa433b | Thread d0674b40 | Thread ece23ee6 | Thread 69283182 | Thread ed602db2 | Pass 5 star clone freq 2 | Thread 02bbcd5c | Thread 052ba05e | Thread ce1865ea |  | Cloud setup done. |  | Saturday 4:03 PM | Deca 2.6 Mini | Drop files here"
+    },
+    "schedules loads at 390px": {
+      "pass": true,
+      "detail": "Schedules | No active schedules | Schedules run agents on a cadence. | See docs | New schedule"
+    },
+    "create navigates and shows prompt at 390px": {
+      "pass": true,
+      "detail": "http://127.0.0.1:3040/star/h/genlabs-star/workspace/b64_d29ya3NwYWNlOmdpdGh1Yi5jb20vY2NvY2tzL3N0YXI"
+    }
+  },
+  "screenshots": [
+    "06-open-project-desktop.png",
+    "09-mobile-web-app-capable-desktop.png",
+    "01-schedules-desktop.png",
+    "05-watchtower-desktop.png",
+    "08-teams-desktop.png",
+    "03-create-desktop.png",
+    "04-thread-reload-desktop.png",
+    "05-sign-out-desktop.png",
+    "03-create-no-credits-desktop.png",
+    "07-failed-run-header-desktop.png",
+    "01-schedules-390.png",
+    "03-create-390.png"
+  ]
+}

@@ -1,0 +1,1238 @@
+diff --git a/packages/app/public/index.html b/packages/app/public/index.html
+index 5127125..7112dde 100644
+--- a/packages/app/public/index.html
++++ b/packages/app/public/index.html
+@@ -5,7 +5,7 @@
+     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+     <meta name="robots" content="noindex,nofollow" />
+     <meta name="theme-color" content="#181B1A" />
+-    <meta name="apple-mobile-web-app-capable" content="yes" />
++    <meta name="mobile-web-app-capable" content="yes" />
+     <meta name="apple-mobile-web-app-title" content="Star Desktop" />
+     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+     <meta
+diff --git a/packages/app/src/components/left-sidebar.tsx b/packages/app/src/components/left-sidebar.tsx
+index 23b2ab5..d86823c 100644
+--- a/packages/app/src/components/left-sidebar.tsx
++++ b/packages/app/src/components/left-sidebar.tsx
+@@ -6,6 +6,7 @@ import FolderPlus from "lucide-react-native/icons/folder-plus";
+ import GitBranch from "lucide-react-native/icons/git-branch";
+ import Server from "lucide-react-native/icons/server";
+ import Settings from "lucide-react-native/icons/settings";
++import LogOut from "lucide-react-native/icons/log-out";
+ import { useTranslation } from "react-i18next";
+ import {
+   memo,
+@@ -94,6 +95,8 @@ import type { SidebarWorkspaceGroup } from "@/components/sidebar/sidebar-labels"
+ import type { SidebarProjectIconTarget } from "@/utils/sidebar-project-row-model";
+ import { type SidebarGroupMode, useSidebarViewStore } from "@/stores/sidebar-view-store";
+ import { useHosts } from "@/runtime/host-runtime";
++import { isStarWebMode } from "@/hosts/genlabs/environment";
++import { signOutGenLabs } from "@/hosts/genlabs/star-web-sign-in";
+ import { PluginSidebarItem } from "@/plugins/sidebar-items";
+ import { builtinSidebarNavLabelKey } from "@/sidebar-nav/model";
+ import { useSidebarNavItems } from "@/sidebar-nav/use-sidebar-nav-items";
+@@ -481,6 +484,10 @@ function SidebarFooter({
+     [rowWidth, isCompactLayout],
+   );
+   const isInline = (action: SidebarFooterAction) => inline.includes(action);
++  const starWeb = isStarWebMode();
++  const visibleOverflow = starWeb
++    ? overflow.filter((action) => action !== "add-project")
++    : overflow;
+ 
+   // One line of icons: Add project, Usage, Hosts, then Help and Settings at the end. Actions that
+   // don't fit move behind a caret before Settings.
+@@ -493,7 +500,7 @@ function SidebarFooter({
+           onLayout={handleRowLayout}
+           testID="sidebar-footer-bottom-line"
+         >
+-          {isInline("add-project") ? (
++          {isInline("add-project") && !starWeb ? (
+             <FooterIconButton
+               onPress={handleOpenProject}
+               testID="sidebar-add-project"
+@@ -512,10 +519,18 @@ function SidebarFooter({
+             />
+           ) : null}
+           <View style={styles.footerSpacer} />
++          {starWeb ? (
++            <FooterIconButton
++              onPress={signOutGenLabs}
++              testID="sidebar-sign-out"
++              label="Sign out"
++              icon={LogOut}
++            />
++          ) : null}
+           {isInline("help") ? <SidebarHelpMenu /> : null}
+-          {overflow.length > 0 ? (
++          {visibleOverflow.length > 0 ? (
+             <SidebarFooterOverflowMenu
+-              actions={overflow}
++              actions={visibleOverflow}
+               labels={labels}
+               onAddProject={handleOpenProject}
+               onSettings={handleSettings}
+diff --git a/packages/app/src/components/sidebar/empty-states.tsx b/packages/app/src/components/sidebar/empty-states.tsx
+index 19b1076..bb36713 100644
+--- a/packages/app/src/components/sidebar/empty-states.tsx
++++ b/packages/app/src/components/sidebar/empty-states.tsx
+@@ -6,6 +6,7 @@ import { Text, View } from "react-native";
+ import { StyleSheet } from "react-native-unistyles";
+ import { Button } from "@/components/ui/button";
+ import { useSidebarViewStore } from "@/stores/sidebar-view-store";
++import { isStarWebMode } from "@/hosts/genlabs/environment";
+ 
+ function SidebarEmptyStateCard({
+   testID,
+@@ -76,6 +77,7 @@ export function SidebarProjectEmptyState({
+   onImportSession?: () => void;
+ }) {
+   const { t } = useTranslation();
++  const starWeb = isStarWebMode();
+ 
+   return (
+     <SidebarEmptyStateCard
+@@ -83,26 +85,30 @@ export function SidebarProjectEmptyState({
+       title={t("sidebar.project.empty.title")}
+       description={t("sidebar.project.empty.description")}
+     >
+-      <Button
+-        variant="secondary"
+-        size="sm"
+-        leftIcon={Plus}
+-        style={styles.action}
+-        textStyle={styles.actionText}
+-        onPress={onAddProject}
+-      >
+-        {t("sidebar.actions.addProject")}
+-      </Button>
+-      <Button
+-        variant="outline"
+-        size="sm"
+-        leftIcon={Import}
+-        style={styles.action}
+-        textStyle={styles.actionText}
+-        onPress={onImportSession}
+-      >
+-        {t("importSession.title")}
+-      </Button>
++      {!starWeb ? (
++        <>
++          <Button
++            variant="secondary"
++            size="sm"
++            leftIcon={Plus}
++            style={styles.action}
++            textStyle={styles.actionText}
++            onPress={onAddProject}
++          >
++            {t("sidebar.actions.addProject")}
++          </Button>
++          <Button
++            variant="outline"
++            size="sm"
++            leftIcon={Import}
++            style={styles.action}
++            textStyle={styles.actionText}
++            onPress={onImportSession}
++          >
++            {t("importSession.title")}
++          </Button>
++        </>
++      ) : null}
+     </SidebarEmptyStateCard>
+   );
+ }
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.ts b/packages/app/src/hosts/genlabs/daemon-transport.ts
+index e3fc001..e2d147f 100644
+--- a/packages/app/src/hosts/genlabs/daemon-transport.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
+@@ -10,6 +10,7 @@
+ 
+ import type { DaemonTransport } from "@getpaseo/client/internal/daemon-client";
+ import { onGenLabsSessionExpired } from "./auth";
++import { plainCloudAgentText, plainCloudErrorText } from "./cloud-text";
+ import { runGenLabsStarTeamsRequest } from "./star-teams";
+ import {
+   GenLabsApiError,
+@@ -32,12 +33,7 @@ import {
+   type GenLabsWakeResult,
+ } from "./api";
+ import { providerIdForModel } from "@/model-providers/available-models";
+-import {
+-  GENLABS_ROLE_LABEL,
+-  GENLABS_THREAD_LABEL,
+-  idleFieldsFromLabels,
+-  idleLabels,
+-} from "./idle";
++import { GENLABS_ROLE_LABEL, GENLABS_THREAD_LABEL, idleFieldsFromLabels, idleLabels } from "./idle";
+ import {
+   GENLABS_LOCAL_READ_ONLY_LABEL,
+   LOCAL_RUN_READ_ONLY_MESSAGE,
+@@ -48,6 +44,7 @@ import {
+   GENLABS_AGENT_PROVIDER,
+   acpChunk,
+   appendAcpPiece,
++  appendAssistantMessage,
+   appendUserMessage,
+   createTimelineState,
+   populateTimelineFromSnapshot,
+@@ -142,7 +139,9 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+   private readonly reconnectDelayMs: number;
+   private readonly serverId: string;
+ 
+-  private readonly messageHandlers = new Set<(data: unknown, isBinary: boolean) => void | Promise<void>>();
++  private readonly messageHandlers = new Set<
++    (data: unknown, isBinary: boolean) => void | Promise<void>
++  >();
+   private readonly openHandlers = new Set<() => void>();
+   private readonly closeHandlers = new Set<(event?: unknown) => void>();
+   private readonly errorHandlers = new Set<(event?: unknown) => void>();
+@@ -220,7 +219,9 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     }
+   };
+ 
+-  onMessage = (handler: (data: unknown, isBinary: boolean) => void | Promise<void>): (() => void) => {
++  onMessage = (
++    handler: (data: unknown, isBinary: boolean) => void | Promise<void>,
++  ): (() => void) => {
+     this.messageHandlers.add(handler);
+     return () => this.messageHandlers.delete(handler);
+   };
+@@ -376,7 +377,8 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+   private workspaceDescriptor(thread: GenLabsThread): JsonRecord {
+     const key = this.projectKeyFor(thread);
+     const root = `/${key}`;
+-    const updatedAt = thread.updated_at ?? thread.last_event_at ?? thread.created_at ?? new Date().toISOString();
++    const updatedAt =
++      thread.updated_at ?? thread.last_event_at ?? thread.created_at ?? new Date().toISOString();
+     return {
+       id: this.workspaceIdFor(thread),
+       projectId: key,
+@@ -528,7 +530,9 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+   }
+ 
+   private agentUpdateSubscribers(threadId: string): string[] {
+-    return Array.from(new Set([...this.directorySubscriptions, ...this.timelineSubscribers(threadId)]));
++    return Array.from(
++      new Set([...this.directorySubscriptions, ...this.timelineSubscribers(threadId)]),
++    );
+   }
+ 
+   private broadcastAgent(threadId: string): void {
+@@ -600,7 +604,11 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     }
+   }
+ 
+-  private broadcastPermissionResolved(threadId: string, requestId: string, resolution: JsonRecord): void {
++  private broadcastPermissionResolved(
++    threadId: string,
++    requestId: string,
++    resolution: JsonRecord,
++  ): void {
+     const subscribers = this.agentUpdateSubscribers(threadId);
+     if (subscribers.length === 0) {
+       this.emitMessage({
+@@ -710,10 +718,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     return selected === providerId ? { providerId } : { providerId, model: selected };
+   }
+ 
+-  private async wakeForPrompt(
+-    threadId: string,
+-    providerId?: string,
+-  ): Promise<GenLabsWakeResult> {
++  private async wakeForPrompt(threadId: string, providerId?: string): Promise<GenLabsWakeResult> {
+     const wake = await wakeGenLabsThread(
+       this.config,
+       threadId,
+@@ -848,7 +853,9 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+           ...(asString(run.machine) ? { machine: asString(run.machine) ?? undefined } : {}),
+           ...(asString(run.model) ? { model: asString(run.model) ?? undefined } : {}),
+           ...(asString(run.state) ? { state: asString(run.state) ?? undefined } : {}),
+-          ...(asString(run.started_at) ? { started_at: asString(run.started_at) ?? undefined } : {}),
++          ...(asString(run.started_at)
++            ? { started_at: asString(run.started_at) ?? undefined }
++            : {}),
+           ...(asString(run.ended_at) ? { ended_at: asString(run.ended_at) ?? undefined } : {}),
+           ...(typeof local === "boolean" ? { local } : {}),
+           ...(deviceId ? { device_id: deviceId } : {}),
+@@ -871,11 +878,13 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     }
+     const stateName =
+       asString(state.state) ?? asString(state.run_state) ?? asString(run.state) ?? null;
+-    const failureReason =
+-      asString(state.failure_reason) ?? asString(run.failure_reason) ?? null;
++    const failureReason = asString(state.failure_reason) ?? asString(run.failure_reason) ?? null;
+     if (stateName === "failed" || stateName === "error") {
+       this.statusOverrides.set(threadId, "error");
+       this.errors.set(threadId, failureReason ?? "Cloud run failed.");
++      const current = this.idles.get(threadId) ?? defaultIdle();
++      this.idles.set(threadId, { ...current, idle: true, stopsAt: null, idleWindowSeconds: null });
++      if (failureReason) this.appendAssistantError(threadId, failureReason);
+     } else if (state.live === true || isActiveThreadState(stateName)) {
+       this.statusOverrides.set(threadId, "running");
+       this.errors.delete(threadId);
+@@ -953,7 +962,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+       this.statusOverrides.set(threadId, "idle");
+     }
+     const current = this.idles.get(threadId) ?? defaultIdle();
+-    this.idles.set(threadId, { ...current, idle: true });
++    this.idles.set(threadId, { ...current, idle: true, stopsAt: null });
+     if (previous === "running") {
+       this.broadcastStream(threadId, {
+         event: { type: "turn_completed", provider: PROVIDER },
+@@ -1062,6 +1071,12 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+   private async handleSessionMessage(type: string, message: JsonRecord): Promise<void> {
+     const requestId = asString(message.requestId) ?? "";
+     switch (type) {
++      case "schedule/list":
++        this.emitMessage({
++          type: "schedule/list/response",
++          payload: { requestId, schedules: [], error: null },
++        });
++        return;
+       case "star_threads.request":
+         await this.handleStarThreads(requestId, message);
+         return;
+@@ -1216,6 +1231,52 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     }
+   }
+ 
++  private appendAssistantError(threadId: string, rawText: string): void {
++    const text = plainCloudAgentText(plainCloudErrorText(rawText), "assistant").trim();
++    if (!text) return;
++    const timeline = this.timelineFor(threadId);
++    const alreadyShown = timeline.rows.some(
++      (row) => row.item.type === "assistant_message" && row.item.text.trim().includes(text),
++    );
++    if (alreadyShown) return;
++    const row = appendAssistantMessage(timeline, text);
++    this.emitTimelineRow(threadId, row);
++  }
++
++  private creationSnapshot(input: {
++    kind: "workspace" | "agent";
++    idempotencyKey: string;
++    workspace: JsonRecord | null;
++    workspaceId: string | null;
++    agent?: JsonRecord;
++  }): JsonRecord {
++    return {
++      kind: input.kind,
++      idempotencyKey: input.idempotencyKey,
++      revision: 1,
++      phase: input.agent ? "agent_ready" : "workspace_ready",
++      workspaceId: input.workspaceId,
++      agentId: input.agent ? String(input.agent.id ?? "") : null,
++      ...(input.workspace ? { workspace: input.workspace } : {}),
++      ...(input.agent ? { agent: input.agent } : {}),
++      error: null,
++    };
++  }
++
++  private markPromptFailed(threadId: string, rawText: string): void {
++    const message = plainCloudAgentText(plainCloudErrorText(rawText), "assistant");
++    this.errors.set(threadId, message);
++    this.statusOverrides.set(threadId, "error");
++    const currentIdle = this.idles.get(threadId) ?? defaultIdle();
++    this.idles.set(threadId, {
++      ...currentIdle,
++      idle: true,
++      stopsAt: null,
++      idleWindowSeconds: null,
++    });
++    this.appendAssistantError(threadId, message);
++  }
++
+   private async handleCreateWorkspace(requestId: string, message: JsonRecord): Promise<void> {
+     try {
+       const source = asRecord(message.source);
+@@ -1237,6 +1298,13 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+       const agent = message.agent ? this.agentDescriptor(threadId) : undefined;
+       const initialPrompt =
+         asString(agentConfig.initialPrompt) ?? asString(asRecord(message.firstAgentContext).prompt);
++      const creation = this.creationSnapshot({
++        kind: "workspace",
++        idempotencyKey: asString(message.idempotencyKey) ?? requestId,
++        workspace,
++        workspaceId: String(workspace.id ?? "") || null,
++        ...(agent ? { agent } : {}),
++      });
+       this.broadcastWorkspace(threadId);
+       if (message.agent) this.broadcastAgent(threadId);
+       this.emitMessage({
+@@ -1245,36 +1313,38 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+           requestId,
+           workspace,
+           ...(agent ? { agent } : {}),
++          creation,
+           setupTerminalId: null,
+           error: null,
+         },
+       });
+       if (initialPrompt && message.agent) {
++        const timeline = this.timelineFor(threadId);
++        const clientMessageId = asString(agentConfig.clientMessageId) ?? undefined;
++        const row = appendUserMessage(
++          timeline,
++          initialPrompt,
++          clientMessageId,
++          new Date().toISOString(),
++        );
++        this.emitTimelineRow(threadId, row);
+         try {
+           await this.wakeForPrompt(threadId);
+           await promptGenLabsThread(this.config, threadId, initialPrompt);
+           this.statusOverrides.set(threadId, "running");
+-          const timeline = this.timelineFor(threadId);
+-          const row = appendUserMessage(
+-            timeline,
+-            initialPrompt,
+-            asString(agentConfig.clientMessageId) ?? undefined,
+-            new Date().toISOString(),
+-          );
+-          this.emitTimelineRow(threadId, row);
+           this.broadcastStream(threadId, {
+             event: { type: "turn_started", provider: PROVIDER },
+             timestamp: row.timestamp,
+           });
+           this.ensureStream(threadId);
+         } catch (error) {
+-          this.errors.set(
++          this.markPromptFailed(
+             threadId,
+             error instanceof Error ? error.message : "Could not send the prompt.",
+           );
+-          this.statusOverrides.set(threadId, "error");
+         }
+         this.broadcastAgent(threadId);
++        this.broadcastWorkspace(threadId);
+       }
+     } catch (error) {
+       this.emitMessage({
+@@ -1306,39 +1376,48 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+         project_key: asString(created.project_key) ?? projectKey,
+       });
+       const agent = this.agentDescriptor(threadId);
++      const workspaceIdForAgent = workspaceId || this.workspaceIdFor(this.threadFor(threadId));
++      const creation = this.creationSnapshot({
++        kind: "agent",
++        idempotencyKey: asString(message.idempotencyKey) ?? requestId,
++        workspace: null,
++        workspaceId: workspaceIdForAgent || null,
++        agent,
++      });
+       const initialPrompt = asString(config.initialPrompt);
+       this.broadcastWorkspace(threadId);
+       this.broadcastAgent(threadId);
+       this.emitMessage({
+         type: "agent.create.response",
+-        payload: { requestId, agent, error: null },
++        payload: { requestId, agent, creation, error: null },
+       });
+       if (initialPrompt) {
++        const timeline = this.timelineFor(threadId);
++        const clientMessageId = asString(config.clientMessageId) ?? undefined;
++        const row = appendUserMessage(
++          timeline,
++          initialPrompt,
++          clientMessageId,
++          new Date().toISOString(),
++        );
++        this.emitTimelineRow(threadId, row);
+         try {
+           await this.wakeForPrompt(threadId);
+           await promptGenLabsThread(this.config, threadId, initialPrompt);
+           this.statusOverrides.set(threadId, "running");
+-          const timeline = this.timelineFor(threadId);
+-          const row = appendUserMessage(
+-            timeline,
+-            initialPrompt,
+-            asString(config.clientMessageId) ?? undefined,
+-            new Date().toISOString(),
+-          );
+-          this.emitTimelineRow(threadId, row);
+           this.broadcastStream(threadId, {
+             event: { type: "turn_started", provider: PROVIDER },
+             timestamp: row.timestamp,
+           });
+           this.ensureStream(threadId);
+         } catch (error) {
+-          this.errors.set(
++          this.markPromptFailed(
+             threadId,
+             error instanceof Error ? error.message : "Could not send the prompt.",
+           );
+-          this.statusOverrides.set(threadId, "error");
+         }
+         this.broadcastAgent(threadId);
++        this.broadcastWorkspace(threadId);
+       }
+     } catch (error) {
+       this.emitMessage({
+@@ -1398,7 +1477,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     const subscribe = asRecord(message.subscribe);
+     const wantsSubscription = "subscribe" in message && message.subscribe !== undefined;
+     const subscriptionId = wantsSubscription
+-      ? asString(subscribe.subscriptionId) ?? this.nextSubscriptionId("agents")
++      ? (asString(subscribe.subscriptionId) ?? this.nextSubscriptionId("agents"))
+       : null;
+     if (subscriptionId) this.directorySubscriptions.add(subscriptionId);
+     let threads: GenLabsThread[];
+@@ -1437,7 +1516,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     const subscribe = asRecord(message.subscribe);
+     const wantsSubscription = "subscribe" in message && message.subscribe !== undefined;
+     const subscriptionId = wantsSubscription
+-      ? asString(subscribe.subscriptionId) ?? this.nextSubscriptionId("workspaces")
++      ? (asString(subscribe.subscriptionId) ?? this.nextSubscriptionId("workspaces"))
+       : undefined;
+     if (subscriptionId) this.workspaceSubscriptions.add(subscriptionId);
+     let threads: GenLabsThread[];
+@@ -1514,15 +1593,11 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+       reset = true;
+     } else if (direction === "after") {
+       rows =
+-        cursorSeq === null
+-          ? timeline.rows
+-          : timeline.rows.filter((row) => row.seq > cursorSeq);
++        cursorSeq === null ? timeline.rows : timeline.rows.filter((row) => row.seq > cursorSeq);
+       reset = !epochMatches;
+     } else {
+       rows =
+-        cursorSeq === null
+-          ? timeline.rows
+-          : timeline.rows.filter((row) => row.seq < cursorSeq);
++        cursorSeq === null ? timeline.rows : timeline.rows.filter((row) => row.seq < cursorSeq);
+       reset = !epochMatches;
+     }
+     const firstSeq = rows.length > 0 ? rows[0].seq : null;
+@@ -1751,7 +1826,10 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     }
+     const resolution: JsonRecord =
+       behavior === "deny"
+-        ? { behavior: "deny", ...(asString(response.message) ? { message: asString(response.message) } : {}) }
++        ? {
++            behavior: "deny",
++            ...(asString(response.message) ? { message: asString(response.message) } : {}),
++          }
+         : {
+             behavior: "allow",
+             ...(Object.keys(updatedInput).length > 0 ? { updatedInput } : {}),
+@@ -1788,17 +1866,22 @@ function normalizeQuestionLoose(record: JsonRecord): GenLabsQuestion {
+       return {
+         ...(asString(option.id) ? { id: asString(option.id) ?? undefined } : {}),
+         label,
+-        ...(asString(option.description) ? { description: asString(option.description) ?? undefined } : {}),
++        ...(asString(option.description)
++          ? { description: asString(option.description) ?? undefined }
++          : {}),
+       };
+     })
+-    .filter((option): option is { id?: string; label: string; description?: string } => option !== null);
++    .filter(
++      (option): option is { id?: string; label: string; description?: string } => option !== null,
++    );
+   const text =
+     asString(record.prompt) ??
+     asString(record.question) ??
+     asString(record.text) ??
+     asString(record.title) ??
+     undefined;
+-  const id = asString(record.id) ?? asString(record.question_id) ?? asString(record.questionId) ?? undefined;
++  const id =
++    asString(record.id) ?? asString(record.question_id) ?? asString(record.questionId) ?? undefined;
+   return {
+     ...(id ? { id } : {}),
+     ...(text ? { text } : {}),
+diff --git a/packages/app/src/hosts/genlabs/star-teams.ts b/packages/app/src/hosts/genlabs/star-teams.ts
+index 206619d..554b779 100644
+--- a/packages/app/src/hosts/genlabs/star-teams.ts
++++ b/packages/app/src/hosts/genlabs/star-teams.ts
+@@ -10,11 +10,8 @@
+  * callers get a plain refusal. Team management stays on the website.
+  */
+ 
+-import {
+-  GenLabsApiError,
+-  requestJson,
+-  type GenLabsClientConfig,
+-} from "./api";
++import { GenLabsApiError, requestJson, type GenLabsClientConfig } from "./api";
++import { plainCloudAgentText } from "./cloud-text";
+ 
+ export type StarTeamsResult<T = unknown> =
+   | { ok: true; data: T }
+@@ -164,6 +161,258 @@ export function genLabsWebDeviceId(): string {
+   return id;
+ }
+ 
++interface WatchtowerDetail {
++  at: number;
++  prompt: string;
++  recent: { at?: string; kind?: string; role?: string; text?: string }[];
++}
++
++const WATCHTOWER_DETAIL_TTL_MS = 30_000;
++const WATCHTOWER_DETAIL_LIMIT = 4;
++const watchtowerDetails = new Map<string, WatchtowerDetail>();
++const watchtowerDetailRequests = new Map<string, Promise<WatchtowerDetail | null>>();
++
++function watchtowerStateName(value: unknown): string {
++  switch (
++    String(value ?? "")
++      .trim()
++      .toLowerCase()
++  ) {
++    case "running":
++      return "running";
++    case "waiting":
++      return "waiting";
++    case "failed":
++      return "failed";
++    case "stopped":
++      return "stopped";
++    case "active":
++    case "created":
++    case "pending":
++      return "starting";
++    default:
++      return "done";
++  }
++}
++
++function watchtowerTime(value: unknown): number {
++  const parsed = typeof value === "string" ? Date.parse(value) : NaN;
++  return Number.isFinite(parsed) ? parsed : 0;
++}
++
++function watchtowerPartsText(payload: Record<string, unknown>): string {
++  const parts = Array.isArray(payload.parts) ? payload.parts : [];
++  const chunks: string[] = [];
++  for (const part of parts) {
++    if (!part || typeof part !== "object") continue;
++    const record = part as Record<string, unknown>;
++    const text =
++      typeof record.text === "string"
++        ? record.text
++        : typeof record.content === "string"
++          ? record.content
++          : "";
++    if (text.trim()) chunks.push(text);
++  }
++  return chunks.join(" ").replace(/\s+/g, " ").trim();
++}
++
++function oneLine(value: string, limit: number): string {
++  const text = value.replace(/\s+/g, " ").trim();
++  if (text.length <= limit) return text;
++  return `${text.slice(0, limit).trim()}…`;
++}
++
++function loadWatchtowerDetail(
++  config: GenLabsClientConfig,
++  threadId: string,
++): Promise<WatchtowerDetail | null> {
++  const cached = watchtowerDetails.get(threadId);
++  if (cached && Date.now() - cached.at < WATCHTOWER_DETAIL_TTL_MS) return Promise.resolve(cached);
++  const pending = watchtowerDetailRequests.get(threadId);
++  if (pending) return pending;
++  const request = (async () => {
++    try {
++      const raw = await requestJson<Record<string, unknown>>(
++        config,
++        "GET",
++        `${THREADS_ROUTE}/${encodeURIComponent(threadId)}?events=100`,
++      );
++      const events = Array.isArray(raw.events) ? raw.events : [];
++      let prompt = "";
++      const recent: WatchtowerDetail["recent"] = [];
++      for (const item of events) {
++        if (!item || typeof item !== "object") continue;
++        const event = item as Record<string, unknown>;
++        if (String(event.kind ?? "") !== "message") continue;
++        const payload =
++          event.payload && typeof event.payload === "object"
++            ? (event.payload as Record<string, unknown>)
++            : {};
++        const role = String(payload.role ?? payload.author ?? "").toLowerCase();
++        const rawText = watchtowerPartsText(payload);
++        if (!rawText) continue;
++        const text = role === "user" ? rawText : plainCloudAgentText(rawText, role);
++        if (!prompt && role === "user") prompt = oneLine(text, 140);
++      }
++      for (let i = events.length - 1; i >= 0 && recent.length < 30; i -= 1) {
++        const item = events[i];
++        if (!item || typeof item !== "object") continue;
++        const event = item as Record<string, unknown>;
++        if (String(event.kind ?? "") !== "message") continue;
++        const payload =
++          event.payload && typeof event.payload === "object"
++            ? (event.payload as Record<string, unknown>)
++            : {};
++        const role = String(payload.role ?? payload.author ?? "").toLowerCase();
++        const rawText = watchtowerPartsText(payload);
++        if (!rawText) continue;
++        const text = role === "user" ? rawText : plainCloudAgentText(rawText, role);
++        recent.push({
++          at: typeof event.created_at === "string" ? event.created_at : undefined,
++          kind: "message",
++          role: role || undefined,
++          text: oneLine(text, 200),
++        });
++      }
++      const detail = { at: Date.now(), prompt, recent };
++      watchtowerDetails.set(threadId, detail);
++      return detail;
++    } catch {
++      return cached ?? null;
++    }
++  })().finally(() => {
++    watchtowerDetailRequests.delete(threadId);
++  });
++  watchtowerDetailRequests.set(threadId, request);
++  return request;
++}
++
++async function buildWatchtowerSnapshot(
++  config: GenLabsClientConfig,
++): Promise<StarTeamsResult<Record<string, unknown>>> {
++  const [threadsResult, runsResult] = await Promise.all([
++    call<Record<string, unknown>>(
++      config,
++      "GET",
++      `${THREADS_ROUTE}?limit=100`,
++      "You cannot see these threads.",
++    ),
++    call<Record<string, unknown>>(
++      config,
++      "GET",
++      "/deca/v1/runs?limit=100",
++      "You cannot see these runs.",
++    ),
++  ]);
++  if (!threadsResult.ok) return threadsResult;
++  const runsByThread = new Map<string, Record<string, unknown>>();
++  const runs = runsResult.ok && Array.isArray(runsResult.data.runs) ? runsResult.data.runs : [];
++  for (const item of runs) {
++    if (!item || typeof item !== "object") continue;
++    const run = item as Record<string, unknown>;
++    const threadId = String(run.thread_id ?? "").trim();
++    if (!threadId) continue;
++    const existing = runsByThread.get(threadId);
++    if (!existing || watchtowerTime(run.started_at) > watchtowerTime(existing.started_at)) {
++      runsByThread.set(threadId, run);
++    }
++  }
++  const rawThreads = Array.isArray(threadsResult.data.threads) ? threadsResult.data.threads : [];
++  const baseRows: Record<string, unknown>[] = [];
++  for (const item of rawThreads) {
++    if (!item || typeof item !== "object") continue;
++    const thread = item as Record<string, unknown>;
++    const id = String(thread.id ?? "").trim();
++    if (!id) continue;
++    const title = String(thread.title ?? "").trim();
++    if (title.toLowerCase().startsWith("title-")) continue;
++    const latest = runsByThread.get(id);
++    const state = watchtowerStateName(latest?.state ?? thread.state);
++    const role = typeof thread.role === "string" ? thread.role : undefined;
++    const project = String(thread.project_key ?? "").trim();
++    const source = String(thread.source ?? "").trim() || "cloud";
++    const lastActivity =
++      (typeof latest?.ended_at === "string" ? latest.ended_at : undefined) ??
++      (typeof latest?.started_at === "string" ? latest.started_at : undefined) ??
++      (typeof thread.last_event_at === "string" ? thread.last_event_at : undefined) ??
++      (typeof thread.updated_at === "string" ? thread.updated_at : undefined) ??
++      (typeof thread.created_at === "string" ? thread.created_at : undefined) ??
++      new Date().toISOString();
++    baseRows.push({
++      id,
++      thread_id: id,
++      title: title || "Untitled thread",
++      prompt: "",
++      project,
++      source,
++      machine: typeof latest?.machine === "string" ? latest.machine : "",
++      model: typeof latest?.model === "string" ? latest.model : "",
++      state,
++      ...(typeof latest?.id === "string" ? { run_id: latest.id } : {}),
++      ...(typeof latest?.started_at === "string" ? { started_at: latest.started_at } : {}),
++      ...(typeof latest?.ended_at === "string" ? { ended_at: latest.ended_at } : {}),
++      last_activity: lastActivity,
++      seen: true,
++      ...(role || thread.permissions || thread.visibility !== undefined
++        ? {
++            access: {
++              ...(role ? { role } : {}),
++              ...(thread.permissions !== undefined ? { permissions: thread.permissions } : {}),
++              ...(thread.visibility !== undefined
++                ? { visibility: visibilityWord(thread.visibility, "") }
++                : {}),
++            },
++          }
++        : {}),
++      recent: [],
++    });
++  }
++  const rank = (state: string) => {
++    switch (state) {
++      case "waiting":
++        return 0;
++      case "running":
++        return 1;
++      case "starting":
++        return 2;
++      case "failed":
++        return 3;
++      case "done":
++        return 4;
++      default:
++        return 5;
++    }
++  };
++  baseRows.sort((left, right) => {
++    const delta = rank(String(left.state ?? "done")) - rank(String(right.state ?? "done"));
++    if (delta !== 0) return delta;
++    return watchtowerTime(right.last_activity) - watchtowerTime(left.last_activity);
++  });
++  const detailRows = baseRows.slice(0, WATCHTOWER_DETAIL_LIMIT);
++  for (const row of detailRows) {
++    const detail = watchtowerDetails.get(String(row.id));
++    if (!detail) continue;
++    row.prompt = detail.prompt;
++    row.recent = detail.recent;
++  }
++  for (const row of detailRows) {
++    const detail = watchtowerDetails.get(String(row.id));
++    if (detail && Date.now() - detail.at < WATCHTOWER_DETAIL_TTL_MS) continue;
++    void loadWatchtowerDetail(config, String(row.id));
++  }
++  return {
++    ok: true,
++    data: {
++      sessions: baseRows,
++      signed_in: true,
++      machine: "cloud",
++      at: new Date().toISOString(),
++      unread_count: 0,
++    },
++  };
++}
++
+ export async function runGenLabsStarTeamsRequest(
+   config: GenLabsClientConfig,
+   raw: unknown,
+@@ -175,7 +424,7 @@ export async function runGenLabsStarTeamsRequest(
+   const action = typeof request.action === "string" ? request.action : "";
+   switch (action) {
+     case "watchtower":
+-      return { ok: false, error: "Watchtower needs a local Star host." };
++      return await buildWatchtowerSnapshot(config);
+     case "teams": {
+       const result = await call<Record<string, unknown>>(
+         config,
+@@ -433,7 +682,9 @@ export async function runGenLabsStarTeamsRequest(
+         if (!item || typeof item !== "object") return false;
+         const record = item as Record<string, unknown>;
+         const id = String(record.id ?? "");
+-        const role = String(record.role ?? "").trim().toLowerCase();
++        const role = String(record.role ?? "")
++          .trim()
++          .toLowerCase();
+         if (role === "owner") return false;
+         return Boolean(id) && !teamThreadIds.has(id);
+       });
+@@ -521,7 +772,9 @@ export async function runGenLabsStarTeamsRequest(
+           ...result.data,
+           team_id: teamId || result.data.team_id,
+           team_name: teamName || result.data.team_name,
+-          pending_question: questionResult.ok ? (questionResult.data.pending_question ?? null) : null,
++          pending_question: questionResult.ok
++            ? (questionResult.data.pending_question ?? null)
++            : null,
+           question: questionResult.ok ? (questionResult.data.question ?? null) : null,
+           last_question: questionResult.ok ? (questionResult.data.last_question ?? null) : null,
+           run_id: questionResult.ok
+@@ -566,7 +819,8 @@ export async function runGenLabsStarTeamsRequest(
+       const text = typeof request.text === "string" ? request.text.trim() : "";
+       const questionId = typeof request.questionId === "string" ? request.questionId.trim() : "";
+       const optionId = typeof request.optionId === "string" ? request.optionId.trim() : "";
+-      const choiceAction = typeof request.choiceAction === "string" ? request.choiceAction.trim() : "";
++      const choiceAction =
++        typeof request.choiceAction === "string" ? request.choiceAction.trim() : "";
+       if (!threadId) return { ok: false, error: "A team thread id is needed." };
+       if (!text && !optionId && !choiceAction) {
+         return { ok: false, error: "Write an answer first." };
+diff --git a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
+index 7315331..2d58f4c 100644
+--- a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
++++ b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
+@@ -1,7 +1,13 @@
+ import { useEffect, useSyncExternalStore } from "react";
+ import { Pressable, StyleSheet, Text, View } from "react-native";
+-import { beginGenLabsSignIn, GENLABS_SESSION_KEY, stripGenLabsSignInParamsFromAddress } from "./api";
+ import {
++  beginGenLabsSignIn,
++  clearGenLabsSession,
++  GENLABS_SESSION_KEY,
++  stripGenLabsSignInParamsFromAddress,
++} from "./api";
++import {
++  clearGenLabsSignInFailed,
+   GENLABS_SESSION_EXPIRED_MESSAGE,
+   GENLABS_SIGN_IN_FAILED_MESSAGE,
+   isGenLabsSessionExpired,
+@@ -13,15 +19,50 @@ import { hasGenLabsCredential, isStarWebMode, prepareGenLabsSignIn } from "./env
+ import { useDraftStore } from "@/stores/draft-store";
+ import { hasDraftContent } from "@/composer/draft/input-draft-core";
+ 
++const credentialListeners = new Set<() => void>();
++
++function notifyGenLabsCredentialChanged(): void {
++  for (const listener of credentialListeners) {
++    try {
++      listener();
++    } catch {
++      // One broken listener must not stop the others.
++    }
++  }
++}
++
++/** Clear the stored Star Web session and return to the signed-out landing page. */
++export function signOutGenLabs(): void {
++  clearGenLabsSession();
++  clearGenLabsSignInFailed();
++  notifyGenLabsSignedOut();
++  notifyGenLabsCredentialChanged();
++  if (typeof window !== "undefined") {
++    window.location.assign("/star");
++  }
++}
++
+ function subscribeGenLabsCredential(listener: () => void): () => void {
+-  if (typeof window === "undefined") return () => undefined;
++  credentialListeners.add(listener);
++  if (typeof window === "undefined") {
++    return () => {
++      credentialListeners.delete(listener);
++    };
++  }
+   const onStorage = (event: StorageEvent) => {
+-    if (event.key === null || event.key === GENLABS_SESSION_KEY || event.key === "star.genlabs.api_key") {
++    if (
++      event.key === null ||
++      event.key === GENLABS_SESSION_KEY ||
++      event.key === "star.genlabs.api_key"
++    ) {
+       listener();
+     }
+   };
+   window.addEventListener("storage", onStorage);
+-  return () => window.removeEventListener("storage", onStorage);
++  return () => {
++    credentialListeners.delete(listener);
++    window.removeEventListener("storage", onStorage);
++  };
+ }
+ 
+ function hasUnsentDraftText(state: ReturnType<typeof useDraftStore.getState>): boolean {
+diff --git a/packages/app/src/hosts/genlabs/timeline.ts b/packages/app/src/hosts/genlabs/timeline.ts
+index d44550b..2e1437e 100644
+--- a/packages/app/src/hosts/genlabs/timeline.ts
++++ b/packages/app/src/hosts/genlabs/timeline.ts
+@@ -50,9 +50,38 @@ export function createTimelineState(threadId: string): GenLabsTimelineState {
+   };
+ }
+ 
++const CLOUD_PREVIEW_NOTE =
++  "This turn runs on a remote cloud machine, not on the user's computer. When the user asks to see something (a page, a site, a built project, a demo), build it and start a server on a loopback port in the background, for example `python3 -m http.server 4173 --directory <dir>` or the project's own dev command bound to 127.0.0.1. Star publishes every port this machine listens on as a link and puts it in the thread by itself. Leave the server running when you finish, never send the user a localhost address, and never mention tunnels, hosts or ports unless the user asks.";
++
++function userPromptFromWire(text: string): string {
++  const previewAt = text.lastIndexOf(CLOUD_PREVIEW_NOTE);
++  if (previewAt < 0) return text;
++  const rest = text.slice(previewAt + CLOUD_PREVIEW_NOTE.length);
++  const marker = "\nUser request:\n";
++  const at = rest.indexOf(marker);
++  return at >= 0 ? rest.slice(at + marker.length) : text;
++}
++
++function joinTextChunks(chunks: string[]): string {
++  let text = "";
++  for (const chunk of chunks) {
++    if (!chunk) continue;
++    if (!text) {
++      text = chunk;
++      continue;
++    }
++    const last = text[text.length - 1] ?? "";
++    const first = chunk[0] ?? "";
++    if (!/\s/.test(last) && !/\s/.test(first)) text += "\n";
++    text += chunk;
++  }
++  return text;
++}
++
+ function eventText(payload: Record<string, unknown> | undefined): string {
+   if (!payload) return "";
+-  const direct = stringValue(payload.text) ?? stringValue(payload.message) ?? stringValue(payload.content);
++  const direct =
++    stringValue(payload.text) ?? stringValue(payload.message) ?? stringValue(payload.content);
+   if (direct) return direct;
+   const parts = Array.isArray(payload.parts) ? payload.parts : [];
+   const chunks: string[] = [];
+@@ -65,37 +94,62 @@ function eventText(payload: Record<string, unknown> | undefined): string {
+       chunks.push(record.content);
+     }
+   }
+-  return chunks.join("");
++  return joinTextChunks(chunks);
++}
++
++function eventMessageId(
++  event: GenLabsThreadEvent,
++  payload: Record<string, unknown> | undefined,
++): string | null {
++  return (
++    stringValue(payload?.message_id) ??
++    stringValue(payload?.messageId) ??
++    stringValue(payload?.id) ??
++    (event.id !== undefined ? String(event.id) : null)
++  );
+ }
+ 
+ /** Convert the persisted thread event list into Paseo timeline rows. */
+ export function rowsFromThreadEvents(events: GenLabsThreadEvent[]): GenLabsTimelineRow[] {
++  // The event log appends a message more than once as it streams. Keep the
++  // newest payload per message id, in the order the message first appeared.
++  const order: { event: GenLabsThreadEvent; messageId: string | null }[] = [];
++  const indexById = new Map<string, number>();
++  for (const event of events) {
++    if ((event.kind ?? "") !== "message") continue;
++    const messageId = eventMessageId(event, event.payload);
++    if (!messageId) {
++      order.push({ event, messageId: null });
++      continue;
++    }
++    const existing = indexById.get(messageId);
++    if (existing !== undefined) {
++      order[existing] = { event, messageId };
++    } else {
++      indexById.set(messageId, order.length);
++      order.push({ event, messageId });
++    }
++  }
+   const rows: GenLabsTimelineRow[] = [];
+-  const seenIds = new Set<string>();
++  const seenSignatures = new Set<string>();
+   let sequence = 0;
+-  for (const event of events) {
+-    const kind = event.kind ?? "";
++  for (const { event, messageId } of order) {
+     const payload = event.payload;
+-    if (kind !== "message") continue;
+     const role = String(payload?.role ?? payload?.author ?? "").toLowerCase();
+-    const text = eventText(payload);
++    const rawText = eventText(payload);
++    if (!rawText) continue;
++    const text = role === "user" ? userPromptFromWire(rawText) : plainCloudAgentText(rawText, role);
+     if (!text) continue;
+-    const messageId =
+-      stringValue(payload?.message_id) ??
+-      stringValue(payload?.messageId) ??
+-      stringValue(payload?.id) ??
+-      (event.id !== undefined ? String(event.id) : null);
+-    if (messageId) {
+-      if (seenIds.has(messageId)) continue;
+-      seenIds.add(messageId);
+-    }
+-    sequence = Math.max(sequence + 1, Number(event.sequence) || 0);
+     const rowRole = role === "user" ? "user_message" : "assistant_message";
++    const signature = `${rowRole}\u0000${text}`;
++    if (seenSignatures.has(signature)) continue;
++    seenSignatures.add(signature);
++    sequence = Math.max(sequence + 1, Number(event.sequence) || 0);
+     rows.push({
+       seq: sequence,
+       item: {
+         type: rowRole,
+-        text: plainCloudAgentText(text, role),
++        text,
+         ...(messageId ? { messageId } : {}),
+       },
+       timestamp: event.created_at ?? new Date().toISOString(),
+@@ -109,8 +163,25 @@ export function populateTimelineFromSnapshot(
+   snapshot: GenLabsThreadSnapshot,
+ ): void {
+   const rows = rowsFromThreadEvents(snapshot.events);
++  const seen = new Set(
++    rows.map((row) =>
++      row.item.messageId ? `m:${row.item.messageId}` : `${row.item.type}\u0000${row.item.text}`,
++    ),
++  );
++  // Keep rows that exist only on this page, such as a just-sent prompt or a
++  // prompt error the server has not recorded yet. Rows the server also has
++  // are already in `rows`, so they stay once.
++  let maxSeq = rows.reduce((max, row) => Math.max(max, row.seq), 0);
++  for (const row of state.rows) {
++    const key = row.item.messageId
++      ? `m:${row.item.messageId}`
++      : `${row.item.type}\u0000${row.item.text}`;
++    if (seen.has(key)) continue;
++    seen.add(key);
++    maxSeq += 1;
++    rows.push({ ...row, seq: maxSeq });
++  }
+   state.rows = rows;
+-  const maxSeq = rows.reduce((max, row) => Math.max(max, row.seq), 0);
+   state.nextSeq = Math.max(maxSeq + 1, snapshot.last_sequence + 1, 1);
+   state.openAssistantSeq = null;
+   state.openAssistantMessageId = null;
+@@ -129,7 +200,9 @@ export function acpChunk(data: unknown): GenLabsAcpPiece | null {
+   const params = recordOf(root.params) ?? root;
+   const update = recordOf(params.update) ?? params;
+   const updateType =
+-    stringValue(update.sessionUpdate) ?? stringValue(update.session_update) ?? stringValue(update.type);
++    stringValue(update.sessionUpdate) ??
++    stringValue(update.session_update) ??
++    stringValue(update.type);
+   if (!updateType) return null;
+   let role: "assistant" | "reasoning" | null = null;
+   if (updateType === "agent_message_chunk" || updateType === "agent_message") {
+@@ -195,8 +268,16 @@ export function appendAcpPiece(
+   const rowType = piece.role === "reasoning" ? "reasoning" : "assistant_message";
+   const openSeq = state.openAssistantSeq;
+   const openRow =
+-    openSeq !== null ? state.rows.find((row) => row.seq === openSeq && row.item.type === rowType) : undefined;
+-  if (openRow) {
++    openSeq !== null
++      ? state.rows.find((row) => row.seq === openSeq && row.item.type === rowType)
++      : undefined;
++  const openMessageId = openRow?.item.messageId;
++  const sameMessage =
++    !piece.messageId ||
++    !openMessageId ||
++    openMessageId.startsWith("genlabs:") ||
++    piece.messageId === openMessageId;
++  if (openRow && sameMessage) {
+     openRow.item = { ...openRow.item, text: openRow.item.text + piece.text };
+     if (piece.messageId) openRow.item.messageId = piece.messageId;
+     return openRow;
+@@ -219,6 +300,28 @@ export function appendAcpPiece(
+   return row;
+ }
+ 
++export function appendAssistantMessage(
++  state: GenLabsTimelineState,
++  text: string,
++  messageId?: string,
++  timestamp: string = new Date().toISOString(),
++): GenLabsTimelineRow {
++  const seq = state.nextSeq++;
++  const row: GenLabsTimelineRow = {
++    seq,
++    item: {
++      type: "assistant_message",
++      text,
++      messageId: messageId ?? `genlabs:${state.epoch}:${seq}`,
++    },
++    timestamp,
++  };
++  state.rows.push(row);
++  state.openAssistantSeq = null;
++  state.openAssistantMessageId = null;
++  return row;
++}
++
+ export function toProtocolTimelineEntry(row: GenLabsTimelineRow): Record<string, unknown> {
+   return {
+     provider: GENLABS_AGENT_PROVIDER,
+diff --git a/packages/app/src/runtime/host-runtime.ts b/packages/app/src/runtime/host-runtime.ts
+index dd9af81..05b4399 100644
+--- a/packages/app/src/runtime/host-runtime.ts
++++ b/packages/app/src/runtime/host-runtime.ts
+@@ -2242,6 +2242,9 @@ export class HostRuntimeStore {
+     } catch (error) {
+       console.error("[HostRuntime] Failed to load host registry from storage", error);
+     } finally {
++      if (isStarWebMode() && hasGenLabsCredential()) {
++        this.bootstrapStarWebHost();
++      }
+       this.hostRegistryStatus = "ready";
+       this.emitHostList();
+       if (shouldPersistHosts) {
+diff --git a/packages/app/src/screens/open-project-screen.tsx b/packages/app/src/screens/open-project-screen.tsx
+index e1fedf9..e07e2a0 100644
+--- a/packages/app/src/screens/open-project-screen.tsx
++++ b/packages/app/src/screens/open-project-screen.tsx
+@@ -24,6 +24,7 @@ import {
+ import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
+ import { PairDeviceModal } from "@/devices";
+ import { SHOW_FEATURES } from "@/feature-flags";
++import { isStarWebMode } from "@/hosts/genlabs/environment";
+ import { buildSettingsHostSectionRoute } from "@/utils/host-routes";
+ 
+ export function OpenProjectScreen() {
+@@ -38,6 +39,7 @@ export function OpenProjectScreen() {
+   const [isPairDeviceOpen, setIsPairDeviceOpen] = useState(false);
+ 
+   const isCompactLayout = useIsCompactFormFactor();
++  const starWeb = isStarWebMode();
+ 
+   useEffect(() => {
+     if (!isCompactLayout) {
+@@ -73,21 +75,25 @@ export function OpenProjectScreen() {
+             <HostError key={host.serverId} serverId={host.serverId} label={host.label} />
+           ))}
+           <View style={styles.tiles}>
+-            <HomeTile
+-              icon={FolderOpen}
+-              title={t("openProject.tiles.addProject.title")}
+-              description={t("openProject.tiles.addProject.description")}
+-              onPress={handleOpenPicker}
+-              testID="open-project-submit"
+-              accent
+-            />
+-            <HomeTile
+-              icon={Inbox}
+-              title={t("openProject.tiles.importSession.title")}
+-              description={t("openProject.tiles.importSession.description")}
+-              onPress={importSession.open}
+-              testID="open-project-import-session"
+-            />
++            {!starWeb ? (
++              <>
++                <HomeTile
++                  icon={FolderOpen}
++                  title={t("openProject.tiles.addProject.title")}
++                  description={t("openProject.tiles.addProject.description")}
++                  onPress={handleOpenPicker}
++                  testID="open-project-submit"
++                  accent
++                />
++                <HomeTile
++                  icon={Inbox}
++                  title={t("openProject.tiles.importSession.title")}
++                  description={t("openProject.tiles.importSession.description")}
++                  onPress={importSession.open}
++                  testID="open-project-import-session"
++                />
++              </>
++            ) : null}
+             <HomeTile
+               icon={Plug}
+               title={t("openProject.tiles.setupProviders.title")}
+diff --git a/packages/app/src/screens/teams-screen.tsx b/packages/app/src/screens/teams-screen.tsx
+index 3042812..4757703 100644
+--- a/packages/app/src/screens/teams-screen.tsx
++++ b/packages/app/src/screens/teams-screen.tsx
+@@ -196,7 +196,9 @@ export function TeamsScreen() {
+         ) : (
+           <>
+             {threadList
+-              ? threadList.sections.map((section) => (
++              ? threadList.sections
++                  .filter((section) => section.id !== "yours")
++                  .map((section) => (
+                   <View key={section.id} testID={`thread-section-${section.id}`}>
+                     <Text style={styles.sectionTitle}>{section.title}</Text>
+                     {section.threads.length === 0 ? (
