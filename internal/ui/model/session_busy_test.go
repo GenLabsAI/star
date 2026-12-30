@@ -1030,3 +1030,7 @@ func TestRemoteModeToggleUpdatesEditorPrompt(t *testing.T) {
 	require.Equal(t, plainPrompt, ansi.Strip(m.textarea.View()),
 		"toggling the named mode off must restore the plain editor prompt")
 }
+
+func (w *countingWorkspace) CreateAgentToolSessionID(messageID, toolCallID string) string {
+	return messageID + "$$" + toolCallID
+}

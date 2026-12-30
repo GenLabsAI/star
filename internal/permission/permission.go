@@ -88,6 +88,8 @@ type CreatePermissionRequest struct {
 	Params      any    `json:"params"`
 	Path        string `json:"path"`
 	Danger      string `json:"danger,omitempty"`
+	// Blocked marks a dangerous command that yolo mode refuses to run.
+	Blocked bool `json:"blocked,omitempty"`
 	// GrantKey narrows what "allow for this session" covers. Leave it empty
 	// when Path already says what is being acted on; set it when it does
 	// not, as for a shell command, where Path is only the directory.
