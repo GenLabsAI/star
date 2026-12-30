@@ -34,7 +34,10 @@ Read this before you install. These are the gaps that are real on January 1, 202
   - App unit tests: 8 tests failed in 5 files, 9230 passed.
   - Server unit tests: 29 tests failed in 9 files, 10501 passed. The server integration suite did not run because unit tests stop the chain.
   - App browser tests: the run stopped early. 7 files passed, 1 failed to import, and 96 of 104 files did not run.
-  - Go tests for the touched packages pass, including the updated exit banner test. Rust launcher tests pass. The splash contract check passes.
+  - Go tests on v0.1.256, run the way CI runs them: 140 packages in the main command. 24 have no test files, 115 passed, and 1 failed (`internal/cmd`). The separate `internal/agent` run of `TestWakeup` passed with 10 tests. Top-level test counts: 4793 passed, 2 failed, 16 skipped. Counting subtests too: 8553 passed, 2 failed, 19 skipped. The splash contract check and `go build ./...` passed. Rust launcher tests pass.
+  - `TestACPStdoutCarriesOnlyJSONRPC`: fails only in the CI run that measures code coverage, because the helper process it starts cannot write its coverage report after its output closes. It passes without coverage and does not show a bug in Star.
+  - `TestACPOutlivesAnEditorThatStopsReading`: fails only in the CI run that measures code coverage, for the same reason. It passes without coverage and does not show a bug in Star.
+  - Two skipped Go tests need a network endpoint: `TestRealAPIRunsAndRunToken` and `TestRealAPIStaleRetryIsReal` stay skipped unless `STAR_THREADS_API_URL` points at a local API server. The other skipped tests need tools this machine does not have (`gopls`, Docker, `zsh`), a macOS or Windows filesystem, an optional test switch, or are skipped by design.
 - **Several failures are stale wording or missing tools.** Some tests still expect old Paseo text, one expects the old garbled wordmark, and some need tools that were not installed (`gh`, a Claude Code binary). That makes the count less scary, but the suites are still red.
 - **Watchtower speed numbers were not re-measured.** The timing improvement is recorded from an earlier run, not from this build.
 - **Two launcher desktop tests are ignored.** They need a desktop environment and were not run by the normal suite.
