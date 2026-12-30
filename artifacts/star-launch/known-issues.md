@@ -18,7 +18,7 @@ Read this before you install. These are the gaps that are real on January 1, 202
 ## Star Web
 
 - **Star Web needs a sign-in.** Open https://deca.genlabs.dev/star and sign in with your GenLabs account. Run `star login` in the terminal once to set up the CLI side. Signed out, the page shows a sign-in screen instead of your threads. When a session expires, cached account data is cleared and your unsent draft is kept.
-- **No live signed-in Star Web session was tested against the live API.** The browser check used a local build with fixture data and a mocked API. The page works in that setup. It has not been checked end to end with a real account in a browser.
+- **A signed-in Star Web session was tested against the live API on 2026-12-29.** Sign-in, Workspaces, History, and adding, editing, and deleting a saved model provider all worked with no console errors. Signed out, the page asks you to sign in. This test did not cover teams with a second account, and it did not cover payments.
 - **Local runs opened from another device are read-only.** If a run started on your laptop and you open that thread in the browser, you can read it, but you cannot prompt, answer, or stop it there. The page says so and hides the prompt box.
 
 ## Teams
@@ -43,5 +43,4 @@ Read this before you install. These are the gaps that are real on January 1, 202
 
 - Signed Star Desktop installers.
 - Signed macOS CLI builds.
-- A proven signed-in Star Web session against the live API.
 - A signed-off macOS and Windows CLI smoke test.
