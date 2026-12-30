@@ -1111,10 +1111,10 @@ index b2fe4be..df8c622 100644
  }
  
 diff --git a/packages/app/src/hosts/genlabs/api.ts b/packages/app/src/hosts/genlabs/api.ts
-index 84fb66f..0468abb 100644
+index c96ca55..def300d 100644
 --- a/packages/app/src/hosts/genlabs/api.ts
 +++ b/packages/app/src/hosts/genlabs/api.ts
-@@ -134,6 +134,26 @@ export interface GenLabsStreamFrame {
+@@ -134,6 +134,28 @@ export interface GenLabsStreamFrame {
    data: unknown;
  }
  
@@ -1135,13 +1135,15 @@ index 84fb66f..0468abb 100644
 +  id: string;
 +  label: string;
 +  provider?: string;
++  /** Set for an own provider entry or one of its models: the saved provider id. */
++  providerId?: string;
 +  isDefault?: boolean;
 +}
 +
  export class GenLabsApiError extends Error {
    status: number;
    code: string | undefined;
-@@ -300,6 +320,139 @@ export function parseIdleFields(raw: unknown): GenLabsIdleFields {
+@@ -300,6 +322,190 @@ export function parseIdleFields(raw: unknown): GenLabsIdleFields {
    };
  }
  
@@ -1189,6 +1191,12 @@ index 84fb66f..0468abb 100644
 +  const rows = listFromResponse(raw, ["models", "available_models", "availableModels", "items"]);
 +  const seen = new Set<string>();
 +  const models: GenLabsAvailableModel[] = [];
++  const add = (model: GenLabsAvailableModel) => {
++    const key = `${model.providerId ?? ""}|${model.id}`;
++    if (seen.has(key)) return;
++    seen.add(key);
++    models.push(model);
++  };
 +  for (const item of rows) {
 +    const record = recordOf(item);
 +    const rawId =
@@ -1199,8 +1207,7 @@ index 84fb66f..0468abb 100644
 +          stringOrNull(record?.model_id) ??
 +          stringOrNull(record?.slug));
 +    const id = rawId?.trim();
-+    if (!id || seen.has(id)) continue;
-+    seen.add(id);
++    if (!id) continue;
 +    const label =
 +      stringOrNull(record?.label) ??
 +      stringOrNull(record?.name) ??
@@ -1208,12 +1215,58 @@ index 84fb66f..0468abb 100644
 +      stringOrNull(record?.displayName) ??
 +      id;
 +    const provider = stringOrNull(record?.provider) ?? stringOrNull(record?.provider_name) ?? undefined;
-+    models.push({
++    const providerId =
++      stringOrNull(record?.provider_id) ?? stringOrNull(record?.providerId) ?? undefined;
++    add({
 +      id,
 +      label,
 +      ...(provider ? { provider } : {}),
++      ...(providerId ? { providerId } : {}),
 +      ...(record?.is_default === true || record?.isDefault === true ? { isDefault: true } : {}),
 +    });
++  }
++  // A saved provider can return no models. Add one entry named by the user so
++  // it still shows in the picker, and list a provider's models when it has any.
++  const record = recordOf(raw);
++  const dataRecord = recordOf(record?.data);
++  const providerRows = [
++    ...(Array.isArray(record?.providers) ? (record.providers as unknown[]) : []),
++    ...(Array.isArray(dataRecord?.providers) ? (dataRecord.providers as unknown[]) : []),
++  ];
++  for (const item of providerRows) {
++    const row = recordOf(item);
++    if (!row) continue;
++    const providerId = stringOrNull(row.id) ?? stringOrNull(row.provider_id) ?? stringOrNull(row.providerId);
++    if (!providerId) continue;
++    const name = stringOrNull(row.name) ?? stringOrNull(row.label) ?? providerId;
++    const provider = stringOrNull(row.provider) ?? undefined;
++    const modelNames: string[] = [];
++    if (Array.isArray(row.models)) {
++      for (const entry of row.models as unknown[]) {
++        if (typeof entry === "string") {
++          const name = entry.trim();
++          if (name) modelNames.push(name);
++          continue;
++        }
++        const entryRecord = recordOf(entry);
++        const id =
++          stringOrNull(entryRecord?.id) ??
++          stringOrNull(entryRecord?.model) ??
++          stringOrNull(entryRecord?.name) ??
++          stringOrNull(entryRecord?.label);
++        if (id) modelNames.push(id);
++      }
++    }
++    const defaultModel = stringOrNull(row.default_model) ?? stringOrNull(row.defaultModel);
++    if (defaultModel) modelNames.push(defaultModel);
++    const uniqueNames = [...new Set(modelNames)];
++    if (uniqueNames.length === 0) {
++      add({ id: providerId, label: name, ...(provider ? { provider } : {}), providerId });
++      continue;
++    }
++    for (const modelName of uniqueNames) {
++      add({ id: modelName, label: modelName, ...(provider ? { provider } : {}), providerId });
++    }
 +  }
 +  return models;
 +}
@@ -1281,12 +1334,131 @@ index 84fb66f..0468abb 100644
  export function normalizeThread(raw: unknown): GenLabsThread {
    const record = recordOf(raw) ?? {};
    const id = String(record.id ?? record.thread_id ?? "").trim();
+@@ -386,12 +592,13 @@ export function normalizeQuestion(raw: unknown): GenLabsQuestion | null {
+ export async function wakeGenLabsThread(
+   config: GenLabsClientConfig,
+   threadId: string,
++  options: { providerId?: string } = {},
+ ): Promise<GenLabsWakeResult> {
+   const raw = await requestJson<Record<string, unknown>>(
+     config,
+     "POST",
+     `/deca/v1/threads/${encodeURIComponent(threadId)}/wake`,
+-    {},
++    { ...(options.providerId ? { provider_id: options.providerId } : {}) },
+   );
+   const body = recordOf(raw) ?? {};
+   const threadRecord = recordOf(body.thread) ?? body;
+@@ -492,12 +699,17 @@ export async function promptGenLabsThread(
+   config: GenLabsClientConfig,
+   threadId: string,
+   text: string,
++  options: { providerId?: string; model?: string } = {},
+ ): Promise<Record<string, unknown>> {
+   return requestJson<Record<string, unknown>>(
+     config,
+     "POST",
+     `/deca/v1/threads/${encodeURIComponent(threadId)}/prompt`,
+-    { prompt: text },
++    {
++      prompt: text,
++      ...(options.model ? { model: options.model } : {}),
++      ...(options.providerId ? { provider_id: options.providerId } : {}),
++    },
+   );
+ }
+ 
+diff --git a/packages/app/src/hosts/genlabs/daemon-transport.ts b/packages/app/src/hosts/genlabs/daemon-transport.ts
+index d7a48c2..1e352df 100644
+--- a/packages/app/src/hosts/genlabs/daemon-transport.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
+@@ -31,6 +31,7 @@ import {
+   type GenLabsThread,
+   type GenLabsWakeResult,
+ } from "./api";
++import { providerIdForModel } from "@/model-providers/available-models";
+ import {
+   GENLABS_ROLE_LABEL,
+   GENLABS_THREAD_LABEL,
+@@ -157,6 +158,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+   private readonly errors = new Map<string, string>();
+   private readonly timelines = new Map<string, GenLabsTimelineState>();
+   private readonly loadedSnapshots = new Set<string>();
++  private readonly selectedModels = new Map<string, string>();
+ 
+   private readonly directorySubscriptions = new Set<string>();
+   private readonly workspaceSubscriptions = new Set<string>();
+@@ -273,6 +275,7 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     this.workspaceSubscriptions.clear();
+     this.timelineSubscriptions.clear();
+     this.subCounter.clear();
++    this.selectedModels.clear();
+   }
+ 
+   // --- Outbound framing -----------------------------------------------------
+@@ -698,8 +701,24 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+     return promise;
+   }
+ 
+-  private async wakeForPrompt(threadId: string): Promise<GenLabsWakeResult> {
+-    const wake = await wakeGenLabsThread(this.config, threadId);
++  /** The own provider behind the agent's picked model, when one is picked. */
++  private promptSelection(threadId: string): { providerId: string; model?: string } | undefined {
++    const selected = this.selectedModels.get(threadId);
++    if (!selected) return undefined;
++    const providerId = providerIdForModel(selected);
++    if (!providerId) return undefined;
++    return selected === providerId ? { providerId } : { providerId, model: selected };
++  }
++
++  private async wakeForPrompt(
++    threadId: string,
++    providerId?: string,
++  ): Promise<GenLabsWakeResult> {
++    const wake = await wakeGenLabsThread(
++      this.config,
++      threadId,
++      providerId ? { providerId } : undefined,
++    );
+     this.openedThreads.add(threadId);
+     this.applyWake(threadId, wake);
+     this.broadcastAgent(threadId);
+@@ -1075,6 +1094,17 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+         });
+         return;
+       }
++      case "set_agent_model_request": {
++        const agentId = asString(message.agentId) ?? "";
++        const modelId = asString(message.modelId);
++        if (modelId) this.selectedModels.set(agentId, modelId);
++        else this.selectedModels.delete(agentId);
++        this.emitMessage({
++          type: "set_agent_model_response",
++          payload: { requestId, agentId, accepted: true, error: null },
++        });
++        return;
++      }
+       case "send_agent_message_request":
+         await this.handleSendMessage(requestId, message);
+         return;
+@@ -1592,8 +1622,9 @@ export class GenLabsDaemonTransport implements DaemonTransport {
+       return;
+     }
+     try {
+-      await this.wakeForPrompt(agentId);
+-      await promptGenLabsThread(this.config, agentId, text);
++      const selection = this.promptSelection(agentId);
++      await this.wakeForPrompt(agentId, selection?.providerId);
++      await promptGenLabsThread(this.config, agentId, text, selection);
+     } catch (error) {
+       const textError = error instanceof Error ? error.message : "Could not send the prompt.";
+       this.emitMessage({
 diff --git a/packages/app/src/model-providers/available-models.ts b/packages/app/src/model-providers/available-models.ts
 new file mode 100644
-index 0000000..893230e
+index 0000000..1e45db3
 --- /dev/null
 +++ b/packages/app/src/model-providers/available-models.ts
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,106 @@
 +/**
 + * Merge the account's available models into the Star provider snapshot so the
 + * model picker shows the user's own models, and asks for one when the list is
@@ -1308,14 +1480,28 @@ index 0000000..893230e
 +  error?: string;
 +}
 +
++const modelProviderIds = new Map<string, string>();
++
++/**
++ * The saved provider id behind a picker model id. A provider with no models
++ * has its own id as the picker id; a provider's model maps to its provider id.
++ */
++export function providerIdForModel(modelId: string): string | undefined {
++  return modelProviderIds.get(modelId);
++}
++
 +export function toAgentModelDefinitions(models: OwnAvailableModel[]): AgentModelDefinition[] {
-+  return models.map((model) => ({
-+    provider: "star",
-+    id: model.id,
-+    label: model.label || model.id,
-+    isSelectable: true,
-+    ...(model.isDefault ? { isDefault: true } : {}),
-+  }));
++  modelProviderIds.clear();
++  return models.map((model) => {
++    if (model.providerId) modelProviderIds.set(model.id, model.providerId);
++    return {
++      provider: "star",
++      id: model.id,
++      label: model.label || model.id,
++      isSelectable: true,
++      ...(model.isDefault ? { isDefault: true } : {}),
++    };
++  });
 +}
 +
 +async function fetchStarAvailableModels(
@@ -1324,6 +1510,7 @@ index 0000000..893230e
 +  try {
 +    const result = await listOwnAvailableModels(options);
 +    if (!result.ok) {
++      modelProviderIds.clear();
 +      const needsOwnModel = Boolean(result.noCredits);
 +      return {
 +        ok: false,
@@ -1344,6 +1531,7 @@ index 0000000..893230e
 +      available,
 +    };
 +  } catch (error) {
++    modelProviderIds.clear();
 +    return {
 +      ok: false,
 +      applied: false,
@@ -1679,10 +1867,10 @@ index 0000000..9a980c2
 +}
 diff --git a/packages/app/src/model-providers/own-models.test.ts b/packages/app/src/model-providers/own-models.test.ts
 new file mode 100644
-index 0000000..1b235b9
+index 0000000..f55b5f8
 --- /dev/null
 +++ b/packages/app/src/model-providers/own-models.test.ts
-@@ -0,0 +1,334 @@
+@@ -0,0 +1,350 @@
 +/**
 + * @vitest-environment jsdom
 + */
@@ -1749,6 +1937,22 @@ index 0000000..1b235b9
 +      { id: "p-1", name: "My provider", baseUrl: "https://api.example.com/v1" },
 +    ]);
 +    expect(JSON.stringify(providers)).not.toContain("sk-secret");
++  });
++
++  it("shows a provider with no models under its own name and lists a provider's models", () => {
++    const models = normalizeAvailableModels({
++      models: [{ id: "deca-2.6-mini", name: "Deca 2.6 Mini", provider: "deca", provider_id: null }],
++      providers: [
++        { id: "p-empty", name: "Test Provider", label: "Test Provider", provider: "test-provider", models: [] },
++        { id: "p-models", name: "Other", provider: "other", models: ["gpt-x"], default_model: "gpt-y" },
++      ],
++    });
++    expect(models).toEqual([
++      { id: "deca-2.6-mini", label: "Deca 2.6 Mini", provider: "deca" },
++      { id: "p-empty", label: "Test Provider", provider: "test-provider", providerId: "p-empty" },
++      { id: "gpt-x", label: "gpt-x", provider: "other", providerId: "p-models" },
++      { id: "gpt-y", label: "gpt-y", provider: "other", providerId: "p-models" },
++    ]);
 +  });
 +
 +  it("reads available models from an array or an envelope", () => {
