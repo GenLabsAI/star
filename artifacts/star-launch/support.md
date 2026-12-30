@@ -7,13 +7,13 @@ Star is new. If something breaks, tell us and we will look at it.
 - **Bugs and broken installs:** open an issue at [https://github.com/GenLabsAI/star/issues/new](https://github.com/GenLabsAI/star/issues/new). This is the tracked channel and the one that gets fixed.
 - **Email:** help@genlabs.dev. Use this address only if you cannot open a GitHub issue, or if the issue contains something private.
 - **Security problems:** do not post details in a public issue. Email [SECURITY EMAIL] instead. Still open: ccocks has not chosen a security address yet. Do not invent one.
-- **Chat:** [SUPPORT CHAT LINK]. The repo does not name a Star community channel yet. Do not use the upstream Charm Discord for Star problems.
+- **Chat:** [SUPPORT CHAT LINK]. Still open: ccocks has not chosen a chat link yet. Do not invent one. The repo does not name a Star community channel yet. Do not use the upstream Charm Discord for Star problems.
 
 ## What to include
 
 A short, complete report gets fixed faster than a long story. Copy this list into your issue:
 
-- **Star version:** run `star --version` and paste the line. It looks like `star version v0.1.255`.
+- **Star version:** run `star --version` and paste the line. It looks like `star version v0.1.256`.
 - **Operating system and version:** for example Windows 11, macOS 15 on Apple Silicon, or Ubuntu 24.04 on x86_64.
 - **How you installed it:** install script, release archive name, or `star desktop --install`.
 - **What you did:** the exact commands or clicks, in order, from opening the terminal or app.

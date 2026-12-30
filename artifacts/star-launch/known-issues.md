@@ -4,15 +4,15 @@ Read this before you install. These are the gaps that are real on January 1, 202
 
 ## Desktop app
 
-- **macOS and Windows desktop installers are not built yet.** Today only Linux Star Desktop files are in the release. On macOS or Windows, `star` still runs in the terminal and still writes its config entry, but there is no desktop app to open from this release yet. The release workflow builds those installers; this release does not include them.
-- **The Linux desktop app was checked, not used for real.** The AppImage, `.deb`, `.rpm`, and tarball were unpacked and started for 8 seconds under a virtual display. Nobody has done a full install-and-work session with each package yet.
-- **Star Desktop is unsigned.** macOS and Windows builds will be unsigned by decision, so your OS will warn you on first open. Allow them in your security settings.
+- **Star Desktop is built for Linux, Windows, and macOS.** All installers are in the v0.1.256 release. Linux x64 has an AppImage, `.deb`, `.rpm`, and tarball. Windows has setup `.exe` files. macOS has `.dmg` files for Apple Silicon and Intel.
+- **The desktop app was checked, not used for real.** The Linux AppImage, `.deb`, `.rpm`, and tarball were unpacked and started for 8 seconds under a virtual display. The macOS and Windows installers were built by the release workflow, not run here. Nobody has done a full install-and-work session with each package yet.
+- **Star Desktop is unsigned.** All three desktop builds are unsigned by decision, so your OS will warn you on first open. Allow the app in your security settings.
 
 ## Terminal app
 
 - **macOS CLI builds are unsigned.** macOS may block `star` or `star-core` from `star-darwin-arm64.tar.gz` and `star-darwin-amd64.tar.gz` on first run. Open System Settings, Privacy & Security, and allow the file. The macOS launcher is ad-hoc signed, which still triggers a warning.
 - **macOS and Windows CLI archives were built, not run.** Linux amd64 was unpacked and run here. The macOS and Windows archives were cross-built and need a smoke test on a real Mac and a real Windows machine before we call them proven. Windows was compiled, not run. Linux arm64 core was checked under qemu, but the arm64 launcher was not started.
-- **Cloud runs need credits.** Star in the cloud runs on your GenLabs account. An account with no credits gets a plain message pointing to the credits page, and no cloud turn runs. A live cloud turn on a credited account is still unproven in our launch checks.
+- **Cloud runs use your account's models or a saved model key.** A cloud run works with your GenLabs account's models, or with a model key saved on the account. With your own key, no credits are needed. The cloud sandbox can install common packages.
 - **Update checks use the latest GitHub release.** If a bad release is published, `star` will offer it on the next launch until it is pulled or marked as not latest. See [rollback.md](rollback.md).
 
 ## Star Web
@@ -23,6 +23,7 @@ Read this before you install. These are the gaps that are real on January 1, 202
 
 ## Teams
 
+- **Team threads can be private or public.** A team-public thread is shared with the team. A private thread is shared only with the people added to it.
 - **Team threads are hidden by default.** Your session list shows your own threads. Team threads stay out of the way until you turn them on in Star Desktop, or ask for them in the terminal. If you expect to see a team thread and do not, this is why.
 - **Team management is on the website.** Creating teams, inviting people, and changing roles happen at https://deca.genlabs.dev/star. Star Desktop and the terminal read team threads but do not manage teams.
 - **Teams need a sign-in.** Without `star login`, team screens show a plain message asking you to sign in.
@@ -40,6 +41,7 @@ Read this before you install. These are the gaps that are real on January 1, 202
 
 ## What is not in this release
 
-- macOS and Windows Star Desktop installers.
+- Signed Star Desktop installers.
+- Signed macOS CLI builds.
 - A proven signed-in Star Web session against the live API.
 - A signed-off macOS and Windows CLI smoke test.
