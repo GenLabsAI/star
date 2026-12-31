@@ -864,11 +864,10 @@ index 206619d..554b779 100644
        if (!text && !optionId && !choiceAction) {
          return { ok: false, error: "Write an answer first." };
 diff --git a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
-index 7315331..2d58f4c 100644
 --- a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
 +++ b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
 @@ -1,7 +1,13 @@
- import { useEffect, useSyncExternalStore } from "react";
+ import { useEffect, useRef, useSyncExternalStore } from "react";
  import { Pressable, StyleSheet, Text, View } from "react-native";
 -import { beginGenLabsSignIn, GENLABS_SESSION_KEY, stripGenLabsSignInParamsFromAddress } from "./api";
  import {
@@ -882,7 +881,7 @@ index 7315331..2d58f4c 100644
    GENLABS_SESSION_EXPIRED_MESSAGE,
    GENLABS_SIGN_IN_FAILED_MESSAGE,
    isGenLabsSessionExpired,
-@@ -13,15 +19,50 @@ import { hasGenLabsCredential, isStarWebMode, prepareGenLabsSignIn } from "./env
+@@ -14,15 +20,50 @@
  import { useDraftStore } from "@/stores/draft-store";
  import { hasDraftContent } from "@/composer/draft/input-draft-core";
  
