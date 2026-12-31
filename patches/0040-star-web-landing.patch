@@ -1,0 +1,299 @@
+diff --git a/packages/app/src/hosts/genlabs/star-web-landing.tsx b/packages/app/src/hosts/genlabs/star-web-landing.tsx
+new file mode 100644
+index 0000000..9f9cb34
+--- /dev/null
++++ b/packages/app/src/hosts/genlabs/star-web-landing.tsx
+@@ -0,0 +1,132 @@
++import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
++import { openExternalUrl } from "@/utils/open-external-url";
++import { beginGenLabsSignIn } from "./api";
++
++export const STAR_WEB_DOCS_URL = "https://github.com/GenLabsAI/star/tree/main/docs";
++export const STAR_WEB_DOWNLOAD_URL = "https://github.com/GenLabsAI/star/releases";
++
++const COLORS = {
++  background: "#0b0d0c",
++  surface: "#151917",
++  border: "#26302b",
++  text: "#f2f7f4",
++  muted: "#a9b8b0",
++  accent: "#F5A623",
++  accentPressed: "#D98E16",
++  buttonText: "#17130A",
++};
++
++export function StarWebLanding() {
++  const { width } = useWindowDimensions();
++  const compact = width < 600;
++
++  return (
++    <View style={styles.root} testID="star-web-landing">
++      <View style={[styles.card, compact ? styles.cardCompact : styles.cardWide]}>
++        <Text style={[styles.name, compact ? styles.nameCompact : null]}>Star</Text>
++        <Text style={styles.line}>Star runs coding agents on your own machine.</Text>
++        <Pressable
++          accessibilityRole="button"
++          testID="star-web-landing-sign-in"
++          style={({ pressed }) => [
++            styles.button,
++            compact ? styles.buttonCompact : null,
++            pressed ? styles.buttonPressed : null,
++          ]}
++          onPress={() => beginGenLabsSignIn()}
++        >
++          <Text style={styles.buttonLabel}>Sign in</Text>
++        </Pressable>
++        <View style={styles.links}>
++          <Pressable
++            accessibilityRole="link"
++            testID="star-web-landing-docs"
++            onPress={() => void openExternalUrl(STAR_WEB_DOCS_URL)}
++          >
++            <Text style={styles.link}>Docs</Text>
++          </Pressable>
++          <Pressable
++            accessibilityRole="link"
++            testID="star-web-landing-download"
++            onPress={() => void openExternalUrl(STAR_WEB_DOWNLOAD_URL)}
++          >
++            <Text style={styles.link}>Download</Text>
++          </Pressable>
++        </View>
++      </View>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create({
++  root: {
++    flex: 1,
++    alignItems: "center",
++    justifyContent: "center",
++    backgroundColor: COLORS.background,
++    padding: 24,
++    overflow: "auto",
++  },
++  card: {
++    width: "100%",
++    maxWidth: 520,
++    borderRadius: 16,
++    backgroundColor: COLORS.surface,
++    borderWidth: 1,
++    borderColor: COLORS.border,
++  },
++  cardCompact: {
++    padding: 24,
++  },
++  cardWide: {
++    padding: 40,
++  },
++  name: {
++    color: COLORS.accent,
++    fontSize: 52,
++    fontWeight: "700",
++    lineHeight: 58,
++  },
++  nameCompact: {
++    fontSize: 40,
++    lineHeight: 46,
++  },
++  line: {
++    marginTop: 12,
++    color: COLORS.muted,
++    fontSize: 18,
++    lineHeight: 26,
++  },
++  button: {
++    marginTop: 28,
++    alignItems: "center",
++    justifyContent: "center",
++    borderRadius: 10,
++    backgroundColor: COLORS.accent,
++    paddingVertical: 14,
++    paddingHorizontal: 24,
++  },
++  buttonCompact: {
++    width: "100%",
++  },
++  buttonPressed: {
++    backgroundColor: COLORS.accentPressed,
++  },
++  buttonLabel: {
++    color: COLORS.buttonText,
++    fontSize: 16,
++    fontWeight: "700",
++  },
++  links: {
++    marginTop: 20,
++    flexDirection: "row",
++    alignItems: "center",
++    gap: 20,
++  },
++  link: {
++    color: COLORS.accent,
++    fontSize: 15,
++    fontWeight: "600",
++    textDecorationLine: "underline",
++  },
++});
+diff --git a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
+index 7315331..578cd22 100644
+--- a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
++++ b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useSyncExternalStore } from "react";
++import { useEffect, useRef, useSyncExternalStore } from "react";
+ import { Pressable, StyleSheet, Text, View } from "react-native";
+ import { beginGenLabsSignIn, GENLABS_SESSION_KEY, stripGenLabsSignInParamsFromAddress } from "./api";
+ import {
+@@ -10,6 +10,7 @@ import {
+   subscribeGenLabsSessionExpired,
+ } from "./auth";
+ import { hasGenLabsCredential, isStarWebMode, prepareGenLabsSignIn } from "./environment";
++import { StarWebLanding } from "./star-web-landing";
+ import { useDraftStore } from "@/stores/draft-store";
+ import { hasDraftContent } from "@/composer/draft/input-draft-core";
+ 
+@@ -37,8 +38,20 @@ function hasUnsentDraftText(state: ReturnType<typeof useDraftStore.getState>): b
+  * A 401 from any account request clears the session and shows this gate with
+  * the session-expired wording.
+  */
++const SIGN_IN_HANDOFF_PARAMS = ["session_id", "state", "error", "error_description"];
++
++function hasGenLabsSignInHandoffParams(): boolean {
++  if (typeof window === "undefined" || typeof location === "undefined") return false;
++  const params = new URLSearchParams(location.search);
++  return SIGN_IN_HANDOFF_PARAMS.some((key) => params.has(key));
++}
++
+ export function StarWebSignInGate({ children }: { children: React.ReactNode }) {
+   const web = isStarWebMode();
++  const handoffRef = useRef<boolean | null>(null);
++  if (handoffRef.current === null) {
++    handoffRef.current = web ? hasGenLabsSignInHandoffParams() : false;
++  }
+   if (web) prepareGenLabsSignIn();
+   const expired = useSyncExternalStore(
+     subscribeGenLabsSessionExpired,
+@@ -63,13 +76,16 @@ export function StarWebSignInGate({ children }: { children: React.ReactNode }) {
+   }, [web, signedIn, expired]);
+   if (!web) return <>{children}</>;
+   if (signedIn && !expired) return <>{children}</>;
+-  return (
+-    <StarWebSignInScreen
+-      expired={expired}
+-      hasUnsentDraft={hasUnsentDraft}
+-      signInFailed={isGenLabsSignInFailed()}
+-    />
+-  );
++  if (expired || handoffRef.current) {
++    return (
++      <StarWebSignInScreen
++        expired={expired}
++        hasUnsentDraft={hasUnsentDraft}
++        signInFailed={isGenLabsSignInFailed()}
++      />
++    );
++  }
++  return <StarWebLanding />;
+ }
+ 
+ export function StarWebSignInScreen({
+diff --git a/packages/app/src/hosts/genlabs/star-web-ui.test.tsx b/packages/app/src/hosts/genlabs/star-web-ui.test.tsx
+index 51d3240..bda9cda 100644
+--- a/packages/app/src/hosts/genlabs/star-web-ui.test.tsx
++++ b/packages/app/src/hosts/genlabs/star-web-ui.test.tsx
+@@ -2,11 +2,17 @@
+  * @vitest-environment jsdom
+  */
+ import React from "react";
+-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+-import { afterEach, describe, expect, it } from "vitest";
++import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
++import { afterEach, describe, expect, it, vi } from "vitest";
+ import { createServer, type ServerResponse } from "node:http";
+ import type { AddressInfo } from "node:net";
+ import { StarWebSignInGate, StarWebSignInScreen } from "./star-web-sign-in";
++import {
++  STAR_WEB_DOCS_URL,
++  STAR_WEB_DOWNLOAD_URL,
++  StarWebLanding,
++} from "./star-web-landing";
++import { openExternalUrl } from "@/utils/open-external-url";
+ import { GenLabsIdleBanner } from "./genlabs-idle-banner";
+ import { GENLABS_THREAD_LABEL, idleLabels } from "./idle";
+ import {
+@@ -138,6 +144,8 @@ async function createReadOnlyStandIn(): Promise<{
+   };
+ }
+ 
++vi.mock("@/utils/open-external-url", () => ({ openExternalUrl: vi.fn(async () => {}) }));
++
+ const globals = globalThis as Record<string, unknown>;
+ 
+ afterEach(() => {
+@@ -154,18 +162,61 @@ afterEach(() => {
+ });
+ 
+ describe("Star web sign-in screen", () => {
+-  it("shows the Deca sign-in button when Star web has no session", () => {
++  it("shows the landing page to a signed-out visitor on /star and on a deep route", () => {
+     globals.__STAR_WEB_MODE__ = "true";
++    window.history.replaceState(null, "", "/star");
++    const first = render(
++      <StarWebSignInGate>
++        <div data-testid="app-content">app</div>
++      </StarWebSignInGate>,
++    );
++    expect(screen.getByTestId("star-web-landing")).toBeTruthy();
++    expect(screen.getByText("Star runs coding agents on your own machine.")).toBeTruthy();
++    expect(screen.getByText("Sign in")).toBeTruthy();
++    expect(screen.queryByTestId("app-content")).toBeNull();
++    first.unmount();
++
++    window.history.replaceState(null, "", "/star/teams");
+     render(
+       <StarWebSignInGate>
+         <div data-testid="app-content">app</div>
+       </StarWebSignInGate>,
+     );
+-    expect(screen.getByTestId("star-web-sign-in")).toBeTruthy();
+-    expect(screen.getByText("Sign in with Deca")).toBeTruthy();
++    expect(screen.getByTestId("star-web-landing")).toBeTruthy();
+     expect(screen.queryByTestId("app-content")).toBeNull();
+   });
+ 
++  it("sends the visitor back to the page they asked for when they press Sign in", () => {
++    globals.__STAR_WEB_MODE__ = "true";
++    window.history.replaceState(null, "", "/star/teams?tab=mine");
++    render(
++      <StarWebSignInGate>
++        <div data-testid="app-content">app</div>
++      </StarWebSignInGate>,
++    );
++    const assign = vi.fn();
++    const originalLocation = window.location;
++    Object.defineProperty(window, "location", {
++      configurable: true,
++      value: { ...originalLocation, origin: "https://deca.genlabs.dev", pathname: "/star/teams", assign },
++    });
++    fireEvent.click(screen.getByTestId("star-web-landing-sign-in"));
++    Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
++    expect(assign).toHaveBeenCalledTimes(1);
++    const url = new URL(assign.mock.calls[0][0] as string);
++    expect(url.searchParams.get("redirect_uri")).toBe("https://deca.genlabs.dev/star/teams");
++  });
++
++  it("opens the docs and download links from the landing page", () => {
++    const open = vi.mocked(openExternalUrl);
++    open.mockClear();
++    render(<StarWebLanding />);
++    fireEvent.click(screen.getByTestId("star-web-landing-docs"));
++    fireEvent.click(screen.getByTestId("star-web-landing-download"));
++    expect(open).toHaveBeenNthCalledWith(1, STAR_WEB_DOCS_URL);
++    expect(open).toHaveBeenNthCalledWith(2, STAR_WEB_DOWNLOAD_URL);
++  });
++
+   it("lets the Paseo app through once a Deca session is stored", () => {
+     globals.__STAR_WEB_MODE__ = "true";
+     localStorage.setItem("star.genlabs.session_id", "sess-123");
