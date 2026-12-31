@@ -1,6 +1,8 @@
 name: test-macos-cli
 
 on:
+  push:
+    branches: [fix/macos-cli-builds]
   workflow_dispatch:
 
 jobs:
