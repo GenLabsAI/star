@@ -50,7 +50,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use crate::update;
@@ -78,33 +78,51 @@ const LOCAL_INSTALLER_ENV: &str = "STAR_DESKTOP_INSTALLER";
 /// One-line results from the background install, waiting for the terminal.
 static MESSAGES: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 
-/// True while an install is writing files.
-static INSTALLING: AtomicBool = AtomicBool::new(false);
+/// What the background setup is doing while it writes files.
+const SETUP_IDLE: u8 = 0;
+const SETUP_INSTALL: u8 = 1;
+const SETUP_UPDATE: u8 = 2;
+
+/// Non-zero while an install or update is writing files.
+static INSTALLING: AtomicU8 = AtomicU8::new(SETUP_IDLE);
 
 /// Clears the installing flag however the install ends, including an early
 /// return.
 struct Installing;
 
 impl Installing {
-    fn begin() -> Self {
-        INSTALLING.store(true, Ordering::SeqCst);
+    fn begin(update: bool) -> Self {
+        let state = if update {
+            SETUP_UPDATE
+        } else {
+            SETUP_INSTALL
+        };
+        INSTALLING.store(state, Ordering::SeqCst);
         Installing
     }
 }
 
 impl Drop for Installing {
     fn drop(&mut self) {
-        INSTALLING.store(false, Ordering::SeqCst);
+        INSTALLING.store(SETUP_IDLE, Ordering::SeqCst);
     }
 }
 
-/// Did the launcher exit while an install was still writing files?
+/// Did the launcher exit while an install or update was still writing files?
 ///
 /// The background thread dies with the process, so a short-lived launch can
-/// end mid-install. That is not a quiet failure: the launcher says so on the
-/// way out, and the next start tries again.
+/// end mid-setup. The next start tries again.
 pub fn install_interrupted() -> bool {
-    INSTALLING.load(Ordering::SeqCst)
+    INSTALLING.load(Ordering::SeqCst) != SETUP_IDLE
+}
+
+/// Did the launcher exit while replacing an existing desktop install?
+///
+/// A first-time install interrupted by a short launch is normal: nothing was
+/// there to break, and the next start tries again. Only an interrupted update
+/// of a present app deserves a message on the way out.
+pub fn update_interrupted() -> bool {
+    INSTALLING.load(Ordering::SeqCst) == SETUP_UPDATE
 }
 
 /// Where the details of a desktop install are written.
@@ -308,7 +326,7 @@ pub fn manual_install() -> Result<String, String> {
         return Ok(message);
     }
 
-    install_desktop_asset(&install_dir, &asset)?;
+    install_desktop_asset(&install_dir, &asset, action == Step::Update)?;
     let message = match action {
         Step::Install => format!(
             "Star Desktop installed ({}). Open it from the Start Menu.",
@@ -343,14 +361,18 @@ fn ensure_star_provider_logged(install_dir: &Path) {
 
 /// Download and run one picked installer, then record the version and repair
 /// the Start Menu entry. Shared by the startup path and the manual command.
-fn install_desktop_asset(install_dir: &Path, asset: &DesktopAsset) -> Result<(), String> {
+fn install_desktop_asset(
+    install_dir: &Path,
+    asset: &DesktopAsset,
+    update: bool,
+) -> Result<(), String> {
     log_line(
         install_dir,
         &format!("setting up Star Desktop {}", asset.tag),
     );
-    // Held across the install so an exit mid-install is reported rather than
+    // Held across the install so an exit mid-update is reported rather than
     // passed off as "nothing to do".
-    let _installing = Installing::begin();
+    let _installing = Installing::begin(update);
     install_asset(install_dir, &asset.name, &asset.bytes()?)?;
     write_marker(install_dir, &asset.tag)?;
     remove_legacy_leftovers(install_dir);
@@ -438,7 +460,7 @@ fn ensure_desktop(install_dir: &Path) -> Result<Option<Change>, String> {
         return Ok(None);
     }
 
-    install_desktop_asset(install_dir, &asset)?;
+    install_desktop_asset(install_dir, &asset, action == Step::Update)?;
 
     match action {
         Step::Install => {
@@ -1580,11 +1602,20 @@ mod tests {
     #[test]
     fn an_interrupted_install_is_reported() {
         assert!(!install_interrupted());
+        assert!(!update_interrupted());
         {
-            let _installing = Installing::begin();
+            let _installing = Installing::begin(false);
             assert!(install_interrupted());
+            assert!(!update_interrupted(), "a first install is not an update");
         }
         assert!(!install_interrupted(), "the flag clears on every exit path");
+        {
+            let _installing = Installing::begin(true);
+            assert!(install_interrupted());
+            assert!(update_interrupted());
+        }
+        assert!(!install_interrupted());
+        assert!(!update_interrupted());
     }
 
     #[test]

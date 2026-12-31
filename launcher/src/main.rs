@@ -131,10 +131,11 @@ fn restore_terminal(stdout: &Arc<Mutex<io::Stdout>>) {
 fn flush_desktop_messages() {
     let messages = desktop::take_messages();
     if messages.is_empty() {
-        // A short launch can end while the background install is still
+        // A short launch can end while the background update is still
         // writing. Say so: the next start tries again, and the details are in
-        // the log.
-        if desktop::install_interrupted() {
+        // the log. A first-time install that ends with the launch is normal
+        // and says nothing.
+        if desktop::update_interrupted() {
             eprintln!(
                 "  Star Desktop update did not finish; it will try again on the next start (see {}).",
                 desktop::log_file().display()
@@ -518,8 +519,13 @@ fn main() {
     }
 
     // Desktop installs in the background while the core boots. It never
-    // blocks the terminal and never fails the launch.
-    desktop::ensure_desktop_async();
+    // blocks the terminal and never fails the launch. Like the core update, it
+    // runs only for an interactive launch: a one-shot command (`star --version`,
+    // `star dirs`) exits too soon for the background install to finish, and
+    // scripted commands must not start app downloads.
+    if !is_one_shot(&args) {
+        desktop::ensure_desktop_async();
+    }
 
     let mut rapid_updates = 0u32;
     let mut last_exit = Instant::now();
