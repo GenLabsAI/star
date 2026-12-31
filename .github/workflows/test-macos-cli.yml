@@ -1,0 +1,58 @@
+name: test-macos-cli
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            goarch: arm64
+            artifact: star-darwin-arm64
+          - os: macos-latest
+            goarch: amd64
+            artifact: star-darwin-amd64
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Unix binaries
+        env:
+          GOOS: darwin
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist/${{ matrix.artifact }}
+          ldflags="-s -w -X github.com/charmbracelet/crush/internal/version.Version=${VERSION} -X github.com/charmbracelet/crush/internal/version.Commit=${GITHUB_SHA}"
+          go build -trimpath -ldflags "$ldflags" -o dist/${{ matrix.artifact }}/star-core .
+          rust_target="${{ matrix.goarch }}"
+          if [ "$rust_target" = "amd64" ]; then rust_target="x86_64"; fi
+          if [ "$rust_target" = "arm64" ]; then rust_target="aarch64"; fi
+          rust_triple="${rust_target}-apple-darwin"
+          rustup target add "$rust_triple"
+          export CARGO_PROFILE_RELEASE_LTO=false
+          export CARGO_BUILD_JOBS=2
+          cargo build --release --manifest-path launcher/Cargo.toml --target "$rust_triple"
+          cp "launcher/target/${rust_triple}/release/star" dist/${{ matrix.artifact }}/star
+          chmod +x dist/${{ matrix.artifact }}/star dist/${{ matrix.artifact }}/star-core
+          cp "launcher/target/${rust_triple}/release/star" dist/star-darwin-${{ matrix.goarch }}.bin
+          chmod +x dist/star-darwin-${{ matrix.goarch }}.bin
+          tar -C dist -czf dist/${{ matrix.artifact }}.tar.gz ${{ matrix.artifact }}
+      - name: Upload artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/${{ matrix.artifact }}.tar.gz
+            dist/star-darwin-${{ matrix.goarch }}.bin
+          if-no-files-found: error

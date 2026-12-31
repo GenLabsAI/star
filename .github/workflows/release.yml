@@ -133,6 +133,10 @@ jobs:
             # Pin the oldest glibc the launcher may require (Debian 10).
             cargo zigbuild --release --manifest-path launcher/Cargo.toml --target "${rust_triple}.2.28"
           else
+            # The macOS runner has little memory. Turn off LTO and cap the
+            # parallel jobs so the launcher build fits.
+            export CARGO_PROFILE_RELEASE_LTO=false
+            export CARGO_BUILD_JOBS=2
             cargo build --release --manifest-path launcher/Cargo.toml --target "$rust_triple"
           fi
           cp "launcher/target/${rust_triple}/release/star" dist/${{ matrix.artifact }}/star
