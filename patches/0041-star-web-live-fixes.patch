@@ -864,6 +864,7 @@ index 206619d..554b779 100644
        if (!text && !optionId && !choiceAction) {
          return { ok: false, error: "Write an answer first." };
 diff --git a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
+index 578cd227e..045c5d79d 100644
 --- a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
 +++ b/packages/app/src/hosts/genlabs/star-web-sign-in.tsx
 @@ -1,7 +1,13 @@
@@ -881,7 +882,7 @@ diff --git a/packages/app/src/hosts/genlabs/star-web-sign-in.tsx b/packages/app/
    GENLABS_SESSION_EXPIRED_MESSAGE,
    GENLABS_SIGN_IN_FAILED_MESSAGE,
    isGenLabsSessionExpired,
-@@ -14,15 +20,50 @@
+@@ -14,15 +20,50 @@ import { StarWebLanding } from "./star-web-landing";
  import { useDraftStore } from "@/stores/draft-store";
  import { hasDraftContent } from "@/composer/draft/input-draft-core";
  
