@@ -263,7 +263,9 @@
  function recordOf(value: unknown): Record<string, unknown> | null {
    return value && typeof value === "object" && !Array.isArray(value)
      ? (value as Record<string, unknown>)
-@@ -8,6 +8,8 @@
+--- a/packages/app/src/hosts/genlabs/daemon-transport.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
+@@ -9,6 +9,8 @@
   */
  
  import type { DaemonTransport } from "@getpaseo/client/internal/daemon-client";
@@ -715,6 +717,8 @@
    // Compact has no title: the fields name themselves. The free space above pushes them down onto
    // the composer, where the thumb is.
    const setupFields = isCompact ? (
+--- a/packages/app/src/screens/sessions-screen.tsx
++++ b/packages/app/src/screens/sessions-screen.tsx
 @@ -18,6 +18,7 @@
  import { StarSessionResults } from "@/features/star-session-search";
  import { useDebouncedValue } from "@/hooks/use-debounced-value";
