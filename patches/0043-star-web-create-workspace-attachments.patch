@@ -1,0 +1,55 @@
+--- a/packages/app/src/hosts/genlabs/daemon-transport.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
+@@ -1460,8 +1460,13 @@
+       });
+       const workspace = this.workspaceDescriptor(this.threadFor(threadId));
+       const agent = message.agent ? this.agentDescriptor(threadId) : undefined;
++      const firstAgentContext = asRecord(message.firstAgentContext);
+       const initialPrompt =
+-        asString(agentConfig.initialPrompt) ?? asString(asRecord(message.firstAgentContext).prompt);
++        asString(agentRequest.initialPrompt) ??
++        asString(agentConfig.initialPrompt) ??
++        asString(firstAgentContext?.prompt);
++      const initialAttachments =
++        agentRequest.attachments ?? agentConfig.attachments ?? firstAgentContext?.attachments;
+       const creation = this.creationSnapshot({
+         kind: "workspace",
+         idempotencyKey: asString(message.idempotencyKey) ?? requestId,
+@@ -1493,7 +1498,7 @@
+         );
+         this.emitTimelineRow(threadId, row);
+         try {
+-          const promptText = await buildPromptWithAttachments(initialPrompt, agentConfig.attachments);
++          const promptText = await buildPromptWithAttachments(initialPrompt, initialAttachments);
+           await this.wakeForPrompt(threadId);
+           await promptGenLabsThread(this.config, threadId, promptText);
+           this.statusOverrides.set(threadId, "running");
+@@ -1549,7 +1554,8 @@
+         workspaceId: workspaceIdForAgent || null,
+         agent,
+       });
+-      const initialPrompt = asString(config.initialPrompt);
++      const initialPrompt = asString(message.initialPrompt) ?? asString(config.initialPrompt);
++      const initialAttachments = message.attachments ?? config.attachments;
+       this.broadcastWorkspace(threadId);
+       this.broadcastAgent(threadId);
+       this.emitMessage({
+@@ -1558,7 +1564,8 @@
+       });
+       if (initialPrompt) {
+         const timeline = this.timelineFor(threadId);
+-        const clientMessageId = asString(config.clientMessageId) ?? undefined;
++        const clientMessageId =
++          asString(message.clientMessageId) ?? asString(config.clientMessageId) ?? undefined;
+         const row = appendUserMessage(
+           timeline,
+           initialPrompt,
+@@ -1567,7 +1574,7 @@
+         );
+         this.emitTimelineRow(threadId, row);
+         try {
+-          const promptText = await buildPromptWithAttachments(initialPrompt, config.attachments);
++          const promptText = await buildPromptWithAttachments(initialPrompt, initialAttachments);
+           await this.wakeForPrompt(threadId);
+           await promptGenLabsThread(this.config, threadId, promptText);
+           this.statusOverrides.set(threadId, "running");
