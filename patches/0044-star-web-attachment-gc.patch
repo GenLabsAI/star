@@ -1,0 +1,105 @@
+--- a/packages/app/src/stores/draft-store/state.ts
++++ b/packages/app/src/stores/draft-store/state.ts
+@@ -211,6 +211,21 @@
+   };
+ }
+ 
++function collectAttachmentIds(attachments: UserComposerAttachment[], referencedIds: Set<string>): void {
++  for (const attachment of attachments) {
++    if (attachment.kind === "image") {
++      referencedIds.add(attachment.metadata.id);
++    } else if (attachment.kind === "file") {
++      referencedIds.add(attachment.attachment.id);
++    } else if (
++      attachment.kind === "agent_attachment" &&
++      attachment.attachment.type === "uploaded_file"
++    ) {
++      referencedIds.add(attachment.attachment.id);
++    }
++  }
++}
++
+ export function collectReferencedAttachmentIdsFromState(state: DraftStoreState): Set<string> {
+   const referencedIds = new Set<string>();
+ 
+@@ -221,20 +236,12 @@
+     if (!isCanonicalDraftInput(draftRecord.input)) {
+       continue;
+     }
+-    for (const attachment of draftRecord.input.attachments) {
+-      if (attachment.kind === "image") {
+-        referencedIds.add(attachment.metadata.id);
+-      }
+-    }
++    collectAttachmentIds(draftRecord.input.attachments, referencedIds);
+   }
+ 
+   const modalRecord = state.createModalDraft;
+   if (modalRecord?.lifecycle === "active" && isCanonicalDraftInput(modalRecord.input)) {
+-    for (const attachment of modalRecord.input.attachments) {
+-      if (attachment.kind === "image") {
+-        referencedIds.add(attachment.metadata.id);
+-      }
+-    }
++    collectAttachmentIds(modalRecord.input.attachments, referencedIds);
+   }
+ 
+   return referencedIds;
+--- a/packages/app/src/stores/draft-store/index.ts
++++ b/packages/app/src/stores/draft-store/index.ts
+@@ -13,6 +13,7 @@
+ import { useCreateFlowStore } from "@/stores/create-flow-store";
+ import { useSessionStore, type SessionState } from "@/stores/session-store";
+ import { useWorkspaceAttachmentsStore } from "@/attachments/workspace-attachments-store";
++import { useWorkspaceDraftSubmissionStore } from "@/stores/workspace-draft-submission-store";
+ import {
+   applyClearDraftRecord,
+   editDraftRecordText,
+@@ -199,12 +200,33 @@
+ 
+   const pendingByDraftId = useCreateFlowStore.getState().pendingByDraftId;
+   for (const pendingCreate of Object.values(pendingByDraftId)) {
+-    if (pendingCreate.lifecycle !== "active" || !pendingCreate.images) {
++    if (pendingCreate.lifecycle === "abandoned") {
+       continue;
+     }
+-    for (const image of pendingCreate.images) {
++    for (const image of pendingCreate.images ?? []) {
+       referencedIds.add(image.id);
+     }
++    for (const attachment of pendingCreate.attachments ?? []) {
++      if (attachment.type === "uploaded_file") {
++        referencedIds.add(attachment.id);
++      }
++    }
++  }
++
++  const pendingDraftSubmissions = useWorkspaceDraftSubmissionStore.getState().pendingByDraftId;
++  for (const submission of Object.values(pendingDraftSubmissions)) {
++    for (const attachment of submission.attachments) {
++      if (attachment.kind === "image") {
++        referencedIds.add(attachment.metadata.id);
++      } else if (attachment.kind === "file") {
++        referencedIds.add(attachment.attachment.id);
++      } else if (
++        attachment.kind === "agent_attachment" &&
++        attachment.attachment.type === "uploaded_file"
++      ) {
++        referencedIds.add(attachment.attachment.id);
++      }
++    }
+   }
+ 
+   const sessions = useSessionStore.getState().sessions;
+@@ -242,6 +264,11 @@
+       for (const image of item.images ?? []) {
+         referencedIds.add(image.id);
+       }
++      for (const attachment of item.attachments ?? []) {
++        if (attachment.type === "uploaded_file") {
++          referencedIds.add(attachment.id);
++        }
++      }
+     }
+   }
+ }
