@@ -66,6 +66,7 @@ func logoSection(t *styles.Styles, contentWidth int) string {
 		CharmColor:   t.Logo.CharmColor,
 		VersionColor: t.Logo.VersionColor,
 		Hyper:        false,
+		Width:        contentWidth,
 	}
 	crushLogo := logo.Render(t.Logo.GradCanvas, version.Version, true, opts)
 	if contentWidth > 0 {

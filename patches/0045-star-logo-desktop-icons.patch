@@ -1,0 +1,165 @@
+diff --git a/assets/brand/build-app-icons.mjs b/assets/brand/build-app-icons.mjs
+index 29e4618..d1552ba 100644
+--- a/assets/brand/build-app-icons.mjs
++++ b/assets/brand/build-app-icons.mjs
+@@ -27,6 +27,10 @@ import sharp from "sharp";
+ const brandDir = path.dirname(fileURLToPath(import.meta.url));
+ const repoRoot = path.resolve(brandDir, "../..");
+ const brandMarkPath = path.join(brandDir, "marks/star-white.svg");
++// Star Desktop uses the owner's gold sunburst ring on dark charcoal. The mark file already pads
++// the artwork inside its 700-unit box so small sizes keep the ring away from the tile edge.
++const desktopMarkPath = path.join(brandDir, "marks/star-sunburst.svg");
++const DESKTOP_SURFACE = "#181B1A";
+ 
+ const CANVAS = 1024;
+ const MACOS_TILE_ON_CANVAS = 824 / CANVAS;
+@@ -130,6 +134,14 @@ function gridLines(isIncluded) {
+ 
+ const isMajorLine = (index) => index % GRID_MAJOR_EVERY === 0;
+ 
++const DESKTOP_PRODUCTION = {
++  flat: {
++    defs: `<linearGradient id="surface"><stop stop-color="${DESKTOP_SURFACE}" /></linearGradient>`,
++    surface: FILL_TILE,
++  },
++  lit: PRODUCTION.lit,
++};
++
+ const BLUEPRINT_SHEET = {
+   defs: `
+     <linearGradient id="surface" x1="0" y1="0" x2="0" y2="1">
+@@ -230,6 +242,18 @@ function litDefs({ tileEdge, markEdge, markShadow }) {
+   return `${markBody}${tileGlass}${markGlass}`;
+ }
+ 
++function desktopMark() {
++  const svg = readFileSync(desktopMarkPath, "utf8");
++  const outline = svg.match(/\bd="([^"]+)"/);
++  const fill = svg.match(/<path[^>]*\bfill="([^"]+)"/);
++  const transform = svg.match(/\btransform="([^"]+)"/);
++  if (!outline || !fill) {
++    throw new Error(`No filled mark path in ${desktopMarkPath}`);
++  }
++  const group = transform ? `<g transform="${transform[1]}">` : "<g>";
++  return `${group}<path d="${outline[1]}" fill="${fill[1]}" /></g>`;
++}
++
+ function brandMark(stroke) {
+   const svg = readFileSync(brandMarkPath, "utf8");
+   const outline = svg.match(/\bd="([^"]+)"/);
+@@ -261,13 +285,16 @@ function canvasSvg(boxOnCanvas, content) {
+ 
+ // The tile with the mark on it. A masked tile has the continuous corners cut into the artwork. A
+ // square tile is for platforms that apply their own mask.
+-function tileIconSvg({ artwork, finish, tileOnCanvas, corners, markScale }) {
++function tileIconSvg({ artwork, finish, tileOnCanvas, corners, markScale, markContent }) {
+   const look = artwork[finish];
+   const isLit = finish === "lit";
+   const filtered = (id, content) => (isLit ? `<g filter="url(#${id})">${content}</g>` : content);
+   const tile =
+     corners === "continuous" ? `<g clip-path="url(#tile)">${look.surface}</g>` : look.surface;
+-  const mark = scaledAboutCentre(markScale, brandMark(isLit ? "url(#markBody)" : "#FFFFFF"));
++  const mark = scaledAboutCentre(
++    markScale,
++    markContent ?? brandMark(isLit ? "url(#markBody)" : "#FFFFFF"),
++  );
+   return canvasSvg(
+     tileOnCanvas,
+     [
+@@ -278,9 +305,9 @@ function tileIconSvg({ artwork, finish, tileOnCanvas, corners, markScale }) {
+   );
+ }
+ 
+-// The white mark alone on a transparent canvas, its ink covering `inkOnCanvas` of the width.
+-function markOnlySvg(inkOnCanvas) {
+-  return canvasSvg((inkOnCanvas * TILE) / MARK_INK, brandMark("#FFFFFF"));
++// The mark alone on a transparent canvas, its ink covering `inkOnCanvas` of the width.
++function markOnlySvg(inkOnCanvas, content = brandMark("#FFFFFF")) {
++  return canvasSvg((inkOnCanvas * TILE) / MARK_INK, content);
+ }
+ 
+ function rasterizer(svg) {
+@@ -374,10 +401,10 @@ async function encodeIcns(icon) {
+ // An Icon Composer document compiled by Xcode's actool (26 and later). The canvas is the whole
+ // tile: the OS adds the mask, margin, Liquid Glass lighting, and dark/tinted/clear variants. The
+ // mark stays opaque so it reads as solid white on the black tile.
+-function iconComposerFiles({ inkOnTile, squares }) {
++function iconComposerFiles({ inkOnTile, squares, mark, fill = "srgb:0.00000,0.00000,0.00000,1.00000" }) {
+   const layer = "star.svg";
+   const document = {
+-    fill: { solid: "srgb:0.00000,0.00000,0.00000,1.00000" },
++    fill: { solid: fill },
+     groups: [
+       {
+         layers: [{ "image-name": layer, name: "star" }],
+@@ -389,7 +416,7 @@ function iconComposerFiles({ inkOnTile, squares }) {
+   };
+   return [
+     ["icon.json", `${JSON.stringify(document, null, 2)}\n`],
+-    [`Assets/${layer}`, `${markOnlySvg(inkOnTile)}\n`],
++    [`Assets/${layer}`, `${markOnlySvg(inkOnTile, mark)}\n`],
+   ];
+ }
+ 
+@@ -407,12 +434,13 @@ function desktopIcon(artwork, finish, tileOnCanvas) {
+       tileOnCanvas,
+       corners: "continuous",
+       markScale: DESKTOP_MARK_SCALE,
++      markContent: desktopMark(),
+     }),
+   );
+ }
+ 
+ async function buildDesktopIcons() {
+-  const production = desktopIcon(PRODUCTION, "flat", WINDOWS_LINUX_TILE_ON_CANVAS);
++  const production = desktopIcon(DESKTOP_PRODUCTION, "flat", WINDOWS_LINUX_TILE_ON_CANVAS);
+   const assets = "packages/desktop/assets";
+ 
+   const pngFiles = [
+@@ -433,11 +461,13 @@ async function buildDesktopIcons() {
+   write(`${assets}/icon.ico`, encodeIco(icoEntries));
+   write(
+     `${assets}/icon.icns`,
+-    await encodeIcns(desktopIcon(PRODUCTION, "flat", MACOS_TILE_ON_CANVAS)),
++    await encodeIcns(desktopIcon(DESKTOP_PRODUCTION, "flat", MACOS_TILE_ON_CANVAS)),
+   );
+   for (const [file, content] of iconComposerFiles({
+     inkOnTile: DESKTOP_MARK_INK_ON_TILE,
+     squares: ["macOS"],
++    mark: desktopMark(),
++    fill: "srgb:0.09412,0.10588,0.10196,1.00000",
+   })) {
+     write(`${assets}/icon.icon/${file}`, content);
+   }
+@@ -491,7 +521,7 @@ async function buildMobileIcons() {
+ 
+ async function buildLitIcons() {
+   for (const [file, artwork] of [
+-    ["paseo-lit.png", PRODUCTION],
++    ["paseo-lit.png", DESKTOP_PRODUCTION],
+     ["paseo-dev-lit.png", BLUEPRINT],
+   ]) {
+     const icon = desktopIcon(artwork, "lit", MACOS_TILE_ON_CANVAS);
+diff --git a/assets/brand/marks/star-sunburst.svg b/assets/brand/marks/star-sunburst.svg
+new file mode 100644
+index 0000000..a66b44d
+--- /dev/null
++++ b/assets/brand/marks/star-sunburst.svg
+@@ -0,0 +1,5 @@
++<svg width="700" height="700" viewBox="0 0 700 700" fill="none" xmlns="http://www.w3.org/2000/svg">
++  <g transform="translate(-41.949 -194.137) scale(3.9262)">
++    <path d="m 78.2651 202.8135 c -4.0265 -2.1373 -4.8295 -4.3546 -5.4842 -15.144 c -0.3364 -5.5443 -0.7728 -10.2417 -0.9698 -10.4386 c -0.197 -0.1968 -3.8921 0.6992 -8.2115 1.9914 c -9.4365 2.8231 -14.172 3.0224 -17.0996 0.7196 c -4.8536 -3.8178 -4.151 -8.1147 3.0519 -18.6645 c 2.7126 -3.973 4.932 -7.5428 4.932 -7.9327 c 0 -0.3899 -2.3229 -1.4718 -5.1621 -2.4043 c -13.2984 -4.3675 -17.3901 -7.3899 -17.2386 -12.7336 c 0.135 -4.7609 3.5593 -7.2526 16.0507 -11.6793 l 7.0332 -2.4924 l -4.4337 -6.6016 c -5.9746 -8.8959 -6.956 -10.9596 -6.956 -14.6283 c 0 -2.2818 0.4957 -3.6275 1.8264 -4.9582 c 3.0991 -3.0991 6.1709 -3.1335 16.6539 -0.1864 c 8.3996 2.3613 9.4902 2.5159 9.953 1.4112 c 0.2859 -0.6823 0.5516 -4.8541 0.5904 -9.2705 c 0.1046 -11.9044 2.3699 -16.0599 8.7548 -16.0599 c 3.4077 0 6.3579 2.5114 13.1141 11.1636 c 2.7597 3.5342 5.1265 6.4257 5.2597 6.4257 c 0.1333 0 2.8459 -3.3554 6.0284 -7.4564 c 3.1825 -4.101 6.8075 -8.0586 8.0555 -8.7947 c 2.8774 -1.697 6.911 -1.6894 9.0176 0.0173 c 3.0341 2.4577 3.6383 4.7853 3.9656 15.2781 c 0.1737 5.5732 0.3682 10.133 0.4319 10.133 c 0.0639 0 4.2092 -1.2045 9.2122 -2.6766 c 5.003 -1.4721 9.8496 -2.6766 10.7704 -2.6766 c 3.1827 0 6.5364 1.6935 7.6612 3.8687 c 2.3065 4.4603 1.5145 6.8394 -5.9212 17.7863 c -2.5188 3.7083 -4.4533 6.8687 -4.2988 7.0232 c 0.1543 0.1544 3.5916 1.4793 7.638 2.944 c 4.0465 1.4648 8.398 3.2014 9.6702 3.8593 c 5.2643 2.7223 7.034 8.2563 3.91 12.2278 c -1.986 2.5248 -4.0359 3.5922 -13.4256 6.9912 c -4.0982 1.4835 -7.5972 2.8432 -7.7756 3.0215 c -0.1783 0.1783 1.5625 3.017 3.8686 6.308 c 7.5018 10.7058 9.0205 15.4459 6.103 19.0476 c -3.3105 4.0869 -6.0409 4.1993 -18.0365 0.7423 c -6.1596 -1.7752 -9.1034 -2.3199 -9.2988 -1.7207 c -0.1572 0.4822 -0.4037 5.0064 -0.5477 10.0538 c -0.3037 10.6485 -1.3864 13.6013 -5.6386 15.378 c -2.4083 1.0063 -2.9629 0.9736 -5.9572 -0.3509 c -2.558 -1.1315 -4.6453 -3.2052 -9.2676 -9.2069 c -3.2813 -4.2606 -6.17 -7.548 -6.4193 -7.3053 c -0.2494 0.2425 -2.8623 3.5747 -5.8066 7.4045 c -2.9443 3.8299 -6.2136 7.5883 -7.2652 8.352 c -2.6027 1.8903 -6.1219 2.4114 -8.3386 1.2348 z m 6.7349 -17.8135 c 1.2468 0.1732 3.7805 -0.202 5.6545 -1.5629 c 0.7572 -0.5499 3.1111 -3.2559 5.231 -6.0134 c 2.12 -2.7574 4.0012 -5.1566 4.1808 -5.3312 c 0.1795 -0.1748 2.2594 2.1921 4.6219 5.2598 c 3.3281 4.3212 4.8309 5.8143 6.6727 6.6289 c 2.1559 0.9536 2.5553 0.9771 4.2892 0.2526 c 3.0616 -1.2793 3.8411 -3.4052 4.0598 -11.0722 c 0.1037 -3.6341 0.2812 -6.8915 0.3944 -7.2387 c 0.1407 -0.4314 2.2602 -0.0392 6.6951 1.2389 c 8.6368 2.489 10.6027 2.4081 12.9863 -0.5344 c 2.1006 -2.5933 1.0071 -6.0062 -4.3942 -13.7143 c -1.6604 -2.3695 -2.9137 -4.4134 -2.7854 -4.5418 c 0.1284 -0.1283 2.6477 -1.1074 5.5985 -2.1755 c 6.7606 -2.4473 8.2365 -3.2159 9.6664 -5.0337 c 2.2493 -2.8595 0.9751 -6.844 -2.8152 -8.804 c -0.916 -0.4737 -4.0491 -1.724 -6.9626 -2.7787 c -2.9134 -1.0546 -5.3883 -2.0085 -5.4994 -2.1197 c -0.1112 -0.1112 1.2816 -2.3868 3.0951 -5.0567 c 5.3537 -7.8817 5.924 -9.5947 4.2633 -12.8061 c -0.8099 -1.5662 -3.2245 -2.7855 -5.5161 -2.7855 c -0.6629 0 -4.1525 0.8672 -7.7547 1.9272 s -6.5868 1.9272 -6.6328 1.9272 c -0.0458 0 -0.1858 -3.283 -0.311 -7.2958 c -0.2357 -7.5549 -0.6707 -9.2307 -2.8552 -11.0002 c -1.5168 -1.2288 -4.421 -1.2343 -6.4927 -0.0124 c -0.8986 0.53 -3.5086 3.3795 -5.8 6.3322 c -2.2914 2.9527 -4.2445 5.3686 -4.3404 5.3686 c -0.0959 0 -1.8 -2.0819 -3.787 -4.6265 c -4.8645 -6.2296 -6.9886 -8.0378 -9.4422 -8.0378 c -4.5971 0 -6.2281 2.992 -6.3034 11.5631 c -0.0279 3.1798 -0.2192 6.1835 -0.4251 6.6748 c -0.3332 0.7953 -1.1184 0.684 -7.1662 -1.0161 c -7.5478 -2.1219 -9.7594 -2.0972 -11.9908 0.1342 c -0.958 0.9581 -1.315 1.9271 -1.315 3.5699 c 0 2.6414 0.7066 4.1273 5.0083 10.5323 l 3.1923 4.7532 l -5.0639 1.7945 c -8.9939 3.1872 -11.4593 4.9812 -11.5565 8.4091 c -0.1091 3.8475 2.837 6.0236 12.4118 9.1682 c 2.0443 0.6714 3.7167 1.4503 3.7167 1.7311 c 0 0.2808 -1.5979 2.851 -3.551 5.7116 c -5.1861 7.5958 -5.692 10.6897 -2.1974 13.4384 c 2.1079 1.658 5.5175 1.5145 12.3117 -0.5181 c 3.1099 -0.9303 5.7704 -1.5754 5.9123 -1.4338 c 0.1418 0.1417 0.456 3.5239 0.6982 7.5158 c 0.4714 7.7684 1.0496 9.3649 3.3978 10.678 z" fill="#F5A623" />
++  </g>
++</svg>
+diff --git a/packages/desktop/assets/icon.icon/icon.json b/packages/desktop/assets/icon.icon/icon.json
+index 8fa0a6c..1d96dfc 100644
+--- a/packages/desktop/assets/icon.icon/icon.json
++++ b/packages/desktop/assets/icon.icon/icon.json
+@@ -1,6 +1,6 @@
+ {
+   "fill": {
+-    "solid": "srgb:0.00000,0.00000,0.00000,1.00000"
++    "solid": "srgb:0.09412,0.10588,0.10196,1.00000"
+   },
+   "groups": [
+     {

@@ -6140,7 +6140,8 @@ func (m *UI) generateLayout(w, h int) uiLayout {
 	}
 	// The sidebar width
 	sidebarWidth := 32
-	// The header height
+	// The header height. Four rows hold the sunburst mark beside the STAR
+	// wordmark and its version row.
 	const landingHeaderHeight = 4
 
 	var helpKeyMap help.KeyMap = m

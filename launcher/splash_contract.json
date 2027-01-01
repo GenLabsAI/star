@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "launcher splash uses the same 23-cell block STAR wordmark as the TUI; sweep midpoint aligns to the odd-width centre cell",
+  "note": "re-pin launcher main.rs after commit 6aa5b8f05 skipped desktop setup on one-shot commands; no splash or handoff code changed",
   "files": {
     "internal/cmd/splash.go": "5df7d69e6d8f4179ec3273a09989ef3b551424752b82f37ce38d7a83ef2ee149",
     "internal/cmd/splash_alt_test.go": "eab56af18915e24dd1551758b9a2d77127ea5ba9320e766067f6ddd996b868a6",
@@ -15,7 +15,7 @@
     "internal/splashguard/splashguard_test.go": "0904ca991c3e3c281873e09b7ef7dac965d7c60a39529a379ed160c331b36466",
     "internal/ui/model/resize_repaint_test.go": "5392955144f56f842ac5313921a6bbe8615821289f10a44ea33d0b6b54350e0e",
     "launcher/src/handshake.rs": "c4e3460171fc1ca3eba4a15536583c4b82ded415fd7745756b8595fc47b20b17",
-    "launcher/src/main.rs": "f9a682223a9bb88b0601d9b45d8b779001a1100cbdf46b08492cf62deb823ec8",
+    "launcher/src/main.rs": "e6411c9e3f45319c619943045b422ce676f5a44190931c607fdcd1e6d87c8c98",
     "launcher/src/splash.rs": "246ee644ddda4909280147a35f76a58da8182979f3db729c8a0908478ccde086",
     "launcher/src/term.rs": "2974bb7479bfb643e8c4661859be36f18b7e6470ec977d62eec13371c1213fe9",
     "tools/splashguard/main.go": "da6d706930933ac0f45087f992dcd9e80b8796d2c81232b189587cc631107e3e"
