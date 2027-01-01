@@ -34,18 +34,20 @@ type Opts struct {
 	Unstable bool
 }
 
-// Render renders the Crush logo. Set the argument to true to render the narrow
+// Render renders the Star logo. Set the argument to true to render the narrow
 // version, intended for use in a sidebar.
 //
 // The compact argument determines whether it renders compact for the sidebar
-// or wider for the main pane.
+// or wider for the main pane. The sunburst mark sits beside the STAR wordmark
+// in both forms; on terminals too narrow for both, the wordmark stays whole
+// and the mark is dropped.
 func Render(base lipgloss.Style, version string, compact bool, o Opts) string {
 	fg := func(c color.Color, s string) string {
 		return lipgloss.NewStyle().Foreground(c).Render(s)
 	}
 
 	// Title.
-	var star string
+	var title string
 	if o.Hyper {
 		const spacing = 1
 		hyperLetterforms := []letterform{
@@ -63,24 +65,23 @@ func Render(base lipgloss.Style, version string, compact bool, o Opts) string {
 		}
 		hyperWord := renderWord(spacing, stretchIndex, hyperLetterforms...)
 		if compact {
-			star = hyperWord + "\n" + renderStarWordmark()
+			title = hyperWord + "\n" + renderStarWordmark()
 		} else {
-			star = lipgloss.JoinHorizontal(lipgloss.Top, hyperWord, "  ", renderStarWordmark())
+			title = lipgloss.JoinHorizontal(lipgloss.Top, hyperWord, "  ", renderStarWordmark())
 		}
 	} else {
-		star = renderStarWordmark()
+		title = renderStarWordmark()
 	}
-	crush := star
-	crushWidth := lipgloss.Width(crush)
+	titleWidth := lipgloss.Width(title)
 	b := new(strings.Builder)
-	for r := range strings.SplitSeq(crush, "\n") {
+	for r := range strings.SplitSeq(title, "\n") {
 		fmt.Fprintln(b, styles.ApplyForegroundGrad(base, r, o.TitleColorA, o.TitleColorB))
 	}
-	crush = b.String()
+	title = b.String()
 
 	// Diagonals and version.
 	metaRowGap := 1
-	maxVersionWidth := crushWidth - metaRowGap
+	maxVersionWidth := titleWidth - metaRowGap
 	version = ansi.Truncate(version, maxVersionWidth, "…")
 	if o.Hyper && compact {
 		version += " "
@@ -88,40 +89,29 @@ func Render(base lipgloss.Style, version string, compact bool, o Opts) string {
 
 	metaRow := fg(o.VersionColor, version)
 	if !compact {
-		leftDiagonalsWidth := max(0, crushWidth-lipgloss.Width(version)-metaRowGap)
+		leftDiagonalsWidth := max(0, titleWidth-lipgloss.Width(version)-metaRowGap)
 		metaRow = fg(o.FieldColor, strings.Repeat(diag, leftDiagonalsWidth)) + fg(o.FieldColor, strings.Repeat(diag, metaRowGap)) + metaRow
 	}
 
-	// Join the meta row and big Crush title.
-	crush = strings.TrimSpace(metaRow + "\n" + crush)
+	// Join the meta row and the big title. The sunburst mark sits to the left
+	// of the wordmark, inside the same rows the header already reserves.
+	wordmark := strings.TrimSpace(metaRow + "\n" + title)
+	mark := Sunburst()
+	art := lipgloss.JoinHorizontal(lipgloss.Top, mark, "  ", wordmark)
+	artWidth := lipgloss.Width(art)
 
-	// Narrow version. If this is Hypercrush, this is also a stacked version.
+	// Narrow version. If this is Hyperstar, this is also a stacked version.
 	if compact {
-		if o.Width > 0 {
-			lines := strings.Split(crush, "\n")
-			var outLines []string
-			fieldLines := 2 // number of leading field lines before the logo text
-			for i := 0; i < fieldLines; i++ {
-				outLines = append(outLines, fg(o.FieldColor, strings.Repeat(diag, o.Width)))
-			}
-			for i, line := range lines {
-				lineWidth := lipgloss.Width(line)
-				remainingWidth := max(0, o.Width-lineWidth-1)
-				if remainingWidth > 0 {
-					lines[i] = line + " " + fg(o.FieldColor, strings.Repeat(diag, remainingWidth))
-				} else {
-					lines[i] = line
-				}
-				outLines = append(outLines, lines[i])
-			}
-			outLines = append(outLines, fg(o.FieldColor, strings.Repeat(diag, o.Width)), "")
-			return strings.Join(outLines, "\n")
+		// Keep the rows whole: when the mark and the wordmark do not both
+		// fit, fall back to the wordmark alone so a caller can shrink again
+		// instead of showing half a letter or half a mark.
+		if o.Width > 0 && artWidth > o.Width {
+			return wordmark
 		}
-		field := fg(o.FieldColor, strings.Repeat(diag, crushWidth))
-		return strings.Join([]string{field, field, crush, field, ""}, "\n")
+		return art
 	}
 
-	fieldHeight := lipgloss.Height(crush)
+	fieldHeight := lipgloss.Height(art)
 
 	// Left field.
 	const leftWidth = 6
@@ -132,20 +122,20 @@ func Render(base lipgloss.Style, version string, compact bool, o Opts) string {
 	}
 
 	// Right field.
-	rightWidth := max(15, o.Width-crushWidth-leftWidth-2) // 2 for the gap.
+	rightWidth := max(15, o.Width-artWidth-leftWidth-2) // 2 for the gap.
 	const stepDownAt = 0
 	rightField := new(strings.Builder)
 	for i := range fieldHeight {
 		width := rightWidth
 		if i >= stepDownAt {
-			width = rightWidth - (i - stepDownAt)
+			width = max(0, rightWidth-(i-stepDownAt))
 		}
 		fmt.Fprint(rightField, fg(o.FieldColor, strings.Repeat(diag, width)), "\n")
 	}
 
 	// Return the wide version.
 	const hGap = " "
-	logo := lipgloss.JoinHorizontal(lipgloss.Top, leftField.String(), hGap, crush, hGap, rightField.String())
+	logo := lipgloss.JoinHorizontal(lipgloss.Top, leftField.String(), hGap, art, hGap, rightField.String())
 	if o.Width > 0 {
 		// Truncate the logo to the specified width.
 		lines := strings.Split(logo, "\n")

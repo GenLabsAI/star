@@ -1,0 +1,19 @@
+     ▄▄ ▄▄      devel
+  ▄█▀▀ ▀ ▀▀█▄  ▄▀▀▀▀ ▀▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄
+  ▀██▄ ▄ ▄▄█▀  ▀▀▀▀█   █   █▀▀▀█ █▀▀▀▄
+     ▀▀ ▀▀     ▀▀▀▀▀   ▀   ▀   ▀ ▀   ▀
+
+  /tmp/crush-test
+
+  ◇
+
+  LSPs        MCPs        Skills
+
+  None        None        …and 3 more
+
+
+ ┃ Refactor the auth module            
+ ┃                                     
+ ┃                                     
+
+ tab change focus • ctrl+p commands …

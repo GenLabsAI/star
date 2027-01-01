@@ -1,0 +1,875 @@
+--- a/packages/app/src/command-center/root-registration.tsx
++++ b/packages/app/src/command-center/root-registration.tsx
+@@ -21,6 +21,7 @@
+ import { useToast } from "@/contexts/toast-context";
+ import { getDesktopHost } from "@/desktop/host";
+ import { useOpenAddProject } from "@/hooks/use-open-add-project";
++import { isStarWebMode } from "@/hosts/genlabs/environment";
+ import { useImportSession } from "@/hooks/use-import-session";
+ import { useHardwareKeyboardPresent } from "@/keyboard";
+ import { displayKeysFor, getDisplayPlatform, useKeybindings } from "@/keyboard";
+@@ -408,6 +409,9 @@
+       }),
+     );
+ 
++    if (isStarWebMode()) {
++      return availableActions.filter((action) => action.id !== "import-session");
++    }
+     return availableActions;
+   }, [
+     activeWorkspaceSelection,
+@@ -431,5 +435,5 @@
+   ]);
+ 
+   useCommandCenterActions({ sourceId: "root", enabled: true, actions });
+-  return importSessionSheet;
++  return isStarWebMode() ? null : importSessionSheet;
+ }
+--- a/packages/app/src/components/left-sidebar.tsx
++++ b/packages/app/src/components/left-sidebar.tsx
+@@ -215,6 +215,7 @@
+   }, [isRevalidating, isManualRefresh]);
+ 
+   const openProjectPicker = useOpenAddProject();
++  const starWeb = isStarWebMode();
+   const { open: openImportSession, sheet: importSessionSheet } = useImportSession();
+ 
+   // Workspace destinations close the overlay; Settings retains it for the return journey.
+@@ -281,7 +282,7 @@
+ 
+   const handlers = {
+     handleOpenProject,
+-    handleImportSession: openImportSession,
++    handleImportSession: starWeb ? () => {} : openImportSession,
+     handleSettings,
+     handleAddHost,
+     handleManageHosts,
+@@ -314,7 +315,7 @@
+           />
+         )}
+       </RetainedPanelActivity>
+-      {importSessionSheet}
++      {starWeb ? null : importSessionSheet}
+     </>
+   );
+ });
+--- a/packages/app/src/composer/actions.ts
++++ b/packages/app/src/composer/actions.ts
+@@ -1,5 +1,9 @@
+ import type { SelectedFile } from "@/attachments/selected-file";
+-import { prepareImageAttachmentsForSend, withRetainedAttachments } from "@/attachments/service";
++import {
++  persistAttachmentFromBytes,
++  prepareImageAttachmentsForSend,
++  withRetainedAttachments,
++} from "@/attachments/service";
+ import { FILE_UPLOAD_MAX_BYTES } from "@/attachments/upload-limit";
+ import type { AgentProvider, ProviderOptions } from "@getpaseo/protocol/agent-types";
+ import { optimisticEnqueueAgentMessage } from "@/agent-queue";
+@@ -171,6 +175,44 @@
+   }
+ 
+   return result;
++}
++
++/**
++ * Star Web file attachments live in browser IndexedDB, like images. There is no
++ * daemon file-upload RPC, so keep the bytes locally and hand the transport an
++ * uploaded_file reference it can read back when the message is sent.
++ */
++export async function persistFileAttachments(input: {
++  files: SelectedFile[];
++}): Promise<Extract<ComposerAttachment, { kind: "file" }>[]> {
++  const result: Extract<ComposerAttachment, { kind: "file" }>[] = [];
++
++  for (const file of input.files) {
++    const bytes = await file.readBytes();
++    if (bytes.byteLength > FILE_UPLOAD_MAX_BYTES) {
++      throw new Error(
++        i18n.t("composer.errors.fileTooLarge", { size: "50MB", fileName: file.fileName }),
++      );
++    }
++    const metadata = await persistAttachmentFromBytes({
++      bytes,
++      mimeType: file.mimeType,
++      fileName: file.fileName,
++    });
++    result.push({
++      kind: "file",
++      attachment: {
++        type: "uploaded_file",
++        id: metadata.id,
++        fileName: file.fileName,
++        mimeType: metadata.mimeType ?? file.mimeType,
++        size: bytes.byteLength,
++        path: `star-attachment://${metadata.id}`,
++      },
++    });
++  }
++
++  return result;
+ }
+ 
+ export function removeComposerAttachmentAtIndex<T extends ComposerAttachment>(input: {
+--- a/packages/app/src/composer/index.tsx
++++ b/packages/app/src/composer/index.tsx
+@@ -106,6 +106,7 @@
+   dispatchComposerAgentMessage,
+   enqueueComposerAgentMessage,
+   openComposerAttachment,
++  persistFileAttachments,
+   pickAndPersistImages,
+   removeComposerAttachmentAtIndex,
+   toggleForgeAttachmentFromPicker,
+@@ -139,6 +140,7 @@
+   persistAttachmentFromDataUrl,
+   persistAttachmentFromFileUri,
+ } from "@/attachments/service";
++import { isStarWebMode } from "@/hosts/genlabs/environment";
+ import { resolveAgentControlsMode } from "@/composer/agent-controls/mode";
+ import { resolveComposerInputMode, type ComposerInputMode } from "@/composer/input-mode";
+ import { useIsInputLive } from "./input/use-input-live";
+@@ -1949,6 +1951,17 @@
+   const uploadSelectedFiles = useCallback(
+     async (files: SelectedFile[]) => {
+       if (files.length === 0) return;
++      if (isStarWebMode()) {
++        try {
++          addFiles(await persistFileAttachments({ files }));
++        } catch (error) {
++          console.error("[Composer] Failed to attach file:", error);
++          toastErrorRef.current(
++            error instanceof Error ? error.message : t("composer.errors.uploadFailed"),
++          );
++        }
++        return;
++      }
+       if (!client) {
+         toastErrorRef.current(t("composer.errors.daemonClientDisconnected"));
+         return;
+@@ -2523,9 +2536,12 @@
+       t,
+     ],
+   );
++  const githubAuthState = githubSearchResultsQuery.data?.authState;
+   const githubEmptyText = githubSearchResultsQuery.isFetching
+     ? t("composer.github.searching")
+-    : t("composer.github.noResults");
++    : githubAuthState === "unauthenticated" || githubAuthState === "cli_missing"
++      ? "GitHub is not connected. Connect a GitHub account in Deca Chat settings (Settings > Agent Settings) to search issues and pull requests."
++      : t("composer.github.noResults");
+ 
+   const stagedSwitchBannerNode = useMemo(() => {
+     if (!stagedSwitch || !stagedProviderLabel || isStagedSwitchInFlight) return null;
+--- a/packages/app/src/composer/input-mode.ts
++++ b/packages/app/src/composer/input-mode.ts
+@@ -1,3 +1,5 @@
++import { isStarWebMode } from "@/hosts/genlabs/environment";
++
+ /**
+  * What a composer is being used for. `Composer` and `MessageInput` are one
+  * component with several jobs, not several components: a terminal prompt still wants
+@@ -64,5 +66,11 @@
+ };
+ 
+ export function resolveComposerInputMode(mode: ComposerInputMode): ComposerInputModePresentation {
+-  return PRESENTATION_BY_MODE[mode];
++  const presentation = PRESENTATION_BY_MODE[mode];
++  // Star Web has no daemon speech endpoint. Do not show a dictation control
++  // that cannot turn speech into text.
++  if (isStarWebMode() && presentation.showVoice) {
++    return { ...presentation, showVoice: false };
++  }
++  return presentation;
+ }
+--- a/packages/app/src/hooks/use-is-dictation-ready.ts
++++ b/packages/app/src/hooks/use-is-dictation-ready.ts
+@@ -1,5 +1,6 @@
+ import { useCallback } from "react";
+ 
++import { isStarWebMode } from "@/hosts/genlabs/environment";
+ import type { HostRuntimeAgentDirectoryStatus } from "@/runtime/host-runtime";
+ import { useSessionStore } from "@/stores/session-store";
+ import { getVoiceReadinessState } from "@/utils/server-info-capabilities";
+@@ -36,7 +37,7 @@
+     ),
+   );
+ 
+-  if (!isConnected) {
++  if (!isConnected || isStarWebMode()) {
+     return false;
+   }
+ 
+--- a/packages/app/src/hosts/genlabs/api.ts
++++ b/packages/app/src/hosts/genlabs/api.ts
+@@ -158,6 +158,14 @@
+   isDefault?: boolean;
+ }
+ 
++export interface GenLabsGithubConnection {
++  connected: boolean;
++  token?: string;
++  username?: string;
++  name?: string;
++  avatarUrl?: string;
++}
++
+ export class GenLabsApiError extends Error {
+   status: number;
+   code: string | undefined;
+@@ -290,6 +298,45 @@
+   return (parsed ?? {}) as T;
+ }
+ 
++/**
++ * Read the GitHub link saved in the Deca account settings. The endpoint lives
++ * under /deca-agents/v1, next to the Deca Cloud API base.
++ */
++export async function fetchGenLabsGithubConnection(
++  config: GenLabsClientConfig,
++): Promise<GenLabsGithubConnection> {
++  const fetchImpl = config.fetchImpl ?? fetch;
++  const base = trimBase(config.baseUrl).replace(/\/deca\/v1$/, "");
++  try {
++    const response = await fetchImpl(`${base}/deca-agents/v1/github-token`, {
++      method: "GET",
++      headers: headersFor(config, false, "application/json"),
++      credentials: isBrowser() ? "include" : "same-origin",
++    });
++    if (!response.ok) return { connected: false };
++    const parsed = (await response.json().catch(() => null)) as Record<string, unknown> | null;
++    if (!parsed || typeof parsed !== "object") return { connected: false };
++    const connected = parsed.connected === true;
++    const tokenValue =
++      parsed.token ?? parsed.access_token ?? parsed.github_token ?? parsed.pat;
++    const token =
++      typeof tokenValue === "string" && tokenValue.trim() ? tokenValue.trim() : undefined;
++    const username = typeof parsed.username === "string" ? parsed.username : undefined;
++    const name = typeof parsed.name === "string" ? parsed.name : undefined;
++    const avatarUrl =
++      typeof parsed.avatar_url === "string" ? parsed.avatar_url : undefined;
++    return {
++      connected,
++      ...(token ? { token } : {}),
++      ...(username ? { username } : {}),
++      ...(name ? { name } : {}),
++      ...(avatarUrl ? { avatarUrl } : {}),
++    };
++  } catch {
++    return { connected: false };
++  }
++}
++
+ function recordOf(value: unknown): Record<string, unknown> | null {
+   return value && typeof value === "object" && !Array.isArray(value)
+     ? (value as Record<string, unknown>)
+--- a/packages/app/src/hosts/genlabs/daemon-transport.ts
++++ b/packages/app/src/hosts/genlabs/daemon-transport.ts
+@@ -9,6 +9,8 @@
+  */
+ 
+ import type { DaemonTransport } from "@getpaseo/client/internal/daemon-client";
++import type { ForgeSearchItem } from "@getpaseo/protocol/messages";
++import { readAttachmentBytes } from "@/attachments/service";
+ import { onGenLabsSessionExpired } from "./auth";
+ import { plainCloudAgentText, plainCloudErrorText } from "./cloud-text";
+ import { runGenLabsStarTeamsRequest } from "./star-teams";
+@@ -22,6 +24,7 @@
+   listGenLabsThreads,
+   parseIdleFields,
+   promptGenLabsThread,
++  fetchGenLabsGithubConnection,
+   streamGenLabsThread,
+   wakeGenLabsThread,
+   type FetchLike,
+@@ -76,6 +79,163 @@
+ const PROVIDER = GENLABS_AGENT_PROVIDER;
+ const DEFAULT_SERVER_ID = "genlabs-star";
+ const DEFAULT_RECONNECT_MS = 1500;
++const ATTACHMENT_PROMPT_MAX_CHARS = 200_000;
++const TEXT_MIME_TYPES = new Set([
++  "application/json",
++  "application/javascript",
++  "application/typescript",
++  "application/xml",
++  "application/x-sh",
++  "application/yaml",
++  "application/x-yaml",
++  "application/toml",
++  "application/sql",
++]);
++const TEXT_FILE_EXTENSIONS = new Set([
++  "txt",
++  "md",
++  "markdown",
++  "csv",
++  "tsv",
++  "json",
++  "jsonl",
++  "yaml",
++  "yml",
++  "toml",
++  "xml",
++  "html",
++  "css",
++  "scss",
++  "js",
++  "jsx",
++  "ts",
++  "tsx",
++  "py",
++  "rb",
++  "go",
++  "rs",
++  "java",
++  "kt",
++  "swift",
++  "c",
++  "h",
++  "cpp",
++  "hpp",
++  "cs",
++  "php",
++  "sh",
++  "bash",
++  "zsh",
++  "sql",
++  "graphql",
++  "gql",
++  "env",
++  "ini",
++  "cfg",
++  "conf",
++  "log",
++  "diff",
++  "patch",
++]);
++
++function looksLikeTextAttachment(fileName: string, mimeType: string): boolean {
++  const mime = mimeType.toLowerCase();
++  if (mime.startsWith("text/") || TEXT_MIME_TYPES.has(mime)) return true;
++  const extension = fileName.toLowerCase().split(".").pop() ?? "";
++  return TEXT_FILE_EXTENSIONS.has(extension);
++}
++
++/**
++ * GenLabs cloud threads accept one prompt string. Star Web keeps file bytes in
++ * browser IndexedDB, and forge links arrive as attachments, so fold both into
++ * the prompt text before sending it to the cloud agent.
++ */
++async function buildPromptWithAttachments(
++  text: string,
++  rawAttachments: unknown,
++): Promise<string> {
++  if (!Array.isArray(rawAttachments) || rawAttachments.length === 0) return text;
++  const blocks: string[] = [];
++  for (const raw of rawAttachments) {
++    if (!raw || typeof raw !== "object") continue;
++    const attachment = raw as JsonRecord;
++    const type = asString(attachment.type);
++    if (type === "uploaded_file") {
++      const fileName = asString(attachment.fileName) ?? "file";
++      const mimeType = asString(attachment.mimeType) ?? "application/octet-stream";
++      const id = asString(attachment.id) ?? "";
++      if (!id) continue;
++      let bytes: Uint8Array;
++      try {
++        bytes = await readAttachmentBytes({
++          id,
++          mimeType,
++          storageType: "web-indexeddb",
++          storageKey: id,
++          fileName,
++          byteSize: typeof attachment.size === "number" ? attachment.size : null,
++          createdAt: 0,
++        });
++      } catch {
++        blocks.push(`Attached file: ${fileName} (could not read its saved bytes)`);
++        continue;
++      }
++      if (looksLikeTextAttachment(fileName, mimeType)) {
++        let content = new TextDecoder("utf-8").decode(bytes);
++        if (content.length > ATTACHMENT_PROMPT_MAX_CHARS) {
++          content = `${content.slice(0, ATTACHMENT_PROMPT_MAX_CHARS)}\n[truncated]`;
++        }
++        blocks.push(
++          `Attached file: ${fileName}\nMIME: ${mimeType}\nSize: ${bytes.byteLength} bytes\nContent:\n${content}`,
++        );
++      } else {
++        blocks.push(
++          `Attached binary file: ${fileName}\nMIME: ${mimeType}\nSize: ${bytes.byteLength} bytes`,
++        );
++      }
++      continue;
++    }
++    if (
++      type === "forge_issue" ||
++      type === "forge_change_request" ||
++      type === "github_issue" ||
++      type === "github_pr"
++    ) {
++      const number = typeof attachment.number === "number" ? `#${attachment.number}` : "";
++      const title = asString(attachment.title) ?? "";
++      const url = asString(attachment.url) ?? "";
++      const body = asString(attachment.body) ?? "";
++      blocks.push(
++        [`Linked GitHub item: ${number} ${title}`.trim(), url ? `URL: ${url}` : "", body ? `Body:\n${body}` : ""]
++          .filter(Boolean)
++          .join("\n"),
++      );
++      continue;
++    }
++    if (type === "text") {
++      const title = asString(attachment.title) ?? asString(attachment.fileName) ?? "text";
++      const body = asString(attachment.text) ?? "";
++      blocks.push(`Attached text: ${title}\n${body}`);
++    }
++  }
++  if (blocks.length === 0) return text;
++  return `${text}\n\n---\n${blocks.join("\n\n---\n")}`;
++}
++
++function repoSlugFromCwd(cwd: string): string | null {
++  const parts = cwd
++    .replace(/\\/g, "/")
++    .split("/")
++    .map((part) => part.trim())
++    .filter(Boolean);
++  if (parts.length === 0) return null;
++  let tail = parts;
++  if (tail[0]?.toLowerCase().includes("github.com")) tail = tail.slice(1);
++  if (tail.length < 2) return null;
++  const owner = tail[tail.length - 2].replace(/\.git$/i, "");
++  const repo = tail[tail.length - 1].replace(/\.git$/i, "");
++  return owner && repo ? `${owner}/${repo}` : null;
++}
+ const ACTIVE_THREAD_STATES = new Set([
+   "active",
+   "running",
+@@ -1120,6 +1280,10 @@
+         });
+         return;
+       }
++      case "forge.search.request":
++      case "github_search_request":
++        await this.handleForgeSearch(type, requestId, message);
++        return;
+       case "send_agent_message_request":
+         await this.handleSendMessage(requestId, message);
+         return;
+@@ -1329,8 +1493,9 @@
+         );
+         this.emitTimelineRow(threadId, row);
+         try {
++          const promptText = await buildPromptWithAttachments(initialPrompt, agentConfig.attachments);
+           await this.wakeForPrompt(threadId);
+-          await promptGenLabsThread(this.config, threadId, initialPrompt);
++          await promptGenLabsThread(this.config, threadId, promptText);
+           this.statusOverrides.set(threadId, "running");
+           this.broadcastStream(threadId, {
+             event: { type: "turn_started", provider: PROVIDER },
+@@ -1402,8 +1567,9 @@
+         );
+         this.emitTimelineRow(threadId, row);
+         try {
++          const promptText = await buildPromptWithAttachments(initialPrompt, config.attachments);
+           await this.wakeForPrompt(threadId);
+-          await promptGenLabsThread(this.config, threadId, initialPrompt);
++          await promptGenLabsThread(this.config, threadId, promptText);
+           this.statusOverrides.set(threadId, "running");
+           this.broadcastStream(threadId, {
+             event: { type: "turn_started", provider: PROVIDER },
+@@ -1716,8 +1882,9 @@
+     }
+     try {
+       const selection = this.promptSelection(agentId);
++      const promptText = await buildPromptWithAttachments(text, message.attachments);
+       await this.wakeForPrompt(agentId, selection?.providerId);
+-      await promptGenLabsThread(this.config, agentId, text, selection);
++      await promptGenLabsThread(this.config, agentId, promptText, selection);
+     } catch (error) {
+       const textError = error instanceof Error ? error.message : "Could not send the prompt.";
+       this.emitMessage({
+@@ -1755,6 +1922,107 @@
+     });
+   }
+ 
++  private async handleForgeSearch(
++    type: string,
++    requestId: string,
++    message: JsonRecord,
++  ): Promise<void> {
++    const legacy = type === "github_search_request";
++    const responseType = legacy ? "github_search_response" : "forge.search.response";
++    const cwd = asString(message.cwd) ?? "";
++    const query = (asString(message.query) ?? "").trim();
++    const rawLimit = typeof message.limit === "number" ? message.limit : 20;
++    const limit = Math.min(Math.max(Math.floor(rawLimit), 1), 50);
++    const emit = (items: ForgeSearchItem[], authState: string, error: string | null) => {
++      this.emitMessage({
++        type: responseType,
++        payload: legacy
++          ? {
++              requestId,
++              items: items.map((item) => ({
++                ...item,
++                kind: item.kind === "change_request" ? "pr" : "issue",
++              })),
++              featuresEnabled: authState === "authenticated",
++              authState,
++              error,
++            }
++          : { requestId, items, authState, error },
++      });
++    };
++
++    const connection = await fetchGenLabsGithubConnection(this.config);
++    if (!connection.connected) {
++      emit([], "unauthenticated", null);
++      return;
++    }
++    if (!query) {
++      emit([], "authenticated", null);
++      return;
++    }
++
++    try {
++      const kinds = Array.isArray(message.kinds)
++        ? message.kinds.filter((kind): kind is string => typeof kind === "string")
++        : [];
++      const wantsIssues =
++        kinds.length === 0 || kinds.some((kind) => kind === "issue" || kind === "github-issue");
++      const wantsPrs =
++        kinds.length === 0 ||
++        kinds.some((kind) => kind === "change_request" || kind === "pr" || kind === "github-pr");
++      const qualifiers: string[] = [query];
++      const repo = repoSlugFromCwd(cwd);
++      if (repo) qualifiers.push(`repo:${repo}`);
++      if (wantsIssues !== wantsPrs) qualifiers.push(wantsPrs ? "is:pr" : "is:issue");
++      const response = await fetch(
++        `https://api.github.com/search/issues?q=${encodeURIComponent(qualifiers.join(" "))}&per_page=${limit}`,
++        {
++          headers: {
++            Accept: "application/vnd.github+json",
++            ...(connection.token ? { Authorization: `Bearer ${connection.token}` } : {}),
++          },
++        },
++      );
++      if (!response.ok) {
++        const authState = response.status === 401 || response.status === 403 ? "unauthenticated" : "authenticated";
++        emit([], authState, `GitHub search failed (HTTP ${response.status}).`);
++        return;
++      }
++      const parsed = (await response.json()) as { items?: unknown[] };
++      const items: ForgeSearchItem[] = [];
++      for (const entry of parsed.items ?? []) {
++        if (!entry || typeof entry !== "object") continue;
++        const row = entry as JsonRecord;
++        const number = typeof row.number === "number" ? row.number : null;
++        const title = asString(row.title);
++        const url = asString(row.html_url) ?? asString(row.url);
++        if (number === null || !title || !url) continue;
++        const labels = Array.isArray(row.labels)
++          ? row.labels
++              .map((label) =>
++                label && typeof label === "object"
++                  ? asString((label as JsonRecord).name)
++                  : asString(label),
++              )
++              .filter((label): label is string => Boolean(label))
++          : [];
++        items.push({
++          kind: row.pull_request ? "change_request" : "issue",
++          forge: "github",
++          number,
++          title,
++          url,
++          state: asString(row.state) ?? "open",
++          body: asString(row.body),
++          labels,
++        });
++      }
++      emit(items, "authenticated", null);
++    } catch {
++      emit([], "authenticated", "Could not reach GitHub. Check your connection and try again.");
++    }
++  }
++
+   private async handleCancel(requestId: string, message: JsonRecord): Promise<void> {
+     const agentId = asString(message.agentId) ?? "";
+     if (this.localRunReadOnly(agentId)) {
+--- a/packages/app/src/hosts/genlabs/star-web-landing.tsx
++++ b/packages/app/src/hosts/genlabs/star-web-landing.tsx
+@@ -65,7 +65,7 @@
+     justifyContent: "center",
+     backgroundColor: COLORS.background,
+     padding: 24,
+-    overflow: "auto",
++    overflow: "scroll",
+   },
+   card: {
+     width: "100%",
+--- a/packages/app/src/screens/new-workspace/form/launch-control.tsx
++++ b/packages/app/src/screens/new-workspace/form/launch-control.tsx
+@@ -23,6 +23,7 @@
+ } from "@getpaseo/protocol/terminal-profiles";
+ import type { TerminalProfile } from "@getpaseo/protocol/messages";
+ import { buildSettingsHostSectionRoute } from "@/utils/host-routes";
++import { isStarWebMode } from "@/hosts/genlabs/environment";
+ import type { Theme } from "@/styles/theme";
+ import {
+   BLANK_TERMINAL_PROFILE_ID,
+@@ -135,10 +136,28 @@
+   // reading "(openai logo) Codex" is indistinguishable from a chat Codex agent.
+   // Leading with the noun fixes that, and de-emphasising the profile name keeps
+   // "Terminal" the thing you read first.
++  const starWeb = isStarWebMode();
+   const triggerLabel =
+-    target.kind === "chat" ? t("newWorkspace.launch.chat") : t("newWorkspace.launch.terminal");
++    target.kind === "chat" || starWeb
++      ? t("newWorkspace.launch.chat")
++      : t("newWorkspace.launch.terminal");
+ 
+   const selectChat = useCallback(() => onChange(CHAT_LAUNCH_TARGET), [onChange]);
++
++  if (starWeb) {
++    // Star Web runs only the Star chat agent. Do not offer terminal profiles
++    // (Claude Code, Codex, Pi, or a blank shell) from this build.
++    return (
++      <View style={triggerStyle({ pressed: false, hovered: false })} testID="new-workspace-launch-trigger">
++        <FieldTriggerContent
++          variant={variant}
++          label={t("newWorkspace.launch.title")}
++          icon={chatIcon}
++          value={t("newWorkspace.launch.chat")}
++        />
++      </View>
++    );
++  }
+   const selectBlankTerminal = useCallback(
+     () => onChange(terminalLaunchTarget(BLANK_TERMINAL_PROFILE_ID)),
+     [onChange],
+--- a/packages/app/src/screens/new-workspace-screen.tsx
++++ b/packages/app/src/screens/new-workspace-screen.tsx
+@@ -1,4 +1,5 @@
+ import { useAddHost } from "@/hosts/add-host";
++import { isStarWebMode } from "@/hosts/genlabs/environment";
+ import type { CreateWorkspaceRequestOptions } from "@getpaseo/client/internal/daemon-client";
+ import type { AgentSnapshotPayload, CreationSnapshot } from "@getpaseo/protocol/messages";
+ import { prepareImageAttachmentsForSend } from "@/attachments/service";
+@@ -35,7 +36,11 @@
+ import { startableTerminalProfiles } from "@/feature-flags";
+ import { resolveTerminalProfiles } from "@getpaseo/protocol/terminal-profiles";
+ import type { TerminalProfile } from "@getpaseo/protocol/messages";
+-import { resolveLaunchTarget, type LaunchTarget } from "@/new-workspace-launch/target";
++import {
++  CHAT_LAUNCH_TARGET,
++  resolveLaunchTarget,
++  type LaunchTarget,
++} from "@/new-workspace-launch/target";
+ import { useTerminalComposerState } from "@/new-workspace-launch/composer-state";
+ import { getActiveTerminalDefaultColors } from "@/utils/terminal-default-colors";
+ import { runCreateTerminalWorkspace } from "./new-workspace-terminal";
+@@ -1012,10 +1017,14 @@
+   // reads live from preferences so the async load can't race a frozen
+   // initializer. Both go through `resolveLaunchTarget`, so a profile deleted
+   // daemon-side falls back to chat rather than leaving a dead selection.
++  const starWeb = isStarWebMode();
+   const [manualLaunchTarget, setManualLaunchTarget] = useState<LaunchTarget | null>(null);
+   const launchTarget = useMemo(
+-    () => resolveLaunchTarget(manualLaunchTarget ?? formPreferences.launchTarget, terminalProfiles),
+-    [manualLaunchTarget, formPreferences.launchTarget, terminalProfiles],
++    () =>
++      starWeb
++        ? CHAT_LAUNCH_TARGET
++        : resolveLaunchTarget(manualLaunchTarget ?? formPreferences.launchTarget, terminalProfiles),
++    [starWeb, manualLaunchTarget, formPreferences.launchTarget, terminalProfiles],
+   );
+   const [terminalPromptText, setTerminalPromptText] = useState("");
+   const {
+@@ -1728,11 +1737,11 @@
+         fullscreen={isComposerFullscreen}
+         title={t("newWorkspace.title")}
+         formStack={formStack}
+-        onImportSession={importSession.open}
++        onImportSession={starWeb ? undefined : importSession.open}
+       >
+         {composer}
+       </NewWorkspaceLayout>
+-      {importSession.sheet}
++      {starWeb ? null : importSession.sheet}
+     </FileDropZone>
+   );
+ }
+@@ -1830,11 +1839,13 @@
+   fullscreen: boolean;
+   title: string;
+   formStack: ReactNode;
+-  onImportSession: () => void;
++  onImportSession?: () => void;
+   children: ReactNode;
+ }) {
+   // In the header on compact layouts, under the composer otherwise.
+-  const importSessionButton = <ImportSessionButton compact={isCompact} onPress={onImportSession} />;
++  const importSessionButton = onImportSession ? (
++    <ImportSessionButton compact={isCompact} onPress={onImportSession} />
++  ) : null;
+   // Compact has no title: the fields name themselves. The free space above pushes them down onto
+   // the composer, where the thumb is.
+   const setupFields = isCompact ? (
+--- a/packages/app/src/screens/sessions-screen.tsx
++++ b/packages/app/src/screens/sessions-screen.tsx
+@@ -18,6 +18,7 @@
+ import { StarSessionResults } from "@/features/star-session-search";
+ import { useDebouncedValue } from "@/hooks/use-debounced-value";
+ import { useImportSession } from "@/hooks/use-import-session";
++import { isStarWebMode } from "@/hosts/genlabs/environment";
+ import { useHosts } from "@/runtime/host-runtime";
+ import { buildOpenProjectRoute } from "@/utils/host-routes";
+ import { TEAM_THREAD_ID_LABEL, useTeamSessions } from "@/teams/use-team-sessions";
+@@ -136,6 +137,7 @@
+ function SessionsScreenContent() {
+   const { theme } = useUnistyles();
+   const { t } = useTranslation();
++  const starWeb = isStarWebMode();
+   const importSession = useImportSession();
+   const hosts = useHosts();
+   const [selectedHost, setSelectedHost] = useState(ALL_HOSTS_OPTION_ID);
+@@ -288,9 +290,11 @@
+               Back
+             </Button>
+           )}
+-          <Button variant="ghost" leftIcon={Import} onPress={importSession.open}>
+-            {t("importSession.title")}
+-          </Button>
++          {!starWeb ? (
++            <Button variant="ghost" leftIcon={Import} onPress={importSession.open}>
++              {t("importSession.title")}
++            </Button>
++          ) : null}
+         </View>
+       ) : null}
+       {!isInitialLoad && !showLoadError && allAgents.length > 0 ? (
+@@ -305,7 +309,7 @@
+           search={isSearching ? search : undefined}
+         />
+       ) : null}
+-      {importSession.sheet}
++      {starWeb ? null : importSession.sheet}
+     </View>
+   );
+ }
+--- a/packages/app/src/screens/workspace/workspace-header-menu.tsx
++++ b/packages/app/src/screens/workspace/workspace-header-menu.tsx
+@@ -27,6 +27,7 @@
+ } from "@/components/ui/icon-button-chrome";
+ import { TerminalProfileIcon } from "@/components/terminal-profile-icon";
+ import { startableTerminalProfiles } from "@/feature-flags";
++import { isStarWebMode } from "@/hosts/genlabs/environment";
+ import { useActiveWorkspaceArchive } from "@/hooks/use-active-workspace-archive";
+ import { useDaemonConfig } from "@/hooks/use-daemon-config";
+ import {
+@@ -107,6 +108,7 @@
+   onOpenSetupTab,
+ }: WorkspaceHeaderWorkspaceActions) {
+   const { t } = useTranslation();
++  const starWeb = isStarWebMode();
+   return (
+     <>
+       <DropdownMenuItem
+@@ -126,14 +128,16 @@
+           {t("workspace.header.actions.copyBranchName")}
+         </DropdownMenuItem>
+       ) : null}
+-      <DropdownMenuItem
+-        testID="workspace-header-import-agent"
+-        leading={MENU_IMPORT_ICON}
+-        disabled={importAgentDisabled}
+-        onSelect={onOpenImportSheet}
+-      >
+-        {t("workspace.header.actions.importSession")}
+-      </DropdownMenuItem>
++      {!starWeb ? (
++        <DropdownMenuItem
++          testID="workspace-header-import-agent"
++          leading={MENU_IMPORT_ICON}
++          disabled={importAgentDisabled}
++          onSelect={onOpenImportSheet}
++        >
++          {t("workspace.header.actions.importSession")}
++        </DropdownMenuItem>
++      ) : null}
+       {showWorkspaceSetup ? (
+         <>
+           <DropdownMenuSeparator />
+@@ -351,23 +355,27 @@
+         >
+           {t("sidebar.workspace.actions.archiveWorkspace")}
+         </DropdownMenuItem>
+-        <DropdownMenuSeparator />
+-        <DropdownMenuLabel>{t("workspace.tabs.actions.terminalProfilesMenu")}</DropdownMenuLabel>
+-        {profiles.map((profile) => (
+-          <HeaderMenuProfileItem
+-            key={profile.id}
+-            profile={profile}
+-            disabled={createTerminalDisabled}
+-            onCreateTerminalWithProfile={handleCreateTerminalWithProfile}
+-          />
+-        ))}
+-        <DropdownMenuSeparator />
+-        <DropdownMenuItem
+-          testID="workspace-header-edit-terminal-profiles"
+-          onSelect={handleEditProfiles}
+-        >
+-          {t("workspace.tabs.actions.editTerminalProfiles")}
+-        </DropdownMenuItem>
++        {!isStarWebMode() ? (
++          <>
++            <DropdownMenuSeparator />
++            <DropdownMenuLabel>{t("workspace.tabs.actions.terminalProfilesMenu")}</DropdownMenuLabel>
++            {profiles.map((profile) => (
++              <HeaderMenuProfileItem
++                key={profile.id}
++                profile={profile}
++                disabled={createTerminalDisabled}
++                onCreateTerminalWithProfile={handleCreateTerminalWithProfile}
++              />
++            ))}
++            <DropdownMenuSeparator />
++            <DropdownMenuItem
++              testID="workspace-header-edit-terminal-profiles"
++              onSelect={handleEditProfiles}
++            >
++              {t("workspace.tabs.actions.editTerminalProfiles")}
++            </DropdownMenuItem>
++          </>
++        ) : null}
+       </DropdownMenuContent>
+     </DropdownMenu>
+   );
+--- a/packages/app/src/screens/workspace/workspace-screen.tsx
++++ b/packages/app/src/screens/workspace/workspace-screen.tsx
+@@ -68,6 +68,7 @@
+ import { WorkspaceOpenInEditorButton } from "@/workspace/open-in-editor/button";
+ import { WorkspaceScriptsButton, useWorkspaceScriptActions } from "@/screens/workspace/scripts";
+ import { ImportSessionSheet } from "@/components/import-session-sheet";
++import { isStarWebMode } from "@/hosts/genlabs/environment";
+ import { useNavigateToImportedAgent } from "@/hooks/use-import-session";
+ import { useToast } from "@/contexts/toast-context";
+ import { useOpenOutsideWorkspaceFolder } from "@/workspace/open-in-file-manager/outside-folder";
+@@ -3460,6 +3461,7 @@
+           </FloatingPanelPortalHostNameProvider>
+           <FloatingPanelPortalHost name={workspaceFloatingPanelPortalHostName} />
+         </WorkspacePanelSurface>
++        {!isStarWebMode() ? (
+         <ImportSessionSheet
+           visible={isRouteFocused && isImportSheetVisible}
+           client={client}
+@@ -3470,6 +3472,7 @@
+           onImportedAgent={handleImportedAgent}
+           onImported={navigateToImportedAgent}
+         />
++        ) : null}
+         <WorkspaceTabRenameModal
+           renamingTab={isRouteFocused ? renamingTab : null}
+           onSubmit={handleRenameModalSubmit}

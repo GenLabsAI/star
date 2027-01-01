@@ -1,6 +1,7 @@
 package logo
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/crush/internal/ui/styles"
@@ -63,4 +64,33 @@ func TestSmallRender(t *testing.T) {
 	o.Hyper = true
 	smallHyper := ansi.Strip(SmallRender(&s, 30, o))
 	require.Contains(t, smallHyper, "HYPERSTAR")
+}
+
+func TestSunburstMark(t *testing.T) {
+	mark := ansi.Strip(Sunburst())
+	rows := []string{
+		"   ▄▄ ▄▄   ",
+		"▄█▀▀ ▀ ▀▀█▄",
+		"▀██▄ ▄ ▄▄█▀",
+		"   ▀▀ ▀▀   ",
+	}
+	require.Equal(t, rows, strings.Split(mark, "\n"))
+	require.Equal(t, 11, sunburstWidth())
+
+	s := styles.CharmtonePantera()
+	o := Opts{
+		FieldColor:   s.Logo.FieldColor,
+		TitleColorA:  s.Logo.TitleColorA,
+		TitleColorB:  s.Logo.TitleColorB,
+		CharmColor:   s.Logo.CharmColor,
+		VersionColor: s.Logo.VersionColor,
+		Width:        40,
+	}
+	// At 40 columns the compact logo keeps the mark and the wordmark whole.
+	compact := ansi.Strip(Render(s.Logo.GradCanvas, "v1.2.3", true, o))
+	require.Contains(t, compact, rows[1])
+	require.Contains(t, compact, "▄▀▀▀▀ ▀▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄")
+	for _, line := range strings.Split(compact, "\n") {
+		require.LessOrEqual(t, ansi.StringWidth(line), 40)
+	}
 }

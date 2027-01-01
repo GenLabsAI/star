@@ -1,0 +1,23 @@
+
+     ▄▄ ▄▄      devel
+  ▄█▀▀ ▀ ▀▀█▄  ▄▀▀▀▀ ▀▀▀▀▀ ▄▀▀▀▄ █▀▀▀▄
+  ▀██▄ ▄ ▄▄█▀  ▀▀▀▀█   █   █▀▀▀█ █▀▀▀▄
+     ▀▀ ▀▀     ▀▀▀▀▀   ▀   ▀   ▀ ▀   ▀
+
+  /tmp/crush-test
+
+  ◇
+
+  LSPs                     MCPs                     Skills
+
+  None                     None                     ● crush-config
+                                                    ● crush-hooks
+                                                    ● jq
+
+
+
+ ┃ Refactor the auth module                                                    
+ ┃                                                                             
+ ┃                                                                             
+
+ tab change focus • ctrl+p commands • shift+tab mode • ctrl+l models …
