@@ -57,11 +57,14 @@ func TestCompactToolHookLines(t *testing.T) {
 func TestHookReasonReplacesError(t *testing.T) {
 	t.Parallel()
 	sty := styles.CharmtonePantera()
-	render := func(tool, input, event, decision string, width int) []string {
+	render := func(tool, input, event, decision string, width int, expanded bool) []string {
 		item := NewToolMessageItem(&sty, "m", message.ToolCall{ID: "c", Name: tool, Input: input, Finished: true}, &message.ToolResult{
 			ToolCallID: "c", Name: tool, IsError: true, Content: "ERRTEXT",
 			Metadata: `{"hook":{"hooks":[{"name":"shell-policy","event":"` + event + `",` + decision + `,"reason":"this path is shared with the other team so ask them first"}]}}`,
 		}, false, "/tmp")
+		if expanded {
+			item.(interface{ ToggleExpanded() bool }).ToggleExpanded()
+		}
 		var out []string
 		for line := range strings.Lines(ansi.Strip(item.Render(width))) {
 			out = append(out, strings.TrimRight(line, " \n"))
@@ -81,7 +84,7 @@ func TestHookReasonReplacesError(t *testing.T) {
 		t.Run(tool, func(t *testing.T) {
 			t.Parallel()
 			for _, decision := range []string{`"decision":"deny"`, `"decision":"none","halt":true`} {
-				out := render(tool, input, "PreToolUse", decision, 100)
+				out := render(tool, input, "PreToolUse", decision, 100, false)
 				require.Contains(t, out[0], "ask them first")
 				require.NotContains(t, strings.Join(out, "\n"), "ERRTEXT")
 				require.NotEmpty(t, out[len(out)-1], "no blank line where the error was")
@@ -89,11 +92,22 @@ func TestHookReasonReplacesError(t *testing.T) {
 			if tool == "agent_dispatch" {
 				return // Its errors never show.
 			}
-			require.Contains(t, strings.Join(render(tool, input, "PostToolUseFailure", `"decision":"deny"`, 100), "\n"), "ERRTEXT")
+			if tool == "agent" || tool == "agentic_fetch" {
+				// Star keeps a collapsed Agent or Agentic Fetch row closed:
+				// no body.
+				collapsed := render(tool, input, "PostToolUseFailure", `"decision":"deny"`, 100, false)
+				require.NotContains(t, strings.Join(collapsed, "\n"), "ERRTEXT")
+				expanded := render(tool, input, "PostToolUseFailure", `"decision":"deny"`, 100, true)
+				body := strings.Join(expanded, "\n")
+				require.Contains(t, expanded[0], "ask them first")
+				require.Contains(t, body, "ERRTEXT")
+				return
+			}
+			require.Contains(t, strings.Join(render(tool, input, "PostToolUseFailure", `"decision":"deny"`, 100, false), "\n"), "ERRTEXT")
 		})
 	}
 
-	narrow := render("bash", `{"command":"ls","description":"List"}`, "PreToolUse", `"decision":"deny"`, 44)
+	narrow := render("bash", `{"command":"ls","description":"List"}`, "PreToolUse", `"decision":"deny"`, 44, false)
 	text := strings.Join(narrow, "\n")
 	require.Contains(t, narrow[0], "Hook shell-policy → Denied")
 	require.Contains(t, strings.Join(strings.Fields(text), " "), "this path is shared with the other team so ask them first")
