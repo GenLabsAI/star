@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"io"
-	"strconv"
 
 	"github.com/charmbracelet/x/term"
 )
@@ -19,9 +18,13 @@ import (
 // the relative left moves that follow are measured from the wrong column.
 // Rows shift left and old cells stay on screen.
 //
-// Rewriting every bare line feed outside an escape string to a cursor-down
-// sequence removes that dependency. The cursor-down sequence keeps the
-// column on every terminal. A CRLF pair is left alone because it already
+// Rewriting every bare line feed outside an escape string to an index (IND)
+// sequence removes that dependency. Like a line feed in a VT terminal with
+// newline mode off, IND keeps the column and scrolls when the cursor is on
+// the bottom margin. A cursor-down sequence (CUD) would keep the column too,
+// but it does not scroll: Ultraviolet also writes bare line feeds inside a
+// scrolling region to scroll it, and CUD there leaves the old rows in place
+// and the new rows missing. A CRLF pair is left alone because it already
 // names both movements.
 //
 // The writer implements term.File so Bubble Tea still detects a terminal and
@@ -67,7 +70,7 @@ func (w *newlineSafeWriter) Fd() uintptr {
 	return ^uintptr(0)
 }
 
-// Write forwards p with each bare line feed rewritten to a cursor-down
+// Write forwards p with each bare line feed rewritten to an index (IND)
 // sequence. Line feeds inside CSI, OSC, DCS, APC, PM and SOS sequences are
 // data and pass through unchanged.
 func (w *newlineSafeWriter) Write(p []byte) (int, error) {
@@ -96,11 +99,9 @@ func (w *newlineSafeWriter) Write(p []byte) (int, error) {
 					i++
 					n++
 				}
-				out = append(out, '\x1b', '[')
-				if n > 1 {
-					out = strconv.AppendInt(out, int64(n), 10)
+				for range n {
+					out = append(out, '\x1b', 'D')
 				}
-				out = append(out, 'B')
 			case '\r':
 				w.lastCR = true
 				out = append(out, b)
