@@ -28,6 +28,8 @@ type AgentBackgroundMetadata struct {
 	Access       string `json:"access,omitempty"`
 	Task         string `json:"task,omitempty"`
 	ReadOnly     bool   `json:"read_only,omitempty"`
+	// Instance is the running Crush the subagent works in.
+	Instance string `json:"instance,omitempty"`
 }
 
 // backgroundLabel labels an auto-backgrounded subagent after its tool call.
@@ -70,10 +72,6 @@ func (c *coordinator) runSubAgentMaybeBackground(
 	childSessionID := c.sessions.CreateAgentToolSessionID(params.AgentMessageID, params.ToolCallID)
 	entry := newDispatchedAgent(label, params.Access, childSessionID, params.SessionID, params.Agent)
 
-	// The background goroutine rolls the child's cost up itself, as a
-	// dispatched subagent does, so the synchronous rollup is turned off.
-	params.SkipCostRollup = true
-
 	key := dispatchKey(params.SessionID, label)
 	c.dispatchMu.Lock()
 	c.dispatched.Set(key, entry)
@@ -113,7 +111,7 @@ func (c *coordinator) runSubAgentMaybeBackground(
 		if !entry.detach(gen) {
 			return takeInline()
 		}
-		return backgroundNotice(label, params.Access, params.ReadOnly, params.Prompt, c.backgroundAfter), nil
+		return backgroundNotice(c.instance, label, params.Access, params.ReadOnly, params.Prompt, c.backgroundAfter), nil
 	case <-ctx.Done():
 		// Cancelled before the handoff: stop it and surface the
 		// cancellation, as a blocking call would; no report is written.
@@ -126,7 +124,7 @@ func (c *coordinator) runSubAgentMaybeBackground(
 
 // backgroundNotice is what the model gets when a subagent is moved to the
 // background. It names the label so the model can follow up on it.
-func backgroundNotice(label, access string, readOnly bool, prompt string, after time.Duration) fantasy.ToolResponse {
+func backgroundNotice(instance, label, access string, readOnly bool, prompt string, after time.Duration) fantasy.ToolResponse {
 	notice := fmt.Sprintf(
 		"Still working after %s, so this subagent moved to the background as %q. "+
 			"Its report arrives under that label when it finishes and wakes you, so carry on "+
@@ -137,6 +135,7 @@ func backgroundNotice(label, access string, readOnly bool, prompt string, after 
 	return fantasy.WithResponseMetadata(
 		fantasy.NewTextResponse(notice),
 		AgentBackgroundMetadata{
+			Instance:     instance,
 			Label:        label,
 			Backgrounded: true,
 			Access:       access,

@@ -227,7 +227,7 @@ func TestCommandPaletteModeActions(t *testing.T) {
 
 	u, ws := newModeMenuTestUI(t)
 	ws.cfg.Options = &config.Options{TUI: &config.TUIOptions{}}
-	cmdDialog, err := dialog.NewCommands(u.com, "", false, false, false, false, nil, nil)
+	cmdDialog, err := dialog.NewCommands(u.com, "", false, false, false, nil, nil)
 	require.NoError(t, err)
 	u.dialog.OpenDialog(cmdDialog)
 	runSelectMode(t, u, u.handleDialogAction(dialog.ActionSetModePlan{}))
@@ -238,7 +238,7 @@ func TestCommandPaletteModeActions(t *testing.T) {
 	y, yws := newModeMenuTestUI(t)
 	y.focus = uiFocusEditor
 	yws.cfg.Options = &config.Options{TUI: &config.TUIOptions{}}
-	yDialog, err := dialog.NewCommands(y.com, "", false, false, false, false, nil, nil)
+	yDialog, err := dialog.NewCommands(y.com, "", false, false, false, nil, nil)
 	require.NoError(t, err)
 	y.dialog.OpenDialog(yDialog)
 	y.handleDialogAction(dialog.ActionSetModeYeehaw{})

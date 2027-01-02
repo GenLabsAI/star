@@ -50,7 +50,7 @@ type Querier interface {
 	ListAllMessages(ctx context.Context) ([]Message, error)
 	InsertSkillsDisabled(ctx context.Context, name string) error
 	InsertSkillsEnabled(ctx context.Context, name string) error
-	// Backs prompt history when no session is open. Needs
+	// ListUserMessagesBySession for when no session is open. Needs
 	// idx_messages_role_created_at to seek rather than scan the table.
 	// Child sessions are excluded: a subagent's task prompt is a user
 	// message too, but the user never typed it, so it has no place in the
@@ -71,12 +71,18 @@ type Querier interface {
 	ListMessagesBySessionFromSummary(ctx context.Context, arg ListMessagesBySessionFromSummaryParams) ([]Message, error)
 	ListNewFiles(ctx context.Context) ([]File, error)
 	ListSessionReadFiles(ctx context.Context, sessionID string) ([]ReadFile, error)
+	// Lists every session in the tree the given one belongs to, children ahead
+	// of their parents. Nothing is listed when the top session is gone.
+	ListSessionTreeUnbilled(ctx context.Context, id string) ([]ListSessionTreeUnbilledRow, error)
 	ListSessions(ctx context.Context) ([]Session, error)
 	ListSkillsDisabled(ctx context.Context) ([]string, error)
 	ListSkillsEnabled(ctx context.Context) ([]string, error)
-	// Backs prompt history, which steps back one entry at a time. The unary +
-	// keeps SQLite on the session index; see GetLastAssistantMessageBySession.
+	// Backs prompt history, which steps back one entry at a time, so it skips
+	// what the user did not type: reports, channel messages and hidden
+	// continuations. The unary + keeps SQLite on the session index; see
+	// GetLastAssistantMessageBySession.
 	ListUserMessagesBySession(ctx context.Context, sessionID string) ([]Message, error)
+	MarkSessionBilled(ctx context.Context, id string) error
 	MaxLedgerSeq(ctx context.Context, sessionID string) (int64, error)
 	RecordFileRead(ctx context.Context, arg RecordFileReadParams) error
 	RenameSession(ctx context.Context, arg RenameSessionParams) (Session, error)
@@ -84,10 +90,12 @@ type Querier interface {
 	// Writes only what compaction owns, so a rename or a cost added while the
 	// checkpoint was being written survives.
 	SetSessionCheckpoint(ctx context.Context, arg SetSessionCheckpointParams) (Session, error)
+	SetSessionTodos(ctx context.Context, arg SetSessionTodosParams) (Session, error)
 	UpdateMessage(ctx context.Context, arg UpdateMessageParams) error
 	// title and channel are deliberately not written here: RenameSession and
 	// SetSessionChannel own them, so a load-modify-Save cycle with a stale
 	// session cannot clobber a rename or the channel the coordinator just set.
+	// cost is added to for the same reason: a subagent's may land meanwhile.
 	UpdateSession(ctx context.Context, arg UpdateSessionParams) (Session, error)
 	UpdateSessionTitleAndUsage(ctx context.Context, arg UpdateSessionTitleAndUsageParams) error
 }

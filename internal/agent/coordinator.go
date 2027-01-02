@@ -162,7 +162,7 @@ type Coordinator interface {
 	// tool calls a dead process left without a reply.
 	ListSettledMessages(ctx context.Context, sessionID string) ([]message.Message, error)
 	QueuedPrompts(sessionID string) int
-	QueuedPromptsList(sessionID string) []string
+	QueuedPromptsList(sessionID string) []message.QueuedPrompt
 	ClearQueue(sessionID string)
 	// RemoveQueuedPrompt removes one queued prompt by the position the
 	// user sees and returns its text.
@@ -241,11 +241,15 @@ type coordinator struct {
 	searchSvc search.Service
 	// awsRefresh shares one AWS SSO login among requests that need it.
 	awsRefresh singleflight.Group
+	// keyRefresh does the same for API keys resolved again after a 401.
+	keyRefresh singleflight.Group
 	// modelsGen counts rebuilds; shared builds refresh when it moves.
 	modelsGen atomic.Uint64
 	// builds shares provider clients across every agent and session.
 	buildsMu sync.Mutex
 	builds   map[buildKey]*sharedBuild
+	// apiKeys holds a *resolvedKey for each provider ID.
+	apiKeys sync.Map
 
 	// sessionModels is the selection each session is pinned to.
 	sessionModelsMu sync.Mutex
@@ -256,6 +260,7 @@ type coordinator struct {
 
 	// dispatched tracks detached subagents by parent session and label.
 	dispatched *csync.Map[string, *dispatchedAgent]
+	reports    reportsUnderway
 	// dispatchMu makes checking a label and registering it one step.
 	dispatchMu sync.Mutex
 	// dispatchRuns counts subagent run goroutines. They outlive settling
@@ -268,9 +273,8 @@ type coordinator struct {
 	// moved to the background. It mirrors the bash tool's threshold and is
 	// a field only so tests can shorten it.
 	backgroundAfter time.Duration
-	// reconciled records parent sessions already checked for subagents a
-	// previous process left unreported. Keys are session IDs.
-	reconciled sync.Map
+	// instance identifies this process on the work it starts; may be empty.
+	instance string
 	// subSessions counts the runs in flight on each subagent session, so
 	// the busy check sees subagents the main agent is not running itself.
 	subSessionsMu sync.Mutex
@@ -359,6 +363,8 @@ type CoordinatorOptions struct {
 	// ShellOwner tags the background shells the bash tool starts, so the
 	// owner can stop its own shells without touching anyone else's.
 	ShellOwner any
+	// Instance is the ID of the running [Instance].
+	Instance string
 	// SessionRoots resolves subagent sessions to their top-level session,
 	// so a subagent's background jobs belong to the session it serves.
 	// Nil gives the coordinator its own.
@@ -421,6 +427,7 @@ func NewCoordinator(ctx context.Context, opts CoordinatorOptions) (Coordinator, 
 		askQuestions:    opts.AskQuestions,
 		hookRunner:      opts.HookRunner,
 		shellOwner:      opts.ShellOwner,
+		instance:        opts.Instance,
 		shellEnv:        opts.ShellEnv,
 		roots:           cmp.Or(opts.SessionRoots, new(session.Roots)),
 		dispatched:      csync.NewMap[string, *dispatchedAgent](),
@@ -586,18 +593,18 @@ func (c *coordinator) RunAccepted(ctx context.Context, accept *AcceptedRun, sess
 	return c.run(ctx, accept, nil, sessionID, prompt, attachments...)
 }
 
+// runReport delivers a subagent or job report: it folds into a turn in
+// progress, or starts one.
+func (c *coordinator) runReport(ctx context.Context, sessionID string, report reportDelivery) (*fantasy.AgentResult, error) {
+	return c.run(ctx, nil, &report, sessionID, report.PromptText())
+}
+
 // run is the shared implementation behind Run and RunAccepted. When
 // accept is non-nil it is threaded onto the SessionAgentCall as
 // Accepted so sessionAgent.Run can consume the accept reservation under
 // dispatchMu; when nil (the in-process/local path) no accept tracking
 // applies.
-// runReport delivers a subagent or job report: it folds into a turn in progress, or
-// starts one.
-func (c *coordinator) runReport(ctx context.Context, sessionID string, report message.SubAgentReport) (*fantasy.AgentResult, error) {
-	return c.run(ctx, nil, &report, sessionID, report.PromptText())
-}
-
-func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *message.SubAgentReport, sessionID string, prompt string, attachments ...message.Attachment) (*fantasy.AgentResult, error) {
+func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *reportDelivery, sessionID string, prompt string, attachments ...message.Attachment) (*fantasy.AgentResult, error) {
 	if err := c.readyWg.Wait(); err != nil {
 		return nil, err
 	}
@@ -669,9 +676,12 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *mess
 			MarkRunCompletePublished(ctx)
 		}
 	}
-	// Before the first turn on a session, tell it about any subagent a
-	// previous process left without a report.
-	c.reconcileDispatches(ctx, agent, sessionID)
+	var storePrompt func(context.Context, func(*message.Recovery) error) error
+	if c.recoversWork(ctx, report) {
+		storePrompt = func(ctx context.Context, store func(*message.Recovery) error) error {
+			return c.storeWithRecovery(ctx, agentName, sessionID, store)
+		}
+	}
 
 	// Propagate the caller-supplied RunID (set via agent.WithRunID
 	// at the HTTP boundary in backend.SendMessage) onto the
@@ -680,15 +690,18 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *mess
 	runID := RunIDFromContext(ctx)
 	channel := ChannelFromContext(ctx)
 	c.syncSessionChannel(ctx, sessionID, channel)
+	// Bill what a killed Crush left behind. This is not part of recovery, as
+	// that skips headless prompts and subagents with no dispatch on record.
+	c.rollUpCost(ctx, sessionID)
 	run := func() (*fantasy.AgentResult, error) {
-		return agent.Run(ctx, SessionAgentCall{
+		call := SessionAgentCall{
 			SessionID:         sessionID,
 			RunID:             runID,
 			ClientID:          clientIDFromContext(ctx),
 			Channel:           channel,
 			Prompt:            prompt,
 			HostContext:       c.hostContext.Get(),
-			Report:            report,
+			storePrompt:       storePrompt,
 			HiddenUserMessage: message.HiddenUserMessage(ctx),
 			Automated:         message.AutomatedPrompt(ctx),
 			Attachments:       attachments,
@@ -704,7 +717,11 @@ func (c *coordinator) run(ctx context.Context, accept *AcceptedRun, report *mess
 			Accepted:          accept,
 			Delivery:          DeliveryFromContext(ctx),
 			OnAuthRefresh:     c.makeAuthRefreshCallback(providerCfg),
-		})
+		}
+		if report != nil {
+			call.Report, call.handedOver = &report.SubAgentReport, report.handedOver
+		}
+		return agent.Run(ctx, call)
 	}
 	accept.awaitTurn(ctx)
 	beforeLoaded := c.skillTracker.LoadedNames()
@@ -1286,6 +1303,7 @@ func (c *coordinator) buildAgentWithModels(ctx context.Context, ready *errgroup.
 		QueueChanged:           queueChanged,
 		Hooks:                  c.hookRunner,
 		ShellEnv:               c.shellEnv,
+		BackgroundWork:         c.backgroundWork,
 		titles:                 &c.titles,
 		Ledger:                 c.ledger,
 		ObserveMemory:          c.observesMemory(isSubAgent),
@@ -1417,8 +1435,8 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent, isSubA
 	if slices.Contains(allowed, AgentDispatchToolName) {
 		crushInfoSources.ModelCatalog = func() string { return dispatchModelCatalog(c.cfg.Config()) }
 	}
-	jobs := tools.NewBackgroundJobs(c.shellOwner, c.sessions, c.roots)
-	if c.isInteractive() && !isSubAgent {
+	jobs := tools.NewBackgroundJobs(c.shellOwner, c.sessions, c.roots).WithInstance(c.instance)
+	if c.isInteractive() {
 		jobs = jobs.WithReports(c.reportJob)
 	}
 	allTools = append(
@@ -1625,16 +1643,24 @@ func (c *coordinator) buildModelFromSelection(ctx context.Context, modelCfg conf
 	}, nil
 }
 
-// hyperAPIKey resolves the Hyper API key from the live config, so an
+// hyperAPIKey returns the Hyper API key from the live config, so an
 // OAuth token refreshed after the models were built is picked up by the
-// next credits fetch.
+// next credits fetch. It shares the key the models were built with.
 func (c *coordinator) hyperAPIKey() string {
-	return config.ResolveHyperAPIKey(c.cfg.Config())
+	return config.ResolveHyperAPIKey(c.cfg.Config(), c.resolveAPIKey)
+}
+
+// newHTTPClient avoids the SDK clients' fixed header timeout: Crush owns request timeouts.
+func (c *coordinator) newHTTPClient() *http.Client {
+	if c.cfg.Config().Options.Debug {
+		return log.NewHTTPClient()
+	}
+	return &http.Client{}
 }
 
 func (c *coordinator) buildAnthropicProvider(baseURL, apiKey string, headers map[string]string, providerID string, isSubAgent bool, token *oauth.Token, gw *oauth.GatewaySpec) (fantasy.Provider, error) {
 	var opts []anthropic.Option
-	var httpClient *http.Client
+	httpClient := c.newHTTPClient()
 	var bearer string
 
 	switch {
@@ -1669,9 +1695,6 @@ func (c *coordinator) buildAnthropicProvider(baseURL, apiKey string, headers map
 		opts = append(opts, anthropic.WithBaseURL(baseURL))
 	}
 
-	if httpClient == nil && c.cfg.Config().Options.Debug {
-		httpClient = log.NewHTTPClient()
-	}
 	if gw != nil {
 		gatewayToken := apiKey
 		if token != nil {
@@ -1685,14 +1708,9 @@ func (c *coordinator) buildAnthropicProvider(baseURL, apiKey string, headers map
 	}
 	// The SDK reads ANTHROPIC_API_KEY from env; strip x-api-key per client for bearer auth.
 	if bearer != "" {
-		if httpClient == nil {
-			httpClient = &http.Client{}
-		}
 		httpClient.Transport = stripAPIKeyTransport{base: httpClient.Transport}
 	}
-	if httpClient != nil {
-		opts = append(opts, anthropic.WithHTTPClient(httpClient))
-	}
+	opts = append(opts, anthropic.WithHTTPClient(httpClient))
 	return anthropic.New(opts...)
 }
 
@@ -1747,25 +1765,17 @@ func (c *coordinator) buildOpenaiProvider(baseURL, apiKey string, headers map[st
 			return wireType == catwalk.TypeResponses
 		}),
 	}
-	var httpClient *http.Client
-	if c.cfg.Config().Options.Debug {
-		httpClient = log.NewHTTPClient()
-	}
+	httpClient := c.newHTTPClient()
 	if token != nil {
 		// ChatGPT OAuth: requests go through the Codex backend, which
 		// expects account headers and rejects some request fields, so
 		// they pass through the Codex transport.
-		if httpClient == nil {
-			httpClient = &http.Client{}
-		}
 		httpClient.Transport = &openaioauth.Transport{
 			Base:  httpClient.Transport,
 			Token: token,
 		}
 	}
-	if httpClient != nil {
-		opts = append(opts, openai.WithHTTPClient(httpClient))
-	}
+	opts = append(opts, openai.WithHTTPClient(httpClient))
 	if len(headers) > 0 {
 		opts = append(opts, openai.WithHeaders(headers))
 	}
@@ -1787,10 +1797,7 @@ func (c *coordinator) buildOpenrouterProvider(_, apiKey string, headers map[stri
 	}
 	opts := []openrouter.Option{
 		openrouter.WithAPIKey(apiKey),
-	}
-	if c.cfg.Config().Options.Debug {
-		httpClient := log.NewHTTPClient()
-		opts = append(opts, openrouter.WithHTTPClient(httpClient))
+		openrouter.WithHTTPClient(c.newHTTPClient()),
 	}
 	if len(headers) > 0 {
 		opts = append(opts, openrouter.WithHeaders(headers))
@@ -1801,10 +1808,7 @@ func (c *coordinator) buildOpenrouterProvider(_, apiKey string, headers map[stri
 func (c *coordinator) buildVercelProvider(_, apiKey string, headers map[string]string) (fantasy.Provider, error) {
 	opts := []vercel.Option{
 		vercel.WithAPIKey(apiKey),
-	}
-	if c.cfg.Config().Options.Debug {
-		httpClient := log.NewHTTPClient()
-		opts = append(opts, vercel.WithHTTPClient(httpClient))
+		vercel.WithHTTPClient(c.newHTTPClient()),
 	}
 	if len(headers) > 0 {
 		opts = append(opts, vercel.WithHeaders(headers))
@@ -1821,8 +1825,7 @@ func (c *coordinator) buildOpenaiCompatProvider(baseURL, apiKey string, headers 
 		),
 	}
 
-	// Set HTTP client based on provider and debug mode.
-	var httpClient *http.Client
+	httpClient := c.newHTTPClient()
 	// Gateway providers route per model between chat completions and the
 	// responses API based on the model's catwalk type.
 	responsesFunc := func(string) bool { return wireType == catwalk.TypeResponses }
@@ -1857,12 +1860,7 @@ func (c *coordinator) buildOpenaiCompatProvider(baseURL, apiKey string, headers 
 			),
 		)
 	}
-	if httpClient == nil && c.cfg.Config().Options.Debug {
-		httpClient = log.NewHTTPClient()
-	}
-	if httpClient != nil {
-		opts = append(opts, openaicompat.WithHTTPClient(httpClient))
-	}
+	opts = append(opts, openaicompat.WithHTTPClient(httpClient))
 
 	if len(headers) > 0 {
 		opts = append(opts, openaicompat.WithHeaders(headers))
@@ -1880,10 +1878,7 @@ func (c *coordinator) buildAzureProvider(baseURL, apiKey string, headers map[str
 		azure.WithBaseURL(baseURL),
 		azure.WithAPIKey(apiKey),
 		azure.WithUseResponsesAPI(),
-	}
-	if c.cfg.Config().Options.Debug {
-		httpClient := log.NewHTTPClient()
-		opts = append(opts, azure.WithHTTPClient(httpClient))
+		azure.WithHTTPClient(c.newHTTPClient()),
 	}
 	if options == nil {
 		options = make(map[string]string)
@@ -1899,11 +1894,7 @@ func (c *coordinator) buildAzureProvider(baseURL, apiKey string, headers map[str
 }
 
 func (c *coordinator) buildBedrockProvider(apiKey string, headers map[string]string, providerID string) (fantasy.Provider, error) {
-	var opts []bedrock.Option
-	if c.cfg.Config().Options.Debug {
-		httpClient := log.NewHTTPClient()
-		opts = append(opts, bedrock.WithHTTPClient(httpClient))
-	}
+	opts := []bedrock.Option{bedrock.WithHTTPClient(c.newHTTPClient())}
 	if len(headers) > 0 {
 		opts = append(opts, bedrock.WithHeaders(headers))
 	}
@@ -2008,7 +1999,7 @@ func (c *coordinator) buildProvider(providerCfg config.ProviderConfig, model con
 		}
 	}
 
-	apiKey, _ := c.cfg.Resolve(providerCfg.APIKey)
+	apiKey := c.resolveAPIKey(providerCfg)
 	baseURL, _ := c.cfg.Resolve(providerCfg.BaseURL)
 
 	switch providerCfg.ID {
@@ -2160,11 +2151,19 @@ func (c *coordinator) StopSession(ctx context.Context, sessionID string) error {
 }
 
 // CancelAll stops everything, detached subagents included. It is the
-// shutdown path, so the subagents are stopped without reporting: nobody is
-// left to read a report, and the next run on each parent session reports
-// them as interrupted instead.
+// shutdown path, so the subagents stop without reporting and the user's next
+// prompt can resume them.
 func (c *coordinator) CancelAll() {
-	c.currentAgent().CancelAll()
+	current := c.currentAgent()
+	var wg sync.WaitGroup
+	wg.Go(current.CancelAll)
+	for _, agent := range c.agents {
+		if agent != current {
+			// The user may have switched while its last TurnEnd hook runs.
+			wg.Go(agent.CancelAll)
+		}
+	}
+	wg.Wait()
 	c.stopAllDispatched(stopForShutdown, 5*time.Second)
 	c.stopBackgroundRefreshes(backgroundRefreshShutdownWait)
 }
@@ -2272,7 +2271,7 @@ func (c *coordinator) QueuedPrompts(sessionID string) int {
 	return c.currentAgent().QueuedPrompts(sessionID)
 }
 
-func (c *coordinator) QueuedPromptsList(sessionID string) []string {
+func (c *coordinator) QueuedPromptsList(sessionID string) []message.QueuedPrompt {
 	return c.currentAgent().QueuedPromptsList(sessionID)
 }
 
@@ -2541,9 +2540,17 @@ func (c *coordinator) retryAfterUnauthorized(ctx context.Context, providerCfg co
 		return nil
 	case providerCfg.AWSAuthRefresh != "":
 		return c.refreshAWSCredentials(ctx, providerCfg)
-	case strings.Contains(providerCfg.APIKeyTemplate, "$"):
+	case strings.Contains(providerCfg.APIKey, "$"):
 		slog.Debug("Received 401. Refreshing API Key template and retrying", "provider", providerCfg.ID)
-		return c.refreshApiKeyTemplate(ctx, providerCfg)
+		done := c.keyRefresh.DoChan(providerCfg.ID, func() (any, error) {
+			return nil, c.refreshAPIKey(providerCfg.ID)
+		})
+		select {
+		case res := <-done:
+			return res.Err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	default:
 		return nil
 	}
@@ -2592,12 +2599,20 @@ func isUnauthorized(err error) bool {
 	return errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusUnauthorized
 }
 
+// isForbidden reports whether err is an HTTP 403 from a provider. Some answer
+// an expired key that way, others a model the key has no access to, so it
+// does not call for a retry.
+func isForbidden(err error) bool {
+	var providerErr *fantasy.ProviderError
+	return errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusForbidden
+}
+
 // makeAuthRefreshCallback returns an OnAuthRefresh callback for fantasy that
 // delegates to the coordinator's existing credential refresh logic. Returns
 // nil if no refresh mechanism is configured for the provider.
 func (c *coordinator) makeAuthRefreshCallback(providerCfg config.ProviderConfig) func(context.Context, *fantasy.ProviderError) error {
 	if providerCfg.OAuthToken == nil &&
-		!strings.Contains(providerCfg.APIKeyTemplate, "$") &&
+		!strings.Contains(providerCfg.APIKey, "$") &&
 		providerCfg.AWSAuthRefresh == "" {
 		return nil
 	}
@@ -2630,18 +2645,6 @@ func (c *coordinator) refreshRejectedOAuth2Token(ctx context.Context, providerCf
 		slog.Error("Failed to refresh OAuth token after 401 error", "provider", providerCfg.ID, "error", err)
 		return err
 	}
-	return c.rebuildModels(ctx)
-}
-
-func (c *coordinator) refreshApiKeyTemplate(ctx context.Context, providerCfg config.ProviderConfig) error {
-	newAPIKey, err := c.cfg.Resolve(providerCfg.APIKeyTemplate)
-	if err != nil {
-		slog.Error("Failed to re-resolve API key after 401 error", "provider", providerCfg.ID, "error", err)
-		return err
-	}
-
-	providerCfg.APIKey = newAPIKey
-	c.cfg.Config().Providers.Set(providerCfg.ID, providerCfg)
 	return c.rebuildModels(ctx)
 }
 

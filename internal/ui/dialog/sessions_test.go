@@ -34,14 +34,14 @@ func TestSessionItemCachesRender(t *testing.T) {
 }
 
 // TestSessionItemRefreshesRelativeTime verifies the cached row follows its
-// "ago" text: a session list left open must not freeze at "now".
+// "ago" text: a session list left open must not freeze at the first one.
 func TestSessionItemRefreshesRelativeTime(t *testing.T) {
 	t.Parallel()
 	com := newPickerTestCommon()
-	item := &SessionItem{pickerRow: newPickerRow(), Session: session.Session{ID: "a", Title: "alpha", UpdatedAt: time.Now().Unix()}, t: com.Styles}
-	require.Contains(t, item.Render(60), "now")
+	item := &SessionItem{pickerRow: newPickerRow(), Session: session.Session{ID: "a", Title: "alpha", UpdatedAt: time.Now().Add(-90 * time.Minute).Unix()}, t: com.Styles}
+	require.Contains(t, item.Render(60), "1 hour ago")
 
-	// The same session, a few minutes later.
+	// The same session, used again since.
 	item.UpdatedAt = time.Now().Add(-3 * time.Minute).Unix()
 	require.Contains(t, item.Render(60), "3 minutes ago")
 }
@@ -118,7 +118,7 @@ func TestSessionsDeleteWhileLoadingSparesBusySession(t *testing.T) {
 	com.Workspace = ws
 	d := NewSessionsLoading(com)
 	d.HandleMsg(ctrlX)
-	d.Load(testSessions(3), "s01")
+	d.Load(testSessions(3), "s01", nil)
 	if action, ok := d.HandleMsg(keyMsg('y')).(ActionCmd); ok && action.Cmd != nil {
 		action.Cmd()
 	}

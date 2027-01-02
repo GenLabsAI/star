@@ -82,8 +82,10 @@ func NewMonitorTool(monitors pubsub.Publisher[pubsub.MonitorEvent], jobs Backgro
 				Started:     started,
 			})
 
+			bgShell.MarkBackground(scope.Session)
+
 			// Report the exit to the agent exactly as a background job does.
-			jobs.watch(scope, bgShell)
+			jobs.watch(bgShell)
 
 			// Keep the transcript line's output up to date until it exits.
 			go streamMonitorOutput(bgShell, sessionID, call.ID, started, monitors)

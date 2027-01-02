@@ -19,6 +19,7 @@ func TestCancelAgentExitsYeehawMode(t *testing.T) {
 		ws := &countingWorkspace{ready: true, agentBusy: busy}
 		m := newBusyUI(ws)
 		warmCaches(m, busy)
+		m.probedSession, m.probedSessionBusy = "s1", busy
 		m.setYeehawMode(true)
 		require.True(t, m.yeehawActive, "yeehaw must engage for the test")
 		require.Equal(t, uiFocusMain, m.focus, "yeehaw must park focus off the retired editor")

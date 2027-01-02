@@ -73,21 +73,21 @@ func (s *runCoordinator) RunAccepted(ctx context.Context, accept *agent.Accepted
 func (s *runCoordinator) BeginAccepted(sessionID string) *agent.AcceptedRun {
 	return nil
 }
-func (s *runCoordinator) Cancel(string)       {}
-func (s *runCoordinator) SetInteractive() {}
-func (s *runCoordinator) CancelClient(string, string) {}
+func (s *runCoordinator) Cancel(string)                             {}
+func (s *runCoordinator) SetInteractive()                           {}
+func (s *runCoordinator) CancelClient(string, string)               {}
 func (s *runCoordinator) StopSession(context.Context, string) error { return nil }
-func (s *runCoordinator) CancelWakeup(string) {}
-func (s *runCoordinator) CancelAll()          {}
-func (s *runCoordinator) IsBusy() bool        { return s.busy }
+func (s *runCoordinator) CancelWakeup(string)                       {}
+func (s *runCoordinator) CancelAll()                                {}
+func (s *runCoordinator) IsBusy() bool                              { return s.busy }
 func (s *runCoordinator) IsSessionBusy(string) bool {
 	return false
 }
-func (s *runCoordinator) QueuedPrompts(string) int                      { return 0 }
-func (s *runCoordinator) QueuedPromptsList(string) []string             { return nil }
-func (s *runCoordinator) ClearQueue(string)                             {}
-func (s *runCoordinator) RemoveQueuedPrompt(string, int) (string, bool) { return "", false }
-func (s *runCoordinator) AddNote(string, string)                        {}
+func (s *runCoordinator) QueuedPrompts(string) int                        { return 0 }
+func (s *runCoordinator) QueuedPromptsList(string) []message.QueuedPrompt { return nil }
+func (s *runCoordinator) ClearQueue(string)                               {}
+func (s *runCoordinator) RemoveQueuedPrompt(string, int) (string, bool)   { return "", false }
+func (s *runCoordinator) AddNote(string, string)                          {}
 func (s *runCoordinator) ListSettledMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
 	return nil, nil
 }

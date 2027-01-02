@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -338,8 +339,18 @@ func configuredFromFiles(c *Config) bool {
 // hyperClient fetches the Hyper catalog with the store's live credential.
 func (s *ConfigStore) hyperClient() realHyperClient {
 	return realHyperClient{
-		baseURL:    hyperp.BaseURL(),
-		resolveKey: func(context.Context) string { return ResolveHyperAPIKey(s.Config()) },
+		baseURL: hyperp.BaseURL(),
+		resolveKey: func(context.Context) string {
+			return ResolveHyperAPIKey(s.Config(), func(pc ProviderConfig) string {
+				// The catalog is public and startup waits for it, so it is
+				// not worth running a key command that is slow or prompts.
+				if strings.Contains(pc.APIKey, "$(") || strings.Contains(pc.APIKey, "`") {
+					return ""
+				}
+				key, _ := s.Resolve(pc.APIKey)
+				return key
+			})
+		},
 		refreshToken: func(ctx context.Context) error {
 			return s.RefreshOAuthToken(ctx, ScopeGlobal, hyperp.Name)
 		},
@@ -583,7 +594,7 @@ func (s *ConfigStore) atomicWrite(scope Scope, fn func(current []byte) ([]byte, 
 		return err
 	}
 
-	return atomicWriteFile(path, newData, 0o600)
+	return writeConfigFile(path, newData, 0o600)
 }
 
 // configPath returns the file path for the given scope.
@@ -672,6 +683,13 @@ func (s *ConfigStore) writeConfigFields(scope Scope, kv map[string]any, remove .
 		}
 		for _, key := range keys {
 			var sErr error
+			// sjson takes a name that is a number for a place in a list, but
+			// not where an object is already.
+			if section, _, ok := strings.Cut(key, "."); ok && gjson.Get(v, section).Type == gjson.Null {
+				if v, sErr = sjson.SetRaw(v, section, "{}"); sErr != nil {
+					return nil, fmt.Errorf("failed to set config field %s: %w", section, sErr)
+				}
+			}
 			if v, sErr = sjson.Set(v, key, kv[key]); sErr != nil {
 				return nil, fmt.Errorf("failed to set config field %s: %w", key, sErr)
 			}
@@ -2123,6 +2141,8 @@ func (s *ConfigStore) reloadFromDiskLocked(ctx context.Context) error {
 			loadedPaths = append(loadedPaths, workspacePath)
 		}
 	}
+
+	cfg.pruneLeftoverMCPs()
 
 	// Validate hooks after all config merging is complete so matcher
 	// regexes are recompiled on the reloaded config (mirrors Load).

@@ -23,6 +23,7 @@ import (
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/styles"
 	"github.com/charmbracelet/crush/internal/ui/util"
+	"github.com/charmbracelet/crush/internal/workspace"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -30,6 +31,12 @@ import (
 type sessionLoadFailedMsg struct {
 	seq uint64
 	err error
+}
+
+// lastSessionMsg names the session to continue, found for the load seq.
+type lastSessionMsg struct {
+	seq       uint64
+	sessionID string
 }
 
 // loadSessionMsg is a message indicating that a session and its files have
@@ -46,6 +53,8 @@ type loadSessionMsg struct {
 	// subagent of each open latest dispatch is still working. A dispatch
 	// missing here is treated as finished.
 	dispatchBusy map[string]bool
+	// interrupted is the work cut off when Crush last closed.
+	interrupted []message.InterruptedWork
 }
 
 // nestedTranscriptsMsg carries the transcripts of the agent sessions started
@@ -78,9 +87,11 @@ type sessionLoad struct {
 	// event between the read and the apply would be lost.
 	childEvents []pubsub.Event[message.Message]
 	// applied is set once the latest load puts its session on screen. A
-	// failed load leaves it unset: starting that load hid the open session's
-	// terminal and cancelled its nested reads, which only a reload restores.
+	// failed load leaves it unset: starting that load cancelled the nested
+	// reads of the open session, which only a reload restores.
 	applied bool
+	// target is the session being loaded, if known when the load started.
+	target string
 }
 
 // nestedLoadConcurrency bounds the nested transcript reads of a session
@@ -139,8 +150,14 @@ func (m *UI) loadSession(sessionID string) tea.Cmd {
 			cmds = append(cmds, cmd)
 		}
 	}
+	// The same goes for its question, which would take as an answer what
+	// the user types for the next session.
+	if m.currentSessionID() != sessionID {
+		cmds = append(cmds, m.parkQuestion())
+	}
 
 	ctx, seq := m.beginSessionLoad()
+	m.sessionLoad.target = sessionID
 	return tea.Batch(append(cmds, m.sessionLoadCmd(ctx, seq, sessionID))...)
 }
 
@@ -195,6 +212,7 @@ func (m *UI) sessionLoadCmd(ctx context.Context, seq uint64, sessionID string) t
 			sessionFiles []SessionFile
 			readFiles    []string
 			messages     []message.Message
+			interrupted  []message.InterruptedWork
 		)
 		g, gctx := errgroup.WithContext(ctx)
 		g.Go(func() (err error) {
@@ -213,8 +231,15 @@ func (m *UI) sessionLoadCmd(ctx context.Context, seq uint64, sessionID string) t
 			return nil
 		})
 		g.Go(func() (err error) {
-			messages, err = m.com.Workspace.ListMessages(gctx, sessionID)
-			return err
+			if messages, err = m.com.Workspace.ListMessages(gctx, sessionID); err != nil {
+				return err
+			}
+			// Read after the messages, or a prompt stored in between would
+			// be shown next to the work it picked up.
+			if interrupted, err = m.com.Workspace.AgentInterrupted(gctx, sessionID); err != nil {
+				slog.Error("Failed to look for interrupted work", "session_id", sessionID, "error", err)
+			}
+			return nil
 		})
 		if err := g.Wait(); err != nil {
 			if ctx.Err() != nil {
@@ -231,6 +256,7 @@ func (m *UI) sessionLoadCmd(ctx context.Context, seq uint64, sessionID string) t
 			readFiles:    readFiles,
 			messages:     messages,
 			dispatchBusy: m.probeOpenDispatches(messages),
+			interrupted:  interrupted,
 		}
 	}
 	return tea.Batch(load, m.refreshSkillOverrides(), m.reportCurrentSession(sessionID))
@@ -250,7 +276,7 @@ func (m *UI) loadNestedTranscriptsCmd(msgs []message.Message) tea.Cmd {
 	m.sessionLoad.nestedPending = true
 	m.sessionLoad.childEvents = nil
 	return func() tea.Msg {
-		transcripts := m.loadNestedTranscripts(ctx, msgs)
+		transcripts := loadNestedTranscripts(ctx, m.com.Workspace, msgs)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -292,7 +318,7 @@ func (m *UI) applyNestedTranscripts(msg nestedTranscriptsMsg) tea.Cmd {
 			items = append(items, item)
 		}
 	}
-	m.loadNestedToolCalls(items, msg.transcripts)
+	m.loadNestedToolCalls(items, msg.transcripts, chat.NestedToolContainer.SetNestedTools)
 	for _, item := range items {
 		if _, ok := item.(chat.NestedToolContainer); ok {
 			m.chat.UpdateNestedToolIDs(item.ID())
@@ -309,6 +335,43 @@ func (m *UI) applyNestedTranscripts(msg nestedTranscriptsMsg) tea.Cmd {
 		m.chat.ScrollToBottom()
 	}
 	return tea.Batch(cmds...)
+}
+
+// nestedToolsMsg carries the stored transcripts under the agent call id, which
+// was expanded.
+type nestedToolsMsg struct {
+	id          string
+	transcripts map[string][]message.Message
+}
+
+// loadMissingNestedTools returns the command that reads the nested calls an
+// expanded item let go while it was collapsed, or nil if it lacks none.
+func (m *Chat) loadMissingNestedTools(expandable chat.Expandable) tea.Cmd {
+	container, ok := expandable.(chat.NestedToolContainer)
+	if !ok || !container.MissingNestedTools() {
+		return nil
+	}
+	item, ok := expandable.(chat.ToolMessageItem)
+	if !ok {
+		return nil
+	}
+	ws, id := m.com.Workspace, item.ID()
+	parent := message.Message{ID: item.MessageID(), Role: message.Assistant, Parts: []message.ContentPart{item.ToolCall()}}
+	return func() tea.Msg {
+		return nestedToolsMsg{id: id, transcripts: loadNestedTranscripts(context.Background(), ws, []message.Message{parent})}
+	}
+}
+
+// restoreNestedTools gives an expanded item all of its nested calls.
+func (m *UI) restoreNestedTools(msg nestedToolsMsg) {
+	item := m.chat.MessageItem(msg.id)
+	if item == nil || item.ID() != msg.id {
+		return
+	}
+	m.chat.list.KeepScrollPosition(func() {
+		m.loadNestedToolCalls([]chat.MessageItem{item}, msg.transcripts, chat.NestedToolContainer.RestoreNestedTools)
+	})
+	m.chat.UpdateNestedToolIDs(msg.id)
 }
 
 // hasNestedToolCalls reports whether any tool call in msgs shows the tool
@@ -329,7 +392,7 @@ func hasNestedToolCalls(msgs []message.Message) bool {
 
 // nestedSessionIDs returns the agent session IDs started by the tool calls
 // in msgs that show nested tools, in transcript order.
-func (m *UI) nestedSessionIDs(msgs []message.Message) []string {
+func nestedSessionIDs(ws workspace.Workspace, msgs []message.Message) []string {
 	var ids []string
 	for i := range msgs {
 		if msgs[i].Role != message.Assistant {
@@ -337,7 +400,7 @@ func (m *UI) nestedSessionIDs(msgs []message.Message) []string {
 		}
 		for _, tc := range msgs[i].ToolCalls() {
 			if chat.HasNestedTools(tc.Name) {
-				ids = append(ids, m.com.Workspace.CreateAgentToolSessionID(msgs[i].ID, tc.ID))
+				ids = append(ids, ws.CreateAgentToolSessionID(msgs[i].ID, tc.ID))
 			}
 		}
 	}
@@ -349,11 +412,10 @@ func (m *UI) nestedSessionIDs(msgs []message.Message) []string {
 // It runs inside a command, off the event loop. A read that fails or comes
 // back empty is skipped, so its tool shows no nested tools. Once ctx is
 // cancelled no further level is read.
-func (m *UI) loadNestedTranscripts(ctx context.Context, msgs []message.Message) map[string][]message.Message {
-	ws := m.com.Workspace
+func loadNestedTranscripts(ctx context.Context, ws workspace.Workspace, msgs []message.Message) map[string][]message.Message {
 	seen := make(map[string]struct{})
 	var nested map[string][]message.Message
-	level := m.nestedSessionIDs(msgs)
+	level := nestedSessionIDs(ws, msgs)
 	for len(level) > 0 && ctx.Err() == nil {
 		ids := make([]string, 0, len(level))
 		for _, id := range level {
@@ -376,6 +438,7 @@ func (m *UI) loadNestedTranscripts(ctx context.Context, msgs []message.Message) 
 					slog.Debug("Failed to load nested agent messages", "session", id, "error", err)
 					return nil
 				}
+				chat.CompactTranscript(transcript)
 				fetched[i] = transcript
 				return nil
 			})
@@ -391,7 +454,7 @@ func (m *UI) loadNestedTranscripts(ctx context.Context, msgs []message.Message) 
 				nested = make(map[string][]message.Message)
 			}
 			nested[id] = fetched[i]
-			level = append(level, m.nestedSessionIDs(fetched[i])...)
+			level = append(level, nestedSessionIDs(ws, fetched[i])...)
 		}
 	}
 	return nested
@@ -492,13 +555,14 @@ func (m *UI) handleFileEvent(file history.File) tea.Cmd {
 	}
 
 	return func() tea.Msg {
-		sessionFiles, err := m.loadSessionFiles(m.session.ID)
+		sessionFiles, err := m.loadSessionFiles(file.SessionID)
 		// could not load session files
 		if err != nil {
 			return util.NewErrorMsg(err)
 		}
 
 		return sessionFilesUpdatesMsg{
+			sessionID:    file.SessionID,
 			sessionFiles: sessionFiles,
 		}
 	}

@@ -37,6 +37,7 @@ import (
 	"github.com/charmbracelet/crush/internal/ui/util"
 	"github.com/charmbracelet/crush/internal/version"
 	"github.com/charmbracelet/x/powernap/pkg/lsp/protocol"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -1988,26 +1989,35 @@ func TestClientWorkspace_RenameSession(t *testing.T) {
 }
 
 // A mode the server refused is not claimed, nor sent later, unless it is a
-// stricter one set while disconnected.
+// stricter one set while disconnected; a later refused change keeps it.
 func TestClientWorkspace_RefusedPermissionMode(t *testing.T) {
 	normal, yolo := proto.WorkspacePermissionModeYeehaw, proto.WorkspacePermissionModeSysadmin
 	for name, tt := range map[string]struct {
 		from         proto.WorkspacePermissionMode
-		to           permission.Mode
+		to           []permission.Mode
 		connected    bool
 		want, unsent proto.WorkspacePermissionMode
 	}{
-		"looser while disconnected":   {normal, permission.ModeSysadmin, false, normal, ""},
-		"stricter while connected":    {yolo, permission.ModeYeehaw, true, yolo, ""},
-		"stricter while disconnected": {yolo, permission.ModeYeehaw, false, normal, normal},
+		"looser while disconnected":            {normal, []permission.Mode{permission.ModeSysadmin}, false, normal, ""},
+		"stricter while connected":             {yolo, []permission.Mode{permission.ModeYeehaw}, true, yolo, ""},
+		"stricter while disconnected":          {yolo, []permission.Mode{permission.ModeYeehaw}, false, normal, normal},
+		"repeated stricter while disconnected": {yolo, []permission.Mode{permission.ModeYeehaw, permission.ModeYeehaw}, false, normal, normal},
+		"looser after stricter disconnected":   {yolo, []permission.Mode{permission.ModeYeehaw, permission.ModeSysadmin}, false, normal, normal},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := &recoveryServer{liveID: "ws-1", permissionMode: tt.from, refuseMode: true}
 			ws := NewClientWorkspace(srv.start(t), proto.Workspace{ID: "ws-1", PermissionMode: tt.from})
 			ws.setConnected(tt.connected)
-			ws.PermissionSetMode(tt.to)
+			for _, m := range tt.to {
+				ws.PermissionSetMode(m)
+			}
 			require.Equal(t, tt.want, ws.cached().PermissionMode)
 			require.Equal(t, tt.unsent, ws.unsentMode)
+			if tt.unsent != "" {
+				srv.snapshot(func(s *recoveryServer) { s.refuseMode = false })
+				ws.PermissionSetMode(permission.ModeSysadmin)
+				require.Empty(t, ws.unsentMode)
+			}
 		})
 	}
 }
@@ -2077,4 +2087,32 @@ func TestClientWorkspace_ResumesADroppedStream(t *testing.T) {
 	require.Equal(t, "e-7", <-resumes)
 	ws.Shutdown()
 	<-done
+}
+
+// TestClientWorkspace_PendingQuestions tells a server with no open question
+// from one that cannot say, whose questions must be kept.
+func TestClientWorkspace_PendingQuestions(t *testing.T) {
+	t.Parallel()
+
+	status := http.StatusOK
+	srv := clienttest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/workspaces/ws-1/prompts/pending", r.URL.Path)
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(proto.PendingPrompts{Permissions: []string{"p"}, Questions: []string{"b1"}})
+	}))
+	defer srv.Close()
+	u, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+	c, err := client.NewClient(t.TempDir(), "tcp", u.Host)
+	require.NoError(t, err)
+	ws := NewClientWorkspace(c, proto.Workspace{ID: "ws-1"})
+	t.Cleanup(ws.Shutdown)
+
+	ids, err := ws.PendingQuestions(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, []string{"b1"}, ids)
+
+	status = http.StatusNotFound
+	_, err = ws.PendingQuestions(t.Context())
+	require.Error(t, err)
 }

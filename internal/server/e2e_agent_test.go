@@ -182,10 +182,12 @@ func (c *scriptedCoordinator) RunAccepted(ctx context.Context, accept *agent.Acc
 
 func (c *scriptedCoordinator) BeginAccepted(string) *agent.AcceptedRun { return nil }
 
-func (c *scriptedCoordinator) CancelClient(string, string) {}
-func (c *scriptedCoordinator) SetInteractive() {}
+func (c *scriptedCoordinator) CancelClient(string, string)               {}
+func (c *scriptedCoordinator) SetInteractive()                           {}
 func (c *scriptedCoordinator) StopSession(context.Context, string) error { return nil }
-func (c *scriptedCoordinator) SetSessionSmallModel(context.Context, string, config.SelectedModel) error { return nil }
+func (c *scriptedCoordinator) SetSessionSmallModel(context.Context, string, config.SelectedModel) error {
+	return nil
+}
 
 func (c *scriptedCoordinator) Cancel(sessionID string) {
 	c.mu.Lock()
@@ -234,7 +236,7 @@ func (c *scriptedCoordinator) HostContext() proto.HostContext                  {
 func (c *scriptedCoordinator) IsBusy() bool                                    { return false }
 func (c *scriptedCoordinator) IsSessionBusy(string) bool                       { return false }
 func (c *scriptedCoordinator) QueuedPrompts(string) int                        { return 0 }
-func (c *scriptedCoordinator) QueuedPromptsList(string) []string               { return nil }
+func (c *scriptedCoordinator) QueuedPromptsList(string) []message.QueuedPrompt { return nil }
 func (c *scriptedCoordinator) ClearQueue(string)                               {}
 func (c *scriptedCoordinator) RemoveQueuedPrompt(string, int) (string, bool)   { return "", false }
 func (c *scriptedCoordinator) Summarize(context.Context, string, string) error { return nil }

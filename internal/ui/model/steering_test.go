@@ -85,7 +85,7 @@ func TestQueueSubmitWhileBusyQueues(t *testing.T) {
 	m, ws := newQueueUI(t)
 
 	batch := m.queueMessage("after this turn, update the changelog")
-	require.Equal(t, []string{"after this turn, update the changelog"}, m.promptQueue.Items(),
+	require.Equal(t, []message.QueuedPrompt{{Text: "after this turn, update the changelog"}}, m.promptQueue.Items(),
 		"a held prompt shows in the queue pill right away")
 
 	for _, cmd := range batch().(tea.BatchMsg) {

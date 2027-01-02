@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/crush/internal/agent/notify"
+	"github.com/charmbracelet/crush/internal/message"
 	"github.com/charmbracelet/crush/internal/pubsub"
 	"github.com/charmbracelet/crush/internal/ui/util"
 	"github.com/stretchr/testify/require"
@@ -21,8 +22,8 @@ func queueListUI(t *testing.T, queued ...string) (*UI, *queueWorkspace) {
 	ws.queued = append([]string(nil), queued...)
 	fetch(m, ws)
 	m.state = uiChat
-	m.pillsExpanded = true
-	m.focusedPillSection = pillSectionQueue
+	m.pills = pillsOpened
+	m.pillOpen = pillQueue
 	m.focus = uiFocusMain
 	return m, ws
 }
@@ -74,7 +75,7 @@ func TestQueuedPrompt_RemoveSelectedKeepsOrder(t *testing.T) {
 
 	_, next := m.Update(removed)
 	runCmds(m, next)
-	require.Equal(t, []string{"first", "third"}, m.promptQueue.Items())
+	require.Equal(t, []message.QueuedPrompt{{Text: "first"}, {Text: "third"}}, m.promptQueue.Items())
 }
 
 func TestQueuedPrompt_EditMovesTextToTheEditor(t *testing.T) {
@@ -92,13 +93,13 @@ func TestQueuedPrompt_EditMovesTextToTheEditor(t *testing.T) {
 	require.Equal(t, []string{"first"}, ws.removed)
 	require.Equal(t, "first", m.textarea.Value(), "the text comes back so it can be changed")
 	require.Equal(t, uiFocusEditor, m.focus)
-	require.Equal(t, []string{"second"}, m.promptQueue.Items())
+	require.Equal(t, []message.QueuedPrompt{{Text: "second"}}, m.promptQueue.Items())
 }
 
 func TestQueuedPrompt_QueueKeysOnlyActOnTheQueueList(t *testing.T) {
 	m, _ := queueListUI(t, "first")
 
-	m.pillsExpanded = false
+	m.pills = pillsClosed
 	ok, cmd := m.handleQueueListKey(tea.KeyPressMsg{Code: 'x', Text: "x"})
 	require.False(t, ok, "a closed pill list leaves x to the chat")
 	require.Nil(t, cmd)

@@ -3,6 +3,7 @@ package agent
 import (
 	"testing"
 
+	"github.com/charmbracelet/crush/internal/message"
 	"github.com/stretchr/testify/require"
 )
 
@@ -37,7 +38,7 @@ func TestRemoveQueuedPromptRemovesTheRowTheUserSees(t *testing.T) {
 	prompt, ok := a.RemoveQueuedPrompt(sessionID, 1)
 	require.True(t, ok)
 	require.Equal(t, "second", prompt, "index 1 names the second prompt the user sees")
-	require.Equal(t, []string{"first"}, a.QueuedPromptsList(sessionID))
+	require.Equal(t, []message.QueuedPrompt{{Text: "first"}}, a.QueuedPromptsList(sessionID))
 
 	prompt, ok = a.RemoveQueuedPrompt(sessionID, 5)
 	require.False(t, ok, "an index past the queue removes nothing")

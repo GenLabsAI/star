@@ -127,6 +127,18 @@ func (g *ToolGroupItem) AddNestedTool(item ToolMessageItem) {
 	g.Bump()
 }
 
+// DroppedNestedTool implements NestedToolContainer. A group keeps every
+// child call it holds.
+func (g *ToolGroupItem) DroppedNestedTool(string, string) bool { return false }
+
+// MissingNestedTools implements NestedToolContainer. A group drops no calls.
+func (g *ToolGroupItem) MissingNestedTools() bool { return false }
+
+// RestoreNestedTools implements NestedToolContainer.
+func (g *ToolGroupItem) RestoreNestedTools(items []ToolMessageItem) {
+	g.SetNestedTools(items)
+}
+
 // HandleMouseClick implements MouseClickable. A single click only selects
 // the row; expansion is a deliberate double-click.
 func (g *ToolGroupItem) HandleMouseClick(btn ansi.MouseButton, x, y int) bool {

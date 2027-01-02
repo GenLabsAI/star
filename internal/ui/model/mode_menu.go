@@ -127,7 +127,7 @@ func (m *UI) selectMode(target dialog.Mode) tea.Cmd {
 		// person back to plain coding without a fourth "default" entry.
 		switch target {
 		case dialog.ModePlan:
-			return m.setInputMode(uiInputModeCode)
+			return m.setInputMode(modeSwitch{mode: uiInputModeCode})
 		case dialog.ModeSysadmin:
 			m.setPermissionMode("")
 			return modeBanner(uiInputModeCode, "")
@@ -146,14 +146,14 @@ func (m *UI) selectMode(target dialog.Mode) tea.Cmd {
 		return util.ReportWarn("Agent is busy, please wait before switching input mode...")
 	}
 	if target == dialog.ModePlan {
-		return m.setInputMode(uiInputModePlan)
+		return m.setInputMode(modeSwitch{mode: uiInputModePlan})
 	}
 	if target == dialog.ModeYeehaw {
 		// Yeehaw needs the editing-side arming, not only a permission mode:
 		// it retires the editor for the horse lane and arms autopilot.
 		arm := m.enterYeehaw()
 		if planning {
-			switchCmd := m.setInputMode(uiInputModeCode)
+			switchCmd := m.setInputMode(modeSwitch{mode: uiInputModeCode})
 			if arm == nil {
 				return switchCmd
 			}
@@ -166,7 +166,7 @@ func (m *UI) selectMode(target dialog.Mode) tea.Cmd {
 	}
 	m.setPermissionMode(modePermission(target))
 	if planning {
-		return m.setInputMode(uiInputModeCode)
+		return m.setInputMode(modeSwitch{mode: uiInputModeCode})
 	}
 	return modeBanner(uiInputModeCode, m.permModeCached())
 }

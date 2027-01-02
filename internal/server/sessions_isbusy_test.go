@@ -40,21 +40,21 @@ func (s *stubCoordinator) RunAccepted(ctx context.Context, accept *agent.Accepte
 func (s *stubCoordinator) BeginAccepted(sessionID string) *agent.AcceptedRun {
 	return nil
 }
-func (s *stubCoordinator) Cancel(string)       {}
-func (s *stubCoordinator) SetInteractive() {}
-func (s *stubCoordinator) CancelClient(string, string) {}
+func (s *stubCoordinator) Cancel(string)                             {}
+func (s *stubCoordinator) SetInteractive()                           {}
+func (s *stubCoordinator) CancelClient(string, string)               {}
 func (s *stubCoordinator) StopSession(context.Context, string) error { return nil }
-func (s *stubCoordinator) CancelWakeup(string) {}
-func (s *stubCoordinator) CancelAll()          {}
-func (s *stubCoordinator) IsBusy() bool        { return false }
+func (s *stubCoordinator) CancelWakeup(string)                       {}
+func (s *stubCoordinator) CancelAll()                                {}
+func (s *stubCoordinator) IsBusy() bool                              { return false }
 func (s *stubCoordinator) IsSessionBusy(id string) bool {
 	return s.busy[id]
 }
-func (s *stubCoordinator) QueuedPrompts(string) int                      { return 0 }
-func (s *stubCoordinator) QueuedPromptsList(string) []string             { return nil }
-func (s *stubCoordinator) ClearQueue(string)                             {}
-func (s *stubCoordinator) RemoveQueuedPrompt(string, int) (string, bool) { return "", false }
-func (s *stubCoordinator) AddNote(string, string)                        {}
+func (s *stubCoordinator) QueuedPrompts(string) int                        { return 0 }
+func (s *stubCoordinator) QueuedPromptsList(string) []message.QueuedPrompt { return nil }
+func (s *stubCoordinator) ClearQueue(string)                               {}
+func (s *stubCoordinator) RemoveQueuedPrompt(string, int) (string, bool)   { return "", false }
+func (s *stubCoordinator) AddNote(string, string)                          {}
 func (s *stubCoordinator) ListSettledMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
 	return nil, nil
 }

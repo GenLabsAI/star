@@ -171,6 +171,8 @@ type (
 	terminalSessionMsg struct {
 		Session     *shell.InteractiveSession
 		UserCommand string
+		// ChatSessionID is the chat it was asked for in, "" for none yet.
+		ChatSessionID string
 	}
 
 	// terminalSpawnErrorMsg reports a failure to start an interactive
@@ -257,6 +259,7 @@ type (
 
 	// sessionFilesUpdatesMsg is sent when the files for this session have been updated
 	sessionFilesUpdatesMsg struct {
+		sessionID    string
 		sessionFiles []SessionFile
 	}
 
@@ -387,6 +390,9 @@ type UI struct {
 	// modeSwitching is true while the async agent-model update kicked off
 	// by setInputMode is still in flight; sending is blocked meanwhile.
 	modeSwitching bool
+	// resetModeAfterSwitch is set when the session changed during a switch,
+	// so the new session returns to the default mode once it settles.
+	resetModeAfterSwitch bool
 	// modeAdopted is set when mode follows a switch of the shared main
 	// agent that another client made (see followMainAgent), and cleared
 	// when this client switches.
@@ -483,9 +489,9 @@ type UI struct {
 	// under the dialogs. Nil when no session is open.
 	activeTerminal *activeTerminalSession
 
-	// detachedTerminal holds a terminal whose panel was hidden because the
-	// user switched to another chat session. The process keeps running; the
-	// panel comes back when that session is opened again.
+	// detachedTerminal holds a terminal whose chat session is not on screen:
+	// the user switched to another, or it opened while they were there. The
+	// process keeps running; the panel shows when that session is opened.
 	detachedTerminal *activeTerminalSession
 
 	// lastTerminalBell is the last child bell the status bar surfaced.
@@ -528,6 +534,9 @@ type UI struct {
 	// on this machine, so the Watchtower screen can answer them in place.
 	pendingQuestionsMu sync.Mutex
 	pendingQuestions   map[string]question.Request
+	// heldQuestions are the question forms that are not on screen, in the
+	// order they will be shown. Their runs wait for an answer.
+	heldQuestions []*dialog.QuestionForm
 	// inlineCursor stores the cursor from the last inline editor
 	// Draw call, used by the cursor positioning logic below.
 	inlineCursor *tea.Cursor
@@ -641,9 +650,17 @@ type UI struct {
 	detailsOpen bool
 
 	// pills state
-	pillsExpanded      bool
-	pillsAutoExpanded  bool
-	focusedPillSection pillSection
+	pills pillsState
+	// pillOpen is the list to show while one is open.
+	pillOpen pillKind
+	pillHits []pillHit
+	// pillHint is where the ctrl+t hint was drawn, for clicks.
+	pillHint image.Rectangle
+	// interrupted is cut-off work waiting for the next message.
+	interrupted []message.InterruptedWork
+	// recoveryGen counts prompts that took interrupted work, so an older
+	// read cannot bring it back.
+	recoveryGen uint64
 	// promptQueue is what the queue pill shows. Its server side is
 	// event-driven with a TTL backstop, fetched off-thread by
 	// dispatchPromptQueueRefresh (see workspace_cache.go).
@@ -700,10 +717,8 @@ type UI struct {
 	backgroundJobs int
 	pillsView      string
 
-	// todoIsSpinning animates the in-progress todo icon in the pills. Its
-	// frame is derived from the shared animation clock; lastTodoSpinnerFrame
-	// is the frame the pills were last rendered with.
-	todoIsSpinning       bool
+	// lastTodoSpinnerFrame is the spinner frame the pills were last rendered
+	// with.
 	lastTodoSpinnerFrame int
 
 	// pending is the turn this client sent; the placeholder items in the
@@ -732,12 +747,7 @@ type UI struct {
 	// touch state gpg reported, so repeated events do not re-show the hint.
 	pinentryActive       bool
 	pinentryTouchPending bool
-	// pinentryCtrlL tracks whether the active pinentry dialog is an
-	// ncurses flavor that repaints its UI on Ctrl-L.
-	pinentryCtrlL bool
-	// pinentryTermMu serializes terminal release/restore commands, which
-	// Bubble Tea runs on separate goroutines.
-	pinentryTermMu sync.Mutex
+	pinentryHandover     terminalHandover
 
 	// mouse highlighting related state
 	lastClickTime time.Time
@@ -787,11 +797,7 @@ type UI struct {
 	nerdFonts bool
 
 	// Prompt history for up/down navigation through previous messages.
-	promptHistory struct {
-		messages []string
-		index    int
-		draft    string
-	}
+	promptHistory promptHistory
 
 	pendingWakeup *pubsub.WakeupEvent
 	wakeupEndTime time.Time
@@ -1058,7 +1064,7 @@ func (m *UI) loadInitialSession() tea.Cmd {
 			if err != nil || len(sessions) == 0 {
 				return nil
 			}
-			return m.sessionLoadCmd(ctx, seq, sessions[0].ID)()
+			return lastSessionMsg{seq: seq, sessionID: sessions[0].ID}
 		}
 	default:
 		return nil
@@ -1420,7 +1426,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.clearCloudTurn(msg.Payload.SessionID)
-		m.endPendingTurn(msg.Payload.SessionID)
+		cmds = append(cmds, m.endPendingTurn(msg.Payload.SessionID))
+		if slices.ContainsFunc(m.heldQuestions, func(form *dialog.QuestionForm) bool {
+			return form.SessionID == msg.Payload.SessionID
+		}) {
+			cmds = append(cmds, m.checkQuestions())
+		}
 		// The record is authoritative: a turn that ran move_session may
 		// have published a tree and moved the session to the cloud, and
 		// the next prompt must follow it.
@@ -1532,12 +1543,14 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case agentRunSubmittedMsg:
 		// The fetch below shows the prompt if it was queued.
 		m.promptQueue.Settle(msg.pendingID)
+		if m.pending.sessionID == msg.sessionID {
+			m.pending.submitting = false
+		}
 		if msg.err != nil {
 			// The run never started, so no terminal event is coming to
 			// retire its spinner.
 			m.clearCloudTurn(msg.sessionID)
-			m.endPendingTurn(msg.sessionID)
-			cmds = append(cmds, util.ReportError(msg.err))
+			cmds = append(cmds, m.endPendingTurn(msg.sessionID), util.ReportError(msg.err))
 		}
 		// A prompt was just accepted (run started or enqueued): fetch the
 		// authoritative busy/queue state to confirm the optimistic values
@@ -1583,13 +1596,27 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			break
 		}
 		m.applySessionLocation(msg.runtime)
+	case interruptedMsg:
+		m.applyInterrupted(msg)
+	case lastSessionMsg:
+		if msg.seq == m.sessionLoad.seq {
+			cmds = append(cmds, m.loadSession(msg.sessionID))
+		}
 	case sessionLoadFailedMsg:
 		if msg.seq != m.sessionLoad.seq {
 			// A newer load (or leaving the session) superseded this one.
 			break
 		}
 		m.finishSessionLoad()
-		cmds = append(cmds, util.ReportError(msg.err))
+		// The session the user meant to leave is still on screen. The load
+		// told the server otherwise, which would withhold its prompts.
+		cmds = append(
+			cmds,
+			m.showHeldPrompts(),
+			m.reportCurrentSession(m.currentSessionID()),
+			m.checkQuestions(),
+			util.ReportError(msg.err),
+		)
 	case hubOpenedMsg:
 		if msg.err != nil {
 			if plain := cloud.PlainError(msg.err); plain != msg.err.Error() {
@@ -1710,9 +1737,8 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if cmd := m.detachTerminal(); cmd != nil {
 				cmds = append(cmds, cmd)
 			}
-		} else if cmd := m.restoreDetachedTerminal(msg.session.ID); cmd != nil {
-			cmds = append(cmds, cmd)
 		}
+		cmds = append(cmds, m.showHeldPrompts(), m.checkQuestions())
 		// Session switch: the memoized busy state and queued prompts
 		// belong to the previous session. Drop them and re-fetch
 		// off-thread so the queue pill and esc behavior track the new
@@ -1738,6 +1764,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.setSessionMessagesWithBusy(msgs, msg.dispatchBusy); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+		m.loadInterrupted(msg.interrupted)
 		cmds = append(cmds, m.scheduleMemRelease())
 		// The nested agent transcripts are read now, after the transcript
 		// is up, and attached when they land.
@@ -1752,28 +1779,24 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.startPreviewWatch(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
-		if cmd := m.autoExpandPillsIfReasonable(); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
 		cmds = append(cmds, m.startWaitingBang())
 		if hasInProgressTodo(m.session.Todos) {
-			// only start spinner if there is an in-progress todo
-			if m.isAgentBusy() {
-				m.todoIsSpinning = true
-			}
 			m.updateLayoutAndSize()
 		}
 		if tid := m.hubThreadFor(msg.session.ID); tid != "" {
 			cmds = append(cmds, m.startHubThread(msg.session.ID, tid))
 			cmds = append(cmds, m.hubLocalReadOnlyNotice(tid))
 		}
-		// Reload prompt history for the new session.
-		m.historyReset()
+		// Reload prompt history for the new session. A reload of the same
+		// session keeps the recalled prompt and the draft behind it.
 		cmds = append(cmds, m.loadPromptHistory())
 		m.updateLayoutAndSize()
 
 	case memReleaseMsg:
 		cmds = append(cmds, m.releaseMemory(msg))
+
+	case nestedToolsMsg:
+		m.restoreNestedTools(msg)
 
 	case nestedTranscriptsMsg:
 		if cmd := m.applyNestedTranscripts(msg); cmd != nil {
@@ -1781,11 +1804,13 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case sessionFilesUpdatesMsg:
+		if msg.sessionID != m.currentSessionID() {
+			break
+		}
 		cmds = append(cmds, m.startLSPs(newSessionFilePaths(m.sessionFiles, msg.sessionFiles)))
 		m.sessionFiles = msg.sessionFiles
 
 	case modeSwitchedMsg:
-		m.modeSwitching = false
 		cmds = append(cmds, m.applyModeSwitch(msg)...)
 
 	case sendMessageMsg:
@@ -1844,9 +1869,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case promptHistoryLoadedMsg:
-		m.promptHistory.messages = msg.messages
-		m.promptHistory.index = -1
-		m.promptHistory.draft = ""
+		m.applyPromptHistory(msg)
 
 	case closeDialogMsg:
 		m.dialog.CloseFrontDialog()
@@ -1861,7 +1884,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, util.ReportError(msg.err))
 			break
 		}
-		msg.picker.LoadEntries(msg.entries, m.currentSessionID())
+		msg.picker.LoadEntries(msg.entries, m.currentSessionID(), m.sessionsNeedingYou()...)
 	case pubsub.Event[session.Session]:
 		if msg.Type == pubsub.DeletedEvent {
 			if m.session != nil && m.session.ID == msg.Payload.ID {
@@ -1869,16 +1892,15 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					cmds = append(cmds, cmd)
 				}
 			}
+			m.dropQuestions(func(form *dialog.QuestionForm) bool {
+				return form.SessionID == msg.Payload.ID
+			})
 			break
 		}
 		if m.session != nil && msg.Payload.ID == m.session.ID {
-			prevHasInProgress := hasInProgressTodo(m.session.Todos)
 			prevPillsHeight := m.pillsAreaHeight()
 			m.updateHyperCredits()
 			m.session = &msg.Payload
-			if !prevHasInProgress && hasInProgressTodo(m.session.Todos) {
-				m.todoIsSpinning = true
-			}
 			// The pills panel reserves vertical space that the chat area
 			// must yield. Recompute the layout whenever that footprint
 			// changes (todos appearing, the list growing, etc.) so the
@@ -1891,7 +1913,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				m.renderPills()
 			}
-			m.autoExpandPillsIfReasonable()
 		}
 	case pubsub.Event[message.Message]:
 		// A live review reads its own child session, not the chat.
@@ -1916,6 +1937,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.Type {
 		case pubsub.CreatedEvent:
 			cmds = append(cmds, m.appendSessionMessage(msg.Payload))
+			cmds = append(cmds, m.recordPrompt(msg.Payload))
 			// A new message is a run boundary — a user prompt starting
 			// a turn or the agent replying/dequeueing. Drop the
 			// memoized busy state and re-fetch it and the queue
@@ -1935,14 +1957,6 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case pubsub.DeletedEvent:
 			m.chat.RemoveMessage(msg.Payload.ID)
 			m.chat.RemoveMessage(chat.AssistantInfoID(msg.Payload.ID))
-		}
-		// start the spinner if there is a new message
-		if hasInProgressTodo(m.session.Todos) && m.isAgentBusy() && !m.todoIsSpinning {
-			m.todoIsSpinning = true
-		}
-		// stop the spinner if the agent is not busy anymore
-		if m.todoIsSpinning && !m.isAgentBusy() {
-			m.todoIsSpinning = false
 		}
 		// there is a number of things that could change the pills here so we want to re-render
 		m.renderPills()
@@ -2036,7 +2050,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.trackPendingQuestion(msg.Payload)
 		if !m.openBatchFormDialog(msg.Payload) {
-			break // a replay of the batch the form already shows
+			break // a replay of a batch this UI already has
+		}
+		if m.onScreen(msg.Payload.SessionID) {
+			m.chat.ScrollToBottom()
+		} else {
+			cmds = append(cmds, m.tellNeedsYou(msg.Payload.SessionID, "Another session has a question for you. ctrl+s to open it."))
 		}
 		m.chat.ScrollToBottom()
 		if cmd := m.notifyAttention(attention.Event{
@@ -2052,6 +2071,8 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pubsub.Event[question.Notification]:
 		m.clearPendingQuestion(msg.Payload.BatchID)
 		m.handleQuestionNotification(msg.Payload)
+	case pendingQuestionsMsg:
+		m.applyPendingQuestions(msg)
 	case pubsub.Event[sshaskpass.PromptRequest]:
 		cmds = append(cmds, m.handleSSHPrompt(msg.Payload)...)
 	case pubsub.Event[sshaskpass.Notification]:
@@ -2061,6 +2082,13 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// keyboard between the agent and the user.
 		if cmd, ok := m.updateTerminalControl(msg.Payload); ok {
 			cmds = append(cmds, cmd)
+			break
+		}
+		if !m.onScreen(msg.Payload.SessionID) {
+			m.holdTerminal(msg.Payload.Session, msg.Payload.Command, msg.Payload.AgentDriven, msg.Payload.SessionID)
+			if !msg.Payload.AgentDriven {
+				cmds = append(cmds, m.tellTerminalNeedsYou("The agent opened a terminal for you to act in"))
+			}
 			break
 		}
 		if m.activeTerminal != nil {
@@ -2084,11 +2112,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.activeTerminal != nil {
 			break
 		}
-		chatSessionID := ""
-		if m.session != nil {
-			chatSessionID = m.session.ID
+		if !m.views(msg.ChatSessionID) {
+			// The user left the chat they asked for it in.
+			m.holdTerminal(msg.Session, msg.UserCommand, false, msg.ChatSessionID)
+			break
 		}
-		cmds = append(cmds, m.attachTerminalPanel(msg.Session, msg.UserCommand, false, chatSessionID))
+		cmds = append(cmds, m.attachTerminalPanel(msg.Session, msg.UserCommand, false, msg.ChatSessionID))
 	case terminalSpawnErrorMsg:
 		err := fmt.Errorf("interactive terminal: %w", msg.Err)
 		if errors.Is(msg.Err, shell.ErrInteractiveActive) {
@@ -2223,7 +2252,8 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmds...)
 		}
 		// Clicks in the textarea move the cursor, which re-checks its @word.
-		if m.completionsOpen && !image.Pt(msg.X, msg.Y).In(m.textareaArea()) {
+		dismissed := m.completionsOpen && !image.Pt(msg.X, msg.Y).In(m.textareaArea())
+		if dismissed {
 			m.closeCompletions()
 		}
 
@@ -2231,6 +2261,12 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// dragging onto a mode and releasing picks it.
 		if msg.Button == tea.MouseLeft && m.status.ModeBadgeContains(msg.X, msg.Y) {
 			m.openModeMenu(true)
+			return m, tea.Batch(cmds...)
+		}
+
+		// The completions may have covered the pills.
+		if msg.Button == tea.MouseLeft && !dismissed && m.clickPill(image.Pt(msg.X, msg.Y)) {
+			m.lastActivation = activatedBy(msg)
 			return m, tea.Batch(cmds...)
 		}
 
@@ -2248,9 +2284,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					}
 					if done {
 						prev := m.activeInline
-						m.activeInline = nil
-						m.textarea.Focus()
-						m.updateLayoutAndSize()
+						m.closeInline()
 						if cod, ok := prev.(dialog.CmdOnDone); ok {
 							if c := cod.PendingCmd(); c != nil {
 								cmds = append(cmds, c)
@@ -2736,7 +2770,7 @@ func (m *UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	// Last, as anything above may have changed what is in view.
-	if cmd := m.chat.syncImages(); cmd != nil {
+	if cmd := m.chat.syncViewport(); cmd != nil {
 		cmds = append(cmds, cmd)
 	}
 	if cmd := m.endFrameUpdate(); cmd != nil {
@@ -2874,6 +2908,10 @@ func replayDispatchReports(items []chat.MessageItem, msgs []*message.Message, bu
 			dispatch.MarkDispatchRunning()
 			return
 		}
+		if state.Interrupted {
+			dispatch.MarkDispatchInterrupted(state.EndedAt)
+			return
+		}
 		dispatch.MarkDispatchReported(state.EndedAt)
 	})
 }
@@ -2931,6 +2969,8 @@ func (m *UI) handleConnectionEvent(msg workspace.ConnectionEvent) []tea.Cmd {
 		}
 		if m.session != nil {
 			cmds = append(cmds, m.loadSession(m.session.ID))
+		} else {
+			cmds = append(cmds, m.checkQuestions())
 		}
 	}
 	return cmds
@@ -2939,11 +2979,12 @@ func (m *UI) handleConnectionEvent(msg workspace.ConnectionEvent) []tea.Cmd {
 // loadNestedToolCalls recursively attaches nested tool calls to
 // agent/agentic_fetch tools, building them from the nested transcripts the
 // session load read off the event loop (see loadNestedTranscripts). A tool
-// with no transcript keeps the nested tools it has.
+// with no transcript keeps the nested tools it has. attach gives each of items
+// its nested tools.
 //
 // A dispatch nested inside another agent is never the latest dispatch of
 // the session, so like replayDispatchReports it is settled here.
-func (m *UI) loadNestedToolCalls(items []chat.MessageItem, transcripts map[string][]message.Message) {
+func (m *UI) loadNestedToolCalls(items []chat.MessageItem, transcripts map[string][]message.Message, attach func(chat.NestedToolContainer, []chat.ToolMessageItem)) {
 	for _, item := range items {
 		nestedContainer, ok := item.(chat.NestedToolContainer)
 		if !ok {
@@ -2961,6 +3002,7 @@ func (m *UI) loadNestedToolCalls(items []chat.MessageItem, transcripts map[strin
 		agentSessionID := m.com.Workspace.CreateAgentToolSessionID(messageID, tc.ID)
 
 		nestedMsgs := transcripts[agentSessionID]
+		delete(transcripts, agentSessionID) // Each is attached once.
 		if len(nestedMsgs) == 0 {
 			continue
 		}
@@ -2977,7 +3019,15 @@ func (m *UI) loadNestedToolCalls(items []chat.MessageItem, transcripts map[strin
 		for _, nestedMsg := range nestedMsgPtrs {
 			nestedItems := chat.ExtractMessageItems(m.com.Styles, nestedMsg, nestedToolResultMap, m.com.Workspace.WorkingDir())
 			for _, nestedItem := range nestedItems {
-				if nestedToolItem, ok := nestedItem.(chat.ToolMessageItem); ok {
+				var toolItems []chat.ToolMessageItem
+				if group, ok := nestedItem.(*chat.ToolGroupItem); ok {
+					// Nested calls show one by one, not folded into a
+					// summary row like the main chat.
+					toolItems = group.NestedTools()
+				} else if nestedToolItem, ok := nestedItem.(chat.ToolMessageItem); ok {
+					toolItems = []chat.ToolMessageItem{nestedToolItem}
+				}
+				for _, nestedToolItem := range toolItems {
 					// Mark nested tools as simple (compact) rendering.
 					if simplifiable, ok := nestedToolItem.(chat.Compactable); ok {
 						simplifiable.SetCompact(true)
@@ -2995,10 +3045,9 @@ func (m *UI) loadNestedToolCalls(items []chat.MessageItem, transcripts map[strin
 		for i, nt := range nestedTools {
 			nestedMessageItems[i] = nt
 		}
-		m.loadNestedToolCalls(nestedMessageItems, transcripts)
+		m.loadNestedToolCalls(nestedMessageItems, transcripts, chat.NestedToolContainer.SetNestedTools)
 
-		// Set nested tools on the parent.
-		nestedContainer.SetNestedTools(nestedTools)
+		attach(nestedContainer, nestedTools)
 	}
 }
 
@@ -3043,6 +3092,15 @@ func (m *UI) appendSessionMessage(msg message.Message) tea.Cmd {
 			}
 		} else {
 			m.lastUserMessageTime = msg.CreatedAt
+		}
+		if recovery := msg.Recovery(); recovery != nil {
+			m.pending.expected = nil
+			m.applyRecovery(*recovery)
+		} else if expected := m.pending.expected; len(expected) > 0 && !msg.HasSubAgentReport() {
+			// Stored without picking the work up, as another window might have.
+			m.pending.expected = nil
+			m.showInterrupted(expected)
+			cmds = append(cmds, m.fetchInterrupted(msg.SessionID))
 		}
 		items := chat.ExtractMessageItems(m.com.Styles, &msg, nil, m.com.Workspace.WorkingDir())
 		m.chat.AppendMessages(items...)
@@ -3303,13 +3361,14 @@ func (m *UI) handleChildSessionMessage(event pubsub.Event[message.Message]) tea.
 	for _, tc := range event.Payload.ToolCalls() {
 		found := false
 		for _, existingTool := range nestedTools {
-			if existingTool.ToolCall().ID == tc.ID {
+			// Some providers repeat call IDs in later messages.
+			if existingTool.ToolCall().ID == tc.ID && existingTool.MessageID() == event.Payload.ID {
 				existingTool.SetToolCall(tc)
 				found = true
 				break
 			}
 		}
-		if !found {
+		if !found && !agentItem.DroppedNestedTool(event.Payload.ID, tc.ID) {
 			// Create a new nested tool item.
 			nestedItem := chat.NewToolMessageItem(m.com.Styles, event.Payload.ID, tc, nil, false, m.com.Workspace.WorkingDir())
 			if simplifiable, ok := nestedItem.(chat.Compactable); ok {
@@ -3321,7 +3380,8 @@ func (m *UI) handleChildSessionMessage(event pubsub.Event[message.Message]) tea.
 
 	// Update nested tool results.
 	for _, tr := range event.Payload.ToolResults() {
-		for _, nestedTool := range nestedTools {
+		// A result does not name its call's message: it is for the latest.
+		for _, nestedTool := range slices.Backward(nestedTools) {
 			if nestedTool.ToolCall().ID == tr.ToolCallID {
 				nestedTool.SetResult(&tr)
 				break
@@ -3551,9 +3611,9 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before switching input mode..."))
 			break
 		}
-		cmds = append(cmds, m.setInputMode(uiInputModePlan))
+		cmds = append(cmds, m.setInputMode(modeSwitch{mode: uiInputModePlan}))
 	case dialog.ActionToggleSysadminMode:
-		cmds = append(cmds, m.toggleModeAndReport(permission.ModeSysadmin))
+		cmds = append(cmds, m.togglePermissionMode(permission.ModeSysadmin))
 		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionSelectMode:
 		m.dialog.CloseDialog(dialog.ModeMenuID)
@@ -3590,11 +3650,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		cmds = append(cmds, util.ReportInfo("Wakeup cancelled"))
 		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionNewSession:
-		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before starting a new session..."))
-			break
-		}
-		if cmd := m.newSession(); cmd != nil {
+		if cmd := m.leaveForNewSession(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 		m.dialog.CloseDialog(dialog.CommandsID)
@@ -3682,23 +3738,12 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		m.status.ToggleHelp()
 		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionExternalEditor:
-		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is working, please wait..."))
-			break
-		}
-		editorValue := m.textarea.Value()
-		if m.bangMode {
-			editorValue = "!" + editorValue
-		}
-		cmds = append(cmds, m.openEditor(editorValue))
-		m.dialog.CloseDialog(dialog.CommandsID)
+		cmds = append(cmds, m.openEditor())
 	case dialog.ActionToggleCompactMode:
 		cmds = append(cmds, m.toggleCompactMode())
 		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionTogglePills:
-		if cmd := m.togglePillsExpanded(); cmd != nil {
-			cmds = append(cmds, cmd)
-		}
+		m.cyclePills()
 		m.dialog.CloseDialog(dialog.CommandsID)
 	case dialog.ActionToggleThinking:
 		cmds = append(cmds, m.updateCoderModel(func(model *config.SelectedModel) string {
@@ -3959,7 +4004,7 @@ func (m *UI) handleDialogAction(action dialog.Action) tea.Cmd {
 		cmds = append(cmds, tea.Sequence(m.applySkillToggle(msg), m.refreshSkillOverrides()))
 	case dialog.ActionInitializeProject:
 		if m.isAgentBusy() {
-			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before summarizing session..."))
+			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before initializing the project..."))
 			break
 		}
 		cmds = append(cmds, m.initializeProject())
@@ -4541,23 +4586,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 			}
 		case key.Matches(msg, m.keyMap.Chat.TogglePills):
 			if m.state == uiChat && m.hasSession() {
-				if cmd := m.togglePillsExpanded(); cmd != nil {
-					cmds = append(cmds, cmd)
-				}
-				return true
-			}
-		case key.Matches(msg, m.keyMap.Chat.PillLeft):
-			if m.state == uiChat && m.hasSession() && m.pillsExpanded && m.focus != uiFocusEditor {
-				if cmd := m.switchPillSection(-1); cmd != nil {
-					cmds = append(cmds, cmd)
-				}
-				return true
-			}
-		case key.Matches(msg, m.keyMap.Chat.PillRight):
-			if m.state == uiChat && m.hasSession() && m.pillsExpanded && m.focus != uiFocusEditor {
-				if cmd := m.switchPillSection(1); cmd != nil {
-					cmds = append(cmds, cmd)
-				}
+				m.cyclePills()
 				return true
 			}
 		case key.Matches(msg, m.keyMap.Suspend):
@@ -4640,13 +4669,21 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Batch(cmds...)
 	}
 
+	// A question can wait while the user goes to another session.
+	if m.questionShown() != nil {
+		switch {
+		case key.Matches(msg, m.keyMap.Sessions):
+			return m.openSessionsDialog()
+		case key.Matches(msg, m.keyMap.Chat.NewSession) && m.hasSession():
+			return m.leaveForNewSession()
+		}
+	}
+
 	// Route keys to active inline editor if one is showing.
 	if m.activeInline != nil && m.focus == uiFocusEditor {
 		if done, cmd := m.activeInline.HandleKey(msg); done {
 			prev := m.activeInline
-			m.activeInline = nil
-			m.textarea.Focus()
-			m.updateLayoutAndSize()
+			m.closeInline()
 			if cmd != nil {
 				cmds = append(cmds, cmd)
 			} else if cod, ok := prev.(dialog.CmdOnDone); ok {
@@ -4665,10 +4702,10 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Batch(cmds...)
 	}
 
-	// Handle cancel key when agent is busy.
+	// Handle cancel key when the session on screen is working.
 	// While the chips have the keyboard, esc goes back to typing instead.
 	if key.Matches(msg, m.keyMap.Chat.Cancel) && (m.focus != uiFocusEditor || !m.attachments.Focused()) {
-		if m.isAgentBusy() {
+		if m.sessionWorking() {
 			if cmd := m.cancelAgent(); cmd != nil {
 				cmds = append(cmds, cmd)
 			}
@@ -4766,7 +4803,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				key.Matches(msg, m.keyMap.Editor.QueueMessage):
 				queue := key.Matches(msg, m.keyMap.Editor.QueueMessage)
 				if m.modeSwitching {
-					cmds = append(cmds, util.ReportInfo("Switching input mode, one moment..."))
+					cmds = append(cmds, reportModeSwitching())
 					break
 				}
 				prevHeight := m.textarea.Height()
@@ -4846,11 +4883,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				if !m.hasSession() {
 					break
 				}
-				if m.isAgentBusy() {
-					cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before starting a new session..."))
-					break
-				}
-				if cmd := m.newSession(); cmd != nil {
+				if cmd := m.leaveForNewSession(); cmd != nil {
 					cmds = append(cmds, cmd)
 				}
 			case key.Matches(msg, m.keyMap.Tab):
@@ -4861,15 +4894,7 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 					m.chat.SetSelected(m.chat.Len() - 1)
 				}
 			case key.Matches(msg, m.keyMap.Editor.OpenEditor):
-				if m.isAgentBusy() {
-					cmds = append(cmds, util.ReportWarn("Agent is working, please wait..."))
-					break
-				}
-				editorValue := m.textarea.Value()
-				if m.bangMode {
-					editorValue = "!" + editorValue
-				}
-				cmds = append(cmds, m.openEditor(editorValue))
+				cmds = append(cmds, m.openEditor())
 			case key.Matches(msg, m.keyMap.Editor.Newline):
 				prevHeight := m.textarea.Height()
 				m.textarea.InsertRune('\n')
@@ -4993,9 +5018,6 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 					m.bangWasEmpty = false
 				}
 
-				// Any text modification becomes the current draft.
-				m.updateHistoryDraft(curValue)
-
 				// After updating textarea, check if we need to filter completions.
 				// Skip filtering on the initial @ keystroke since items are loading async.
 				if m.completionsOpen && msg.String() != "@" {
@@ -5022,16 +5044,13 @@ func (m *UI) handleKeyPressMsg(msg tea.KeyPressMsg) tea.Cmd {
 				if !m.hasSession() {
 					break
 				}
-				if m.isAgentBusy() {
-					cmds = append(cmds, util.ReportWarn("Agent is busy, please wait before starting a new session..."))
-					break
-				}
-				m.focus = uiFocusEditor
-				if cmd := m.newSession(); cmd != nil {
+				if cmd := m.leaveForNewSession(); cmd != nil {
 					cmds = append(cmds, cmd)
 				}
 			case key.Matches(msg, m.keyMap.Chat.Expand):
-				m.chat.ToggleExpandedSelectedItem()
+				if cmd := m.chat.ToggleExpandedSelectedItem(); cmd != nil {
+					cmds = append(cmds, cmd)
+				}
 			case key.Matches(msg, m.keyMap.Chat.Up):
 				m.markScrollOnly()
 				m.chat.ScrollBy(-1)
@@ -5609,8 +5628,8 @@ func (m *UI) ShortHelp() []key.Binding {
 	switch m.state {
 	case uiInitialize:
 	case uiChat:
-		// Show cancel binding if agent is busy.
-		if m.isAgentBusy() {
+		// Show cancel binding if esc would cancel.
+		if m.sessionWorking() {
 			cancelBinding := k.Chat.Cancel
 			if m.isCanceling {
 				cancelBinding.SetHelp("esc", "press again to cancel")
@@ -5666,7 +5685,7 @@ func (m *UI) ShortHelp() []key.Binding {
 				k.Chat.PageDown,
 				k.Chat.Copy,
 			)
-			if m.pillsExpanded && hasIncompleteTodos(m.session.Todos) && m.promptQueue.Shown() > 0 {
+			if m.hasSession() && m.pillsExpanded() && hasIncompleteTodos(m.session.Todos) && m.promptQueue.Shown() > 0 {
 				binds = append(binds, k.Chat.PillLeft)
 			}
 			if m.queueListFocused() {
@@ -5746,8 +5765,8 @@ func (m *UI) FullHelp() [][]key.Binding {
 	switch m.state {
 	case uiInitialize:
 	case uiChat:
-		// Show cancel binding if agent is busy.
-		if m.isAgentBusy() {
+		// Show cancel binding if esc would cancel.
+		if m.sessionWorking() {
 			cancelBinding := k.Chat.Cancel
 			if m.isCanceling {
 				cancelBinding.SetHelp("esc", "press again to cancel")
@@ -5846,7 +5865,7 @@ func (m *UI) FullHelp() [][]key.Binding {
 					k.Chat.ClearHighlight,
 				},
 			)
-			if m.pillsExpanded && hasIncompleteTodos(m.session.Todos) && m.promptQueue.Shown() > 0 {
+			if m.hasSession() && m.pillsExpanded() && hasIncompleteTodos(m.session.Todos) && m.promptQueue.Shown() > 0 {
 				binds = append(binds, []key.Binding{k.Chat.PillLeft})
 			}
 			if m.queueListFocused() {
@@ -6475,14 +6494,22 @@ type uiLayout struct {
 	sessionDetails uv.Rectangle
 }
 
-func (m *UI) openEditor(value string) tea.Cmd {
+// openEditor opens the draft in the external editor. The UI is suspended
+// until it exits, so a running turn's permission prompts wait for that. An
+// external pinentry would not wait but read the same terminal, so with one
+// configured the editor waits for the agent instead.
+func (m *UI) openEditor() tea.Cmd {
+	if cfg := m.com.Config(); m.isAgentBusy() && cfg != nil && !cfg.Options.GetPinentryIntegrated() {
+		return util.ReportWarn("Agent is working, please wait...")
+	}
+	m.dialog.CloseDialog(dialog.CommandsID)
 	tmpfile, err := os.CreateTemp("", "msg_*.md")
 	if err != nil {
 		return util.ReportError(err)
 	}
 	tmpPath := tmpfile.Name()
 	defer tmpfile.Close() //nolint:errcheck
-	if _, err := tmpfile.WriteString(value); err != nil {
+	if _, err := tmpfile.WriteString(m.draftText()); err != nil {
 		return util.ReportError(err)
 	}
 	cmd, err := editor.Command(
@@ -6661,146 +6688,6 @@ func (m *UI) bangPromptFunc(info textarea.PromptInfo) string {
 	return t.Editor.PromptBangDotsBlurred.Render()
 }
 
-// toggleInputMode flips between code and plan. The named permission modes
-// are picked from the mode menu, not from this cycle.
-func (m *UI) toggleInputMode() tea.Cmd {
-	if m.isAgentBusy() || m.modeSwitching {
-		return util.ReportWarn("Agent is busy, please wait before switching input mode...")
-	}
-	if m.mode == uiInputModePlan {
-		return m.setInputMode(uiInputModeCode)
-	}
-	return m.setInputMode(uiInputModePlan)
-}
-
-// Mode banner copy shown in the status bar after switching modes.
-const (
-	planModeBannerMsg     = "Plan with Star before generating any code."
-	sysadminModeBannerMsg = "All commands are unblocked. Use wisely."
-	yeehawModeBannerMsg   = "Yeehaw mode: the agent runs unattended until the task is done."
-	codeModeBannerMsg     = "Back to coding."
-)
-
-// modeBanner announces the mode the UI just landed in.
-func modeBanner(mode uiInputMode, perm permission.Mode) tea.Cmd {
-	switch {
-	case mode == uiInputModePlan:
-		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypePlan, Msg: planModeBannerMsg})
-	case perm == permission.ModeSysadmin:
-		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeSysadmin, Msg: sysadminModeBannerMsg})
-	case perm == permission.ModeYeehaw:
-		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeInfo, Msg: yeehawModeBannerMsg})
-	default:
-		return util.CmdHandler(util.InfoMsg{Type: util.InfoTypeCode, Msg: codeModeBannerMsg})
-	}
-}
-
-func (m *UI) setInputMode(target uiInputMode) tea.Cmd {
-	agentID := config.AgentPlan
-	if target == uiInputModeCode {
-		agentID = config.AgentCoder
-	}
-
-	// The permission mode is orthogonal to the input mode, so report it
-	// alongside the mode instead of treating a named-mode coder as plain
-	// "code".
-	var perm permission.Mode
-	if target == uiInputModeCode {
-		perm = m.permModeCached()
-	}
-
-	// The agent switch is an HTTP round-trip in client/server mode, so it
-	// runs off the update loop together with the model update. The mode and
-	// editor prompt only change once the switch succeeds (applyModeSwitch),
-	// so a failed switch never leaves the editor claiming a mode the
-	// server's active agent does not match.
-	m.modeSwitching = true
-	return func() tea.Msg {
-		err := m.com.Workspace.AgentSetMain(agentID)
-		if err == nil {
-			err = m.com.Workspace.UpdateAgentModel(context.Background())
-		}
-		return modeSwitchedMsg{
-			mode: target,
-			perm: perm,
-			err:  err,
-		}
-	}
-}
-
-// applyModeSwitch finalizes an input-mode switch once the backend has
-// settled. On error the previous mode is kept so the editor never claims a
-// mode the server's active agent does not match.
-func (m *UI) applyModeSwitch(msg modeSwitchedMsg) []tea.Cmd {
-	if msg.err != nil {
-		return []tea.Cmd{util.ReportError(msg.err)}
-	}
-	m.mode = msg.mode
-	m.modeAdopted = false
-	// Supersede any in-flight busy probe: it may have read the agent from
-	// before this switch, and followMainAgent would then switch back.
-	m.busyFetchGen++
-	// Carry the permission mode across the agent switch: the mode is
-	// orthogonal to the input mode, but the workspace has to agree with the
-	// editor prompt the switch is about to show. Entering plan mode keeps
-	// the permission mode, so a sysadmin coder comes back to sysadmin.
-	// Yeehaw is session-scoped and already armed by setYeehawMode, so do
-	// not write it workspace-wide here.
-	if msg.mode == uiInputModeCode && msg.perm != permission.ModeYeehaw {
-		m.setPermissionMode(msg.perm)
-	}
-	m.setEditorPrompt(m.permModeCached())
-	var cmds []tea.Cmd
-	if msg.continueSessionID != "" && m.session != nil && m.session.ID == msg.continueSessionID {
-		cmds = append(cmds, m.sendMessageInternal("Implement the plan.", true, false))
-	}
-	switch {
-	case msg.mode == uiInputModePlan:
-		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypePlan, Msg: planModeBannerMsg}))
-	case msg.perm == permission.ModeSysadmin:
-		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeSysadmin, Msg: sysadminModeBannerMsg}))
-	case msg.perm == permission.ModeYeehaw:
-		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeInfo, Msg: yeehawModeBannerMsg}))
-	default:
-		cmds = append(cmds, util.CmdHandler(util.InfoMsg{Type: util.InfoTypeCode, Msg: codeModeBannerMsg}))
-	}
-	return cmds
-}
-
-// modeSwitchedMsg reports that the async agent switch started by
-// setInputMode has finished (successfully or not).
-type modeSwitchedMsg struct {
-	continueSessionID string
-	mode              uiInputMode
-	perm              permission.Mode
-	err               error
-}
-
-// followMainAgent adopts the input mode of the workspace's main agent and
-// reports whether the mode changed. Every client of a server workspace
-// shares that agent, so this is how a switch another client made shows
-// here. It never switches the agent itself, and it leaves the mode alone
-// while this client's own switch is in flight or when the agent is unknown,
-// as with a server too old to report it.
-func (m *UI) followMainAgent(agent string) bool {
-	if m.modeSwitching {
-		return false
-	}
-	mode := m.mode
-	switch agent {
-	case config.AgentCoder:
-		mode = uiInputModeCode
-	case config.AgentPlan:
-		mode = uiInputModePlan
-	}
-	if mode == m.mode {
-		return false
-	}
-	m.mode = mode
-	m.modeAdopted = true
-	return true
-}
-
 // sysadminPromptFunc returns the sysadmin mode editor prompt style with red
 // warning icon and red dots.
 func (m *UI) sysadminPromptFunc(info textarea.PromptInfo) string {
@@ -6823,7 +6710,9 @@ func (m *UI) closeCompletions() {
 	m.completionsOpen = false
 	m.completionsQuery = ""
 	m.completionsStartIndex = 0
-	m.completions.Close()
+	if m.completions != nil {
+		m.completions.Close()
+	}
 }
 
 // insertCompletionText replaces the @word that opened the popup with text
@@ -7253,6 +7142,9 @@ func (m *UI) refreshStyles() {
 	if r, ok := m.activeInline.(dialog.StyleRefresher); ok {
 		r.RefreshStyles()
 	}
+	for _, form := range m.heldQuestions {
+		form.RefreshStyles()
+	}
 }
 
 // attachSkill reads a skill's content by ID and returns it as a markdown
@@ -7367,8 +7259,7 @@ func (m *UI) sendMessageInternal(content string, hidden, queue bool, attachments
 	m.setPlanReadyPending("")
 	m.pendingPreview = nil
 	if _, ok := m.activeInline.(*dialog.CheckpointHandoffInline); ok {
-		m.activeInline = nil
-		m.textarea.Focus()
+		m.closeInline()
 	}
 	m.turnOutcome = ""
 
@@ -7411,10 +7302,12 @@ func (m *UI) sendMessageInternal(content string, hidden, queue bool, attachments
 		}
 	}
 
-	ctx := context.Background()
+	// The user can leave the session while this runs, so it must not read
+	// m.session or the reads that go with it.
+	ctx, fileReads := context.Background(), m.sessionFileReads
 	cmds = append(cmds, func() tea.Msg {
-		for _, path := range m.sessionFileReads {
-			m.com.Workspace.FileTrackerRecordRead(ctx, m.session.ID, path)
+		for _, path := range fileReads {
+			m.com.Workspace.FileTrackerRecordRead(ctx, sessionID, path)
 			m.com.Workspace.LSPStart(ctx, path)
 		}
 		return nil
@@ -7444,7 +7337,7 @@ func (m *UI) sendMessageInternal(content string, hidden, queue bool, attachments
 	// matching the server's list.
 	var pendingID uint64
 	if queued && queue && !hidden {
-		pendingID = m.promptQueue.Add(content)
+		pendingID = m.promptQueue.Add(message.NewQueuedPrompt(content, attachments))
 		m.updateLayoutAndSize()
 	}
 	cmds = append(cmds, m.afterStop(func() tea.Msg {
@@ -7570,12 +7463,11 @@ func (m *UI) cancelAgent() tea.Cmd {
 		m.previewCanceled = true
 
 		// Cancel any running bang command.
-		m.bang.cancelAll()
+		m.bang.cancelIn(m.session.ID)
 
 		// Hub-backed cloud threads cancel on the hub, not through the local
 		// agent coordinator. A view/comment role is refused before any call.
 		if hubThread := m.hubThreadFor(m.session.ID); hubThread != "" {
-			m.todoIsSpinning = false
 			m.renderPills()
 			if !m.hubCanPrompt(hubThread) {
 				return m.hubNotice(m.hubPermissionMessage(hubThread), util.InfoTypeWarn)
@@ -7597,11 +7489,9 @@ func (m *UI) cancelAgent() tea.Cmd {
 		if m.yeehawActive {
 			m.setYeehawMode(false)
 		}
-		// Stop the spinning todo indicator and drop the memoized busy
-		// state the cancel just changed; the pill re-renders now from
-		// last-known state and again when the off-thread refresh (and
-		// the agent's own events) land.
-		m.todoIsSpinning = false
+		// Drop the memoized busy state the cancel just changed; the pill
+		// re-renders now from last-known state and again when the
+		// off-thread refresh (and the agent's own events) land.
 		m.invalidateBusyCaches()
 		m.renderPills()
 		cmds := []tea.Cmd{m.stopAgent(m.com.Workspace.AgentCancel)}
@@ -7779,10 +7669,8 @@ func (m *UI) openCommandsDialog() tea.Cmd {
 	if hasSession {
 		sessionID = m.session.ID
 	}
-	hasTodos := hasSession && hasIncompleteTodos(m.session.Todos)
-	hasQueue := m.promptQueue.Shown() > 0
 
-	commands, err := dialog.NewCommands(m.com, sessionID, hasSession, hasTodos, hasQueue, m.isTransparent, m.customCommands, m.mcpPrompts)
+	commands, err := dialog.NewCommands(m.com, sessionID, hasSession, len(m.pillPanels()) > 0, m.isTransparent, m.customCommands, m.mcpPrompts)
 	if err != nil {
 		return util.ReportError(err)
 	}
@@ -7965,20 +7853,15 @@ func (m *UI) openPermissionsDialog(perm permission.PermissionRequest) tea.Cmd {
 	return nil
 }
 
-// openBatchFormDialog activates a tabbed multi-question form in
-// the editor area. Single questions render without tabs or confirm.
-// It reports whether it opened a form, which it doesn't for a batch
-// the open form already shows.
+// openBatchFormDialog shows a tabbed multi-question form in the editor area,
+// or holds it until the session that asks is on screen. Single questions
+// render without tabs or confirm. It reports whether the batch is new: the
+// server re-sends a pending batch whenever a client reports its session, and
+// the form that has it stays, with the answers typed so far.
 func (m *UI) openBatchFormDialog(batch question.Request) bool {
-	// Close any existing question form first to prevent stacking.
-	if qf, ok := m.activeInline.(*dialog.QuestionForm); ok && qf != nil {
-		// The server re-sends a pending batch whenever a client reports
-		// its session; keep the form already showing it so the answers
-		// typed so far survive.
-		if qf.BatchID == batch.ID {
-			return false
-		}
-		m.activeInline = nil
+	known := func(form *dialog.QuestionForm) bool { return form.BatchID == batch.ID }
+	if form := m.questionShown(); form != nil && known(form) || slices.ContainsFunc(m.heldQuestions, known) {
+		return false
 	}
 
 	form := dialog.NewQuestionForm(m.com.Styles, batch)
@@ -7988,24 +7871,12 @@ func (m *UI) openBatchFormDialog(batch question.Request) bool {
 	form.OnCancel = func() {
 		m.com.Workspace.QuestionCancel(batch.ID)
 	}
-	m.activeInline = form
-	m.textarea.Blur()
-	m.focus = uiFocusEditor
-	m.activeInline.SetFocused(true)
-	m.updateLayoutAndSize()
-	return true
-}
-
-// handleQuestionNotification dismisses the open question form when the
-// batch it shows was resolved: answered or cancelled by any client, or
-// abandoned by the run that asked it. Another batch resolving, as when a
-// run in another session is cancelled, leaves the form alone.
-func (m *UI) handleQuestionNotification(n question.Notification) {
-	if qf, ok := m.activeInline.(*dialog.QuestionForm); ok && (n.BatchID == "" || qf.BatchID == n.BatchID) {
-		m.activeInline = nil
-		m.textarea.Focus()
-		m.updateLayoutAndSize()
+	if m.onScreen(batch.SessionID) {
+		m.showQuestion(form)
+	} else {
+		m.heldQuestions = append(m.heldQuestions, form)
 	}
+	return true
 }
 
 // openInteractiveShell starts an interactive terminal the user asked for
@@ -8018,6 +7889,7 @@ func (m *UI) openInteractiveShell(command string, private bool) tea.Cmd {
 
 	workingDir := m.com.Workspace.WorkingDir()
 	cols, rows := m.terminalPanelSize()
+	chatSessionID := m.currentSessionID()
 	return func() tea.Msg {
 		session, err := shell.NewInteractiveSession(shell.InteractiveSessionOptions{
 			Command:    command,
@@ -8038,7 +7910,7 @@ func (m *UI) openInteractiveShell(command string, private bool) tea.Cmd {
 			return terminalSpawnErrorMsg{Err: err}
 		}
 
-		return terminalSessionMsg{Session: session, UserCommand: command}
+		return terminalSessionMsg{Session: session, UserCommand: command, ChatSessionID: chatSessionID}
 	}
 }
 
@@ -8425,6 +8297,9 @@ func (m *UI) updateTerminalControl(req terminal.Request) (tea.Cmd, bool) {
 
 	// The agent needs the user: tell them, even when they look elsewhere.
 	note := cmp.Or(req.Description, "The agent handed you the terminal")
+	if m.detachedTerminal != nil && m.detachedTerminal.session == req.Session {
+		return m.tellTerminalNeedsYou(note), true
+	}
 	return tea.Batch(
 		cmd,
 		util.ReportInfo(fmt.Sprintf("Terminal handed to you: %s (%s gives it back)", note, dialog.TerminalHandKey)),
@@ -8627,6 +8502,10 @@ func (m *UI) resetPlanModeState() tea.Cmd {
 		m.activeInline = nil
 		m.textarea.Focus()
 	}
+	if m.modeSwitching {
+		m.resetModeAfterSwitch = true
+		return nil
+	}
 	target := uiInputModeCode
 	if cfg := m.com.Config(); cfg != nil && cfg.Options.StartsInPlanMode() {
 		target = uiInputModePlan
@@ -8634,14 +8513,13 @@ func (m *UI) resetPlanModeState() tea.Cmd {
 	if m.mode == target || m.modeAdopted {
 		return nil
 	}
-	// The backend rejects agent switches while a run is active (409). When
-	// one is, keep the mode as-is: the server's active agent still matches
-	// what the editor shows, and the next Shift+Tab lands back in code mode
-	// once the run finishes.
+	// The backend rejects agent switches during a run (409). Skip it without
+	// a warning, as this runs on session load; the next Shift+Tab lands back
+	// in code mode once the run finishes.
 	if m.isAgentBusy() {
 		return nil
 	}
-	return m.setInputMode(target)
+	return m.setInputMode(modeSwitch{mode: target})
 }
 
 // setPlanReadyPending records (or clears, with an empty ID) the session that
@@ -8657,20 +8535,17 @@ func (m *UI) openPlanHandoff() {
 	inline := dialog.NewPlanHandoffInline(m.com)
 	inline.OnConfirm = func() tea.Cmd {
 		m.setPlanReadyPending("")
-		sessionID := m.session.ID
-		cmd := m.setInputMode(uiInputModeCode)
-		return func() tea.Msg {
-			result := cmd()
-			if switched, ok := result.(modeSwitchedMsg); ok {
-				switched.continueSessionID = sessionID
-				return switched
-			}
-			return result
-		}
+		// Star never asks about YOLO; confirming leaves the session's
+		// named permission mode alone.
+		return m.setInputMode(modeSwitch{
+			mode:              uiInputModeCode,
+			continueSessionID: m.session.ID,
+		})
 	}
 	inline.OnRequestChanges = func(feedback string) tea.Cmd {
 		return m.sendMessage(feedback)
 	}
+	m.holdShownQuestion()
 	m.activeInline = inline
 	m.textarea.Blur()
 	m.focus = uiFocusEditor
@@ -8706,7 +8581,7 @@ func (m *UI) handleAgentNotification(n notify.Notification) tea.Cmd {
 	case notify.TypeAgentError:
 		// Terminal edge like TypeAgentFinished; fall through to the
 		// busy/queue refresh below.
-		m.endPendingTurn(n.SessionID)
+		cmds = append(cmds, m.endPendingTurn(n.SessionID))
 	case notify.TypeReAuthenticate:
 		return m.handleReAuthenticate(n.ProviderID)
 	case notify.TypeAWSSSOAuth:
@@ -8719,6 +8594,11 @@ func (m *UI) handleAgentNotification(n notify.Notification) tea.Cmd {
 		// are not mistaken for a hang; a toast says so if it fails.
 		// The session update refreshes the context meter.
 		if m.session == nil || n.SessionID != m.session.ID {
+			// One that ends off screen must not look like it still runs
+			// once its session is opened again.
+			if n.Done && n.SessionID == m.summarizingNoteSession {
+				m.summarizingNote, m.summarizingNoteSession = "", ""
+			}
 			return nil
 		}
 		prevPillsHeight := m.pillsAreaHeight()
@@ -8827,14 +8707,28 @@ func (m *UI) newSession() tea.Cmd {
 		return nil
 	}
 
+	// Runs go on in the background and may use the shared language servers.
+	// The workspace knows of its own runs, but not of these.
+	ws := m.com.Workspace
+	working := m.bang.busy() || m.pending.submitting || m.subAgentsRunning > 0
+	stopLSPs := func() tea.Msg {
+		if !working && !ws.AgentIsBusy() {
+			ws.LSPStopAll(context.Background())
+		}
+		return nil
+	}
+
 	previewCmd := m.abandonPendingPreview()
 	// The terminal belongs to the session it was opened in: hide it while
 	// its process keeps running in the background.
 	detachCmd := m.detachTerminal()
+	m.parkQuestion()
 	planCmd := m.resetPlanModeState()
 	m.turnOutcome = ""
 	// A load still in flight must not bring the session back.
 	m.abandonSessionLoad()
+	// Esc pressed once in the old session must not count in the next one.
+	m.isCanceling = false
 	m.session = nil
 	m.sidebarOffset = 0
 	m.sessionFiles = nil
@@ -8843,8 +8737,7 @@ func (m *UI) newSession() tea.Cmd {
 	m.textarea.Focus()
 	m.chat.Blur()
 	m.chat.ClearMessages()
-	m.pillsExpanded = false
-	m.pillsAutoExpanded = false
+	m.interrupted = nil
 	m.promptQueue.Reset()
 	m.promptQueueCheckedAt = time.Now()
 	m.invalidateBusyCaches()
@@ -8856,14 +8749,22 @@ func (m *UI) newSession() tea.Cmd {
 		previewCmd,
 		detachCmd,
 		planCmd,
-		func() tea.Msg {
-			m.com.Workspace.LSPStopAll(context.Background())
-			return nil
-		},
+		stopLSPs,
 		m.loadPromptHistory(),
 		m.reportCurrentSession(""),
 		m.scheduleMemRelease(),
 	)
+}
+
+// leaveForNewSession is newSession for a user who asked for one. It tells
+// them where a session that is still working went.
+func (m *UI) leaveForNewSession() tea.Cmd {
+	working := m.sessionWorking() || m.subAgentsRunning > 0 || m.questionShown() != nil
+	cmd := m.newSession()
+	if cmd == nil || !working {
+		return cmd
+	}
+	return tea.Batch(cmd, util.ReportInfo("Previous session is still running. ctrl+s to go back."))
 }
 
 // checkBangModeAfterPaste engages bang mode when pasted text starts with
@@ -9288,39 +9189,4 @@ func renderLogo(t *styles.Styles, compact, hyper bool, width int) string {
 // every frame.
 func logoVersionText(v string) string {
 	return " " + strings.TrimPrefix(v, "v")
-}
-
-// latestDispatch returns the item of the latest dispatch under label, or nil.
-// A refused one never started a subagent.
-func (m *UI) latestDispatch(label string) *chat.AgentToolMessageItem {
-	if label == "" {
-		return nil
-	}
-	for i := m.chat.Len() - 1; i >= 0; i-- {
-		item, ok := m.chat.MessageItemAt(i).(*chat.AgentToolMessageItem)
-		if !ok || item.DispatchLabel() != label {
-			continue
-		}
-		if _, started := item.DispatchStatus(); started {
-			return item
-		}
-	}
-	return nil
-}
-
-// markDispatchRunning puts the dispatch item for this label back into its
-// working state after its subagent was reopened with a follow-up.
-func (m *UI) markDispatchRunning(label string) {
-	if item := m.latestDispatch(label); item != nil {
-		item.MarkDispatchRunning()
-	}
-	m.animClock.frozen = false
-}
-
-// markDispatchReported stops the spinner on the agent_dispatch item that
-// launched the subagent with this label, which reported at the given time.
-func (m *UI) markDispatchReported(label string, at time.Time) {
-	if item := m.latestDispatch(label); item != nil {
-		item.MarkDispatchReported(at)
-	}
 }

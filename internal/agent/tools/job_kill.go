@@ -25,6 +25,7 @@ type JobKillResponseMetadata struct {
 	ShellID     string `json:"shell_id"`
 	Command     string `json:"command"`
 	Description string `json:"description"`
+	Instance    string `json:"instance,omitempty"`
 }
 
 func NewJobKillTool(jobs BackgroundJobs) fantasy.AgentTool {
@@ -51,6 +52,7 @@ func NewJobKillTool(jobs BackgroundJobs) fantasy.AgentTool {
 				ShellID:     params.ShellID,
 				Command:     bgShell.Command,
 				Description: bgShell.Description,
+				Instance:    jobs.instance,
 			}
 
 			// Bound the wait on the turn's context: a job whose process tree

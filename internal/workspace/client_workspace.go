@@ -635,7 +635,11 @@ func (w *ClientWorkspace) AgentQueuedPrompts(sessionID string) int {
 	return count
 }
 
-func (w *ClientWorkspace) AgentQueuedPromptsList(sessionID string) []string {
+func (w *ClientWorkspace) AgentInterrupted(ctx context.Context, sessionID string) ([]message.InterruptedWork, error) {
+	return w.client.GetAgentSessionInterrupted(ctx, w.workspaceID(), sessionID)
+}
+
+func (w *ClientWorkspace) AgentQueuedPromptsList(sessionID string) []message.QueuedPrompt {
 	prompts, err := w.client.GetAgentSessionQueuedPromptsList(context.Background(), w.workspaceID(), sessionID)
 	if err != nil {
 		return nil
@@ -787,8 +791,8 @@ func (w *ClientWorkspace) PermissionSetSessionMode(sessionID string, mode permis
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.unsentMode = ""
 	if err == nil {
+		w.unsentMode = ""
 		return // The server's event updates the cached mode.
 	}
 	slog.Error("Failed to set permission mode", "mode", want, "error", err)
@@ -884,6 +888,13 @@ func (w *ClientWorkspace) QuestionCancel(batchID string) bool {
 		return false
 	}
 	return cancelled
+}
+
+// PendingQuestions asks the server, which does not tell a client how the
+// questions of a session it left were resolved.
+func (w *ClientWorkspace) PendingQuestions(ctx context.Context) ([]string, error) {
+	pending, err := w.client.PendingPrompts(ctx, w.workspaceID())
+	return pending.Questions, err
 }
 
 // -- Pinentry --
@@ -2249,6 +2260,7 @@ func protoToTodos(todos []proto.Todo) []session.Todo {
 			Content:    t.Content,
 			Status:     session.TodoStatus(t.Status),
 			ActiveForm: t.ActiveForm,
+			Blocked:    t.Blocked,
 		}
 	}
 	return out
@@ -2288,7 +2300,7 @@ func protoToMessage(m proto.Message) message.Message {
 	for _, p := range m.Parts {
 		switch v := p.(type) {
 		case proto.TextContent:
-			msg.Parts = append(msg.Parts, message.TextContent{Text: v.Text, Hidden: v.Hidden})
+			msg.Parts = append(msg.Parts, message.TextContent{Text: v.Text, Hidden: v.Hidden, Recovery: v.Recovery})
 		case proto.ReasoningContent:
 			msg.Parts = append(msg.Parts, message.ReasoningContent{
 				Thinking:   v.Thinking,

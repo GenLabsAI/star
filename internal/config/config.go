@@ -108,10 +108,10 @@ type ProviderConfig struct {
 	BaseURL string `json:"base_url,omitempty" jsonschema:"description=Base URL for the provider's API,format=uri,example=https://api.openai.com/v1"`
 	// The provider type, e.g. "openai", "anthropic", etc. if empty it defaults to openai.
 	Type catwalk.Type `json:"type,omitempty" jsonschema:"description=Provider type that determines the API format,default=openai"`
-	// The provider's API key.
+	// The provider's API key, as written in the config. It may be a template
+	// such as $OPENAI_API_KEY or $(get-token), so resolve it before use and
+	// never store the result here: it would be expanded a second time.
 	APIKey string `json:"api_key,omitempty" jsonschema:"description=API key for authentication with the provider,example=$OPENAI_API_KEY"`
-	// The original API key template before resolution (for re-resolution on auth errors).
-	APIKeyTemplate string `json:"-"`
 	// OAuthToken for providers that use OAuth2 authentication.
 	OAuthToken *oauth.Token `json:"oauth,omitempty" jsonschema:"description=OAuth2 token for authentication with the provider"`
 	// Auth describes an OAuth flow for a provider that Crush does not
@@ -356,12 +356,6 @@ type MCPChannelReplyRoute struct {
 	// the reply target. Defaults to "sender" for the user route and
 	// "group" for the group route.
 	TargetMeta string `json:"target_meta,omitempty" jsonschema:"description=Channel meta attribute carrying the reply target; defaults to sender (user route) or group (group route)"`
-}
-
-// isOrphanedToken reports whether this entry is a leftover OAuth token
-// with no real server config.
-func (m MCPConfig) isOrphanedToken() bool {
-	return m.Type == "" && m.Command == "" && m.URL == "" && m.OAuthToken != nil
 }
 
 // redacted returns a copy of m with its secrets replaced.
@@ -618,7 +612,7 @@ type Options struct {
 	Experimental         *ExperimentalOptions `json:"experimental,omitempty" jsonschema:"description=Experimental features. They are unfinished and may change or be removed in any release."`
 	Coreutils            CoreutilsMode        `json:"coreutils,omitempty" jsonschema:"description=How core utilities run in Crush shells.,enum=turtle,enum=system,enum=auto,enum=off,default=turtle"`
 	CacheWarming         bool                 `json:"cache_warming,omitempty" jsonschema:"description=Keep the provider prompt cache warm while a tool runs for a long time by sending small background requests,default=false"`
-	CacheWarmingInterval *int                 `json:"cache_warming_interval,omitempty" jsonschema:"description=Seconds a tool must run before each cache warming request. Keep it below the provider's cache lifetime.,default=240,example=240,example=3000"`
+	CacheWarmingInterval *int                 `json:"cache_warming_interval,omitempty" jsonschema:"description=Seconds since the last request before the cache is warmed while a tool runs. Keep it below the provider's cache lifetime. Claude models use 240 when it is 300 or more.,default=240,example=240,example=3000"`
 	SavePlans            *bool                `json:"save_plans,omitempty" jsonschema:"description=Save each finished plan from the plan agent as a Markdown file in .crush/plans,default=true"`
 	CompactPrompt        *bool                `json:"compact_prompt,omitempty" jsonschema:"description=Use the compact coder system prompt\\, which keeps the core rules and drops the extended guidance to save context on every request. Models with a context window of 64K tokens or less also go without a few optional tools. Set to false for the full prompt.,default=true"`
 	DefaultMode          DefaultMode          `json:"default_mode,omitempty" jsonschema:"description=Named mode Crush starts in. plan starts the planning agent\\, sysadmin blocks nothing\\, yeehaw runs unattended. Star never asks for permission in any mode; use permission hooks to refuse a call.,enum=plan,enum=sysadmin,enum=yeehaw"`
@@ -815,8 +809,8 @@ func (o *Options) GetPinentryCacheTimeout() time.Duration {
 // cache lifetime.
 const DefaultCacheWarmingInterval = 4 * time.Minute
 
-// GetCacheWarmingInterval returns how long a tool runs before each cache
-// warming request, or zero when cache warming is off.
+// GetCacheWarmingInterval returns how long after the last request the cache is
+// warmed while a tool runs, or zero when cache warming is off.
 func (o *Options) GetCacheWarmingInterval() time.Duration {
 	if o == nil || !o.CacheWarming {
 		return 0

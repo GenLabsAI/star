@@ -112,6 +112,9 @@ type App struct {
 
 	AgentCoordinator agent.Coordinator
 
+	// instance is set with the first coordinator.
+	instance agent.Instance
+
 	LSPManager *lsp.Manager
 
 	// MCPManager owns this app's MCP clients. Each app has its own, so a
@@ -1246,6 +1249,9 @@ func (app *App) initCoderAgentWith(ctx context.Context, interactive, askQuestion
 	if coderAgentCfg.ID == "" {
 		return fmt.Errorf("coder agent configuration is missing")
 	}
+	if app.instance.Release == nil {
+		app.instance = agent.NewInstance(app.config.Config().Options.DataDirectory)
+	}
 	coord, err := agent.NewCoordinator(ctx, agent.CoordinatorOptions{
 		Config:           app.config,
 		Sessions:         app.Sessions,
@@ -1274,6 +1280,7 @@ func (app *App) initCoderAgentWith(ctx context.Context, interactive, askQuestion
 		Interactive:      interactive,
 		AskQuestions:     askQuestions,
 		ShellOwner:       app,
+		Instance:         app.instance.ID,
 		SessionRoots:     app.SessionRoots,
 		ShellEnv:         app.shellEnv,
 	})
@@ -1315,6 +1322,18 @@ func (app *App) RunningBackgroundJobs(ctx context.Context, sessionID string) int
 		return 0
 	}
 	return shell.GetBackgroundShellManager().Running(shell.JobScope{Owner: app, Session: root})
+}
+
+// Interrupted lists cut-off work. It works before there is a coordinator.
+func (app *App) Interrupted(ctx context.Context, sessionID string) ([]message.InterruptedWork, error) {
+	msgs, err := app.Messages.List(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	coord := app.Agent()
+	return agent.Interrupted(msgs, app.config.Config().Options.DataDirectory, func(messageID, callID string) bool {
+		return coord != nil && coord.IsSessionBusy(app.Sessions.CreateAgentToolSessionID(messageID, callID))
+	}), nil
 }
 
 // Subscribe sends events to the TUI as tea.Msgs.
@@ -1490,6 +1509,10 @@ func (app *App) Shutdown() {
 		}
 	}
 	wg.Wait()
+	// Last, as it tells other instances that nothing here runs anymore.
+	if app.instance.Release != nil {
+		app.instance.Release()
+	}
 }
 
 // checkForUpdates downloads a new release in the background. The running core

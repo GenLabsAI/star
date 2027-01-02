@@ -3,6 +3,7 @@ package dialog
 import (
 	"context"
 	"image"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,6 +51,7 @@ type Session struct {
 	input    textinput.Model
 	entries  []SessionEntry
 	showTeam bool
+	needsYou []string // IDs of the sessions that wait for the user
 	loading  bool
 
 	// busySpinner animates the braille indicator drawn left of the title for
@@ -150,20 +152,22 @@ func NewSessionsLoading(com *common.Common) *Session {
 }
 
 // Load shows sessions, with the cursor on the selected one, and keeps any
-// filter typed while they loaded.
-func (s *Session) Load(sessions []session.Session, selectedSessionID string) {
+// filter typed while they loaded. It marks the sessions in needsYou.
+func (s *Session) Load(sessions []session.Session, selectedSessionID string, needsYou []string) {
 	entries := make([]SessionEntry, len(sessions))
 	for i, sess := range sessions {
 		entries[i] = SessionEntry{Session: sess, Location: "this device"}
 	}
-	s.LoadEntries(entries, selectedSessionID)
+	s.LoadEntries(entries, selectedSessionID, needsYou...)
 }
 
 // LoadEntries shows merged session list rows, with the cursor on the
-// selected one, and keeps any filter typed while they loaded.
-func (s *Session) LoadEntries(entries []SessionEntry, selectedSessionID string) {
+// selected one, and keeps any filter typed while they loaded. It marks the
+// sessions in needsYou.
+func (s *Session) LoadEntries(entries []SessionEntry, selectedSessionID string, needsYou ...string) {
 	s.loading = false
 	s.entries = entries
+	s.needsYou = needsYou
 	s.setListItems(s.sessionsMode)
 	// Draw scrolls the selected session into view from the top.
 	s.list.ScrollToTop()
@@ -589,7 +593,12 @@ func (s *Session) FullHelp() [][]key.Binding {
 // setListItems rebuilds the list for the given mode, then re-applies the
 // current busy frame so freshly built items do not flash a stale glyph.
 func (s *Session) setListItems(mode sessionsMode) {
-	s.list.SetItems(sessionEntryItems(s.com.Styles, mode, s.isSessionBusy, s.visibleEntries())...)
+	items := sessionEntryItems(s.com.Styles, mode, s.isSessionBusy, s.visibleEntries())
+	for _, item := range items {
+		item := item.(*SessionItem)
+		item.needsYou = slices.Contains(s.needsYou, item.Session.ID)
+	}
+	s.list.SetItems(items...)
 	s.applyBusyGlyph()
 }
 

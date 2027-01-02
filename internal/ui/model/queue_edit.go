@@ -21,12 +21,12 @@ type queuedPromptRemovedMsg struct {
 // the panel is open on the queue section, the editor does not hold focus,
 // and there is something to act on.
 func (m *UI) queueListFocused() bool {
-	return m.state == uiChat &&
-		m.hasSession() &&
-		m.pillsExpanded &&
-		m.focus != uiFocusEditor &&
-		m.promptQueue.Shown() > 0 &&
-		m.effectiveFocusedSection() == pillSectionQueue
+	if m.state != uiChat || !m.hasSession() || m.focus == uiFocusEditor || m.promptQueue.Shown() == 0 {
+		return false
+	}
+	panels := m.pillPanels()
+	open := m.openPanel(panels)
+	return open >= 0 && panels[open].kind == pillQueue
 }
 
 // handleQueueListKey moves the selection or acts on the selected queued

@@ -122,7 +122,7 @@ func (w *AppWorkspace) AgentRunCloud(ctx context.Context, sessionID, prompt stri
 		sess.PromptTokens = usage.InputTokens + usage.CacheReadTokens + usage.CacheCreateTokens
 		sess.CompletionTokens = usage.OutputTokens
 		sess.Cost += cost
-		if _, err := w.app.Sessions.Save(ctx, sess); err != nil {
+		if _, err := w.app.Sessions.Save(ctx, sess, 0); err != nil {
 			slog.Warn("Failed to record cloud usage", "error", err)
 		}
 	}

@@ -40,7 +40,7 @@ func (c *initFakeCoordinator) CancelWakeup(string)                             {
 func (c *initFakeCoordinator) IsSessionBusy(string) bool                       { return false }
 func (c *initFakeCoordinator) IsBusy() bool                                    { return false }
 func (c *initFakeCoordinator) QueuedPrompts(string) int                        { return 0 }
-func (c *initFakeCoordinator) QueuedPromptsList(string) []string               { return nil }
+func (c *initFakeCoordinator) QueuedPromptsList(string) []message.QueuedPrompt { return nil }
 func (c *initFakeCoordinator) ClearQueue(string)                               {}
 func (c *initFakeCoordinator) RemoveQueuedPrompt(string, int) (string, bool)   { return "", false }
 func (c *initFakeCoordinator) Summarize(context.Context, string, string) error { return nil }

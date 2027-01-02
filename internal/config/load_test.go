@@ -17,16 +17,12 @@ import (
 	"charm.land/catwalk/v3/pkg/catwalk"
 	"github.com/charmbracelet/crush/internal/csync"
 	"github.com/charmbracelet/crush/internal/env"
-	"github.com/charmbracelet/crush/internal/oauth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestMain(m *testing.M) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
-	// Provider catalog refreshes are background network calls unrelated to
-	// config parsing. Catalog tests opt back in with newCatwalkStub.
-	_ = os.Setenv("CRUSH_DISABLE_PROVIDER_AUTO_UPDATE", "1")
 	// hyper.BaseURL is cached once per process; keep it on loopback so a
 	// catalog revalidation can never reach the real Hyper service.
 	_ = os.Setenv("HYPER_URL", "http://127.0.0.1:1")
@@ -357,24 +353,6 @@ func TestConfig_setDefaults(t *testing.T) {
 		require.Equal(t, ScrollbarNever, cfg.Options.TUI.Scrollbar)
 		require.Equal(t, ExitBannerCompact, cfg.Options.TUI.ExitBanner)
 		require.Equal(t, TimestampFormatOff, cfg.Options.TUI.Timestamps)
-	})
-
-	t.Run("prunes orphaned OAuth token MCP entries but keeps real ones", func(t *testing.T) {
-		cfg := &Config{
-			MCP: map[string]MCPConfig{
-				"orphan":     {OAuthToken: &oauth.Token{AccessToken: "stale"}},
-				"real-http":  {Type: MCPHttp, URL: "https://example.com/mcp", OAuthToken: &oauth.Token{AccessToken: "live"}},
-				"real-stdio": {Type: MCPStdio, Command: "npx"},
-				"malformed":  {Command: "npx"}, // missing type but has a command: surface the error, don't prune
-			},
-		}
-
-		cfg.setDefaults(t.TempDir(), "")
-
-		require.NotContains(t, cfg.MCP, "orphan", "orphaned token entry should be pruned")
-		require.Contains(t, cfg.MCP, "real-http")
-		require.Contains(t, cfg.MCP, "real-stdio")
-		require.Contains(t, cfg.MCP, "malformed", "malformed entry should survive so its error surfaces")
 	})
 
 	t.Run("resolves relative configured data directory from working directory", func(t *testing.T) {
@@ -2501,7 +2479,6 @@ func TestConfig_configureProviders_HyperAPIKeyFromEnv(t *testing.T) {
 	pc, ok := cfg.Providers.Get("hyper")
 	require.True(t, ok, "Hyper provider should be configured")
 	require.Equal(t, "env-api-key", pc.APIKey)
-	require.Equal(t, "env-api-key", pc.APIKeyTemplate)
 }
 
 func TestConfig_configureProviders_HyperAPIKeyFromConfigOverrides(t *testing.T) {

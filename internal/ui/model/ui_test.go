@@ -373,10 +373,13 @@ func newTestUIWithConfig(t *testing.T, cfg *config.Config) *UI {
 
 // testWorkspace is a minimal [workspace.Workspace] stub for unit tests.
 type testWorkspace struct {
-	workspace.Workspace
+	idleWorkspace
 	cfg               *config.Config
 	workingDir        string
 	setMainCalledWith string
+	setMainErr        error
+	permAtSetMain     permission.Mode
+	updateErr         error
 	updateCalls       int
 	agentReady        bool
 	agentBusy         bool
@@ -391,9 +394,9 @@ type testWorkspace struct {
 
 	// Calls the checkpoint handoff drives, recorded so the tests can assert
 	// which workspace method each answer reaches.
-	previewCalls   []string
-	confirmCalls   []string
-	discardCalls   []string
+	previewCalls    []string
+	confirmCalls    []string
+	discardCalls    []string
 	discardSessions []string
 	// runtimeStore backs the persisted "where it runs" capability. Nil
 	// means no record exists, which readers treat as local.
@@ -432,12 +435,13 @@ func (w *testWorkspace) HasLocalFiles() bool { return w.localFiles }
 
 func (w *testWorkspace) AgentSetMain(agentID string) error {
 	w.setMainCalledWith = agentID
-	return nil
+	w.permAtSetMain = w.permMode
+	return w.setMainErr
 }
 
 func (w *testWorkspace) UpdateAgentModel(context.Context) error {
 	w.updateCalls++
-	return nil
+	return w.updateErr
 }
 
 func (w *testWorkspace) PermissionSessionMode(sessionID string) permission.Mode {
@@ -470,6 +474,10 @@ func (w *testWorkspace) PermissionMode() permission.Mode {
 
 func (w *testWorkspace) AgentIsReady() bool {
 	return w.agentReady
+}
+
+func (w *testWorkspace) AgentInterrupted(context.Context, string) ([]message.InterruptedWork, error) {
+	return nil, nil
 }
 
 func (w *testWorkspace) AgentIsBusy() bool {
@@ -615,7 +623,6 @@ func applyModeSwitchMsg(u *UI, cmd tea.Cmd) []tea.Cmd {
 	if !ok {
 		return nil
 	}
-	u.modeSwitching = false
 	return u.applyModeSwitch(switched)
 }
 
@@ -954,7 +961,7 @@ func TestSetInputMode_SwitchesToCode(t *testing.T) {
 		mode:     uiInputModePlan,
 		textarea: textarea.New(),
 	}
-	applyModeSwitchMsg(u, u.setInputMode(uiInputModeCode))
+	applyModeSwitchMsg(u, u.setInputMode(modeSwitch{mode: uiInputModeCode}))
 	require.Equal(t, uiInputModeCode, u.mode)
 	require.Equal(t, config.AgentCoder, ws.setMainCalledWith)
 }
@@ -968,7 +975,7 @@ func TestSetInputMode_SwitchesToPlan(t *testing.T) {
 		mode:     uiInputModeCode,
 		textarea: textarea.New(),
 	}
-	applyModeSwitchMsg(u, u.setInputMode(uiInputModePlan))
+	applyModeSwitchMsg(u, u.setInputMode(modeSwitch{mode: uiInputModePlan}))
 	require.Equal(t, uiInputModePlan, u.mode)
 	require.Equal(t, config.AgentPlan, ws.setMainCalledWith)
 }
@@ -984,6 +991,7 @@ func TestToggleInputMode_BlockedWhileAgentBusy(t *testing.T) {
 
 	msg := u.toggleInputMode()()
 	require.Equal(t, uiInputModePlan, u.mode, "mode must not change while the agent is busy")
+	require.Empty(t, ws.permMode, "the busy block must not change the permission mode")
 	require.Empty(t, ws.setMainCalledWith)
 	info, ok := msg.(util.InfoMsg)
 	require.True(t, ok)
@@ -994,14 +1002,14 @@ func TestSetInputMode_TracksModeSwitching(t *testing.T) {
 	t.Parallel()
 	u, _ := newPlanUI(t, "sess-1")
 
-	cmd := u.setInputMode(uiInputModeCode)
+	cmd := u.setInputMode(modeSwitch{mode: uiInputModeCode})
 	require.True(t, u.modeSwitching, "flag must be set until the async model update completes")
 
 	msg, ok := cmd().(modeSwitchedMsg)
 	require.True(t, ok)
 	require.NoError(t, msg.err)
 	require.Equal(t, uiInputModeCode, msg.mode)
-	require.Empty(t, msg.perm, "the plain behaviour is the empty mode")
+	require.Nil(t, msg.perm)
 }
 
 func TestHandlePlanHandoff_SetsPendingPlan(t *testing.T) {
@@ -1173,7 +1181,7 @@ func TestBusyProbeDoesNotOverrideLocalModeSwitch(t *testing.T) {
 		model: workspace.AgentModel{Agent: config.AgentCoder},
 	}
 
-	cmd := u.setInputMode(uiInputModePlan)
+	cmd := u.setInputMode(modeSwitch{mode: uiInputModePlan})
 	probeMainAgent(u, config.AgentPlan)
 	require.Equal(t, uiInputModeCode, u.mode, "the switch in flight owns the mode")
 
@@ -1694,7 +1702,7 @@ func TestChoosingTheOpenSessionAfterAFailedSwitchRestoresIt(t *testing.T) {
 	require.Equal(t, 1, nestedToolCount(t, m), "choosing the open session again shows its nested tools")
 }
 
-func TestChoosingTheOpenSessionAfterAFailedSwitchBringsBackItsTerminal(t *testing.T) {
+func TestAFailedSwitchBringsBackTheTerminal(t *testing.T) {
 	needsPOSIXShell(t)
 
 	u, term := newAttachedTerminalUI(t)
@@ -1706,12 +1714,14 @@ func TestChoosingTheOpenSessionAfterAFailedSwitchBringsBackItsTerminal(t *testin
 
 	// Update's commands are not run because the panel watcher would block.
 	deliverSessionLoad(u, runCmdSync(chooseSession(u, "sess-A")))
-	deliverSessionLoad(u, runCmdSync(chooseSession(u, "sess-B")))
-	require.Equal(t, "sess-A", u.currentSessionID())
+	failed := runCmdSync(chooseSession(u, "sess-B"))
 	require.Nil(t, u.activeTerminal, "the switch hides the panel")
+	deliverSessionLoad(u, failed)
+	require.Equal(t, "sess-A", u.currentSessionID())
+	require.NotNil(t, u.activeTerminal, "the failure brings it back")
 
 	deliverSessionLoad(u, runCmdSync(chooseSession(u, "sess-A")))
-	require.NotNil(t, u.activeTerminal, "choosing the open session again brings its panel back")
+	require.NotNil(t, u.activeTerminal, "choosing the open session again keeps it")
 	require.Same(t, term, u.activeTerminal.session)
 }
 
