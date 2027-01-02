@@ -559,6 +559,116 @@ A path with no rule stops the run.
 - how: keep Star's ordering and test body and pass `nil` for the new
   environment argument.
 
+### internal/acp/remote.go
+
+- rule: merge
+- why: Star changes the permission API and the `SendMessage` call; upstream
+  adds the `Headless` context wrapper on the same call.
+- how: keep Star's `permission.Mode`, `SetPermissionsMode` and six-argument
+  `SendMessage` with `Channel` and `Delivery`, and add upstream's
+  `if msg.Headless` context wrapper.
+
+### internal/agent/coordinator_test.go
+
+- rule: merge
+- why: Star's mock adds `RemoveQueuedPrompt` for Star's queue feature; upstream
+  rewrites the mock signatures and adds provider timeout tests.
+- how: keep Star's `RemoveQueuedPrompt` mock and take upstream's new tests and
+  method signatures.
+
+### internal/agent/session_lease.go
+
+- rule: merge
+- why: Star adds the yeehaw autopilot loop; upstream reworks the run loop with
+  `runKeeper`, turn hooks and channel replies.
+- how: keep Star's `maybeEnqueueYeehaw` and yeehaw prompt and termination, and
+  take upstream's run loop, turn hook and `replyOnChannel` changes.
+
+### internal/agent/tool_start_test.go
+
+- rule: merge
+- why: Star removed the permission-wait test because Star never prompts;
+  upstream adds a subagent and bash ordering test and a second return value
+  from `reportToolStarts`.
+- how: keep Star's removal of the prompt-granted test and take upstream's
+  two-value calls and the new `TestSubagentCallsStartWithBash`.
+
+### internal/app/hooks_test.go
+
+- rule: drop
+- why: Star deleted these prompt-based permission hook tests when it removed
+  prompting; Star never prompts, so keep the file deleted.
+
+### internal/workspace/client_workspace_test.go
+
+- rule: merge
+- why: Star uses its own named permission modes (`plan`, `yeehaw`,
+  `sysadmin`); upstream adds repeated and stricter mode cases and a pending
+  questions test.
+- how: keep Star's named modes and GET/POST handler, and take upstream's
+  repeated and stricter cases and `TestClientWorkspace_PendingQuestions`.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/bash_tool.yaml
+
+- rule: drop
+- why: Star replaced the recorded VCR cassettes with a scripted fake provider
+  and does not read this file.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/fetch_tool.yaml
+
+- rule: drop
+- why: Same as `bash_tool.yaml`; Star does not read the stale cassette.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/glob_tool.yaml
+
+- rule: drop
+- why: Same as `bash_tool.yaml`; Star does not read the stale cassette.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/grep_tool.yaml
+
+- rule: drop
+- why: Same as `bash_tool.yaml`; Star does not read the stale cassette.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/ls_tool.yaml
+
+- rule: drop
+- why: Same as `bash_tool.yaml`; Star does not read the stale cassette.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/multiedit_tool.yaml
+
+- rule: drop
+- why: Same as `bash_tool.yaml`; Star does not read the stale cassette.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/parallel_tool_calls.yaml
+
+- rule: drop
+- why: Same as `bash_tool.yaml`; Star does not read the stale cassette.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/read_a_file.yaml
+
+- rule: drop
+- why: Same as `bash_tool.yaml`; Star does not read the stale cassette.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/simple_test.yaml
+
+- rule: drop
+- why: Same as `bash_tool.yaml`; Star does not read the stale cassette.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/sourcegraph_tool.yaml
+
+- rule: drop
+- why: Same as `bash_tool.yaml`; Star does not read the stale cassette.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/update_a_file.yaml
+
+- rule: drop
+- why: Same as `bash_tool.yaml`; Star does not read the stale cassette.
+
+### internal/agent/testdata/TestCoderAgent/prism-flash/write_tool.yaml
+
+- rule: drop
+- why: Same as `bash_tool.yaml`; Star does not read the stale cassette.
+
 ## Removed on purpose
 
 - `internal/config/plugins_test.go` tested Star's local plugin manifest. The
